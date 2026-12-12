@@ -1,0 +1,13 @@
+[gd_resource type="FloatVarNameDatabase" format=3]
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_1"]
+display_name = "汎用小数点変数1"
+description = "テスト用汎用小数点変数"
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_2"]
+key_id = "rate"
+display_name = "倍率テスト値"
+description = "プロトタイプマップの変数テストイベントで使用"
+
+[resource]
+entries = Array[NamedKeyData]([SubResource("NamedKeyData_1"), SubResource("NamedKeyData_2")])

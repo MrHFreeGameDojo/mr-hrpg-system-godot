@@ -1,0 +1,29 @@
+[gd_resource type="EquipmentSlotDatabase" format=3]
+
+[sub_resource type="EquipmentSlotData" id="Slot_right_hand"]
+slot_id = "right_hand"
+display_name = "右手"
+description = "主に武器を装備するスロット。"
+
+[sub_resource type="EquipmentSlotData" id="Slot_left_hand"]
+slot_id = "left_hand"
+display_name = "左手"
+description = "主に盾やサブ武器を装備するスロット。"
+
+[sub_resource type="EquipmentSlotData" id="Slot_head"]
+slot_id = "head"
+display_name = "頭"
+description = "兜や帽子を装備するスロット。"
+
+[sub_resource type="EquipmentSlotData" id="Slot_body"]
+slot_id = "body"
+display_name = "体"
+description = "鎧やローブを装備するスロット。"
+
+[sub_resource type="EquipmentSlotData" id="Slot_accessory"]
+slot_id = "accessory"
+display_name = "装飾品"
+description = "指輪や護符を装備するスロット。"
+
+[resource]
+slots = Array[EquipmentSlotData]([SubResource("Slot_right_hand"), SubResource("Slot_left_hand"), SubResource("Slot_head"), SubResource("Slot_body"), SubResource("Slot_accessory")])

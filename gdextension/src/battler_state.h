@@ -1,0 +1,500 @@
+#ifndef HRPG_BATTLER_STATE_H
+#define HRPG_BATTLER_STATE_H
+
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+
+#include "battle_types.h"
+#include "battler_data.h"
+#include "condition_database.h"
+#include "element_database.h"
+#include "equipment_database.h"
+#include "skill_data.h"
+#include "stat_modifier_profile.h"
+#include "stat_reference_entry.h"
+#include "stat_resistance_calculator.h"
+#include "status_effect_database.h"
+
+namespace hrpg {
+
+// 付与中の状態異常インスタンス
+struct ActiveStatusEffect {
+	godot::Ref<StatusEffectData> data;
+	int32_t remaining_turns = 1;
+	bool just_applied = false;
+};
+
+// 行動回数追加の1プロファイル分の確率判定スペック
+struct ExtraActionRollSpec {
+	double chance = 0.0;
+	int32_t roll_count = 0;
+};
+
+// 戦闘中のバトラー1体ごとの動的状態を保持する RefCounted クラス。
+// レベル成長・経験値・単体バフ・状態異常DB・将来の装備用 StatModifierProfile を統一管理する。
+class BattlerState : public godot::RefCounted {
+	GDCLASS(BattlerState, godot::RefCounted)
+
+public:
+	static constexpr double ATB_MAX_GAUGE = 100.0;
+
+private:
+	godot::Ref<BattlerData> source_data;
+	godot::TypedArray<SkillData> resolved_skills;
+	int32_t instance_id = -1;
+	int32_t team = BATTLE_TEAM_PLAYER;
+
+	int32_t current_level = 1;
+	int32_t current_experience = 0;
+
+	int32_t current_hp = 1;
+	int32_t current_mp = 0;
+	double current_tp = 0.0;
+
+	double atb_gauge = 0.0;
+	bool is_guarding = false;
+	bool has_acted_this_turn = false;
+
+	// 単体モディファイア（後方互換）
+	std::vector<StatusModifier> active_modifiers;
+	// 状態異常データベース由来の状態異常一覧
+	std::vector<ActiveStatusEffect> active_status_effects;
+	// 装備アイテム (slot_id -> EquipmentData) ＆ 補助プロファイル一覧
+	std::unordered_map<std::string, godot::Ref<EquipmentData>> equipped_items;
+	std::vector<godot::Ref<StatModifierProfile>> equipment_profiles;
+
+	// パッシブ発動条件評価・自動付与状態・属性耐性クランプ用のコンテキスト（無限再帰防止ガード付き）
+	godot::Ref<ConditionDatabase> condition_db_ctx;
+	godot::Ref<TagConditionDatabase> tag_condition_db_ctx;
+	godot::Ref<StatusEffectDatabase> status_effect_db_ctx;
+	godot::Ref<ElementDatabase> element_db_ctx;
+	godot::Dictionary runtime_flags_ctx;
+	int32_t current_turn_ctx = 1;
+	mutable bool is_evaluating_passive_condition = false;
+	mutable bool is_evaluating_equip_condition = false;
+	mutable bool is_evaluating_auto_status = false;
+
+	// クールタイム管理（個別スキルID用・クールタイムタグ共有用）
+	struct CooldownEntry {
+		int32_t remaining = 0;
+		bool just_set = false;
+	};
+	std::unordered_map<std::string, CooldownEntry> skill_cooldowns;
+	std::unordered_map<std::string, CooldownEntry> tag_cooldowns;
+
+	struct PrioritizedProfile {
+		int32_t priority = 0;
+		godot::Ref<StatModifierProfile> profile;
+	};
+
+	std::vector<PrioritizedProfile> collect_sorted_profiles() const;
+	int32_t compute_leveled_value(int32_t p_base_value, double p_growth_per_level) const;
+	ElementResistanceResult compute_element_resistance_result(
+			const godot::String &p_element_id,
+			bool p_absorb_priority) const;
+	int32_t apply_stat_modifiers(
+			int32_t p_base_value,
+			int32_t p_stat_type,
+			double p_profile_rate_sum,
+			int32_t p_profile_flat_sum,
+			int32_t p_min_value) const;
+	double apply_rate_modifiers(
+			double p_base_rate,
+			int32_t p_stat_type,
+			double p_profile_ratio_sum,
+			double p_profile_flat_sum,
+			double p_min_value,
+			double p_max_value) const;
+
+	template <typename RateFn, typename FlatFn>
+	int32_t compute_prioritized_stat(
+			int32_t p_base_value,
+			int32_t p_stat_type,
+			RateFn &&p_rate_fn,
+			FlatFn &&p_flat_fn,
+			int32_t p_min_value) const {
+		// 性質ごとの計算フェーズへ分離し、適用順序による結果の差異（非可換性）をなくす
+		const std::vector<PrioritizedProfile> sorted = collect_sorted_profiles();
+		std::vector<StatModifierEntry> modifiers;
+		modifiers.reserve(sorted.size() + active_modifiers.size());
+
+		for (const auto &entry : sorted) {
+			if (entry.profile.is_valid()) {
+				modifiers.emplace_back(p_rate_fn(entry.profile), static_cast<double>(p_flat_fn(entry.profile)));
+			}
+		}
+
+		// 単体モディファイア（後方互換）も同一フェーズ規則へ統合
+		for (const auto &mod : active_modifiers) {
+			if (mod.stat_type == p_stat_type && mod.remaining_turns > 0) {
+				if (mod.multiplier != 1.0) {
+					modifiers.push_back(StatModifierEntry::from_multiplier(mod.multiplier));
+				}
+				if (mod.flat_bonus != 0) {
+					modifiers.push_back(StatModifierEntry::from_flat(static_cast<double>(mod.flat_bonus)));
+				}
+			}
+		}
+
+		const StatCalculationResult calc = StatResistanceCalculator::calculate_stat_phases(
+				static_cast<double>(p_base_value),
+				modifiers,
+				static_cast<double>(p_min_value));
+		return std::max(p_min_value, static_cast<int32_t>(std::lround(calc.final_value)));
+	}
+
+	template <typename RatioFn, typename FlatFn>
+	double compute_prioritized_rate(
+			double p_base_rate,
+			int32_t p_stat_type,
+			RatioFn &&p_ratio_fn,
+			FlatFn &&p_flat_fn,
+			double p_min_value,
+			double p_max_value) const {
+		const std::vector<PrioritizedProfile> sorted = collect_sorted_profiles();
+		std::vector<StatModifierEntry> modifiers;
+		modifiers.reserve(sorted.size() + active_modifiers.size());
+
+		for (const auto &entry : sorted) {
+			if (entry.profile.is_valid()) {
+				modifiers.emplace_back(p_ratio_fn(entry.profile), p_flat_fn(entry.profile));
+			}
+		}
+
+		for (const auto &mod : active_modifiers) {
+			if (mod.stat_type == p_stat_type && mod.remaining_turns > 0) {
+				if (mod.multiplier != 1.0) {
+					modifiers.push_back(StatModifierEntry::from_multiplier(mod.multiplier));
+				}
+				if (mod.flat_rate_bonus != 0.0) {
+					modifiers.push_back(StatModifierEntry::from_flat(mod.flat_rate_bonus));
+				}
+			}
+		}
+
+		return StatResistanceCalculator::calculate_stat_phases(
+				p_base_rate,
+				modifiers,
+				p_min_value,
+				p_max_value).final_value;
+	}
+
+	void clamp_resources_to_max(bool p_preserve_overheal = true);
+
+	template <typename Func>
+	void for_each_profile(Func &&p_func) const {
+		const std::vector<PrioritizedProfile> sorted = collect_sorted_profiles();
+		for (const auto &entry : sorted) {
+			if (entry.profile.is_valid()) {
+				p_func(entry.profile);
+			}
+		}
+	}
+
+protected:
+	static void _bind_methods();
+
+public:
+	BattlerState() = default;
+	~BattlerState() override = default;
+
+	void initialize_from_data(const godot::Ref<BattlerData> &p_data, int32_t p_instance_id, int32_t p_team);
+
+	godot::Ref<BattlerData> get_source_data() const;
+	void set_condition_context(
+			const godot::Ref<ConditionDatabase> &p_cond_db,
+			const godot::Ref<TagConditionDatabase> &p_tag_db,
+			int32_t p_current_turn);
+	void set_database_context(
+			const godot::Ref<StatusEffectDatabase> &p_status_db,
+			const godot::Ref<ElementDatabase> &p_element_db);
+	void set_runtime_flags(const godot::Dictionary &p_flags);
+	godot::Dictionary get_runtime_flags() const;
+	void set_current_turn_context(int32_t p_current_turn);
+	bool is_passive_skill_active(const godot::Ref<SkillData> &p_skill) const;
+	bool is_equip_condition_met(const godot::Ref<EquipmentData> &p_equip) const;
+	void prepare_for_battle_start(int32_t p_instance_id);
+	void set_resolved_skills(const godot::TypedArray<SkillData> &p_skills, bool p_refill_resources = true);
+	godot::TypedArray<SkillData> get_skills() const;
+	int32_t get_instance_id() const;
+	int32_t get_team() const;
+	godot::String get_display_name() const;
+
+	// レベル・経験値（経験値は味方側のみ有効）
+	int32_t get_level() const;
+	int32_t get_max_level() const;
+	int32_t get_experience() const;
+	int64_t get_required_exp_for_next_level() const;
+	bool is_ally_character() const;
+	int32_t gain_experience(int32_t p_amount);
+	void restore_runtime_state(int32_t p_level, int32_t p_experience, int32_t p_hp, int32_t p_mp, double p_tp);
+
+	// 現在のリソース値・実効最大値
+	int32_t get_current_hp() const;
+	int32_t get_max_hp() const;
+	int32_t get_current_mp() const;
+	int32_t get_max_mp() const;
+	double get_current_tp() const;
+	int32_t get_max_tp() const;
+
+	// 実効基本ステータス
+	int32_t get_effective_attack() const;
+	int32_t get_effective_defense() const;
+	int32_t get_effective_magic_attack() const;
+	int32_t get_effective_magic_defense() const;
+	int32_t get_effective_agility() const;
+
+	// 実効カスタム能力値 1～5
+	int32_t get_effective_custom_stat_1() const;
+	int32_t get_effective_custom_stat_2() const;
+	int32_t get_effective_custom_stat_3() const;
+	int32_t get_effective_custom_stat_4() const;
+	int32_t get_effective_custom_stat_5() const;
+
+	// 実効物理限定4率
+	double get_effective_hit_rate() const;
+	double get_effective_evasion_rate() const;
+	double get_effective_critical_rate() const;
+	double get_effective_guard_rate() const;
+
+	// 実効攻撃・回復・コスト・チャージ・狙われ度
+	double get_effective_physical_damage_bonus_rate() const;
+	double get_effective_magic_damage_bonus_rate() const;
+	double get_effective_heal_bonus_rate() const;
+	double get_effective_item_effect_rate() const;
+	double get_effective_hp_cost_reduction_rate() const;
+	double get_effective_hp_cost_reduction_rate_for_tags(const godot::PackedStringArray &p_skill_tags) const;
+	double get_effective_mp_cost_reduction_rate() const;
+	double get_effective_mp_cost_reduction_rate_for_tags(const godot::PackedStringArray &p_skill_tags) const;
+	double get_effective_tp_cost_reduction_rate_for_tags(const godot::PackedStringArray &p_skill_tags) const;
+	double get_effective_tp_charge_rate() const;
+	double get_effective_target_weight() const;
+	int32_t get_effective_mp_cost(int32_t p_base_mp_cost) const;
+	int32_t calculate_effective_mp_cost(
+			int32_t p_flat,
+			double p_current_rate,
+			double p_max_rate,
+			int32_t p_min,
+			int32_t p_max,
+			const godot::PackedStringArray &p_skill_tags,
+			bool p_ignore_cost_rate = false) const;
+	double calculate_effective_tp_cost(
+			int32_t p_flat,
+			double p_current_rate,
+			double p_max_rate,
+			double p_min,
+			double p_max,
+			const godot::PackedStringArray &p_skill_tags,
+			bool p_ignore_cost_rate = false) const;
+	int32_t calculate_effective_hp_cost(
+			int32_t p_flat,
+			double p_current_rate,
+			double p_max_rate,
+			int32_t p_min,
+			int32_t p_max,
+			const godot::PackedStringArray &p_skill_tags = godot::PackedStringArray(),
+			bool p_ignore_cost_rate = false) const;
+	int32_t calculate_effective_gold_cost(
+			int32_t p_flat,
+			double p_rate,
+			int32_t p_min,
+			int32_t p_max,
+			int32_t p_current_gold) const;
+	int32_t get_effective_skill_hp_cost(const godot::Ref<SkillData> &p_skill) const;
+	int32_t get_effective_skill_gold_cost(const godot::Ref<SkillData> &p_skill, int32_t p_current_gold) const;
+	int32_t get_effective_skill_mp_cost(const godot::Ref<SkillData> &p_skill) const;
+	double get_effective_skill_tp_cost(const godot::Ref<SkillData> &p_skill) const;
+	double get_stat_value_by_type(int32_t p_stat_type) const;
+	double evaluate_stat_references(const godot::TypedArray<StatReferenceEntry> &p_refs) const;
+
+	// 武器依存HP/MP吸収・攻撃時異常無解除率・自動行動キャンセル率・メタル系・自動付与状態
+	double get_effective_weapon_hp_drain_rate() const;
+	double get_effective_weapon_mp_drain_rate() const;
+	double get_effective_no_status_remove_on_attack_rate() const;
+	double get_effective_auto_action_cancel_rate() const;
+	bool is_metal_body() const;
+	int32_t get_effective_metal_bonus_damage() const;
+	double get_effective_encounter_reduction_rate() const;
+	godot::PackedStringArray get_auto_status_ids_from_passives_and_equipment() const;
+	std::vector<godot::Ref<StatusEffectData>> get_active_auto_status_data_list() const;
+
+	// 装備・EP・武器欄装備可能スロット解放 管理
+	int32_t get_max_ep() const;
+	int32_t get_used_ep() const;
+	int32_t get_remaining_ep() const;
+	godot::PackedStringArray get_unlocked_weapon_slot_ids(const godot::String &p_exclude_slot_id = "") const;
+	bool can_equip(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip) const;
+	bool equip_item(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip);
+	void unequip_slot(const godot::String &p_slot_id);
+	void clear_equipped_items();
+	godot::Dictionary get_equipped_items() const;
+	godot::PackedStringArray get_equipment_granted_skill_ids() const;
+
+	// 行動優先度・連続行動・スキル種別発動回数増加
+	int32_t get_effective_action_priority() const;
+	int32_t get_extra_action_guaranteed_total() const;
+	std::vector<ExtraActionRollSpec> get_extra_action_roll_specs() const;
+	int32_t get_extra_skill_activations(int32_t p_skill_type) const;
+
+	// 被ダメージ軽減・クリティカル無効・状態異常ターン増減
+	double get_effective_physical_damage_reduction_rate() const;
+	double get_effective_magic_damage_reduction_rate() const;
+	double get_effective_critical_nullify_rate() const;
+	int32_t get_effective_inflict_status_turn_bonus() const;
+	int32_t get_effective_receive_status_turn_reduction() const;
+
+	// 反射・武器依存無視
+	double get_effective_physical_damage_reflect_rate() const;
+	double get_effective_magic_damage_reflect_rate() const;
+	bool get_ignore_weapon_evasion() const;
+	bool get_ignore_weapon_guard() const;
+	double get_effective_physical_skill_reflect_rate() const;
+	double get_effective_magic_skill_reflect_rate() const;
+
+	// 属性耐性・属性威力・状態異常耐性・属性弱点影響減少率
+	double get_element_resistance(const godot::String &p_element_id) const;
+	double get_element_resistance_ex(const godot::String &p_element_id, bool p_absorb_priority) const;
+	double get_element_damage_multiplier(const godot::String &p_element_id) const;
+	double get_element_damage_multiplier_ex(const godot::String &p_element_id, bool p_absorb_priority) const;
+	double get_element_power_bonus(const godot::String &p_element_id) const;
+	double get_status_resistance(const godot::String &p_status_id) const;
+	double get_effective_element_weakness_reduction_rate() const;
+
+	// タグ・攻撃時属性/状態・報酬・報酬増加率
+	godot::PackedStringArray get_effective_skill_tags() const;
+	bool has_skill_tag(const godot::String &p_tag) const;
+	godot::PackedStringArray get_equipment_tags() const;
+	bool has_equipment_tag(const godot::String &p_tag) const;
+	godot::PackedStringArray get_attack_element_ids() const;
+	godot::TypedArray<StatusInflictEntry> get_attack_status_inflicts() const;
+	godot::PackedStringArray get_profile_attack_element_ids() const;
+	godot::TypedArray<StatusInflictEntry> get_profile_attack_status_inflicts() const;
+	int32_t get_effective_reward_exp() const;
+	int32_t get_effective_reward_gold() const;
+	double get_effective_exp_gain_bonus_rate() const;
+	double get_effective_gold_gain_bonus_rate() const;
+
+	// 無敵・全滅状態・防御フラグ・回避係数・行動制限
+	bool is_invincible() const;
+	bool is_in_wipe_state() const;
+	bool is_defeated_or_wiped() const;
+	bool is_effective_guarding() const;
+	double get_effective_guard_damage_multiplier() const;
+	int32_t get_effective_evasion_coefficient(int32_t p_damage_type) const;
+	void get_effective_action_restriction(int32_t &r_mode, double &r_chance) const;
+	std::vector<godot::Ref<StatusEffectData>> get_active_status_data_list() const;
+	std::vector<godot::Ref<StatusEffectData>> get_removable_status_data_list() const;
+	godot::String format_status_message(const godot::String &p_template, const godot::String &p_status_name) const;
+
+	// 装備プロファイル（将来拡張用）
+	void add_equipment_profile(const godot::Ref<StatModifierProfile> &p_profile);
+	void clear_equipment_profiles();
+
+	// 状態異常・単体モディファイア・クールタイム管理
+	void add_or_refresh_status_effect(const godot::Ref<StatusEffectData> &p_status, int32_t p_turns, bool p_just_applied = false);
+	bool has_status_effect(const godot::String &p_status_id) const;
+	bool remove_status_effect(const godot::String &p_status_id);
+	bool remove_status_effect_with_name(const godot::String &p_status_id, godot::String &r_removed_name);
+	bool remove_status_effect_with_data(
+			const godot::String &p_status_id,
+			godot::Ref<StatusEffectData> &r_removed_data,
+			godot::String &r_removed_name);
+	void apply_cooldown(const godot::String &p_skill_id, const godot::String &p_cooldown_tag, int32_t p_turns, bool p_just_set = true);
+	int32_t get_action_remaining_cooldown(const godot::String &p_skill_id, const godot::String &p_cooldown_tag) const;
+	int32_t get_skill_remaining_cooldown(const godot::Ref<SkillData> &p_skill) const;
+	bool can_use_skill(const godot::Ref<SkillData> &p_skill) const;
+	void tick_cooldowns_on_turn_end();
+	void add_or_refresh_modifier(const StatusModifier &p_modifier);
+	void apply_modifier(
+			const godot::String &p_id,
+			const godot::String &p_display_name,
+			int32_t p_stat_type,
+			double p_multiplier,
+			int32_t p_flat_bonus,
+			int32_t p_duration,
+			bool p_just_applied = false,
+			double p_flat_rate_bonus = 0.0);
+	bool remove_modifier(const godot::String &p_modifier_id);
+	void clear_modifiers();
+	std::vector<godot::String> tick_modifiers_on_turn_end();
+	std::vector<godot::String> tick_modifiers_on_turn_end_detailed(
+			std::vector<godot::Ref<StatusEffectData>> &r_expired_statuses,
+			std::vector<godot::String> &r_persist_messages);
+	godot::Array get_active_modifiers(bool p_include_hidden = false) const;
+	godot::PackedStringArray remove_statuses_on_map_move();
+	godot::PackedStringArray remove_statuses_on_battle_end();
+
+	// ターン終了時の HP / MP 自動回復（マイナス指定時はダメージ/減少）
+	void apply_turn_end_regeneration(int32_t &r_hp_delta, int32_t &r_mp_delta);
+	void apply_turn_end_regeneration_detailed(
+			int32_t &r_hp_delta,
+			int32_t &r_mp_delta,
+			bool &r_auto_revived,
+			std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses);
+
+	// 被弾時 HP / MP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
+	void apply_on_hit_recovery(
+			int32_t &r_hp_delta,
+			int32_t &r_mp_delta,
+			bool &r_auto_revived,
+			std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses);
+
+	// 状態フラグ
+	bool is_alive() const;
+	bool get_is_guarding() const;
+	void set_is_guarding(bool p_guarding);
+	bool get_has_acted_this_turn() const;
+	void set_has_acted_this_turn(bool p_acted);
+
+	// ステータス変更操作
+	void full_recover();
+	int32_t change_hp_by_event(int32_t p_delta, bool p_allow_knockout);
+	int32_t change_mp_by_event(int32_t p_delta);
+	double change_tp_by_event(double p_delta);
+	godot::Array get_active_status_effects_for_save() const;
+	int32_t apply_damage(int32_t p_amount);
+	int32_t apply_damage_detailed(
+			int32_t p_amount,
+			bool &r_auto_revived,
+			std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses);
+	void force_knockout(
+			bool &r_auto_revived,
+			std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses);
+	int32_t apply_heal(int32_t p_amount);
+	int32_t apply_heal_ex(int32_t p_amount, bool p_allow_overheal);
+	int32_t revive(int32_t p_hp_amount);
+	int32_t apply_mp_change(int32_t p_delta);
+	int32_t apply_mp_change_ex(int32_t p_delta, bool p_allow_overheal);
+	double apply_tp_change(double p_delta);
+	double apply_tp_change_ex(double p_delta, bool p_allow_overheal);
+	bool can_pay_cost(int32_t p_mp_cost, double p_tp_cost) const;
+	int32_t consume_hp(int32_t p_amount);
+	int32_t consume_mp(int32_t p_amount);
+	double consume_tp(double p_amount);
+	double add_tp(double p_amount);
+
+	// ATB ゲージ操作
+	double get_atb_gauge() const;
+	double get_atb_ratio() const;
+	bool is_atb_ready() const;
+	void advance_atb(double p_delta, double p_speed_scale);
+	void reset_atb();
+
+	// UI 同期スナップショット
+	godot::Dictionary to_snapshot_dictionary() const;
+};
+
+} // namespace hrpg
+
+#endif // HRPG_BATTLER_STATE_H

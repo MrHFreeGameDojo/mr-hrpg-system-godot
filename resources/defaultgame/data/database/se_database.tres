@@ -1,0 +1,24 @@
+[gd_resource type="AudioDatabase" format=3]
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_0reif"]
+audio_id = "se_cursor001"
+display_name = "カーソル"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System26.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_wbhwc"]
+audio_id = "se_decision001"
+display_name = "決定"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System24.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_xt6xv"]
+audio_id = "se_cancel03"
+display_name = "キャンセル"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System10.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_r6a2s"]
+audio_id = "se_buzzer001"
+display_name = "ブザー"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System36.ogg"
+
+[resource]
+entries = Array[AudioEntryData]([SubResource("AudioEntryData_0reif"), SubResource("AudioEntryData_wbhwc"), SubResource("AudioEntryData_xt6xv"), SubResource("AudioEntryData_r6a2s")])

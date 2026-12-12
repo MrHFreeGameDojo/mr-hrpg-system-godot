@@ -1,0 +1,224 @@
+#ifndef HRPG_BATTLE_MANAGER_H
+#define HRPG_BATTLE_MANAGER_H
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_float64_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+
+#include "battle_action.h"
+#include "battle_calculator.h"
+#include "battle_timeline.h"
+#include "battle_types.h"
+#include "battler_data.h"
+#include "battler_database.h"
+#include "battler_state.h"
+#include "condition_database.h"
+#include "element_database.h"
+#include "enemy_troop_database.h"
+#include "equipment_database.h"
+#include "game_system_database.h"
+#include "skill_database.h"
+#include "status_effect_database.h"
+
+namespace hrpg {
+
+// 戦闘全体のステートマシンおよび進行を統括する Node クラス。
+// ターン制 / ATB を battle_mode プロパティで切り替え可能とし、
+// 画面表示・入力UI・アニメーション演出とは Signal / メソッド経由で疎結合に連携する。
+class BattleManager : public godot::Node {
+	GDCLASS(BattleManager, godot::Node)
+
+private:
+	int32_t battle_mode = BATTLE_MODE_TURN_BASED;
+	int32_t current_state = BATTLE_STATE_IDLE;
+	int32_t turn_number = 0;
+
+	double atb_speed_scale = 1.0;
+	bool atb_wait_during_input = true;
+	bool auto_finish_presentation = false;
+	bool can_escape = true;
+	bool is_test_battle = false;
+
+	// パーティ所持金・所持アイテム・ランタイムフラグ連携（味方スキル消費・フラグ条件評価用）
+	bool enforce_party_resources = false;
+	int32_t party_gold = 0;
+	godot::Dictionary party_inventory;
+	godot::Dictionary runtime_flags;
+
+	// アクティブなかばう効果
+	struct ActiveCoverEffect {
+		int32_t protector_id = -1;
+		int32_t protected_id = -1;
+		int32_t remaining_turns = 1;
+		bool just_applied = false;
+		godot::String hp_condition_id;
+		double min_hp_rate = 0.0;
+		int32_t damage_reduction = 0;
+	};
+	std::vector<ActiveCoverEffect> active_covers;
+
+	godot::Ref<SkillDatabase> skill_database;
+	godot::Ref<BattlerDatabase> battler_database;
+	godot::Ref<ElementDatabase> element_database;
+	godot::Ref<StatusEffectDatabase> status_effect_database;
+	godot::Ref<GameSystemDatabase> game_system_database;
+	godot::Ref<ConditionDatabase> condition_database;
+	godot::Ref<TagConditionDatabase> tag_condition_database;
+	godot::Ref<EquipmentDatabase> equipment_database;
+	godot::Ref<EquipmentSlotDatabase> equipment_slot_database;
+	godot::Ref<EnemyTroopDatabase> enemy_troop_database;
+
+	std::vector<godot::Ref<BattlerState>> battlers;
+	std::unique_ptr<IBattleTimeline> timeline;
+	BattleCalculator calculator;
+
+	int32_t active_actor_id = -1;
+	int32_t remaining_actions_for_actor = 0;
+	int32_t pending_restricted_mode = ACTION_RESTRICTION_NONE;
+	godot::Ref<BattleAction> pending_action;
+
+	void change_state(int32_t p_new_state);
+	void rebuild_timeline();
+	godot::TypedArray<SkillData> resolve_skills_for_battler(
+			const godot::Ref<BattlerData> &p_data,
+			int32_t p_level = 1,
+			const godot::PackedStringArray &p_extra_skill_ids = godot::PackedStringArray()) const;
+	void apply_initial_equipment_and_auto_statuses(const godot::Ref<BattlerState> &p_state, const godot::Ref<BattlerData> &p_data);
+	void apply_battle_start_statuses_and_cooldowns(const godot::Ref<BattlerState> &p_state);
+	void apply_battle_end_status_removals();
+	godot::String apply_cover_effect_from_action(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action,
+			const std::vector<godot::Ref<BattlerState>> &p_targets);
+	godot::Ref<BattlerState> resolve_cover_for_target(
+			const godot::Ref<BattlerState> &p_orig_target,
+			int32_t &r_damage_reduction) const;
+	void tick_covers_on_actor_turn_end(int32_t p_actor_id);
+	godot::Ref<BattlerState> find_battler_internal(int32_t p_battler_id) const;
+	int32_t resolve_effective_scope(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action,
+			bool &r_aoe_expanded) const;
+	std::vector<godot::Ref<BattlerState>> resolve_targets(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action,
+			int32_t p_effective_scope) const;
+	bool try_begin_restricted_action(const godot::Ref<BattlerState> &p_actor);
+
+	void handle_turn_start();
+	void handle_timeline_tick(double p_delta);
+	void handle_wait_for_command(double p_delta);
+	void handle_execute_action();
+	void handle_check_battle_end();
+
+	void emit_atb_update();
+	godot::Dictionary convert_execution_result_to_dict(const ActionExecutionResult &p_result) const;
+	bool has_alive_battler_in_team(int32_t p_team) const;
+
+protected:
+	static void _bind_methods();
+
+public:
+	BattleManager();
+	~BattleManager() override = default;
+
+	void _process(double p_delta) override;
+
+	// 設定プロパティ
+	void set_battle_mode(int32_t p_mode);
+	int32_t get_battle_mode() const;
+
+	void set_atb_speed_scale(double p_scale);
+	double get_atb_speed_scale() const;
+
+	void set_atb_wait_during_input(bool p_wait);
+	bool get_atb_wait_during_input() const;
+
+	void set_auto_finish_presentation(bool p_auto);
+	bool get_auto_finish_presentation() const;
+
+	void set_can_escape(bool p_can_escape);
+	bool get_can_escape() const;
+
+	void set_is_test_battle(bool p_is_test);
+	bool get_is_test_battle() const;
+
+	void set_party_resources(int32_t p_gold, const godot::Dictionary &p_inventory, bool p_enforce = true);
+	int32_t get_party_gold() const;
+	godot::Dictionary get_party_inventory() const;
+	void clear_party_resources();
+
+	void set_runtime_flags(const godot::Dictionary &p_flags);
+	godot::Dictionary get_runtime_flags() const;
+	godot::Array get_active_covers() const;
+
+	void set_skill_database(const godot::Ref<SkillDatabase> &p_db);
+	godot::Ref<SkillDatabase> get_skill_database() const;
+
+	void set_battler_database(const godot::Ref<BattlerDatabase> &p_db);
+	godot::Ref<BattlerDatabase> get_battler_database() const;
+
+	void set_element_database(const godot::Ref<ElementDatabase> &p_db);
+	godot::Ref<ElementDatabase> get_element_database() const;
+
+	void set_status_effect_database(const godot::Ref<StatusEffectDatabase> &p_db);
+	godot::Ref<StatusEffectDatabase> get_status_effect_database() const;
+
+	void set_game_system_database(const godot::Ref<GameSystemDatabase> &p_db);
+	godot::Ref<GameSystemDatabase> get_game_system_database() const;
+	void set_condition_database(const godot::Ref<ConditionDatabase> &p_db);
+	godot::Ref<ConditionDatabase> get_condition_database() const;
+	void set_tag_condition_database(const godot::Ref<TagConditionDatabase> &p_db);
+	godot::Ref<TagConditionDatabase> get_tag_condition_database() const;
+	void set_equipment_database(const godot::Ref<EquipmentDatabase> &p_db);
+	godot::Ref<EquipmentDatabase> get_equipment_database() const;
+	void set_equipment_slot_database(const godot::Ref<EquipmentSlotDatabase> &p_db);
+	godot::Ref<EquipmentSlotDatabase> get_equipment_slot_database() const;
+	void set_enemy_troop_database(const godot::Ref<EnemyTroopDatabase> &p_db);
+	godot::Ref<EnemyTroopDatabase> get_enemy_troop_database() const;
+	void apply_game_system_settings();
+	bool is_skill_visible_for_battler(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const;
+	bool can_battler_use_skill(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const;
+
+	// 乱数シード設定（テスト・リプレイ用）
+	void set_random_seed(int32_t p_seed);
+
+	// 戦闘ライフサイクル操作
+	void start_battle(
+			const godot::TypedArray<BattlerData> &p_party,
+			const godot::TypedArray<BattlerData> &p_enemies);
+	void start_battle_by_ids(
+			const godot::PackedStringArray &p_party_ids,
+			const godot::PackedStringArray &p_enemy_ids);
+	void start_battle_with_party_states(
+			const godot::TypedArray<BattlerState> &p_party_states,
+			const godot::TypedArray<BattlerData> &p_enemies);
+	void reset_battle();
+
+	// 行動入力・逃走・演出完了通知（Godot/GDScript 側から呼び出す）
+	bool submit_action(const godot::Ref<BattleAction> &p_action);
+	bool attempt_escape(int32_t p_actor_id = -1);
+	void notify_presentation_finished();
+
+	// 状態照会API（UI同期用）
+	int32_t get_current_state() const;
+	int32_t get_turn_number() const;
+	int32_t get_active_actor_id() const;
+	godot::Ref<BattlerState> get_battler_state(int32_t p_battler_id) const;
+	godot::TypedArray<BattlerState> get_all_battler_states() const;
+	godot::PackedInt32Array get_alive_battler_ids(int32_t p_team) const;
+	godot::PackedInt32Array get_timeline_preview() const;
+};
+
+} // namespace hrpg
+
+#endif // HRPG_BATTLE_MANAGER_H

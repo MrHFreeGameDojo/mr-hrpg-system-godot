@@ -1,0 +1,18 @@
+[gd_resource type="IntVarNameDatabase" format=3]
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_1"]
+display_name = "汎用通常変数1"
+description = "テスト用汎用通常変数"
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_2"]
+key_id = "talk_count"
+display_name = "会話回数"
+description = "プロトタイプマップの変数テストイベントで使用"
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_3"]
+key_id = "quest_progress"
+display_name = "クエスト進行度"
+description = "サンプルイベント用通常変数"
+
+[resource]
+entries = Array[NamedKeyData]([SubResource("NamedKeyData_1"), SubResource("NamedKeyData_2"), SubResource("NamedKeyData_3")])

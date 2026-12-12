@@ -1,0 +1,484 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/map/map_editor_scene.gd" id="1_editor"]
+[ext_resource type="Script" path="res://scripts/map/tileset_palette_control.gd" id="2_palette"]
+[ext_resource type="Script" path="res://scripts/map/map_view_node.gd" id="3_mapview"]
+[ext_resource type="Script" path="res://scripts/map/map_editor_overlay_node.gd" id="4_overlay"]
+
+[node name="MapEditorScene" type="Control"]
+clip_contents = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_editor")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.1, 0.15, 1)
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="RootVBox" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderBar" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "マップ・タイル通行エディター"
+
+[node name="StatusLabel" type="Label" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "準備完了"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="ScanRefButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+tooltip_text = "データ内の「rtp/notprodact」参照を検索して一覧表示します"
+text = "参照検索"
+
+[node name="SaveButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+text = "保存 (Ctrl+S)"
+
+[node name="TestButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+text = "保存してマップテスト"
+
+[node name="BackButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+text = "タイトルへ戻る"
+
+[node name="MainHBox" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="LeftPanel" type="PanelContainer" parent="MarginContainer/RootVBox/MainHBox"]
+custom_minimum_size = Vector2(315, 0)
+layout_mode = 2
+
+[node name="LeftVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ModeGrid" type="HFlowContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="Layer1Btn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/ModeGrid"]
+layout_mode = 2
+toggle_mode = true
+text = "レイヤー1"
+
+[node name="Layer2Btn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/ModeGrid"]
+layout_mode = 2
+toggle_mode = true
+text = "レイヤー2"
+
+[node name="Layer3Btn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/ModeGrid"]
+layout_mode = 2
+toggle_mode = true
+text = "レイヤー3"
+
+[node name="PassBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/ModeGrid"]
+layout_mode = 2
+toggle_mode = true
+text = "通行(○/✕/☆)"
+
+[node name="EntityBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/ModeGrid"]
+layout_mode = 2
+toggle_mode = true
+text = "キャラ/イベント"
+
+[node name="TileToolsBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="TilesetSourceBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TilesetHeaderRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TilesetSourceLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "タイルセット画像:"
+
+[node name="TilesetBrowseBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetHeaderRow"]
+layout_mode = 2
+text = "画像選択..."
+
+[node name="TilesetImageOpt" type="OptionButton" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox"]
+layout_mode = 2
+clip_text = true
+
+[node name="TilesetPathRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TilesetPathEdit" type="LineEdit" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetPathRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "タイルセット画像パス (res:// / user://)"
+
+[node name="TilesetApplyBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetPathRow"]
+layout_mode = 2
+text = "適用"
+
+[node name="TilesetSpecRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TileSizeLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetSpecRow"]
+layout_mode = 2
+text = "サイズ:"
+
+[node name="TileSizeSpin" type="SpinBox" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetSpecRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 8.0
+max_value = 128.0
+value = 32.0
+
+[node name="TilesetColsLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetSpecRow"]
+layout_mode = 2
+text = "列:"
+
+[node name="TilesetColsSpin" type="SpinBox" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetSpecRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 64.0
+value = 8.0
+
+[node name="TilesetSep" type="HSeparator" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox"]
+layout_mode = 2
+
+[node name="DrawToolRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="PencilBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/DrawToolRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+button_pressed = true
+tooltip_text = "クリック・ドラッグで1マスずつ描画します"
+text = "鉛筆"
+
+[node name="RectBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/DrawToolRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+tooltip_text = "ドラッグした範囲を四角形で塗りつぶします"
+text = "四角形"
+
+[node name="FillBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/DrawToolRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+tooltip_text = "クリックした位置とつながっている同じタイルを一括で塗りつぶします"
+text = "塗りつぶし"
+
+[node name="ToolRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EraserBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/ToolRow"]
+layout_mode = 2
+toggle_mode = true
+text = "消しゴム"
+
+[node name="DimOtherCheck" type="CheckBox" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/ToolRow"]
+layout_mode = 2
+text = "他レイヤー半透明"
+
+[node name="PassHintLabel" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "選択中タイル"
+autowrap_mode = 3
+
+[node name="PassQuickRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="AllowBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/PassQuickRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "○ 通行可"
+
+[node name="BlockBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/PassQuickRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "✕ 不可"
+
+[node name="OverBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/PassQuickRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "☆ 上層"
+
+[node name="CounterQuickRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="CounterToggleBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/CounterQuickRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+tooltip_text = "選択中のマップチップにカウンター属性(◆)を設定します（通行不可のとき1マス先のイベントに話しかけられます）"
+text = "◆ カウンター属性"
+
+[node name="CounterClickModeBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/CounterQuickRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+tooltip_text = "ONにするとパレット左クリックでカウンター属性(◆)を切り替えます（右クリックでも切替可能）"
+text = "クリック: ◆切替"
+
+[node name="PaletteScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="TilesetPalette" type="Control" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/PaletteScroll"]
+layout_mode = 2
+script = ExtResource("2_palette")
+
+[node name="EntityToolsScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="EntityVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="PlaceTargetLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "マップクリック時の配置対象:"
+
+[node name="PlaceTargetOpt" type="OptionButton" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+
+[node name="PlayerChipLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "プレイヤーキャラチップ:"
+
+[node name="PlayerChipOpt" type="OptionButton" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+clip_text = true
+
+[node name="ChipActionRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RefreshChipsBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/ChipActionRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "rtp/notprodact と <ゲームフォルダ名>/graphics/charachip を再スキャンします"
+text = "一覧更新"
+
+[node name="ImportChipBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/ChipActionRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "画像を選択して現在のゲームフォルダ (graphics/charachip) へ追加します"
+text = "画像追加..."
+
+[node name="HSeparator" type="HSeparator" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+
+[node name="EventListLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "イベント一覧:"
+
+[node name="EventList" type="ItemList" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+
+[node name="EventBtnRow" type="HBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="AddEventBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/EventBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "+ イベント追加"
+
+[node name="DelEventBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/EventBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "削除"
+
+[node name="EvNameLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "イベント名:"
+
+[node name="EvNameEdit" type="LineEdit" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+
+[node name="EvPosLabel" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "位置: -"
+
+[node name="EvChipLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "キャラチップ:"
+
+[node name="EvChipOpt" type="OptionButton" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+clip_text = true
+
+[node name="EvDirLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "初期向き:"
+
+[node name="EvDirOpt" type="OptionButton" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+
+[node name="EvMoveLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "移動タイプ:"
+
+[node name="EvMoveOpt" type="OptionButton" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+
+[node name="EvThroughCheck" type="CheckBox" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "すり抜け可能にする"
+
+[node name="EvMsgLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+layout_mode = 2
+text = "調べた時のメッセージ:"
+
+[node name="EvMsgEdit" type="TextEdit" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+
+[node name="RightVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="CanvasToolBar" type="HFlowContainer" parent="MarginContainer/RootVBox/MainHBox/RightVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="MapNameEdit" type="LineEdit" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar"]
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+placeholder_text = "マップ名"
+
+[node name="MapTilesetLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar"]
+layout_mode = 2
+text = "タイルセット:"
+
+[node name="MapTilesetOpt" type="OptionButton" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar"]
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+clip_text = true
+
+[node name="OpenTilesetDbBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar"]
+layout_mode = 2
+tooltip_text = "タイルセット専用データベース（複数タイルセット・ベース画像・オートタイル -8〜-79）を編集します"
+text = "タイルセットDB..."
+
+[node name="CanvasToolBar2" type="HFlowContainer" parent="MarginContainer/RootVBox/MainHBox/RightVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="WidthLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+text = "幅:"
+
+[node name="WidthSpin" type="SpinBox" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+min_value = 5.0
+max_value = 100.0
+value = 22.0
+
+[node name="HeightLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+text = "高さ:"
+
+[node name="HeightSpin" type="SpinBox" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+min_value = 5.0
+max_value = 100.0
+value = 16.0
+
+[node name="ResizeBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+text = "サイズ適用"
+
+[node name="ZoomBtn" type="Button" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+text = "ズーム: 150%"
+
+[node name="PassOverlayCheck" type="CheckBox" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+text = "通行記号表示"
+
+[node name="PanModeCheck" type="CheckBox" parent="MarginContainer/RootVBox/MainHBox/RightVBox/CanvasToolBar2"]
+layout_mode = 2
+text = "カメラ移動"
+
+[node name="ViewportPanel" type="PanelContainer" parent="MarginContainer/RootVBox/MainHBox/RightVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="MarginContainer/RootVBox/MainHBox/RightVBox/ViewportPanel"]
+layout_mode = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="MarginContainer/RootVBox/MainHBox/RightVBox/ViewportPanel/SubViewportContainer"]
+handle_input_locally = false
+size = Vector2i(900, 560)
+render_target_update_mode = 4
+
+[node name="MapViewNode" type="Node2D" parent="MarginContainer/RootVBox/MainHBox/RightVBox/ViewportPanel/SubViewportContainer/SubViewport"]
+script = ExtResource("3_mapview")
+
+[node name="EditorOverlay" type="Node2D" parent="MarginContainer/RootVBox/MainHBox/RightVBox/ViewportPanel/SubViewportContainer/SubViewport"]
+z_index = 20
+script = ExtResource("4_overlay")
+
+[node name="Camera2D" type="Camera2D" parent="MarginContainer/RootVBox/MainHBox/RightVBox/ViewportPanel/SubViewportContainer/SubViewport"]
+zoom = Vector2(1.5, 1.5)

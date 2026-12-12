@@ -1,0 +1,269 @@
+[gd_resource type="BattlerDatabase" format=3]
+
+[sub_resource type="SkillLearnEntry" id="Learn_power_slash"]
+skill_id = "power_slash"
+
+[sub_resource type="SkillLearnEntry" id="Learn_flame_slash"]
+skill_id = "flame_slash"
+learn_level = 2
+
+[sub_resource type="SkillLearnEntry" id="Learn_armor_break"]
+skill_id = "armor_break"
+
+[sub_resource type="SkillLearnEntry" id="Learn_battle_cry"]
+skill_id = "battle_cry"
+
+[sub_resource type="SkillLearnEntry" id="Learn_item_potion"]
+skill_id = "item_potion"
+
+[sub_resource type="SkillLearnEntry" id="Learn_passive_warrior"]
+skill_id = "passive_warrior_spirit"
+
+[sub_resource type="BattlerData" id="BattlerData_hero_warrior"]
+battler_id = "hero_warrior"
+display_name = "ヤスロ"
+is_ally = true
+walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Yasuro.png"
+level = 3
+initial_level = 3
+exp_coeff_a = 8.0
+exp_coeff_b = 12.0
+exp_coeff_c = 10.0
+max_hp = 160
+max_mp = 36
+initial_tp = 10
+attack = 24
+defense = 16
+magic_attack = 10
+agility = 12
+custom_stat_1 = 10
+custom_stat_2 = 5
+max_hp_growth = 14.5
+max_mp_growth = 2.5
+attack_growth = 2.4
+defense_growth = 1.8
+magic_attack_growth = 0.8
+magic_defense_growth = 1.0
+agility_growth = 1.2
+custom_stat_1_growth = 0.5
+custom_stat_2_growth = 0.25
+evasion_rate = 0.08
+critical_rate = 0.12
+guard_rate = 0.15
+physical_damage_bonus_rate = 0.1
+item_effect_rate = 1.1
+tp_charge_rate = 1.2
+skill_tags = PackedStringArray("physical", "weapon")
+equipment_tags = PackedStringArray("sword", "shield", "heavy_armor")
+attack_element_ids = PackedStringArray("slash")
+element_resistances = {
+"fire": 0.2,
+"slash": 0.15
+}
+base_ep = 12
+ep_growth = 1.5
+initial_equipment = {
+"body": "armor_knight_mail",
+"left_hand": "armor_iron_shield",
+"right_hand": "weapon_iron_sword"
+}
+learnable_skills = Array[SkillLearnEntry]([SubResource("Learn_power_slash"), SubResource("Learn_flame_slash"), SubResource("Learn_armor_break"), SubResource("Learn_battle_cry"), SubResource("Learn_item_potion"), SubResource("Learn_passive_warrior")])
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h83ah"]
+skill_id = "fireball"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_uf5fc"]
+skill_id = "heal"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_kkf1o"]
+skill_id = "revive_light"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_2umsx"]
+skill_id = "haste"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_558j1"]
+skill_id = "reflect_barrier"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_ixqi7"]
+skill_id = "item_potion"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_vx0nr"]
+skill_id = "skill_fullburst"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_nbvmv"]
+skill_id = "skill_selfburst"
+
+[sub_resource type="BattlerData" id="BattlerData_hero_mage"]
+battler_id = "hero_mage"
+display_name = "シロふくろう"
+is_ally = true
+walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_WhiteOwl.png"
+level = 3
+initial_level = 3
+exp_coeff_a = 8.0
+exp_coeff_b = 12.0
+exp_coeff_c = 10.0
+max_hp = 105
+max_mp = 78
+attack = 9
+defense = 9
+magic_attack = 26
+magic_defense = 18
+agility = 15
+custom_stat_2 = 12
+custom_stat_3 = 8
+max_hp_growth = 8.5
+max_mp_growth = 6.2
+attack_growth = 0.6
+defense_growth = 0.9
+magic_attack_growth = 3.1
+magic_defense_growth = 2.2
+agility_growth = 1.5
+custom_stat_2_growth = 0.8
+custom_stat_3_growth = 0.4
+hit_rate = 0.9
+evasion_rate = 0.1
+magic_damage_bonus_rate = 0.15
+heal_bonus_rate = 0.2
+item_effect_rate = 1.25
+mp_cost_reduction_rate = 0.2
+skill_tags = PackedStringArray("magic", "spell", "heal")
+equipment_tags = PackedStringArray("staff", "robe", "accessory")
+element_resistances = {
+"fire": 0.3,
+"holy": -0.30000000000000004,
+"ice": 0.3,
+"thunder": 0.2999999999999998
+}
+element_power_bonuses = {
+"fire": 0.15
+}
+initial_equipment = {
+"body": "armor_mage_robe",
+"right_hand": "weapon_magic_staff"
+}
+learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h83ah"), SubResource("SkillLearnEntry_uf5fc"), SubResource("SkillLearnEntry_kkf1o"), SubResource("SkillLearnEntry_2umsx"), SubResource("SkillLearnEntry_558j1"), SubResource("SkillLearnEntry_ixqi7"), SubResource("SkillLearnEntry_vx0nr"), SubResource("SkillLearnEntry_nbvmv")])
+
+[sub_resource type="StatusInflictEntry" id="Inflict_goblin_poison"]
+status_id = "debuff_poison"
+chance = 0.25
+
+[sub_resource type="BattlerData" id="BattlerData_enemy_goblin"]
+battler_id = "enemy_goblin"
+display_name = "グリーンブロッカ"
+level = 2
+reward_exp = 8
+reward_exp_coeff_a = 0.5
+reward_exp_coeff_b = 0.75
+reward_gold = 6
+reward_gold_coeff_a = 0.3
+reward_gold_coeff_b = 0.45
+max_mp = 20
+attack = 18
+defense = 9
+magic_attack = 8
+magic_defense = 8
+agility = 15
+custom_stat_1 = 3
+max_hp_growth = 10.5
+max_mp_growth = 1.5
+attack_growth = 1.8
+defense_growth = 1.1
+agility_growth = 1.3
+hit_rate = 0.9
+evasion_rate = 0.15
+critical_rate = 0.1
+skill_tags = PackedStringArray("physical")
+attack_element_ids = PackedStringArray("slash")
+attack_status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_goblin_poison")])
+element_resistances = {
+"dark": 0.3,
+"fire": -0.5,
+"holy": -0.3
+}
+skill_ids = PackedStringArray("power_slash", "poison_blade")
+
+[sub_resource type="BattlerData" id="BattlerData_enemy_orc"]
+battler_id = "enemy_orc"
+display_name = "ソードブロッカ"
+level = 4
+reward_exp = 8
+reward_exp_coeff_a = 0.5
+reward_exp_coeff_b = 0.75
+reward_gold = 6
+reward_gold_coeff_a = 0.3
+reward_gold_coeff_b = 0.45
+max_hp = 180
+attack = 22
+defense = 14
+magic_attack = 9
+agility = 9
+custom_stat_1 = 15
+max_hp_growth = 16.5
+max_mp_growth = 2.0
+attack_growth = 2.2
+defense_growth = 1.6
+magic_defense_growth = 0.8
+agility_growth = 0.7
+hit_rate = 0.85
+evasion_rate = 0.03
+critical_rate = 0.08
+guard_rate = 0.2
+physical_damage_bonus_rate = 0.1
+tp_charge_rate = 1.1
+skill_tags = PackedStringArray("physical", "weapon")
+attack_element_ids = PackedStringArray("slash")
+element_resistances = {
+"fire": -0.25,
+"slash": 0.25,
+"thunder": -0.4
+}
+status_resistances = {
+"debuff_poison": 0.3
+}
+skill_ids = PackedStringArray("armor_break")
+
+[sub_resource type="BattlerData" id="BattlerData_vx0nr"]
+battler_id = "enemy_darkdevil"
+display_name = "ダークデビル総統"
+level = 50
+reward_exp = 0
+reward_gold = 0
+max_hp = 2000
+max_mp = 100
+attack = 25
+defense = 20
+magic_attack = 15
+magic_defense = 15
+agility = 20
+max_hp_growth = 200.0
+max_mp_growth = 10.0
+attack_growth = 2.5
+defense_growth = 2.0
+magic_attack_growth = 1.5
+magic_defense_growth = 1.5
+agility_growth = 2.0
+mp_cost_reduction_rate = 1.0
+extra_action_guaranteed = 1
+skill_ids = PackedStringArray("fireball")
+
+[sub_resource type="BattlerData" id="BattlerData_nbvmv"]
+battler_id = "enemy_sandbag"
+display_name = "サンドバッグ君"
+reward_exp = 0
+reward_gold = 0
+max_hp = 999999
+max_mp = 99999
+attack = 0
+defense = 0
+magic_attack = 0
+magic_defense = 0
+agility = 15
+agility_growth = 1.3
+hit_rate = 0.0
+evasion_rate = 0.0
+critical_rate = 0.0
+guard_rate = 0.0
+
+[resource]
+battlers = Array[BattlerData]([SubResource("BattlerData_hero_warrior"), SubResource("BattlerData_hero_mage"), SubResource("BattlerData_enemy_goblin"), SubResource("BattlerData_enemy_orc"), SubResource("BattlerData_vx0nr"), SubResource("BattlerData_nbvmv")])

@@ -1,0 +1,703 @@
+[gd_resource type="Resource" script_class="MapData" format=3]
+
+[ext_resource type="Script" path="res://scripts/map/map_event_data.gd" id="1_h23nf"]
+[ext_resource type="Script" path="res://scripts/map/map_event_page_data.gd" id="2_2joac"]
+[ext_resource type="Script" path="res://scripts/map/map_data.gd" id="2_8uj7l"]
+
+[sub_resource type="Resource" id="Resource_8uj7l"]
+script = ExtResource("2_2joac")
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_People_Cat_M.png"
+commands = [{
+"speaker": "案内ネコ",
+"text": "「ここはマッププロトタイプです！
+　屋根の下を歩くとキャラが隠れ、✕の壁や池は通れません。
+　現在の所持金は \\G G です。イベントコマンドを試しますか？",
+"type": "show_text"
+}, {
+"cancel_type": 5,
+"choices": [{
+"commands": [{
+"allow_fast_forward": true,
+"speed": 52.0,
+"text": "ここはイベントコマンド「文章のスクロール表示」の
+テスト画面です。
+
+決定キー（Enter / Space）やクリック長押しで早送り、
+Escキーでスキップができます。
+
+マップエディターから自由に編集できます。",
+"title": "MrHRPG System 冒険の書",
+"type": "scroll_text"
+}],
+"label": "文章のスクロール表示を見る"
+}, {
+"commands": [{
+"const_value": 1,
+"operand_type": "const",
+"operation": "add",
+"type": "set_int_var",
+"var_key": "talk_count"
+}, {
+"const_value": 0.25,
+"operand_type": "const",
+"operation": "add",
+"type": "set_float_var",
+"var_key": "rate"
+}, {
+"const_value": "初回",
+"operand_type": "const",
+"operation": "set",
+"type": "set_string_var",
+"var_key": "status"
+}, {
+"condition_type": "flag",
+"else_commands": [{
+"flag_key": "cat_greeted",
+"operation": "on",
+"type": "set_flag"
+}, {
+"speaker": "案内ネコ",
+"text": "条件分岐[フラグOFF]: 初回なのでフラグをONにしました！
+回数=\\V[talk_count] / 小数=\\F[rate] / 状態=\\S[status]",
+"type": "show_text"
+}],
+"expected_flag": true,
+"flag_key": "cat_greeted",
+"then_commands": [{
+"const_value": "常連",
+"operand_type": "const",
+"operation": "set",
+"type": "set_string_var",
+"var_key": "status"
+}, {
+"speaker": "案内ネコ",
+"text": "条件分岐[フラグON]: 再び話しかけましたね！
+回数=\\V[talk_count] / 小数=\\F[rate] / 状態=\\S[status] / フラグ=\\B[cat_greeted]",
+"type": "show_text"
+}],
+"type": "conditional_branch"
+}],
+"label": "フラグ・各種変数・条件分岐をテスト"
+}, {
+"commands": [{
+"type": "open_menu"
+}, {
+"speaker": "案内ネコ",
+"text": "メニューを閉じてイベントへ戻ってきました！",
+"type": "show_text"
+}],
+"label": "メニューを呼び出す"
+}, {
+"commands": [{
+"speaker": "案内ネコ",
+"text": "ゲーム側のタイトル画面へ戻ります（未セーブ状態は破棄・再生成されます）。",
+"type": "show_text"
+}, {
+"type": "return_to_title"
+}],
+"label": "ゲーム側のタイトル画面へ戻る"
+}, {
+"commands": [{
+"direction": 2,
+"fade_type": 0,
+"map_id": "",
+"target_x": 22,
+"target_y": 14,
+"type": "transfer_player"
+}],
+"label": "場所移動する"
+}, {
+"commands": [],
+"label": "閉じる"
+}],
+"prompt": "実行したいテストコマンドを選んでください：",
+"type": "show_choices"
+}]
+
+[sub_resource type="Resource" id="Resource_2joac"]
+script = ExtResource("1_h23nf")
+event_id = "ev_cat"
+event_name = "案内ネコ"
+grid_pos = Vector2i(6, 6)
+commands = [{
+"speaker": "案内ネコ",
+"text": "「ここはマッププロトタイプです！
+　屋根の下を歩くとキャラが隠れ、✕の壁や池は通れません。
+　現在の所持金は \\G G です。イベントコマンドを試しますか？",
+"type": "show_text"
+}, {
+"cancel_type": 5,
+"choices": [{
+"commands": [{
+"allow_fast_forward": true,
+"speed": 52.0,
+"text": "ここはイベントコマンド「文章のスクロール表示」の
+テスト画面です。
+
+決定キー（Enter / Space）やクリック長押しで早送り、
+Escキーでスキップができます。
+
+マップエディターから自由に編集できます。",
+"title": "MrHRPG System 冒険の書",
+"type": "scroll_text"
+}],
+"label": "文章のスクロール表示を見る"
+}, {
+"commands": [{
+"const_value": 1,
+"operand_type": "const",
+"operation": "add",
+"type": "set_int_var",
+"var_key": "talk_count"
+}, {
+"const_value": 0.25,
+"operand_type": "const",
+"operation": "add",
+"type": "set_float_var",
+"var_key": "rate"
+}, {
+"const_value": "初回",
+"operand_type": "const",
+"operation": "set",
+"type": "set_string_var",
+"var_key": "status"
+}, {
+"condition_type": "flag",
+"else_commands": [{
+"flag_key": "cat_greeted",
+"operation": "on",
+"type": "set_flag"
+}, {
+"speaker": "案内ネコ",
+"text": "条件分岐[フラグOFF]: 初回なのでフラグをONにしました！
+回数=\\V[talk_count] / 小数=\\F[rate] / 状態=\\S[status]",
+"type": "show_text"
+}],
+"expected_flag": true,
+"flag_key": "cat_greeted",
+"then_commands": [{
+"const_value": "常連",
+"operand_type": "const",
+"operation": "set",
+"type": "set_string_var",
+"var_key": "status"
+}, {
+"speaker": "案内ネコ",
+"text": "条件分岐[フラグON]: 再び話しかけましたね！
+回数=\\V[talk_count] / 小数=\\F[rate] / 状態=\\S[status] / フラグ=\\B[cat_greeted]",
+"type": "show_text"
+}],
+"type": "conditional_branch"
+}],
+"label": "フラグ・各種変数・条件分岐をテスト"
+}, {
+"commands": [{
+"type": "open_menu"
+}, {
+"speaker": "案内ネコ",
+"text": "メニューを閉じてイベントへ戻ってきました！",
+"type": "show_text"
+}],
+"label": "メニューを呼び出す"
+}, {
+"commands": [{
+"speaker": "案内ネコ",
+"text": "ゲーム側のタイトル画面へ戻ります（未セーブ状態は破棄・再生成されます）。",
+"type": "show_text"
+}, {
+"type": "return_to_title"
+}],
+"label": "ゲーム側のタイトル画面へ戻る"
+}, {
+"commands": [{
+"direction": 2,
+"fade_type": 0,
+"map_id": "",
+"target_x": 22,
+"target_y": 14,
+"type": "transfer_player"
+}],
+"label": "場所移動する"
+}, {
+"commands": [],
+"label": "閉じる"
+}],
+"prompt": "実行したいテストコマンドを選んでください：",
+"type": "show_choices"
+}]
+pages = Array[ExtResource("2_2joac")]([SubResource("Resource_8uj7l")])
+
+[sub_resource type="Resource" id="Resource_6jua1"]
+script = ExtResource("2_2joac")
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_PinkeyRobo.png"
+direction = 1
+move_type = 1
+commands = [{
+"position": 0,
+"speaker": "ピンキーロボ",
+"text": "「ぼくも3×4キャラチップで歩いてるよ！お互いすり抜けられないからぶつかるね。",
+"type": "show_text",
+"window_style": 0
+}]
+
+[sub_resource type="Resource" id="Resource_b11yn"]
+script = ExtResource("1_h23nf")
+event_id = "ev_mole"
+event_name = "ピンキーロボ"
+grid_pos = Vector2i(11, 8)
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_PinkeyRobo.png"
+direction = 1
+move_type = 1
+commands = [{
+"position": 0,
+"speaker": "ピンキーロボ",
+"text": "「ぼくも3×4キャラチップで歩いてるよ！お互いすり抜けられないからぶつかるね。",
+"type": "show_text",
+"window_style": 0
+}]
+pages = Array[ExtResource("2_2joac")]([SubResource("Resource_6jua1")])
+
+[sub_resource type="Resource" id="Resource_scgkt"]
+script = ExtResource("2_2joac")
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_JijiTrent.png"
+direction = 3
+move_type = 1
+commands = [{
+"speaker": "ジジトレント",
+"text": "「大きいサイズのキャラチップ(48x48/1コマ)でも足元揃えで動くぞ！
+　イベントバトルを試してみるか？",
+"type": "show_text"
+}, {
+"cancel_type": 6,
+"choices": [{
+"commands": [{
+"can_escape": true,
+"continue_on_lose": true,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_goblin_pair",
+"escape_commands": [{
+"speaker": "ジジトレント",
+"text": "「うまく逃げ出したな！",
+"type": "show_text"
+}],
+"lose_commands": [{
+"speaker": "ジジトレント",
+"text": "「負けてしまったが、敗北時イベント続行なのでこのまま再開だ。",
+"type": "show_text"
+}],
+"type": "battle",
+"win_commands": [{
+"speaker": "ジジトレント",
+"text": "「見事勝利したな！経験値や所持金も引き継がれているぞ。",
+"type": "show_text"
+}]
+}],
+"label": "練習バトル（逃走可 / 敗北時イベント続行）"
+}, {
+"commands": [{
+"can_escape": false,
+"continue_on_lose": false,
+"enemy_ids": ["enemy_goblin", "enemy_orc"],
+"enemy_troop_id": "troop_goblin_orc",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"win_commands": [{
+"speaker": "ジジトレント",
+"text": "「逃走不可の本気バトルに勝つとは大したものだ！",
+"type": "show_text"
+}]
+}],
+"label": "本気バトル（逃走不可 / 敗北時ゲームオーバー）"
+}, {
+"commands": [{
+"after_action": 1,
+"bgm_id": "bgm_ending001",
+"fast_forward_rate": 2.5,
+"post_commands": [{
+"position": 0,
+"speaker": "ジジトレント",
+"text": "「こんな感じでスタッフロールの後に台詞を入れられるぞ！",
+"type": "show_text",
+"window_style": 0
+}],
+"skip_mode": 1,
+"speed": 52.0,
+"staff_roll_id": "staff_roll_true",
+"type": "staff_roll"
+}],
+"label": "スタッフロール"
+}, {
+"commands": [{
+"title_text": "GAMEOVER",
+"type": "game_over"
+}],
+"label": "ゲームオーバー（イベントコマンド）"
+}, {
+"commands": [{
+"can_escape": true,
+"continue_on_lose": false,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_darkdevil",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"win_commands": []
+}],
+"label": "ゲームオーバー（戦闘敗北）"
+}, {
+"commands": [{
+"can_escape": false,
+"continue_on_lose": true,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_darkdevil",
+"escape_commands": [],
+"lose_commands": [{
+"position": 0,
+"speaker": "ジジトレント",
+"text": "「こんな感じで負けイベントが作れるぞ。",
+"type": "show_text",
+"window_style": 0
+}, {
+"actor_id": "",
+"target_scope": "all",
+"type": "full_recover"
+}, {
+"position": 0,
+"speaker": "ジジトレント",
+"text": "「あと全回復しておいたぞ！",
+"type": "show_text",
+"window_style": 0
+}],
+"type": "battle",
+"win_commands": []
+}],
+"label": "負けイベント"
+}, {
+"commands": [],
+"label": "やめておく"
+}],
+"prompt": "バトル形式を選択：",
+"type": "show_choices"
+}]
+
+[sub_resource type="Resource" id="Resource_3ouwh"]
+script = ExtResource("1_h23nf")
+event_id = "ev_devil"
+event_name = "ジジトレント"
+grid_pos = Vector2i(11, 11)
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_JijiTrent.png"
+direction = 3
+move_type = 1
+commands = [{
+"speaker": "ジジトレント",
+"text": "「大きいサイズのキャラチップ(48x48/1コマ)でも足元揃えで動くぞ！
+　イベントバトルを試してみるか？",
+"type": "show_text"
+}, {
+"cancel_type": 6,
+"choices": [{
+"commands": [{
+"can_escape": true,
+"continue_on_lose": true,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_goblin_pair",
+"escape_commands": [{
+"speaker": "ジジトレント",
+"text": "「うまく逃げ出したな！",
+"type": "show_text"
+}],
+"lose_commands": [{
+"speaker": "ジジトレント",
+"text": "「負けてしまったが、敗北時イベント続行なのでこのまま再開だ。",
+"type": "show_text"
+}],
+"type": "battle",
+"win_commands": [{
+"speaker": "ジジトレント",
+"text": "「見事勝利したな！経験値や所持金も引き継がれているぞ。",
+"type": "show_text"
+}]
+}],
+"label": "練習バトル（逃走可 / 敗北時イベント続行）"
+}, {
+"commands": [{
+"can_escape": false,
+"continue_on_lose": false,
+"enemy_ids": ["enemy_goblin", "enemy_orc"],
+"enemy_troop_id": "troop_goblin_orc",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"win_commands": [{
+"speaker": "ジジトレント",
+"text": "「逃走不可の本気バトルに勝つとは大したものだ！",
+"type": "show_text"
+}]
+}],
+"label": "本気バトル（逃走不可 / 敗北時ゲームオーバー）"
+}, {
+"commands": [{
+"after_action": 1,
+"bgm_id": "bgm_ending001",
+"fast_forward_rate": 2.5,
+"post_commands": [{
+"position": 0,
+"speaker": "ジジトレント",
+"text": "「こんな感じでスタッフロールの後に台詞を入れられるぞ！",
+"type": "show_text",
+"window_style": 0
+}],
+"skip_mode": 1,
+"speed": 52.0,
+"staff_roll_id": "staff_roll_true",
+"type": "staff_roll"
+}],
+"label": "スタッフロール"
+}, {
+"commands": [{
+"title_text": "GAMEOVER",
+"type": "game_over"
+}],
+"label": "ゲームオーバー（イベントコマンド）"
+}, {
+"commands": [{
+"can_escape": true,
+"continue_on_lose": false,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_darkdevil",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"win_commands": []
+}],
+"label": "ゲームオーバー（戦闘敗北）"
+}, {
+"commands": [{
+"can_escape": false,
+"continue_on_lose": true,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_darkdevil",
+"escape_commands": [],
+"lose_commands": [{
+"position": 0,
+"speaker": "ジジトレント",
+"text": "「こんな感じで負けイベントが作れるぞ。",
+"type": "show_text",
+"window_style": 0
+}, {
+"actor_id": "",
+"target_scope": "all",
+"type": "full_recover"
+}, {
+"position": 0,
+"speaker": "ジジトレント",
+"text": "「あと全回復しておいたぞ！",
+"type": "show_text",
+"window_style": 0
+}],
+"type": "battle",
+"win_commands": []
+}],
+"label": "負けイベント"
+}, {
+"commands": [],
+"label": "やめておく"
+}],
+"prompt": "バトル形式を選択：",
+"type": "show_choices"
+}]
+pages = Array[ExtResource("2_2joac")]([SubResource("Resource_scgkt")])
+
+[sub_resource type="Resource" id="Resource_fokmv"]
+script = ExtResource("2_2joac")
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_People_Rabbit_F.png"
+commands = [{
+"position": 0,
+"speaker": "屋根裏ウサギ",
+"text": "「屋根の上段は☆設定だから、ここみたいに屋根の裏に隠れられるよ！",
+"type": "show_text",
+"window_style": 0
+}]
+
+[sub_resource type="Resource" id="Resource_gc8o1"]
+script = ExtResource("1_h23nf")
+event_id = "ev_rabbit"
+event_name = "屋根裏ウサギ"
+grid_pos = Vector2i(4, 2)
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_People_Rabbit_F.png"
+commands = [{
+"position": 0,
+"speaker": "屋根裏ウサギ",
+"text": "「屋根の上段は☆設定だから、ここみたいに屋根の裏に隠れられるよ！",
+"type": "show_text",
+"window_style": 0
+}]
+pages = Array[ExtResource("2_2joac")]([SubResource("Resource_fokmv")])
+
+[sub_resource type="Resource" id="Resource_c2ja6"]
+script = ExtResource("2_2joac")
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_People_Dog_M.png"
+direction = 3
+commands = [{
+"speaker": "カウンター犬",
+"text": "「カウンターを挟んでも話しかけれるよ。
+　いらっしゃいませ！ショップを見ていくかい？（所持金: \\G G）",
+"type": "show_text"
+}, {
+"goods": [{
+"id": "item_potion",
+"kind": "item",
+"price": 50,
+"use_custom_price": false
+}, {
+"id": "weapon_iron_sword",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "weapon_greatsword",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "weapon_magic_staff",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "armor_iron_shield",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "armor_knight_mail",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "armor_mage_robe",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}],
+"purchase_only": false,
+"shop_name": "カウンター犬のよろず屋",
+"type": "shop"
+}, {
+"speaker": "カウンター犬",
+"text": "「また来てね！",
+"type": "show_text"
+}]
+
+[sub_resource type="Resource" id="Resource_ibpa3"]
+script = ExtResource("1_h23nf")
+event_id = "event_5"
+event_name = "カウンター犬"
+grid_pos = Vector2i(4, 12)
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_People_Dog_M.png"
+direction = 3
+commands = [{
+"speaker": "カウンター犬",
+"text": "「カウンターを挟んでも話しかけれるよ。
+　いらっしゃいませ！ショップを見ていくかい？（所持金: \\G G）",
+"type": "show_text"
+}, {
+"goods": [{
+"id": "item_potion",
+"kind": "item",
+"price": 50,
+"use_custom_price": false
+}, {
+"id": "weapon_iron_sword",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "weapon_greatsword",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "weapon_magic_staff",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "armor_iron_shield",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "armor_knight_mail",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}, {
+"id": "armor_mage_robe",
+"kind": "equipment",
+"price": 100,
+"use_custom_price": false
+}],
+"purchase_only": false,
+"shop_name": "カウンター犬のよろず屋",
+"type": "shop"
+}, {
+"speaker": "カウンター犬",
+"text": "「また来てね！",
+"type": "show_text"
+}]
+pages = Array[ExtResource("2_2joac")]([SubResource("Resource_c2ja6")])
+
+[sub_resource type="Resource" id="Resource_b542r"]
+script = ExtResource("2_2joac")
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Blocka.png"
+commands = [{
+"can_escape": true,
+"continue_on_lose": true,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_sandbag",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"win_commands": []
+}, {
+"actor_id": "",
+"target_scope": "all",
+"type": "full_recover"
+}]
+
+[sub_resource type="Resource" id="Resource_mm74o"]
+script = ExtResource("1_h23nf")
+event_id = "event_6"
+event_name = "サンドバッグ君"
+grid_pos = Vector2i(11, 4)
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Blocka.png"
+commands = [{
+"can_escape": true,
+"continue_on_lose": true,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_sandbag",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"win_commands": []
+}, {
+"actor_id": "",
+"target_scope": "all",
+"type": "full_recover"
+}]
+pages = Array[ExtResource("2_2joac")]([SubResource("Resource_b542r")])
+
+[resource]
+script = ExtResource("2_8uj7l")
+map_name = "プロトタイプテストマップ"
+width = 30
+height = 16
+layer1 = PackedInt32Array(3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 72, 72, 72, 72, 72, 72, 0, 0, 0, 72, 72, 72, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 72, 72, 72, 72, 72, 72, 0, 0, 0, 72, 72, 72, 3, 3, 3, 3, 3, 3, 3, 3, 3, 19, 19, 19, 19, 19, 3, 0, 0, 0, 0, 72, 72, 72, 72, 72, 0, 0, 0, 72, 72, 72, 3, 3, 3, 3, 3, 3, 3, 3, 3, 19, 19, 19, 19, 19, 3, 3, 0, 0, 0, 0, 72, 72, 72, 72, 64, 64, 64, 72, 72, 72, 3, 3, 3, 3, 3, 3, 3, 3, 3, 19, 19, 19, 19, 19, 3, 3, 3, 0, 0, 0, 0, 72, 72, 72, 64, 64, 64, 72, 72, 72, 3, 3, 3, 3, 3, 3, 3, 73, 3, 19, 19, 19, 19, 19, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 73, 3, 19, 19, 19, 19, 19, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 16, 16, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 16, 16, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 16, 16, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3)
+layer2 = PackedInt32Array(-8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, 184, 185, 186, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, 192, 193, 194, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 132, 132, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 132, 132, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, 169, 169, 169, 169, 169, 169, 169, -8, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, 169, 169, 169, 169, 169, 169, 169, -8, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 134, 134, -1, -1, -1, -1, -8, 169, 169, 169, 169, 169, 169, 169, -8, -8, -1, -1, 219, 219, 219, -1, -1, -1, -1, -1, -1, -1, -1, -1, 134, 134, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -8, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, -1, -1, -8, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -8, -1, -1, -1, -1, -1, 172, 172, -8, -8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 172, 172, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8, -8)
+layer3 = PackedInt32Array(-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 173, -1, -1, -1, -1, -1, 173, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 173, -1, -1, -1, -1, -1, 173, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 173, -1, -1, -1, -1, -1, 173, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1)
+player_start_pos = Vector2i(4, 8)
+player_charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Yasuro.png"
+events = Array[ExtResource("1_h23nf")]([SubResource("Resource_2joac"), SubResource("Resource_b11yn"), SubResource("Resource_3ouwh"), SubResource("Resource_gc8o1"), SubResource("Resource_ibpa3"), SubResource("Resource_mm74o")])
+bgm_id = "bgm_town001"

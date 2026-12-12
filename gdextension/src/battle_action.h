@@ -1,0 +1,563 @@
+#ifndef HRPG_BATTLE_ACTION_H
+#define HRPG_BATTLE_ACTION_H
+
+#include <cstdint>
+
+#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+
+#include "battle_types.h"
+#include "item_cost_entry.h"
+#include "stat_reference_entry.h"
+#include "status_inflict_entry.h"
+#include "status_remove_entry.h"
+
+namespace hrpg {
+
+// 戦闘中の1つの行動コマンドを表すデータオブジェクト。
+class BattleAction : public godot::RefCounted {
+	GDCLASS(BattleAction, godot::RefCounted)
+
+private:
+	godot::String skill_id;
+	int32_t action_type = ACTION_TYPE_ATTACK;
+	int32_t damage_type = DAMAGE_TYPE_PHYSICAL;
+	int32_t target_scope = TARGET_SCOPE_SINGLE_ENEMY;
+	int32_t actor_id = -1;
+	godot::PackedInt32Array target_ids;
+	godot::String action_name = "Attack";
+	godot::String use_message;
+
+	// 参照能力値（複数設定・能力値ごとの倍率指定）
+	godot::TypedArray<StatReferenceEntry> attack_stat_refs;
+	godot::TypedArray<StatReferenceEntry> defense_stat_refs;
+
+	// HPダメージ（統合された攻撃力倍率・防御力倍率・固定威力・割合威力・特効/最大ダメージ）
+	double attack_power_multiplier = 1.0;
+	double defense_power_multiplier = 1.0;
+	int32_t base_power = 0;
+	double current_hp_power_rate = 0.0;
+	double max_hp_power_rate = 0.0;
+	double hp_damage_consumed_hp_multiplier = 0.0;
+	double hp_damage_consumed_mp_multiplier = 0.0;
+	double hp_damage_consumed_tp_multiplier = 0.0;
+	godot::String hp_effective_condition_id;
+	double hp_effective_multiplier = 1.0;
+	int32_t hp_max_damage = 0;
+	double hp_damage_variance = 0.1;
+
+	// MPダメージ（別項目 + 特効/最大ダメージ/分散率）
+	double mp_attack_power_multiplier = 0.0;
+	double mp_defense_power_multiplier = 0.0;
+	int32_t mp_base_power = 0;
+	double current_mp_power_rate = 0.0;
+	double max_mp_power_rate = 0.0;
+	double mp_damage_consumed_hp_multiplier = 0.0;
+	double mp_damage_consumed_mp_multiplier = 0.0;
+	double mp_damage_consumed_tp_multiplier = 0.0;
+	godot::String mp_effective_condition_id;
+	double mp_effective_multiplier = 1.0;
+	int32_t mp_max_damage = 0;
+	double mp_damage_variance = 0.1;
+
+	// TPダメージ（別項目 + 特効/最大ダメージ/分散率）
+	double tp_attack_power_multiplier = 0.0;
+	double tp_defense_power_multiplier = 0.0;
+	double tp_base_power = 0.0;
+	double current_tp_power_rate = 0.0;
+	double max_tp_power_rate = 0.0;
+	double tp_damage_consumed_hp_multiplier = 0.0;
+	double tp_damage_consumed_mp_multiplier = 0.0;
+	double tp_damage_consumed_tp_multiplier = 0.0;
+	godot::String tp_effective_condition_id;
+	double tp_effective_multiplier = 1.0;
+	double tp_max_damage = 0.0;
+	double tp_damage_variance = 0.1;
+
+	// 消費HP・消費MP・消費TP・消費アイテム・消費所持金＆消費ポイント減少タグ
+	int32_t hp_cost = 0;
+	double hp_cost_current_rate = 0.0;
+	double hp_cost_max_rate = 0.0;
+	int32_t hp_cost_min = 0;
+	int32_t hp_cost_max = 0;
+	godot::TypedArray<ItemCostEntry> item_costs;
+	int32_t gold_cost = 0;
+	double gold_cost_rate = 0.0;
+	int32_t gold_cost_min = 0;
+	int32_t gold_cost_max = 0;
+	godot::PackedStringArray cost_reduction_tags;
+	bool ignore_hp_cost_rate = false;
+	bool ignore_mp_cost_rate = false;
+	bool ignore_tp_cost_rate = false;
+	int32_t mp_cost = 0;
+	double mp_cost_current_rate = 0.0;
+	double mp_cost_max_rate = 0.0;
+	int32_t mp_cost_min = 0;
+	int32_t mp_cost_max = 0;
+	int32_t tp_cost = 0;
+	double tp_cost_current_rate = 0.0;
+	double tp_cost_max_rate = 0.0;
+	double tp_cost_min = 0.0;
+	double tp_cost_max = 0.0;
+	double tp_gain = 10.0;
+
+	// 旧互換用（非表示）
+	double physical_power_multiplier = 0.0;
+	double magic_power_multiplier = 0.0;
+	double defense_ignore_rate = 0.0;
+	double magic_defense_ignore_rate = 0.0;
+
+	// メタル系追加ダメージ量・与ダメージ吸収率・最大値超え回復許可
+	int32_t metal_bonus_hp_damage = 0;
+	int32_t metal_bonus_mp_damage = 0;
+	double metal_bonus_tp_damage = 0.0;
+	double hp_damage_drain_rate = 0.0;
+	double mp_damage_drain_rate = 0.0;
+	double tp_damage_drain_rate = 0.0;
+	bool allow_overheal_hp = false;
+	bool allow_overheal_mp = false;
+	bool allow_overheal_tp = false;
+
+	// 命中・クリティカル・無視・発動制御・計算上書き・かばう関連
+	double success_rate = 1.0;
+	bool affected_by_hit_rate = true;
+	bool can_critical = true;
+	double skill_critical_rate = 0.0;
+	bool ignore_evasion = false;
+	bool ignore_guard = false;
+	bool ignore_guard_state = false;
+	bool ignore_self_status_resistance = false;
+	int32_t damage_rate_override = DAMAGE_RATE_OVERRIDE_NONE;
+	int32_t min_activations = 1;
+	int32_t max_activations = 1;
+	int32_t extra_activation_skill_type = 0; // 0=なし, 1..3=スキル種別1..3
+	int32_t action_priority = 0;
+	int32_t cover_type = COVER_TYPE_NONE;
+	int32_t cover_turns = 1;
+	godot::String cover_hp_condition_id;
+	double cover_min_hp_rate = 0.0;
+	int32_t cover_damage_reduction = 0;
+	bool ignore_target_cover = false;
+
+	// 付与属性・属性拡張オプション・スキルタグ
+	godot::PackedStringArray element_ids;
+	bool invert_element_resistance = false;
+	bool random_element_flag = false;
+	bool ignore_element_resistance_always = false;
+	bool ignore_element_power_bonus = false;
+	bool success_rate_depends_on_element_resistance = false;
+	godot::PackedStringArray neutralize_resist_element_ids;
+	godot::PackedStringArray boost_weakness_element_ids;
+	godot::PackedStringArray skill_tags;
+
+	// 状態付与・状態解除・無解除時無効
+	godot::TypedArray<StatusInflictEntry> status_inflicts;
+	godot::TypedArray<StatusRemoveEntry> status_removes;
+	bool invalid_if_no_status_removed = false;
+
+	// 蘇生（行動種別=回復時のみ有効）＆蘇生時状態付与
+	bool revive_target = false;
+	bool revive_fail_if_alive = false; // true: 対象が戦闘不能でない場合は命中判定に失敗
+	godot::TypedArray<StatusInflictEntry> revive_status_inflicts;
+
+	// 自分への状態付与・状態解除
+	godot::TypedArray<StatusInflictEntry> self_status_inflicts;
+	godot::TypedArray<StatusRemoveEntry> self_status_removes;
+
+	// クールタイム・クールタイムタグ
+	int32_t cooldown_turns = 0;
+	godot::String cooldown_tag;
+
+	// 汎用条件連携（空欄=条件なし）
+	godot::String aoe_condition_id;
+	godot::String hit_condition_id;
+	godot::String use_condition_id;
+	godot::String reflect_condition_id;
+	godot::String ignore_element_resist_actor_condition_id;
+	godot::String ignore_element_resist_target_condition_id;
+	godot::String ignore_element_weakness_actor_condition_id;
+	godot::String ignore_element_weakness_target_condition_id;
+	godot::String ignore_status_resist_actor_condition_id;
+	godot::String ignore_status_resist_target_condition_id;
+	godot::String ignore_status_weakness_actor_condition_id;
+	godot::String ignore_status_weakness_target_condition_id;
+
+	// 旧方式との後方互換用フィールド
+	godot::PackedStringArray status_effect_ids;
+	double status_effect_chance = 1.0;
+	int32_t status_effect_duration_override = 0;
+	godot::String modifier_id;
+	godot::String modifier_name;
+	int32_t modifier_stat = STAT_TYPE_NONE;
+	double modifier_multiplier = 1.0;
+	int32_t modifier_flat_bonus = 0;
+	double modifier_flat_rate_bonus = 0.0;
+	int32_t modifier_duration = 3;
+	double modifier_chance = 1.0;
+
+protected:
+	static void _bind_methods();
+
+public:
+	BattleAction() = default;
+	~BattleAction() override = default;
+
+	void set_skill_id(const godot::String &p_id);
+	godot::String get_skill_id() const;
+
+	void set_action_type(int32_t p_type);
+	int32_t get_action_type() const;
+
+	void set_damage_type(int32_t p_type);
+	int32_t get_damage_type() const;
+
+	void set_target_scope(int32_t p_scope);
+	int32_t get_target_scope() const;
+
+	void set_actor_id(int32_t p_actor_id);
+	int32_t get_actor_id() const;
+
+	void set_target_ids(const godot::PackedInt32Array &p_target_ids);
+	godot::PackedInt32Array get_target_ids() const;
+	void add_target_id(int32_t p_target_id);
+	void clear_target_ids();
+
+	void set_action_name(const godot::String &p_name);
+	godot::String get_action_name() const;
+
+	void set_use_message(const godot::String &p_msg);
+	godot::String get_use_message() const;
+
+	// 参照能力値・統合HP/MP/TPダメージ・割合コスト
+	void set_attack_stat_refs(const godot::TypedArray<StatReferenceEntry> &p_entries);
+	godot::TypedArray<StatReferenceEntry> get_attack_stat_refs() const;
+	void set_defense_stat_refs(const godot::TypedArray<StatReferenceEntry> &p_entries);
+	godot::TypedArray<StatReferenceEntry> get_defense_stat_refs() const;
+
+	void set_attack_power_multiplier(double p_v);
+	double get_attack_power_multiplier() const;
+	void set_defense_power_multiplier(double p_v);
+	double get_defense_power_multiplier() const;
+	void set_base_power(int32_t p_power);
+	int32_t get_base_power() const;
+	void set_current_hp_power_rate(double p_v);
+	double get_current_hp_power_rate() const;
+	void set_max_hp_power_rate(double p_v);
+	double get_max_hp_power_rate() const;
+	void set_hp_damage_consumed_hp_multiplier(double p_v);
+	double get_hp_damage_consumed_hp_multiplier() const;
+	void set_hp_damage_consumed_mp_multiplier(double p_v);
+	double get_hp_damage_consumed_mp_multiplier() const;
+	void set_hp_damage_consumed_tp_multiplier(double p_v);
+	double get_hp_damage_consumed_tp_multiplier() const;
+	void set_hp_effective_condition_id(const godot::String &p_id);
+	godot::String get_hp_effective_condition_id() const;
+	void set_hp_effective_multiplier(double p_v);
+	double get_hp_effective_multiplier() const;
+	void set_hp_max_damage(int32_t p_v);
+	int32_t get_hp_max_damage() const;
+	void set_hp_damage_variance(double p_v);
+	double get_hp_damage_variance() const;
+
+	void set_mp_attack_power_multiplier(double p_v);
+	double get_mp_attack_power_multiplier() const;
+	void set_mp_defense_power_multiplier(double p_v);
+	double get_mp_defense_power_multiplier() const;
+	void set_mp_base_power(int32_t p_v);
+	int32_t get_mp_base_power() const;
+	void set_current_mp_power_rate(double p_v);
+	double get_current_mp_power_rate() const;
+	void set_max_mp_power_rate(double p_v);
+	double get_max_mp_power_rate() const;
+	void set_mp_damage_consumed_hp_multiplier(double p_v);
+	double get_mp_damage_consumed_hp_multiplier() const;
+	void set_mp_damage_consumed_mp_multiplier(double p_v);
+	double get_mp_damage_consumed_mp_multiplier() const;
+	void set_mp_damage_consumed_tp_multiplier(double p_v);
+	double get_mp_damage_consumed_tp_multiplier() const;
+	void set_mp_effective_condition_id(const godot::String &p_id);
+	godot::String get_mp_effective_condition_id() const;
+	void set_mp_effective_multiplier(double p_v);
+	double get_mp_effective_multiplier() const;
+	void set_mp_max_damage(int32_t p_v);
+	int32_t get_mp_max_damage() const;
+	void set_mp_damage_variance(double p_v);
+	double get_mp_damage_variance() const;
+
+	void set_tp_attack_power_multiplier(double p_v);
+	double get_tp_attack_power_multiplier() const;
+	void set_tp_defense_power_multiplier(double p_v);
+	double get_tp_defense_power_multiplier() const;
+	void set_tp_base_power(double p_v);
+	double get_tp_base_power() const;
+	void set_current_tp_power_rate(double p_v);
+	double get_current_tp_power_rate() const;
+	void set_max_tp_power_rate(double p_v);
+	double get_max_tp_power_rate() const;
+	void set_tp_damage_consumed_hp_multiplier(double p_v);
+	double get_tp_damage_consumed_hp_multiplier() const;
+	void set_tp_damage_consumed_mp_multiplier(double p_v);
+	double get_tp_damage_consumed_mp_multiplier() const;
+	void set_tp_damage_consumed_tp_multiplier(double p_v);
+	double get_tp_damage_consumed_tp_multiplier() const;
+	void set_tp_effective_condition_id(const godot::String &p_id);
+	godot::String get_tp_effective_condition_id() const;
+	void set_tp_effective_multiplier(double p_v);
+	double get_tp_effective_multiplier() const;
+	void set_tp_max_damage(double p_v);
+	double get_tp_max_damage() const;
+	void set_tp_damage_variance(double p_v);
+	double get_tp_damage_variance() const;
+
+	void set_hp_cost(int32_t p_cost);
+	int32_t get_hp_cost() const;
+	void set_hp_cost_current_rate(double p_v);
+	double get_hp_cost_current_rate() const;
+	void set_hp_cost_max_rate(double p_v);
+	double get_hp_cost_max_rate() const;
+	void set_hp_cost_min(int32_t p_v);
+	int32_t get_hp_cost_min() const;
+	void set_hp_cost_max(int32_t p_v);
+	int32_t get_hp_cost_max() const;
+	void set_item_costs(const godot::TypedArray<ItemCostEntry> &p_entries);
+	godot::TypedArray<ItemCostEntry> get_item_costs() const;
+	void set_gold_cost(int32_t p_cost);
+	int32_t get_gold_cost() const;
+	void set_gold_cost_rate(double p_v);
+	double get_gold_cost_rate() const;
+	void set_gold_cost_min(int32_t p_v);
+	int32_t get_gold_cost_min() const;
+	void set_gold_cost_max(int32_t p_v);
+	int32_t get_gold_cost_max() const;
+
+	void set_metal_bonus_hp_damage(int32_t p_v);
+	int32_t get_metal_bonus_hp_damage() const;
+	void set_metal_bonus_mp_damage(int32_t p_v);
+	int32_t get_metal_bonus_mp_damage() const;
+	void set_metal_bonus_tp_damage(double p_v);
+	double get_metal_bonus_tp_damage() const;
+	void set_hp_damage_drain_rate(double p_v);
+	double get_hp_damage_drain_rate() const;
+	void set_mp_damage_drain_rate(double p_v);
+	double get_mp_damage_drain_rate() const;
+	void set_tp_damage_drain_rate(double p_v);
+	double get_tp_damage_drain_rate() const;
+	void set_allow_overheal_hp(bool p_v);
+	bool get_allow_overheal_hp() const;
+	void set_allow_overheal_mp(bool p_v);
+	bool get_allow_overheal_mp() const;
+	void set_allow_overheal_tp(bool p_v);
+	bool get_allow_overheal_tp() const;
+
+	void set_cost_reduction_tags(const godot::PackedStringArray &p_tags);
+	godot::PackedStringArray get_cost_reduction_tags() const;
+	void set_ignore_hp_cost_rate(bool p_v);
+	bool get_ignore_hp_cost_rate() const;
+	void set_ignore_mp_cost_rate(bool p_v);
+	bool get_ignore_mp_cost_rate() const;
+	void set_ignore_tp_cost_rate(bool p_v);
+	bool get_ignore_tp_cost_rate() const;
+	void set_mp_cost(int32_t p_cost);
+	int32_t get_mp_cost() const;
+	void set_mp_cost_current_rate(double p_v);
+	double get_mp_cost_current_rate() const;
+	void set_mp_cost_max_rate(double p_v);
+	double get_mp_cost_max_rate() const;
+	void set_mp_cost_min(int32_t p_v);
+	int32_t get_mp_cost_min() const;
+	void set_mp_cost_max(int32_t p_v);
+	int32_t get_mp_cost_max() const;
+
+	void set_tp_cost(int32_t p_cost);
+	int32_t get_tp_cost() const;
+	void set_tp_cost_current_rate(double p_v);
+	double get_tp_cost_current_rate() const;
+	void set_tp_cost_max_rate(double p_v);
+	double get_tp_cost_max_rate() const;
+	void set_tp_cost_min(double p_v);
+	double get_tp_cost_min() const;
+	void set_tp_cost_max(double p_v);
+	double get_tp_cost_max() const;
+
+	void set_tp_gain(double p_gain);
+	double get_tp_gain() const;
+
+	// 旧互換アクセサ
+	void set_power_multiplier(double p_multiplier);
+	double get_power_multiplier() const;
+	void set_physical_power_multiplier(double p_multiplier);
+	double get_physical_power_multiplier() const;
+	void set_magic_power_multiplier(double p_multiplier);
+	double get_magic_power_multiplier() const;
+	void set_defense_ignore_rate(double p_rate);
+	double get_defense_ignore_rate() const;
+	void set_magic_defense_ignore_rate(double p_rate);
+	double get_magic_defense_ignore_rate() const;
+
+	void set_success_rate(double p_rate);
+	double get_success_rate() const;
+
+	void set_affected_by_hit_rate(bool p_v);
+	bool get_affected_by_hit_rate() const;
+
+	void set_can_critical(bool p_v);
+	bool get_can_critical() const;
+
+	void set_skill_critical_rate(double p_rate);
+	double get_skill_critical_rate() const;
+
+	void set_ignore_evasion(bool p_v);
+	bool get_ignore_evasion() const;
+
+	void set_ignore_guard(bool p_v);
+	bool get_ignore_guard() const;
+
+	void set_ignore_guard_state(bool p_v);
+	bool get_ignore_guard_state() const;
+
+	void set_ignore_self_status_resistance(bool p_v);
+	bool get_ignore_self_status_resistance() const;
+
+	void set_damage_rate_override(int32_t p_mode);
+	int32_t get_damage_rate_override() const;
+
+	void set_cover_type(int32_t p_type);
+	int32_t get_cover_type() const;
+
+	void set_cover_turns(int32_t p_turns);
+	int32_t get_cover_turns() const;
+
+	void set_cover_hp_condition_id(const godot::String &p_id);
+	godot::String get_cover_hp_condition_id() const;
+
+	void set_cover_min_hp_rate(double p_v);
+	double get_cover_min_hp_rate() const;
+
+	void set_cover_damage_reduction(int32_t p_v);
+	int32_t get_cover_damage_reduction() const;
+
+	void set_ignore_target_cover(bool p_v);
+	bool get_ignore_target_cover() const;
+
+	void set_min_activations(int32_t p_count);
+	int32_t get_min_activations() const;
+
+	void set_max_activations(int32_t p_count);
+	int32_t get_max_activations() const;
+
+	void set_extra_activation_skill_type(int32_t p_type);
+	int32_t get_extra_activation_skill_type() const;
+
+	void set_action_priority(int32_t p_priority);
+	int32_t get_action_priority() const;
+
+	void set_element_ids(const godot::PackedStringArray &p_elements);
+	godot::PackedStringArray get_element_ids() const;
+	void set_invert_element_resistance(bool p_v);
+	bool get_invert_element_resistance() const;
+	void set_random_element_flag(bool p_v);
+	bool get_random_element_flag() const;
+	void set_ignore_element_resistance_always(bool p_v);
+	bool get_ignore_element_resistance_always() const;
+	void set_ignore_element_power_bonus(bool p_v);
+	bool get_ignore_element_power_bonus() const;
+	void set_success_rate_depends_on_element_resistance(bool p_v);
+	bool get_success_rate_depends_on_element_resistance() const;
+	void set_neutralize_resist_element_ids(const godot::PackedStringArray &p_elements);
+	godot::PackedStringArray get_neutralize_resist_element_ids() const;
+	void set_boost_weakness_element_ids(const godot::PackedStringArray &p_elements);
+	godot::PackedStringArray get_boost_weakness_element_ids() const;
+
+	void set_skill_tags(const godot::PackedStringArray &p_tags);
+	godot::PackedStringArray get_skill_tags() const;
+
+	void set_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_status_inflicts() const;
+
+	void set_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries);
+	godot::TypedArray<StatusRemoveEntry> get_status_removes() const;
+
+	void set_invalid_if_no_status_removed(bool p_v);
+	bool get_invalid_if_no_status_removed() const;
+
+	void set_revive_target(bool p_v);
+	bool get_revive_target() const;
+
+	void set_revive_fail_if_alive(bool p_v);
+	bool get_revive_fail_if_alive() const;
+
+	void set_revive_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_revive_status_inflicts() const;
+
+	void set_self_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_self_status_inflicts() const;
+
+	void set_self_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries);
+	godot::TypedArray<StatusRemoveEntry> get_self_status_removes() const;
+
+	void set_cooldown_turns(int32_t p_turns);
+	int32_t get_cooldown_turns() const;
+
+	void set_cooldown_tag(const godot::String &p_tag);
+	godot::String get_cooldown_tag() const;
+
+	// 汎用条件連携
+	void set_aoe_condition_id(const godot::String &p_id);
+	godot::String get_aoe_condition_id() const;
+	void set_hit_condition_id(const godot::String &p_id);
+	godot::String get_hit_condition_id() const;
+	void set_use_condition_id(const godot::String &p_id);
+	godot::String get_use_condition_id() const;
+	void set_reflect_condition_id(const godot::String &p_id);
+	godot::String get_reflect_condition_id() const;
+	void set_ignore_element_resist_actor_condition_id(const godot::String &p_id);
+	godot::String get_ignore_element_resist_actor_condition_id() const;
+	void set_ignore_element_resist_target_condition_id(const godot::String &p_id);
+	godot::String get_ignore_element_resist_target_condition_id() const;
+	void set_ignore_element_weakness_actor_condition_id(const godot::String &p_id);
+	godot::String get_ignore_element_weakness_actor_condition_id() const;
+	void set_ignore_element_weakness_target_condition_id(const godot::String &p_id);
+	godot::String get_ignore_element_weakness_target_condition_id() const;
+	void set_ignore_status_resist_actor_condition_id(const godot::String &p_id);
+	godot::String get_ignore_status_resist_actor_condition_id() const;
+	void set_ignore_status_resist_target_condition_id(const godot::String &p_id);
+	godot::String get_ignore_status_resist_target_condition_id() const;
+	void set_ignore_status_weakness_actor_condition_id(const godot::String &p_id);
+	godot::String get_ignore_status_weakness_actor_condition_id() const;
+	void set_ignore_status_weakness_target_condition_id(const godot::String &p_id);
+	godot::String get_ignore_status_weakness_target_condition_id() const;
+
+	// 旧方式互換アクセサ
+	void set_status_effect_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_status_effect_ids() const;
+	void set_status_effect_chance(double p_chance);
+	double get_status_effect_chance() const;
+	void set_status_effect_duration_override(int32_t p_turns);
+	int32_t get_status_effect_duration_override() const;
+
+	void set_modifier_id(const godot::String &p_id);
+	godot::String get_modifier_id() const;
+	void set_modifier_name(const godot::String &p_name);
+	godot::String get_modifier_name() const;
+	void set_modifier_stat(int32_t p_stat);
+	int32_t get_modifier_stat() const;
+	void set_modifier_multiplier(double p_multiplier);
+	double get_modifier_multiplier() const;
+	void set_modifier_flat_bonus(int32_t p_bonus);
+	int32_t get_modifier_flat_bonus() const;
+	void set_modifier_flat_rate_bonus(double p_bonus);
+	double get_modifier_flat_rate_bonus() const;
+	void set_modifier_duration(int32_t p_duration);
+	int32_t get_modifier_duration() const;
+	void set_modifier_chance(double p_chance);
+	double get_modifier_chance() const;
+	bool has_modifier() const;
+};
+
+} // namespace hrpg
+
+#endif // HRPG_BATTLE_ACTION_H

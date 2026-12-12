@@ -1,0 +1,10 @@
+{
+	"maps": [
+		{
+			"file_name": "prototype_map.tres",
+			"map_id": "prototype_map",
+			"map_name": "プロトタイプテストマップ"
+		}
+	],
+	"start_map_id": "prototype_map"
+}

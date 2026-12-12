@@ -1,0 +1,28 @@
+[gd_resource type="EnemyTroopDatabase" format=3]
+
+[sub_resource type="EnemyTroopData" id="EnemyTroopData_1"]
+troop_id = "troop_goblin_pair"
+display_name = "ゴブリン2体"
+enemy_ids = PackedStringArray("enemy_goblin", "enemy_goblin")
+max_enemy_count = 5
+
+[sub_resource type="EnemyTroopData" id="EnemyTroopData_2"]
+troop_id = "troop_goblin_orc"
+display_name = "ゴブリン＆オーク隊長"
+enemy_ids = PackedStringArray("enemy_goblin", "enemy_orc")
+max_enemy_count = 5
+
+[sub_resource type="EnemyTroopData" id="EnemyTroopData_defar"]
+troop_id = "troop_darkdevil"
+display_name = "ダークデビル総統"
+enemy_ids = PackedStringArray("enemy_darkdevil")
+max_enemy_count = 3
+
+[sub_resource type="EnemyTroopData" id="EnemyTroopData_imaqx"]
+troop_id = "troop_sandbag"
+display_name = "サンドバッグ君"
+enemy_ids = PackedStringArray("enemy_sandbag")
+max_enemy_count = 5
+
+[resource]
+troops = Array[EnemyTroopData]([SubResource("EnemyTroopData_1"), SubResource("EnemyTroopData_2"), SubResource("EnemyTroopData_defar"), SubResource("EnemyTroopData_imaqx")])

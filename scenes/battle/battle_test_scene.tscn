@@ -1,0 +1,181 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle/battle_test_ui.gd" id="1_ui"]
+[ext_resource type="Script" path="res://scripts/battle/battle_scene_controller.gd" id="2_ctrl"]
+[ext_resource type="SkillDatabase" path="res://resources/defaultgame/data/database/skill_database.tres" id="3_skill_db"]
+[ext_resource type="BattlerDatabase" path="res://resources/defaultgame/data/database/battler_database.tres" id="4_battler_db"]
+[ext_resource type="ElementDatabase" path="res://resources/defaultgame/data/database/element_database.tres" id="5_elem_db"]
+[ext_resource type="StatusEffectDatabase" path="res://resources/defaultgame/data/database/status_effect_database.tres" id="6_status_db"]
+[ext_resource type="GameSystemDatabase" path="res://resources/defaultgame/data/database/game_system_database.tres" id="7_sys_db"]
+[ext_resource type="ConditionDatabase" path="res://resources/defaultgame/data/database/condition_database.tres" id="8_cond_db"]
+[ext_resource type="TagConditionDatabase" path="res://resources/defaultgame/data/database/tag_condition_database.tres" id="9_tag_db"]
+[ext_resource type="EquipmentDatabase" path="res://resources/defaultgame/data/database/equipment_database.tres" id="10_equip_db"]
+[ext_resource type="EquipmentSlotDatabase" path="res://resources/defaultgame/data/database/equipment_slot_database.tres" id="11_slot_db"]
+
+[node name="BattleTestScene" type="Control"]
+clip_contents = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_ui")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.07, 0.09, 0.14, 1)
+
+[node name="BattleSceneController" type="Node" parent="." node_paths=PackedStringArray("battle_manager")]
+script = ExtResource("2_ctrl")
+battle_manager = NodePath("BattleManager")
+initial_party_ids = PackedStringArray("hero_warrior", "hero_mage")
+initial_enemy_ids = PackedStringArray("enemy_goblin", "enemy_orc")
+auto_start_on_ready = false
+fallback_presentation_duration = 0.35
+
+[node name="BattleManager" type="BattleManager" parent="BattleSceneController"]
+battle_mode = 0
+atb_speed_scale = 1.2
+atb_wait_during_input = true
+auto_finish_presentation = false
+skill_database = ExtResource("3_skill_db")
+battler_database = ExtResource("4_battler_db")
+element_database = ExtResource("5_elem_db")
+status_effect_database = ExtResource("6_status_db")
+game_system_database = ExtResource("7_sys_db")
+condition_database = ExtResource("8_cond_db")
+tag_condition_database = ExtResource("9_tag_db")
+equipment_database = ExtResource("10_equip_db")
+equipment_slot_database = ExtResource("11_slot_db")
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="RootVBox" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderBar" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ModeLabel" type="Label" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "現在モード: ターン制 | ターン: 0"
+
+[node name="RestartButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+text = "再戦"
+
+[node name="BackToTitleButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+layout_mode = 2
+text = "タイトルへ戻る"
+
+[node name="TimelineBar" type="PanelContainer" parent="MarginContainer/RootVBox"]
+layout_mode = 2
+
+[node name="TimelineLabel" type="Label" parent="MarginContainer/RootVBox/TimelineBar"]
+layout_mode = 2
+text = "次の行動順: -"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="BattleArea" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="PartyColumn" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="PartyTitle" type="Label" parent="MarginContainer/RootVBox/BattleArea/PartyColumn"]
+layout_mode = 2
+text = "味方パーティ"
+
+[node name="PartyScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/BattleArea/PartyColumn"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="PartyList" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea/PartyColumn/PartyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="EnemyColumn" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="EnemyTitle" type="Label" parent="MarginContainer/RootVBox/BattleArea/EnemyColumn"]
+layout_mode = 2
+text = "敵パーティ"
+
+[node name="EnemyScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/BattleArea/EnemyColumn"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="EnemyList" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea/EnemyColumn/EnemyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="BottomArea" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+custom_minimum_size = Vector2(0, 210)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CommandPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CommandVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/BottomArea/CommandPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ActorPromptLabel" type="Label" parent="MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox"]
+layout_mode = 2
+text = "待機中..."
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="CommandScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="CommandButtons" type="HFlowContainer" parent="MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox/CommandScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="LogPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BattleLog" type="RichTextLabel" parent="MarginContainer/RootVBox/BottomArea/LogPanel"]
+layout_mode = 2
+scroll_following = true

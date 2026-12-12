@@ -1,0 +1,2074 @@
+#include "battle_calculator.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <random>
+
+namespace hrpg {
+
+namespace {
+
+godot::String pick_apply_message(const godot::Ref<BattlerState> &p_target, const godot::Ref<StatusEffectData> &p_status) {
+	if (!p_target.is_valid() || !p_status.is_valid()) {
+		return godot::String();
+	}
+	const godot::String tmpl = (p_target->get_team() == BATTLE_TEAM_PLAYER)
+			? p_status->get_apply_message_ally()
+			: p_status->get_apply_message_enemy();
+	return p_target->format_status_message(tmpl, p_status->get_display_name());
+}
+
+godot::String pick_remove_message(const godot::Ref<BattlerState> &p_target, const godot::Ref<StatusEffectData> &p_status) {
+	if (!p_target.is_valid() || !p_status.is_valid()) {
+		return godot::String();
+	}
+	const godot::String tmpl = (p_target->get_team() == BATTLE_TEAM_PLAYER)
+			? p_status->get_remove_message_ally()
+			: p_status->get_remove_message_enemy();
+	return p_target->format_status_message(tmpl, p_status->get_display_name());
+}
+
+} // namespace
+
+BattleCalculator::BattleCalculator(uint32_t p_seed) {
+	if (p_seed == 0) {
+		std::random_device rd;
+		rng.seed(rd());
+	} else {
+		rng.seed(p_seed);
+	}
+}
+
+void BattleCalculator::set_seed(uint32_t p_seed) { rng.seed(p_seed); }
+void BattleCalculator::set_critical_multiplier(double p_multiplier) { critical_multiplier = std::max(1.0, p_multiplier); }
+void BattleCalculator::set_guard_damage_reduction_rate(double p_rate) { guard_damage_multiplier = std::clamp(1.0 - p_rate, 0.0, 1.0); }
+void BattleCalculator::set_variance_ratio(double p_ratio) { variance_ratio = std::clamp(p_ratio, 0.0, 1.0); }
+
+double BattleCalculator::roll_variance() {
+	return roll_variance(variance_ratio);
+}
+
+double BattleCalculator::roll_variance(double p_ratio) {
+	const double clamped = std::clamp(p_ratio, 0.0, 1.0);
+	if (clamped <= 0.0) {
+		return 1.0;
+	}
+	std::uniform_real_distribution<double> dist(1.0 - clamped, 1.0 + clamped);
+	return dist(rng);
+}
+
+bool BattleCalculator::roll_chance(double p_chance) {
+	if (p_chance <= 0.0) {
+		return false;
+	}
+	if (p_chance >= 1.0) {
+		return true;
+	}
+	std::uniform_real_distribution<double> dist(0.0, 1.0);
+	return dist(rng) < p_chance;
+}
+
+int32_t BattleCalculator::roll_int_range(int32_t p_min, int32_t p_max) {
+	const int32_t lo = std::min(p_min, p_max);
+	const int32_t hi = std::max(p_min, p_max);
+	if (lo == hi) {
+		return lo;
+	}
+	std::uniform_int_distribution<int32_t> dist(lo, hi);
+	return dist(rng);
+}
+
+int32_t BattleCalculator::roll_action_count(const godot::Ref<BattlerState> &p_actor) {
+	if (!p_actor.is_valid()) {
+		return 1;
+	}
+	int32_t count = 1 + p_actor->get_extra_action_guaranteed_total();
+	const std::vector<ExtraActionRollSpec> specs = p_actor->get_extra_action_roll_specs();
+	for (const auto &spec : specs) {
+		for (int32_t i = 0; i < spec.roll_count; ++i) {
+			if (roll_chance(spec.chance)) {
+				++count;
+			}
+		}
+	}
+	return std::max(1, count);
+}
+
+int32_t BattleCalculator::roll_activation_count(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action) {
+	if (!p_action.is_valid()) {
+		return 1;
+	}
+	const int32_t base_count = roll_int_range(p_action->get_min_activations(), p_action->get_max_activations());
+	const int32_t skill_type = p_action->get_extra_activation_skill_type();
+	const int32_t bonus = (p_actor.is_valid() && skill_type >= 1 && skill_type <= 3)
+			? p_actor->get_extra_skill_activations(skill_type)
+			: 0;
+	return std::max(1, base_count + bonus);
+}
+
+void BattleCalculator::compute_element_multipliers(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		const godot::PackedStringArray &p_element_ids,
+		const godot::Ref<ElementDatabase> &p_element_db,
+		bool p_ignore_element_resist,
+		bool p_ignore_element_weakness,
+		double &r_combined_multiplier,
+		double &r_resist_only_multiplier) const {
+	r_combined_multiplier = 1.0;
+	r_resist_only_multiplier = 1.0;
+	if (p_element_ids.is_empty() || !p_actor.is_valid() || !p_target.is_valid()) {
+		return;
+	}
+
+	const bool ignore_resist_always = p_action.is_valid() && p_action->get_ignore_element_resistance_always();
+	const bool ignore_power_bonus = p_action.is_valid() && p_action->get_ignore_element_power_bonus();
+	const bool invert_resist = p_action.is_valid() && p_action->get_invert_element_resistance();
+	const godot::PackedStringArray neutralize_elems = p_action.is_valid() ? p_action->get_neutralize_resist_element_ids() : godot::PackedStringArray();
+	const godot::PackedStringArray boost_weak_elems = p_action.is_valid() ? p_action->get_boost_weakness_element_ids() : godot::PackedStringArray();
+	const double weakness_reduction = p_target->get_effective_element_weakness_reduction_rate();
+
+	// 属性タイプ別の代表値を集計:
+	//   物理(最大値)・魔法(最大値)・その他(最大値) → 各グループ内で最も弱い属性の倍率（最大倍率）
+	//   その他(乗算) → 該当全属性の倍率の総積
+	bool has_phys = false;
+	double phys_best_r = -std::numeric_limits<double>::infinity();
+	double phys_best_p = 1.0;
+
+	bool has_magic = false;
+	double magic_best_r = -std::numeric_limits<double>::infinity();
+	double magic_best_p = 1.0;
+
+	bool has_other_max = false;
+	double other_max_best_r = -std::numeric_limits<double>::infinity();
+	double other_max_best_p = 1.0;
+
+	bool has_other_mult = false;
+	double other_mult_r = 1.0;
+	double other_mult_p = 1.0;
+
+	bool any_valid = false;
+	for (int64_t i = 0; i < p_element_ids.size(); ++i) {
+		const godot::String elem_id = p_element_ids[i];
+		if (elem_id.is_empty()) {
+			continue;
+		}
+		any_valid = true;
+		const double power_mult = ignore_power_bonus ? 1.0 : std::max(0.0, 1.0 + p_actor->get_element_power_bonus(elem_id));
+		double resist_mult = 1.0;
+		if (!ignore_resist_always) {
+			double resist = p_target->get_element_resistance(elem_id);
+			// 属性耐性反転（属性倍率 1.0 を基準に反転: mult' = 2.0 - mult ⇔ resist' = -resist）
+			if (invert_resist) {
+				resist = -resist;
+			}
+			// 耐性時威力通常属性（指定属性に耐性を持っている場合は通常化）
+			if (resist > 0.0 && neutralize_elems.has(elem_id)) {
+				resist = 0.0;
+			}
+			// 弱点時威力上昇属性（指定属性に弱点を持っている場合は耐性をさらに -0.5 加算 = 威力+50%）
+			if (resist < 0.0 && boost_weak_elems.has(elem_id)) {
+				resist -= 0.5;
+			}
+			// 属性耐性無視: 正の耐性のみ無視（属性弱点はそのまま影響）
+			if (p_ignore_element_resist && resist > 0.0) {
+				resist = 0.0;
+			}
+			// 属性弱点無視: 負の弱点のみ無視（属性耐性はそのまま影響）
+			if (p_ignore_element_weakness && resist < 0.0) {
+				resist = 0.0;
+			}
+			resist_mult = 1.0 - resist;
+			if (resist < 0.0) {
+				const double weakness = -resist;
+				const double adjusted_weakness = std::max(0.0, weakness * std::max(0.0, 1.0 - weakness_reduction));
+				resist_mult = 1.0 + adjusted_weakness;
+			}
+		}
+
+		const int32_t elem_type = p_element_db.is_valid()
+				? p_element_db->get_element_type_by_id(elem_id)
+				: static_cast<int32_t>(ELEMENT_TYPE_OTHER_MAX);
+
+		auto update_max_group = [](bool &has_flag, double &best_r, double &best_p, double r, double p) {
+			if (!has_flag || r > best_r + 1e-9 || (std::abs(r - best_r) <= 1e-9 && p > best_p)) {
+				has_flag = true;
+				best_r = r;
+				best_p = p;
+			}
+		};
+
+		switch (elem_type) {
+			case ELEMENT_TYPE_PHYSICAL_MAX:
+				update_max_group(has_phys, phys_best_r, phys_best_p, resist_mult, power_mult);
+				break;
+			case ELEMENT_TYPE_MAGIC_MAX:
+				update_max_group(has_magic, magic_best_r, magic_best_p, resist_mult, power_mult);
+				break;
+			case ELEMENT_TYPE_OTHER_MULTIPLY:
+				has_other_mult = true;
+				other_mult_r *= resist_mult;
+				other_mult_p *= power_mult;
+				break;
+			case ELEMENT_TYPE_OTHER_MAX:
+			default:
+				update_max_group(has_other_max, other_max_best_r, other_max_best_p, resist_mult, power_mult);
+				break;
+		}
+	}
+
+	if (!any_valid) {
+		return;
+	}
+
+	double total_resist_mult = 1.0;
+	double total_power_mult = 1.0;
+	if (has_phys) {
+		total_resist_mult *= phys_best_r;
+		total_power_mult *= phys_best_p;
+	}
+	if (has_magic) {
+		total_resist_mult *= magic_best_r;
+		total_power_mult *= magic_best_p;
+	}
+	if (has_other_max) {
+		total_resist_mult *= other_max_best_r;
+		total_power_mult *= other_max_best_p;
+	}
+	if (has_other_mult) {
+		total_resist_mult *= other_mult_r;
+		total_power_mult *= other_mult_p;
+	}
+
+	// 最終計算後の味方/敵それぞれの最大・最小耐性値でクランプ
+	if (p_element_db.is_valid() && !ignore_resist_always) {
+		const double effective_resist = 1.0 - total_resist_mult;
+		const double clamped_resist = p_element_db->clamp_final_resistance(effective_resist, p_target->is_ally_character());
+		total_resist_mult = 1.0 - clamped_resist;
+	}
+
+	r_resist_only_multiplier = total_resist_mult;
+	r_combined_multiplier = total_resist_mult * total_power_mult;
+}
+
+double BattleCalculator::resolve_damage_rate_multiplier(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action,
+		double p_default_multiplier) const {
+	if (!p_actor.is_valid() || !p_action.is_valid()) {
+		return p_default_multiplier;
+	}
+	switch (p_action->get_damage_rate_override()) {
+		case DAMAGE_RATE_OVERRIDE_PHYSICAL:
+			return std::max(0.1, 1.0 + p_actor->get_effective_physical_damage_bonus_rate());
+		case DAMAGE_RATE_OVERRIDE_MAGIC:
+			return std::max(0.1, 1.0 + p_actor->get_effective_magic_damage_bonus_rate());
+		case DAMAGE_RATE_OVERRIDE_HEAL:
+			return std::max(0.1, 1.0 + p_actor->get_effective_heal_bonus_rate());
+		case DAMAGE_RATE_OVERRIDE_ITEM:
+			return std::max(0.0, p_actor->get_effective_item_effect_rate());
+		case DAMAGE_RATE_OVERRIDE_NONE:
+		default:
+			return p_default_multiplier;
+	}
+}
+
+bool BattleCalculator::check_hit(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		double p_element_resist_multiplier,
+		bool &r_was_evaded) {
+	r_was_evaded = false;
+	if (!p_action.is_valid()) {
+		return true;
+	}
+
+	// 回避係数判定（1以上で確定回避、-1以下で確定命中、回避率より優先される）
+	if (p_target.is_valid() && p_target->is_alive()) {
+		const int32_t eva_coeff = p_target->get_effective_evasion_coefficient(p_action->get_damage_type());
+		if (eva_coeff >= 1) {
+			r_was_evaded = true;
+			return false;
+		}
+		if (eva_coeff <= -1) {
+			return true;
+		}
+	}
+
+	double success = p_action->get_success_rate();
+	// 成功率属性耐性依存（命中率が属性耐性に影響する）
+	if (p_action->get_success_rate_depends_on_element_resistance()) {
+		success *= std::max(0.0, p_element_resist_multiplier);
+	}
+	if (!p_action->get_affected_by_hit_rate()) {
+		return roll_chance(success);
+	}
+
+	// 仕様: 実際の命中率 = スキルの成功率 × 発動者の命中率 × (1 - 対象者の回避率)
+	// 回避率を無視する場合は回避率を 0 とみなす
+	const double hit_rate = p_actor.is_valid() ? p_actor->get_effective_hit_rate() : 1.0;
+	const bool ignore_eva = p_action->get_ignore_evasion()
+			|| (p_actor.is_valid() && p_actor->get_ignore_weapon_evasion());
+	const double evasion = (ignore_eva || !p_target.is_valid()) ? 0.0 : p_target->get_effective_evasion_rate();
+	const double base_hit = success * hit_rate;
+	const double actual_hit_rate = base_hit * std::clamp(1.0 - evasion, 0.0, 1.0);
+	if (roll_chance(actual_hit_rate)) {
+		return true;
+	}
+	if (evasion > 0.0) {
+		r_was_evaded = true;
+	}
+	return false;
+}
+
+bool BattleCalculator::has_any_removable_status(
+		const godot::Ref<BattlerState> &p_target,
+		const godot::TypedArray<StatusRemoveEntry> &p_removes) const {
+	if (!p_target.is_valid()) {
+		return false;
+	}
+	const auto removable = p_target->get_removable_status_data_list();
+	for (int64_t i = 0; i < p_removes.size(); ++i) {
+		const godot::Ref<StatusRemoveEntry> entry = p_removes[i];
+		if (!entry.is_valid()) {
+			continue;
+		}
+		const godot::String sid = entry->get_status_id();
+		for (const auto &st : removable) {
+			if (st.is_valid() && st->get_status_id() == sid) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void BattleCalculator::handle_removed_statuses(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const std::vector<godot::Ref<StatusEffectData>> &p_removed_list,
+		bool p_is_manual,
+		const godot::Ref<StatusEffectDatabase> &p_status_db,
+		std::vector<godot::String> &r_applied_names,
+		std::vector<int32_t> &r_applied_turns,
+		std::vector<godot::String> &r_status_messages,
+		bool &r_auto_revived,
+		int32_t p_chain_depth) {
+	if (!p_target.is_valid() || p_removed_list.empty()) {
+		return;
+	}
+	for (const auto &removed_data : p_removed_list) {
+		if (!removed_data.is_valid()) {
+			continue;
+		}
+		const godot::String msg = pick_remove_message(p_target, removed_data);
+		if (!msg.is_empty()) {
+			r_status_messages.push_back(msg);
+		}
+		if (p_chain_depth >= 5 || !p_target->is_alive() || !p_status_db.is_valid()) {
+			continue;
+		}
+		const godot::TypedArray<StatusInflictEntry> next_inflicts = p_is_manual
+				? removed_data->get_on_manual_remove_status_inflicts()
+				: removed_data->get_on_auto_remove_status_inflicts();
+		if (!next_inflicts.is_empty()) {
+			apply_status_inflict_list(
+					p_actor,
+					p_target,
+					next_inflicts,
+					p_status_db,
+					r_applied_names,
+					r_applied_turns,
+					r_status_messages,
+					r_auto_revived,
+					false,
+					false,
+					false,
+					false,
+					p_chain_depth + 1);
+		}
+	}
+}
+
+void BattleCalculator::apply_status_inflict_list(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::TypedArray<StatusInflictEntry> &p_entries,
+		const godot::Ref<StatusEffectDatabase> &p_status_db,
+		std::vector<godot::String> &r_applied_names,
+		std::vector<int32_t> &r_applied_turns,
+		std::vector<godot::String> &r_status_messages,
+		bool &r_auto_revived,
+		bool p_ignore_status_resist,
+		bool p_ignore_status_weakness,
+		bool p_ignore_element_resist,
+		bool p_ignore_element_weakness,
+		int32_t p_chain_depth,
+		std::vector<godot::String> *p_removed_names,
+		bool p_ignore_self_status_resist) {
+	if (!p_status_db.is_valid() || !p_target.is_valid() || !p_target->is_alive() || p_entries.is_empty()) {
+		return;
+	}
+
+	const int32_t turn_bonus = p_actor.is_valid() ? p_actor->get_effective_inflict_status_turn_bonus() : 0;
+	const int32_t turn_reduce = p_target->get_effective_receive_status_turn_reduction();
+	const bool is_self = (p_actor.is_valid() && p_actor->get_instance_id() == p_target->get_instance_id());
+	const bool target_invincible = p_target->is_invincible();
+
+	for (int64_t i = 0; i < p_entries.size(); ++i) {
+		const godot::Ref<StatusInflictEntry> entry = p_entries[i];
+		if (!entry.is_valid() || entry->get_status_id().is_empty()) {
+			continue;
+		}
+		const godot::Ref<StatusEffectData> status_data = p_status_db->get_status_effect_by_id(entry->get_status_id());
+		if (!status_data.is_valid()) {
+			continue;
+		}
+
+		// 無敵状態は不利な状態異常と即死状態を完全に無効化する
+		const bool is_debuff = status_data->get_is_debuff();
+		const int32_t instant_death_mode = status_data->get_instant_death_mode();
+		if (target_invincible && (is_debuff || instant_death_mode != INSTANT_DEATH_NONE)) {
+			continue;
+		}
+
+		// 不利な状態異常（is_debuff == true）の場合のみ対象の状態異常耐性/弱点を適用
+		// ただし「自分への状態付与の耐性無視」がONかつ自分自身への付与の場合は常に 1.0 とする
+		double resist_mult = 1.0;
+		if (is_debuff && !(is_self && p_ignore_self_status_resist)) {
+			double status_res = p_target->get_status_resistance(entry->get_status_id());
+			if (p_ignore_status_resist && status_res > 0.0) {
+				status_res = 0.0;
+			}
+			if (p_ignore_status_weakness && status_res < 0.0) {
+				status_res = 0.0;
+			}
+			resist_mult = std::max(0.0, 1.0 - status_res);
+
+			// 状態耐性の属性耐性乗算（複数属性設定可）
+			const godot::PackedStringArray res_elems = status_data->get_resist_element_ids();
+			for (int64_t ei = 0; ei < res_elems.size(); ++ei) {
+				const godot::String eid = res_elems[ei];
+				if (eid.is_empty()) {
+					continue;
+				}
+				double e_res = p_target->get_element_resistance(eid);
+				if (p_ignore_element_resist && e_res > 0.0) {
+					e_res = 0.0;
+				}
+				if (p_ignore_element_weakness && e_res < 0.0) {
+					e_res = 0.0;
+				}
+				resist_mult *= std::max(0.0, 1.0 - e_res);
+			}
+		}
+
+		// 状態付与率の属性威力増加率参照（属性耐性乗算とは独立した power_bonus_element_ids を参照）
+		// 旧互換: power_bonus_element_ids が空で refer_element_power_bonus == true の場合のみ resist_element_ids を参照
+		double power_mult = 1.0;
+		if (p_actor.is_valid()) {
+			godot::PackedStringArray power_elems = status_data->get_power_bonus_element_ids();
+			if (power_elems.is_empty() && status_data->get_refer_element_power_bonus()) {
+				power_elems = status_data->get_resist_element_ids();
+			}
+			double best_power = 1.0;
+			bool found_elem = false;
+			for (int64_t ei = 0; ei < power_elems.size(); ++ei) {
+				const godot::String eid = power_elems[ei];
+				if (eid.is_empty()) {
+					continue;
+				}
+				const double pm = std::max(0.0, 1.0 + p_actor->get_element_power_bonus(eid));
+				if (!found_elem || pm > best_power) {
+					best_power = pm;
+					found_elem = true;
+				}
+			}
+			if (found_elem) {
+				power_mult = best_power;
+			}
+		}
+
+		const double effective_chance = entry->get_chance() * resist_mult * power_mult;
+		if (!roll_chance(effective_chance)) {
+			continue;
+		}
+
+		// 持続ターン算出ヘルパー
+		auto compute_duration_for_status = [&](const godot::Ref<StatusEffectData> &p_st, int32_t p_override) -> int32_t {
+			if (!p_st.is_valid()) {
+				return 0;
+			}
+			const bool st_debuff = p_st->get_is_debuff();
+			if (p_override > 0) {
+				return st_debuff ? (p_override + turn_bonus - turn_reduce) : std::max(1, p_override + turn_bonus);
+			}
+			if (p_st->get_is_permanent()) {
+				return -1; // 永久持続
+			}
+			const int32_t base_turns = roll_int_range(p_st->get_min_duration(), p_st->get_max_duration());
+			return st_debuff ? (base_turns + turn_bonus - turn_reduce) : std::max(1, base_turns + turn_bonus);
+		};
+
+		// 重複時の変化・解除ルール評価:
+		// 対象に現在付与中の状態異常の overlap_rules に incoming_id が一致した場合、
+		// 元の状態と incoming 状態は通常付与されず、変化先状態へ変化（空なら元状態を解除のみ）する。
+		const godot::String incoming_id = status_data->get_status_id();
+		bool overlap_handled = false;
+		const std::vector<godot::Ref<StatusEffectData>> active_statuses = p_target->get_active_status_data_list();
+		struct OverlapMatch {
+			godot::Ref<StatusEffectData> existing_status;
+			godot::String result_status_id;
+		};
+		std::vector<OverlapMatch> overlap_matches;
+		for (const auto &existing_st : active_statuses) {
+			if (!existing_st.is_valid()) {
+				continue;
+			}
+			const godot::TypedArray<StatusOverlapEntry> rules = existing_st->get_overlap_rules();
+			for (int64_t ri = 0; ri < rules.size(); ++ri) {
+				const godot::Ref<StatusOverlapEntry> rule = rules[ri];
+				if (rule.is_valid() && rule->get_trigger_status_id() == incoming_id) {
+					overlap_matches.push_back({ existing_st, rule->get_result_status_id() });
+					break;
+				}
+			}
+		}
+
+		if (!overlap_matches.empty()) {
+			overlap_handled = true;
+			for (const auto &m : overlap_matches) {
+				const godot::String existing_id = m.existing_status->get_status_id();
+				const godot::String res_id = m.result_status_id;
+				if (res_id.is_empty()) {
+					// 解除のみ（incoming 状態も付与されない）
+					godot::Ref<StatusEffectData> removed_data;
+					godot::String removed_name;
+					if (p_target->remove_status_effect_with_data(existing_id, removed_data, removed_name)) {
+						if (p_removed_names != nullptr) {
+							p_removed_names->push_back(removed_name.is_empty() ? existing_id : removed_name);
+						}
+						const godot::String rem_msg = pick_remove_message(p_target, removed_data.is_valid() ? removed_data : m.existing_status);
+						if (!rem_msg.is_empty()) {
+							r_status_messages.push_back(rem_msg);
+						}
+					}
+					continue;
+				}
+
+				const godot::Ref<StatusEffectData> result_st = p_status_db->get_status_effect_by_id(res_id);
+				if (!result_st.is_valid()) {
+					continue;
+				}
+
+				// 既存状態と別状態へ変化する場合は既存状態を除去してから変化先を付与
+				if (res_id != existing_id) {
+					p_target->remove_status_effect(existing_id);
+				}
+
+				if (result_st->get_instant_death_mode() == INSTANT_DEATH_KO) {
+					const godot::String apply_msg = pick_apply_message(p_target, result_st);
+					if (!apply_msg.is_empty()) {
+						r_status_messages.push_back(apply_msg);
+					}
+					r_applied_names.push_back(result_st->get_display_name());
+					r_applied_turns.push_back(0);
+					bool ko_auto_revived = false;
+					std::vector<godot::Ref<StatusEffectData>> ko_removed;
+					p_target->force_knockout(ko_auto_revived, ko_removed);
+					if (ko_auto_revived) {
+						r_auto_revived = true;
+					}
+					handle_removed_statuses(
+							p_actor,
+							p_target,
+							ko_removed,
+							false,
+							p_status_db,
+							r_applied_names,
+							r_applied_turns,
+							r_status_messages,
+							r_auto_revived,
+							p_chain_depth + 1);
+					if (!p_target->is_alive()) {
+						return;
+					}
+					continue;
+				}
+
+				const int32_t result_turns = compute_duration_for_status(result_st, entry->get_duration_override());
+				if (result_turns == 0) {
+					continue;
+				}
+				p_target->add_or_refresh_status_effect(result_st, result_turns, is_self);
+				if (result_st->get_reset_atb_on_apply()) {
+					p_target->reset_atb();
+				}
+				r_applied_names.push_back(result_st->get_display_name());
+				r_applied_turns.push_back(result_turns);
+				const godot::String apply_msg = pick_apply_message(p_target, result_st);
+				if (!apply_msg.is_empty()) {
+					r_status_messages.push_back(apply_msg);
+				}
+				if (p_chain_depth < 5 && p_target->is_alive() && !result_st->get_simultaneous_status_inflicts().is_empty()) {
+					apply_status_inflict_list(
+							p_actor,
+							p_target,
+							result_st->get_simultaneous_status_inflicts(),
+							p_status_db,
+							r_applied_names,
+							r_applied_turns,
+							r_status_messages,
+							r_auto_revived,
+							p_ignore_status_resist,
+							p_ignore_status_weakness,
+							p_ignore_element_resist,
+							p_ignore_element_weakness,
+							p_chain_depth + 1,
+							p_removed_names,
+							p_ignore_self_status_resist);
+				}
+			}
+		}
+
+		if (overlap_handled) {
+			continue;
+		}
+
+		// 即死状態モード2（なったらHPを0にして戦闘不能に）
+		if (instant_death_mode == INSTANT_DEATH_KO) {
+			const godot::String apply_msg = pick_apply_message(p_target, status_data);
+			if (!apply_msg.is_empty()) {
+				r_status_messages.push_back(apply_msg);
+			}
+			r_applied_names.push_back(status_data->get_display_name());
+			r_applied_turns.push_back(0);
+
+			bool ko_auto_revived = false;
+			std::vector<godot::Ref<StatusEffectData>> ko_removed;
+			p_target->force_knockout(ko_auto_revived, ko_removed);
+			if (ko_auto_revived) {
+				r_auto_revived = true;
+			}
+			handle_removed_statuses(
+					p_actor,
+					p_target,
+					ko_removed,
+					false,
+					p_status_db,
+					r_applied_names,
+					r_applied_turns,
+					r_status_messages,
+					r_auto_revived,
+					p_chain_depth + 1);
+			if (!p_target->is_alive()) {
+				return;
+			}
+			continue;
+		}
+
+		// 持続ターン決定:
+		// duration_override >= 1 指定時は永久持続状態であっても有限持続になる
+		const int32_t final_turns = compute_duration_for_status(status_data, entry->get_duration_override());
+		if (final_turns == 0) {
+			continue;
+		}
+
+		p_target->add_or_refresh_status_effect(status_data, final_turns, is_self);
+		if (status_data->get_reset_atb_on_apply()) {
+			p_target->reset_atb();
+		}
+		r_applied_names.push_back(status_data->get_display_name());
+		r_applied_turns.push_back(final_turns);
+		const godot::String apply_msg = pick_apply_message(p_target, status_data);
+		if (!apply_msg.is_empty()) {
+			r_status_messages.push_back(apply_msg);
+		}
+		// 同時付与状態（無限再帰防止付き）
+		if (p_chain_depth < 5 && p_target->is_alive() && !status_data->get_simultaneous_status_inflicts().is_empty()) {
+			apply_status_inflict_list(
+					p_actor,
+					p_target,
+					status_data->get_simultaneous_status_inflicts(),
+					p_status_db,
+					r_applied_names,
+					r_applied_turns,
+					r_status_messages,
+					r_auto_revived,
+					p_ignore_status_resist,
+					p_ignore_status_weakness,
+					p_ignore_element_resist,
+					p_ignore_element_weakness,
+					p_chain_depth + 1,
+					p_removed_names,
+					p_ignore_self_status_resist);
+		}
+	}
+}
+
+void BattleCalculator::apply_status_remove_list(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::TypedArray<StatusRemoveEntry> &p_entries,
+		const godot::Ref<StatusEffectDatabase> &p_status_db,
+		std::vector<godot::String> &r_removed_names,
+		std::vector<godot::String> &r_applied_names,
+		std::vector<int32_t> &r_applied_turns,
+		std::vector<godot::String> &r_status_messages,
+		bool &r_auto_revived) {
+	if (!p_target.is_valid() || p_entries.is_empty()) {
+		return;
+	}
+	std::vector<godot::Ref<StatusEffectData>> manually_removed;
+	for (int64_t i = 0; i < p_entries.size(); ++i) {
+		const godot::Ref<StatusRemoveEntry> entry = p_entries[i];
+		if (!entry.is_valid() || entry->get_status_id().is_empty()) {
+			continue;
+		}
+		if (!p_target->has_status_effect(entry->get_status_id())) {
+			continue;
+		}
+		if (!roll_chance(entry->get_chance())) {
+			continue;
+		}
+		godot::Ref<StatusEffectData> removed_data;
+		godot::String removed_name;
+		if (p_target->remove_status_effect_with_data(entry->get_status_id(), removed_data, removed_name)) {
+			r_removed_names.push_back(removed_name.is_empty() ? entry->get_status_id() : removed_name);
+			if (removed_data.is_valid()) {
+				manually_removed.push_back(removed_data);
+			}
+		}
+	}
+	handle_removed_statuses(
+			p_actor,
+			p_target,
+			manually_removed,
+			true,
+			p_status_db,
+			r_applied_names,
+			r_applied_turns,
+			r_status_messages,
+			r_auto_revived,
+			0);
+}
+
+void BattleCalculator::try_apply_legacy_status_and_modifier(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		const godot::Ref<StatusEffectDatabase> &p_status_db,
+		TargetEffectResult &r_effect,
+		bool p_ignore_status_resist,
+		bool p_ignore_status_weakness,
+		bool p_ignore_element_resist,
+		bool p_ignore_element_weakness) {
+	if (!p_action.is_valid() || !p_target.is_valid() || !p_target->is_alive()) {
+		return;
+	}
+
+	// 旧 status_effect_ids 互換
+	const godot::PackedStringArray legacy_ids = p_action->get_status_effect_ids();
+	const bool ignore_self_res = p_action->get_ignore_self_status_resistance();
+	if (!legacy_ids.is_empty() && p_status_db.is_valid()) {
+		godot::TypedArray<StatusInflictEntry> converted;
+		for (int64_t i = 0; i < legacy_ids.size(); ++i) {
+			godot::Ref<StatusInflictEntry> e;
+			e.instantiate();
+			e->set_status_id(legacy_ids[i]);
+			e->set_chance(p_action->get_status_effect_chance());
+			e->set_duration_override(p_action->get_status_effect_duration_override());
+			converted.push_back(e);
+		}
+		apply_status_inflict_list(
+				p_actor,
+				p_target,
+				converted,
+				p_status_db,
+				r_effect.applied_status_names,
+				r_effect.applied_status_turns,
+				r_effect.status_messages,
+				r_effect.auto_revived,
+				p_ignore_status_resist,
+				p_ignore_status_weakness,
+				p_ignore_element_resist,
+				p_ignore_element_weakness,
+				0,
+				&r_effect.removed_status_names,
+				ignore_self_res);
+	}
+
+	// 旧単体 modifier_* 互換（不利な変化のみ状態異常耐性/弱点を適用）
+	if (p_action->has_modifier()) {
+		const bool is_debuff_mod = (p_action->get_modifier_multiplier() < 1.0)
+				|| (p_action->get_modifier_flat_bonus() < 0)
+				|| (p_action->get_modifier_flat_rate_bonus() < 0.0);
+		if (p_target->is_invincible() && is_debuff_mod) {
+			return;
+		}
+		const bool is_self = (p_actor.is_valid() && p_actor->get_instance_id() == p_target->get_instance_id());
+		double resist = (is_debuff_mod && !(is_self && ignore_self_res)) ? p_target->get_status_resistance(p_action->get_modifier_id()) : 0.0;
+		if (p_ignore_status_resist && resist > 0.0) {
+			resist = 0.0;
+		}
+		if (p_ignore_status_weakness && resist < 0.0) {
+			resist = 0.0;
+		}
+		const double effective_chance = p_action->get_modifier_chance() * std::max(0.0, 1.0 - resist);
+		if (roll_chance(effective_chance)) {
+			const int32_t turn_bonus = p_actor.is_valid() ? p_actor->get_effective_inflict_status_turn_bonus() : 0;
+			const int32_t turn_reduce = p_target->get_effective_receive_status_turn_reduction();
+			const int32_t final_turns = p_action->get_modifier_duration() + turn_bonus - turn_reduce;
+			if (final_turns > 0) {
+				StatusModifier mod;
+				mod.modifier_id = p_action->get_modifier_id();
+				mod.display_name = p_action->get_modifier_name().is_empty() ? p_action->get_action_name() : p_action->get_modifier_name();
+				mod.stat_type = p_action->get_modifier_stat();
+				mod.multiplier = p_action->get_modifier_multiplier();
+				mod.flat_bonus = p_action->get_modifier_flat_bonus();
+				mod.flat_rate_bonus = p_action->get_modifier_flat_rate_bonus();
+				mod.remaining_turns = final_turns;
+				mod.just_applied = (p_actor.is_valid() && p_actor->get_instance_id() == p_target->get_instance_id());
+				p_target->add_or_refresh_modifier(mod);
+				r_effect.modifier_applied = true;
+				r_effect.applied_modifier_name = mod.display_name;
+				r_effect.applied_modifier_turns = mod.remaining_turns;
+			}
+		}
+	}
+}
+
+double BattleCalculator::resolve_ref_attack(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action) const {
+	if (!p_actor.is_valid() || !p_action.is_valid()) {
+		return 0.0;
+	}
+	const godot::TypedArray<StatReferenceEntry> refs = p_action->get_attack_stat_refs();
+	if (!refs.is_empty()) {
+		return p_actor->evaluate_stat_references(refs);
+	}
+	// 未設定時は行動種別・ダメージタイプに応じたデフォルト能力値を参照
+	const int32_t act_type = p_action->get_action_type();
+	const int32_t dmg_type = p_action->get_damage_type();
+	if (act_type == ACTION_TYPE_SKILL_MAGIC || act_type == ACTION_TYPE_HEAL || dmg_type == DAMAGE_TYPE_MAGIC) {
+		return static_cast<double>(p_actor->get_effective_magic_attack());
+	}
+	return static_cast<double>(p_actor->get_effective_attack());
+}
+
+double BattleCalculator::resolve_ref_defense(
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action) const {
+	if (!p_target.is_valid() || !p_action.is_valid()) {
+		return 0.0;
+	}
+	const godot::TypedArray<StatReferenceEntry> refs = p_action->get_defense_stat_refs();
+	if (!refs.is_empty()) {
+		return p_target->evaluate_stat_references(refs);
+	}
+	const int32_t act_type = p_action->get_action_type();
+	const int32_t dmg_type = p_action->get_damage_type();
+	if (act_type == ACTION_TYPE_SKILL_MAGIC || dmg_type == DAMAGE_TYPE_MAGIC) {
+		return static_cast<double>(p_target->get_effective_magic_defense());
+	}
+	return static_cast<double>(p_target->get_effective_defense());
+}
+
+int32_t BattleCalculator::compute_skill_damage(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		double p_element_multiplier,
+		double p_effective_multiplier,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		bool &r_is_critical,
+		bool &r_is_guarded,
+		bool &r_is_passive_guard) {
+	const double atk_mult = p_action->get_attack_power_multiplier();
+	const double def_mult = p_action->get_defense_power_multiplier();
+	const int32_t base_pow = p_action->get_base_power();
+	const double curr_hp_rate = p_action->get_current_hp_power_rate();
+	const double max_hp_rate = p_action->get_max_hp_power_rate();
+	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_hp_damage_consumed_hp_multiplier()
+			+ static_cast<double>(p_consumed_mp) * p_action->get_hp_damage_consumed_mp_multiplier()
+			+ p_consumed_tp * p_action->get_hp_damage_consumed_tp_multiplier();
+
+	// ガード・クリティカルはMP/TPダメージにも引き継げるよう先に評価
+	const int32_t dmg_type = p_action->get_damage_type();
+	const bool state_or_manual_guard = !p_action->get_ignore_guard_state() && p_target->is_effective_guarding();
+	r_is_passive_guard = false;
+	r_is_guarded = state_or_manual_guard;
+
+	if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
+		const bool ignore_grd = p_action->get_ignore_guard() || p_actor->get_ignore_weapon_guard();
+		if (!state_or_manual_guard && !ignore_grd) {
+			r_is_passive_guard = roll_chance(p_target->get_effective_guard_rate());
+		}
+		r_is_guarded = state_or_manual_guard || r_is_passive_guard;
+	}
+
+	r_is_critical = false;
+	if (p_action->get_can_critical()) {
+		const double crit_sum = p_action->get_skill_critical_rate() + p_actor->get_effective_critical_rate();
+		const double nullify_factor = std::clamp(1.0 - p_target->get_effective_critical_nullify_rate(), 0.0, 1.0);
+		const double actual_crit_rate = std::clamp(crit_sum * nullify_factor, 0.0, 1.0);
+		r_is_critical = roll_chance(actual_crit_rate);
+	}
+
+	// HPダメージ要素が一切設定されていない場合（MP/TPダメージ専用スキル等）は 0 を返す
+	if (atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) {
+		return 0;
+	}
+
+	const double ref_atk = resolve_ref_attack(p_actor, p_action);
+	const double ref_def = resolve_ref_defense(p_target, p_action);
+	const double stat_part = (atk_mult > 0.0) ? std::max(0.0, ref_atk * 2.0 * atk_mult - ref_def * def_mult) : 0.0;
+	const double ratio_part = static_cast<double>(p_target->get_current_hp()) * curr_hp_rate
+			+ static_cast<double>(p_target->get_max_hp()) * max_hp_rate;
+
+	double raw_damage = std::max(1.0, stat_part + ratio_part + consumed_part + static_cast<double>(base_pow));
+
+	double default_bonus_mult = 1.0;
+	double reduction_mult = 1.0;
+	if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
+		default_bonus_mult = std::max(0.1, 1.0 + p_actor->get_effective_physical_damage_bonus_rate());
+		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_physical_damage_reduction_rate());
+	} else if (dmg_type == DAMAGE_TYPE_MAGIC) {
+		default_bonus_mult = std::max(0.1, 1.0 + p_actor->get_effective_magic_damage_bonus_rate());
+		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_magic_damage_reduction_rate());
+	}
+	raw_damage *= resolve_damage_rate_multiplier(p_actor, p_action, default_bonus_mult);
+
+	if (r_is_critical) {
+		raw_damage *= critical_multiplier;
+	}
+
+	double guard_mult = 1.0;
+	if (r_is_guarded) {
+		guard_mult = state_or_manual_guard
+				? p_target->get_effective_guard_damage_multiplier()
+				: guard_damage_multiplier;
+		raw_damage *= guard_mult;
+	}
+
+	raw_damage *= reduction_mult * p_element_multiplier * p_effective_multiplier * roll_variance(p_action->get_hp_damage_variance());
+
+	if (p_element_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
+		return 0;
+	}
+	if (raw_damage < 0.0) {
+		return std::min(-1, static_cast<int32_t>(std::lround(raw_damage)));
+	}
+	int32_t final_dmg = std::max(1, static_cast<int32_t>(std::lround(raw_damage)));
+	if (p_action->get_hp_max_damage() > 0) {
+		final_dmg = std::min(final_dmg, p_action->get_hp_max_damage());
+	}
+	return final_dmg;
+}
+
+int32_t BattleCalculator::compute_mp_damage(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		double p_element_multiplier,
+		double p_effective_multiplier,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		bool p_is_critical,
+		bool p_is_guarded,
+		bool p_is_heal) {
+	const double atk_mult = p_action->get_mp_attack_power_multiplier();
+	const double def_mult = p_action->get_mp_defense_power_multiplier();
+	const int32_t base_pow = p_action->get_mp_base_power();
+	const double curr_rate = p_action->get_current_mp_power_rate();
+	const double max_rate = p_action->get_max_mp_power_rate();
+	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_mp_damage_consumed_hp_multiplier()
+			+ static_cast<double>(p_consumed_mp) * p_action->get_mp_damage_consumed_mp_multiplier()
+			+ p_consumed_tp * p_action->get_mp_damage_consumed_tp_multiplier();
+
+	if (atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+		return 0;
+	}
+
+	const double ref_atk = resolve_ref_attack(p_actor, p_action);
+	const double ratio_part = static_cast<double>(p_target->get_current_mp()) * curr_rate
+			+ static_cast<double>(p_target->get_max_mp()) * max_rate;
+
+	if (p_is_heal) {
+		if (p_effective_multiplier <= 0.0) {
+			return 0;
+		}
+		const double raw = ref_atk * atk_mult + ratio_part + consumed_part + static_cast<double>(base_pow);
+		const double heal_bonus = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.1, 1.0 + p_actor->get_effective_heal_bonus_rate()));
+		int32_t val = std::max(1, static_cast<int32_t>(std::lround(std::max(1.0, raw) * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_mp_damage_variance()))));
+		if (p_action->get_mp_max_damage() > 0) {
+			val = std::min(val, p_action->get_mp_max_damage());
+		}
+		return val;
+	}
+
+	const double ref_def = resolve_ref_defense(p_target, p_action);
+	const double stat_part = (atk_mult > 0.0) ? std::max(0.0, ref_atk * 2.0 * atk_mult - ref_def * def_mult) : 0.0;
+	double raw_dmg = std::max(1.0, stat_part + ratio_part + consumed_part + static_cast<double>(base_pow));
+
+	const int32_t dmg_type = p_action->get_damage_type();
+	double default_bonus_mult = 1.0;
+	double reduction_mult = 1.0;
+	if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
+		default_bonus_mult = std::max(0.1, 1.0 + p_actor->get_effective_physical_damage_bonus_rate());
+		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_physical_damage_reduction_rate());
+	} else if (dmg_type == DAMAGE_TYPE_MAGIC) {
+		default_bonus_mult = std::max(0.1, 1.0 + p_actor->get_effective_magic_damage_bonus_rate());
+		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_magic_damage_reduction_rate());
+	}
+	raw_dmg *= resolve_damage_rate_multiplier(p_actor, p_action, default_bonus_mult);
+	if (p_is_critical) {
+		raw_dmg *= critical_multiplier;
+	}
+	double guard_mult = 1.0;
+	if (p_is_guarded) {
+		const bool state_guard = !p_action->get_ignore_guard_state() && p_target->is_effective_guarding();
+		guard_mult = state_guard ? p_target->get_effective_guard_damage_multiplier() : guard_damage_multiplier;
+		raw_dmg *= guard_mult;
+	}
+	raw_dmg *= reduction_mult * p_element_multiplier * p_effective_multiplier * roll_variance(p_action->get_mp_damage_variance());
+	if (p_element_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
+		return 0;
+	}
+	if (raw_dmg < 0.0) {
+		return std::min(-1, static_cast<int32_t>(std::lround(raw_dmg)));
+	}
+	int32_t final_mp_dmg = std::max(1, static_cast<int32_t>(std::lround(raw_dmg)));
+	if (p_action->get_mp_max_damage() > 0) {
+		final_mp_dmg = std::min(final_mp_dmg, p_action->get_mp_max_damage());
+	}
+	return final_mp_dmg;
+}
+
+double BattleCalculator::compute_tp_damage(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		double p_element_multiplier,
+		double p_effective_multiplier,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		bool p_is_critical,
+		bool p_is_guarded,
+		bool p_is_heal) {
+	const double atk_mult = p_action->get_tp_attack_power_multiplier();
+	const double def_mult = p_action->get_tp_defense_power_multiplier();
+	const double base_pow = p_action->get_tp_base_power();
+	const double curr_rate = p_action->get_current_tp_power_rate();
+	const double max_rate = p_action->get_max_tp_power_rate();
+	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_tp_damage_consumed_hp_multiplier()
+			+ static_cast<double>(p_consumed_mp) * p_action->get_tp_damage_consumed_mp_multiplier()
+			+ p_consumed_tp * p_action->get_tp_damage_consumed_tp_multiplier();
+
+	if (atk_mult <= 0.0 && base_pow <= 0.0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+		return 0.0;
+	}
+
+	const double ref_atk = resolve_ref_attack(p_actor, p_action);
+	const double ratio_part = p_target->get_current_tp() * curr_rate
+			+ static_cast<double>(p_target->get_max_tp()) * max_rate;
+
+	if (p_is_heal) {
+		if (p_effective_multiplier <= 0.0) {
+			return 0.0;
+		}
+		const double raw = ref_atk * atk_mult + ratio_part + consumed_part + base_pow;
+		const double heal_bonus = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.1, 1.0 + p_actor->get_effective_heal_bonus_rate()));
+		double val = std::max(0.1, std::round(std::max(0.1, raw) * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_tp_damage_variance()) * 10.0) / 10.0);
+		if (p_action->get_tp_max_damage() > 0.0) {
+			val = std::min(val, p_action->get_tp_max_damage());
+		}
+		return val;
+	}
+
+	const double ref_def = resolve_ref_defense(p_target, p_action);
+	const double stat_part = (atk_mult > 0.0) ? std::max(0.0, ref_atk * 2.0 * atk_mult - ref_def * def_mult) : 0.0;
+	double raw_dmg = std::max(0.1, stat_part + ratio_part + consumed_part + base_pow);
+
+	const int32_t dmg_type = p_action->get_damage_type();
+	double default_bonus_mult = 1.0;
+	double reduction_mult = 1.0;
+	if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
+		default_bonus_mult = std::max(0.1, 1.0 + p_actor->get_effective_physical_damage_bonus_rate());
+		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_physical_damage_reduction_rate());
+	} else if (dmg_type == DAMAGE_TYPE_MAGIC) {
+		default_bonus_mult = std::max(0.1, 1.0 + p_actor->get_effective_magic_damage_bonus_rate());
+		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_magic_damage_reduction_rate());
+	}
+	raw_dmg *= resolve_damage_rate_multiplier(p_actor, p_action, default_bonus_mult);
+	if (p_is_critical) {
+		raw_dmg *= critical_multiplier;
+	}
+	double guard_mult = 1.0;
+	if (p_is_guarded) {
+		const bool state_guard = !p_action->get_ignore_guard_state() && p_target->is_effective_guarding();
+		guard_mult = state_guard ? p_target->get_effective_guard_damage_multiplier() : guard_damage_multiplier;
+		raw_dmg *= guard_mult;
+	}
+	raw_dmg *= reduction_mult * p_element_multiplier * p_effective_multiplier * roll_variance(p_action->get_tp_damage_variance());
+	if (p_element_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
+		return 0.0;
+	}
+	double final_tp_dmg = std::round(raw_dmg * 10.0) / 10.0;
+	if (final_tp_dmg > 0.0 && p_action->get_tp_max_damage() > 0.0) {
+		final_tp_dmg = std::min(final_tp_dmg, p_action->get_tp_max_damage());
+	}
+	return final_tp_dmg;
+}
+
+int32_t BattleCalculator::compute_heal_amount(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		double p_effective_multiplier,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp) {
+	// 行動種別が回復の場合は対象の防御力・抵抗力に影響されない
+	const double atk_mult = p_action->get_attack_power_multiplier();
+	const int32_t base_pow = p_action->get_base_power();
+	const double curr_hp_rate = p_action->get_current_hp_power_rate();
+	const double max_hp_rate = p_action->get_max_hp_power_rate();
+	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_hp_damage_consumed_hp_multiplier()
+			+ static_cast<double>(p_consumed_mp) * p_action->get_hp_damage_consumed_mp_multiplier()
+			+ p_consumed_tp * p_action->get_hp_damage_consumed_tp_multiplier();
+	if ((atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) || p_effective_multiplier <= 0.0) {
+		return 0;
+	}
+
+	const double ref_atk = resolve_ref_attack(p_actor, p_action);
+	const double ratio_part = p_target.is_valid()
+			? (static_cast<double>(p_target->get_current_hp()) * curr_hp_rate
+					+ static_cast<double>(p_target->get_max_hp()) * max_hp_rate)
+			: 0.0;
+	const double raw = ref_atk * atk_mult + ratio_part + consumed_part + static_cast<double>(base_pow);
+	const double heal_bonus = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.1, 1.0 + p_actor->get_effective_heal_bonus_rate()));
+	int32_t val = std::max(1, static_cast<int32_t>(std::lround(std::max(1.0, raw) * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_hp_damage_variance()))));
+	if (p_action->get_hp_max_damage() > 0) {
+		val = std::min(val, p_action->get_hp_max_damage());
+	}
+	return val;
+}
+
+int32_t BattleCalculator::compute_item_effect_amount(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action) {
+	const double mult = p_action->get_attack_power_multiplier();
+	const double effective_mult = (mult > 0.0) ? mult : 1.0;
+	const double base = static_cast<double>(p_action->get_base_power()) * effective_mult;
+	const double rate_mult = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.0, p_actor->get_effective_item_effect_rate()));
+	const double scaled = std::max(1.0, base) * rate_mult;
+	return std::max(0, static_cast<int32_t>(std::lround(scaled)));
+}
+
+ActionExecutionResult BattleCalculator::execute_action(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action,
+		const std::vector<godot::Ref<BattlerState>> &p_targets,
+		const godot::Ref<StatusEffectDatabase> &p_status_db,
+		int32_t p_current_turn,
+		const godot::Ref<ConditionDatabase> &p_cond_db,
+		const godot::Ref<TagConditionDatabase> &p_tag_db,
+		int32_t p_effective_scope,
+		const ActionExecuteContext &p_ctx) {
+	ActionExecutionResult result;
+
+	if (!p_actor.is_valid() || !p_action.is_valid()) {
+		result.succeeded = false;
+		result.failure_reason = "Invalid actor or action.";
+		return result;
+	}
+
+	result.actor_id = p_actor->get_instance_id();
+	result.action_type = p_action->get_action_type();
+	result.action_name = p_action->get_action_name();
+
+	// 使用時文章の展開 (%1 = スキル名, %2 = 発動者名)
+	godot::String msg = p_action->get_use_message();
+	if (!msg.is_empty()) {
+		msg = msg.replace("%1", result.action_name).replace("%2", p_actor->get_display_name());
+		result.use_message = msg;
+	}
+
+	if (!p_actor->is_alive()) {
+		result.succeeded = false;
+		result.failure_reason = "Actor is defeated.";
+		return result;
+	}
+
+	if (p_action->get_action_type() == ACTION_TYPE_PASSIVE) {
+		result.succeeded = false;
+		result.failure_reason = "Passive skills cannot be manually executed.";
+		return result;
+	}
+
+	const godot::PackedStringArray action_skill_tags = p_action->get_skill_tags();
+	auto eval_cond = [&](const godot::String &p_cond_id, const godot::Ref<BattlerState> &p_subject) -> bool {
+		if (p_cond_id.is_empty()) {
+			return false;
+		}
+		if (!p_cond_db.is_valid()) {
+			return false;
+		}
+		return p_cond_db->evaluate_condition_raw(p_cond_id, p_subject.ptr(), p_current_turn, p_tag_db, action_skill_tags, p_ctx.runtime_flags);
+	};
+
+	// 使用条件チェック（発動者の条件非合致で使用不可）
+	if (!p_action->get_use_condition_id().is_empty() && !eval_cond(p_action->get_use_condition_id(), p_actor)) {
+		result.succeeded = false;
+		result.failure_reason = "Use condition not met.";
+		return result;
+	}
+
+	// クールタイム確認
+	if (p_actor->get_action_remaining_cooldown(p_action->get_skill_id(), p_action->get_cooldown_tag()) > 0) {
+		result.succeeded = false;
+		result.failure_reason = "Skill is on cooldown.";
+		return result;
+	}
+
+	// 割合・最低/最大・消費ポイント減少タグ・消費率無視込みの実効消費HP/MP/TP/所持金/アイテムを算出
+	const int32_t effective_hp_cost = p_actor->calculate_effective_hp_cost(
+			p_action->get_hp_cost(),
+			p_action->get_hp_cost_current_rate(),
+			p_action->get_hp_cost_max_rate(),
+			p_action->get_hp_cost_min(),
+			p_action->get_hp_cost_max(),
+			p_action->get_cost_reduction_tags(),
+			p_action->get_ignore_hp_cost_rate());
+	if (effective_hp_cost > 0 && p_actor->get_current_hp() <= effective_hp_cost) {
+		result.succeeded = false;
+		result.failure_reason = "Insufficient HP.";
+		return result;
+	}
+
+	const int32_t effective_mp_cost = p_actor->calculate_effective_mp_cost(
+			p_action->get_mp_cost(),
+			p_action->get_mp_cost_current_rate(),
+			p_action->get_mp_cost_max_rate(),
+			p_action->get_mp_cost_min(),
+			p_action->get_mp_cost_max(),
+			p_action->get_cost_reduction_tags(),
+			p_action->get_ignore_mp_cost_rate());
+	const double effective_tp_cost = p_actor->calculate_effective_tp_cost(
+			p_action->get_tp_cost(),
+			p_action->get_tp_cost_current_rate(),
+			p_action->get_tp_cost_max_rate(),
+			p_action->get_tp_cost_min(),
+			p_action->get_tp_cost_max(),
+			p_action->get_cost_reduction_tags(),
+			p_action->get_ignore_tp_cost_rate());
+	if (p_actor->get_current_mp() < effective_mp_cost || (p_actor->get_current_tp() + 1e-6) < effective_tp_cost) {
+		result.succeeded = false;
+		result.failure_reason = "Insufficient MP or TP.";
+		return result;
+	}
+
+	// 味方側の消費所持金・消費アイテムチェック
+	int32_t effective_gold_cost = 0;
+	godot::Dictionary required_items;
+	if (p_actor->get_team() == BATTLE_TEAM_PLAYER) {
+		if (p_ctx.party_gold != nullptr) {
+			effective_gold_cost = p_actor->calculate_effective_gold_cost(
+					p_action->get_gold_cost(),
+					p_action->get_gold_cost_rate(),
+					p_action->get_gold_cost_min(),
+					p_action->get_gold_cost_max(),
+					*p_ctx.party_gold);
+			if (*p_ctx.party_gold < effective_gold_cost) {
+				result.succeeded = false;
+				result.failure_reason = "Insufficient Gold.";
+				return result;
+			}
+		}
+		if (p_ctx.party_inventory != nullptr) {
+			const godot::TypedArray<ItemCostEntry> item_costs = p_action->get_item_costs();
+			for (int64_t i = 0; i < item_costs.size(); ++i) {
+				const godot::Ref<ItemCostEntry> entry = item_costs[i];
+				if (!entry.is_valid() || entry->get_item_id().is_empty() || entry->get_count() <= 0) {
+					continue;
+				}
+				const godot::String iid = entry->get_item_id();
+				const int32_t prev_req = required_items.has(iid) ? static_cast<int32_t>(required_items[iid]) : 0;
+				required_items[iid] = prev_req + entry->get_count();
+			}
+			const godot::Array req_keys = required_items.keys();
+			for (int64_t i = 0; i < req_keys.size(); ++i) {
+				const godot::String iid = godot::String(req_keys[i]);
+				const int32_t need = static_cast<int32_t>(required_items[iid]);
+				const int32_t have = p_ctx.party_inventory->has(iid) ? static_cast<int32_t>((*p_ctx.party_inventory)[iid]) : 0;
+				if (have < need) {
+					result.succeeded = false;
+					result.failure_reason = "Insufficient Items.";
+					return result;
+				}
+			}
+		}
+	}
+
+	const int32_t consumed_hp = p_actor->consume_hp(effective_hp_cost);
+	const int32_t consumed_mp = p_actor->consume_mp(effective_mp_cost);
+	const double consumed_tp = p_actor->consume_tp(effective_tp_cost);
+	result.actor_hp_delta = -consumed_hp;
+	result.actor_mp_delta = -consumed_mp;
+	result.actor_tp_delta = -consumed_tp;
+
+	if (p_actor->get_team() == BATTLE_TEAM_PLAYER) {
+		if (p_ctx.party_gold != nullptr && effective_gold_cost > 0) {
+			*p_ctx.party_gold = std::max(0, *p_ctx.party_gold - effective_gold_cost);
+			result.actor_gold_delta = -effective_gold_cost;
+		}
+		if (p_ctx.party_inventory != nullptr && !required_items.is_empty()) {
+			const godot::Array req_keys = required_items.keys();
+			for (int64_t i = 0; i < req_keys.size(); ++i) {
+				const godot::String iid = godot::String(req_keys[i]);
+				const int32_t need = static_cast<int32_t>(required_items[iid]);
+				const int32_t have = p_ctx.party_inventory->has(iid) ? static_cast<int32_t>((*p_ctx.party_inventory)[iid]) : 0;
+				const int32_t remain = std::max(0, have - need);
+				if (remain <= 0) {
+					p_ctx.party_inventory->erase(iid);
+				} else {
+					(*p_ctx.party_inventory)[iid] = remain;
+				}
+				result.consumed_items[iid] = need;
+			}
+		}
+	}
+
+	// クールタイム適用（タグあり=同一タグ一括、タグなし=個別）
+	if (p_action->get_cooldown_turns() > 0) {
+		p_actor->apply_cooldown(p_action->get_skill_id(), p_action->get_cooldown_tag(), p_action->get_cooldown_turns());
+	}
+
+	const int32_t act_type = p_action->get_action_type();
+	godot::PackedStringArray elements = p_action->get_element_ids();
+	// ランダム属性フラグ: スキル付与属性の中からランダムに1個を抽出して付与
+	if (p_action->get_random_element_flag() && elements.size() > 1) {
+		const int32_t pick = roll_int_range(0, static_cast<int32_t>(elements.size()) - 1);
+		godot::PackedStringArray picked;
+		picked.push_back(elements[pick]);
+		elements = picked;
+	}
+	if (act_type == ACTION_TYPE_ATTACK && elements.is_empty()) {
+		elements = p_actor->get_attack_element_ids();
+	}
+	// 状態異常（ステータス変化）側の攻撃時属性付与（通常攻撃や物理スキルのみ）
+	if (act_type == ACTION_TYPE_ATTACK || act_type == ACTION_TYPE_SKILL_PHYSICAL) {
+		const godot::PackedStringArray prof_elems = p_actor->get_profile_attack_element_ids();
+		for (int64_t i = 0; i < prof_elems.size(); ++i) {
+			if (!prof_elems[i].is_empty() && !elements.has(prof_elems[i])) {
+				elements.push_back(prof_elems[i]);
+			}
+		}
+	}
+
+	if (act_type == ACTION_TYPE_GUARD) {
+		p_actor->set_is_guarding(true);
+		const double tp_gained = p_actor->add_tp(p_action->get_tp_gain());
+		result.actor_tp_delta += tp_gained;
+
+		TargetEffectResult self_effect;
+		self_effect.target_id = p_actor->get_instance_id();
+		self_effect.tp_delta = tp_gained;
+		self_effect.is_guarded = true;
+		result.target_results.push_back(self_effect);
+		result.succeeded = true;
+		return result;
+	}
+	if (act_type == ACTION_TYPE_WAIT) {
+		result.succeeded = true;
+		return result;
+	}
+
+	// 発動回数（最低～最大 + スキル種別1～3発動回数増加数）
+	const int32_t total_hits = roll_activation_count(p_actor, p_action);
+	result.activation_count = total_hits;
+
+	const int32_t scope = (p_effective_scope >= 0) ? p_effective_scope : p_action->get_target_scope();
+	const bool is_random_scope = (scope == TARGET_SCOPE_RANDOM_ENEMY ||
+			scope == TARGET_SCOPE_RANDOM_ALLY ||
+			scope == TARGET_SCOPE_RANDOM_BOTH);
+	const bool allow_dead_target = (act_type == ACTION_TYPE_HEAL && p_action->get_revive_target());
+	const int32_t dmg_type = p_action->get_damage_type();
+
+	// 発動者側の属性耐性/弱点無視・状態耐性/弱点無視条件を事前評価
+	const bool actor_ignore_elem_resist = eval_cond(p_action->get_ignore_element_resist_actor_condition_id(), p_actor);
+	const bool actor_ignore_elem_weakness = eval_cond(p_action->get_ignore_element_weakness_actor_condition_id(), p_actor);
+	const bool actor_ignore_status_resist = eval_cond(p_action->get_ignore_status_resist_actor_condition_id(), p_actor);
+	const bool actor_ignore_status_weakness = eval_cond(p_action->get_ignore_status_weakness_actor_condition_id(), p_actor);
+	const bool ignore_self_status_res = p_action->get_ignore_self_status_resistance();
+	const bool allow_overheal_hp = p_action->get_allow_overheal_hp();
+	const bool allow_overheal_mp = p_action->get_allow_overheal_mp();
+	const bool allow_overheal_tp = p_action->get_allow_overheal_tp();
+	bool actor_dealt_any_damage = false;
+
+	for (int32_t hit = 0; hit < total_hits; ++hit) {
+		std::vector<godot::Ref<BattlerState>> hit_targets;
+		if (is_random_scope) {
+			std::vector<godot::Ref<BattlerState>> candidates;
+			for (const auto &t : p_targets) {
+				if (t.is_valid() && (allow_dead_target || t->is_alive())) {
+					candidates.push_back(t);
+				}
+			}
+			if (!candidates.empty()) {
+				const int32_t pick = roll_int_range(0, static_cast<int32_t>(candidates.size()) - 1);
+				hit_targets.push_back(candidates[static_cast<size_t>(pick)]);
+			}
+		} else {
+			for (const auto &t : p_targets) {
+				if (t.is_valid() && (allow_dead_target || t->is_alive())) {
+					hit_targets.push_back(t);
+				}
+			}
+		}
+
+		if (hit_targets.empty()) {
+			break;
+		}
+
+		for (const auto &orig_target : hit_targets) {
+			if (!orig_target.is_valid() || (!allow_dead_target && !orig_target->is_alive())) {
+				continue;
+			}
+
+			godot::Ref<BattlerState> target = orig_target;
+			TargetEffectResult effect;
+			int32_t cover_dmg_reduction = 0;
+
+			// かばう解決（敵対行動かつ対象側かばう無視(敵対象のみ)がOFFのとき）
+			const bool is_enemy_target = (orig_target->get_team() != p_actor->get_team());
+			const bool is_hostile_action = (act_type == ACTION_TYPE_ATTACK ||
+					act_type == ACTION_TYPE_SKILL_PHYSICAL ||
+					act_type == ACTION_TYPE_SKILL_MAGIC ||
+					((act_type == ACTION_TYPE_BUFF_DEBUFF || act_type == ACTION_TYPE_ITEM) && is_enemy_target));
+			const bool ignore_cover = p_action->get_ignore_target_cover() && is_enemy_target;
+			if (is_hostile_action && !ignore_cover && orig_target->is_alive() &&
+					orig_target->get_instance_id() != p_actor->get_instance_id() && p_ctx.resolve_cover_fn) {
+				int32_t red_val = 0;
+				const godot::Ref<BattlerState> protector = p_ctx.resolve_cover_fn(orig_target, red_val);
+				if (protector.is_valid() && protector->is_alive() && protector->get_instance_id() != orig_target->get_instance_id()) {
+					target = protector;
+					cover_dmg_reduction = std::max(0, red_val);
+					effect.is_covered = true;
+					effect.covered_by_id = protector->get_instance_id();
+					effect.original_target_id = orig_target->get_instance_id();
+				}
+			}
+
+			// スキル反射判定（汎用反射条件 OR 物理/魔法スキル反射率）
+			const bool reflectable_action = (act_type == ACTION_TYPE_SKILL_PHYSICAL ||
+					act_type == ACTION_TYPE_SKILL_MAGIC ||
+					act_type == ACTION_TYPE_BUFF_DEBUFF);
+			if (target->is_alive() && target->get_instance_id() != p_actor->get_instance_id()) {
+				bool reflected = false;
+				if (!p_action->get_reflect_condition_id().is_empty() && eval_cond(p_action->get_reflect_condition_id(), target)) {
+					reflected = true;
+				} else if (reflectable_action) {
+					double reflect_rate = 0.0;
+					if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
+						reflect_rate = target->get_effective_physical_skill_reflect_rate();
+					} else if (dmg_type == DAMAGE_TYPE_MAGIC) {
+						reflect_rate = target->get_effective_magic_skill_reflect_rate();
+					}
+					if (reflect_rate > 0.0 && roll_chance(reflect_rate)) {
+						reflected = true;
+					}
+				}
+				if (reflected) {
+					effect.is_skill_reflected = true;
+					effect.reflected_by_id = target->get_instance_id();
+					target = p_actor;
+					cover_dmg_reduction = 0;
+				}
+			}
+
+			effect.target_id = target->get_instance_id();
+
+			// 行動種別=回復かつ対象蘇生時、「対象が戦闘不能でない場合は命中失敗」が選択されていれば生存対象はミス扱い
+			if (act_type == ACTION_TYPE_HEAL &&
+					p_action->get_revive_target() &&
+					p_action->get_revive_fail_if_alive() &&
+					target->is_alive()) {
+				effect.is_missed = true;
+				result.target_results.push_back(effect);
+				continue;
+			}
+
+			// 汎用命中条件チェック（対象者の条件非合致で命中に失敗）
+			if (!p_action->get_hit_condition_id().is_empty() && !eval_cond(p_action->get_hit_condition_id(), target)) {
+				effect.is_missed = true;
+				result.target_results.push_back(effect);
+				continue;
+			}
+
+			// 対象状態無解除時無効チェック
+			if (p_action->get_invalid_if_no_status_removed() &&
+					!has_any_removable_status(target, p_action->get_status_removes())) {
+				effect.is_missed = true;
+				result.target_results.push_back(effect);
+				continue;
+			}
+
+			const bool ignore_elem_resist = actor_ignore_elem_resist || eval_cond(p_action->get_ignore_element_resist_target_condition_id(), target);
+			const bool ignore_elem_weakness = actor_ignore_elem_weakness || eval_cond(p_action->get_ignore_element_weakness_target_condition_id(), target);
+			const bool ignore_status_resist = actor_ignore_status_resist || eval_cond(p_action->get_ignore_status_resist_target_condition_id(), target);
+			const bool ignore_status_weakness = actor_ignore_status_weakness || eval_cond(p_action->get_ignore_status_weakness_target_condition_id(), target);
+
+			// 属性倍率を事前算出（成功率属性耐性依存・ダメージ計算で共通利用）
+			double elem_mult = 1.0;
+			double elem_resist_only_mult = 1.0;
+			compute_element_multipliers(
+					p_actor,
+					target,
+					p_action,
+					elements,
+					p_ctx.element_db,
+					ignore_elem_resist,
+					ignore_elem_weakness,
+					elem_mult,
+					elem_resist_only_mult);
+
+			// 命中判定（回避係数 > 成功率(×属性耐性依存) × 発動者命中率 × (1 - 対象回避率)）
+			bool was_evaded = false;
+			if (!check_hit(p_actor, target, p_action, elem_resist_only_mult, was_evaded)) {
+				effect.is_missed = true;
+				effect.is_evaded = was_evaded;
+
+				// 回避で解除する状態異常の判定（自動付与状態は除外）
+				if (was_evaded && target->is_alive()) {
+					std::vector<godot::Ref<StatusEffectData>> evade_removed;
+					const auto active_list = target->get_removable_status_data_list();
+					for (const auto &st : active_list) {
+						if (st.is_valid() && st->get_remove_on_evade_chance() > 0.0 && roll_chance(st->get_remove_on_evade_chance())) {
+							godot::Ref<StatusEffectData> rdata;
+							godot::String rname;
+							if (target->remove_status_effect_with_data(st->get_status_id(), rdata, rname)) {
+								effect.removed_status_names.push_back(rname);
+								if (rdata.is_valid()) {
+									evade_removed.push_back(rdata);
+								}
+							}
+						}
+					}
+					handle_removed_statuses(
+							p_actor,
+							target,
+							evade_removed,
+							false,
+							p_status_db,
+							effect.applied_status_names,
+							effect.applied_status_turns,
+							effect.status_messages,
+							effect.auto_revived,
+							0);
+				}
+
+				result.target_results.push_back(effect);
+				continue;
+			}
+
+			// HP / MP / TP 威力特効条件の評価（対象者合致で特効倍率を適用）
+			const double hp_eff_mult = (!p_action->get_hp_effective_condition_id().is_empty() && eval_cond(p_action->get_hp_effective_condition_id(), target))
+					? p_action->get_hp_effective_multiplier()
+					: 1.0;
+			const double mp_eff_mult = (!p_action->get_mp_effective_condition_id().is_empty() && eval_cond(p_action->get_mp_effective_condition_id(), target))
+					? p_action->get_mp_effective_multiplier()
+					: 1.0;
+			const double tp_eff_mult = (!p_action->get_tp_effective_condition_id().is_empty() && eval_cond(p_action->get_tp_effective_condition_id(), target))
+					? p_action->get_tp_effective_multiplier()
+					: 1.0;
+
+			// 行動種別ごとの効果適用
+			if (act_type == ACTION_TYPE_HEAL) {
+				const int32_t heal_val = compute_heal_amount(p_actor, target, p_action, hp_eff_mult, consumed_hp, consumed_mp, consumed_tp);
+				if (!target->is_alive()) {
+					if (p_action->get_revive_target()) {
+						const int32_t revived_hp = target->revive(std::max(1, heal_val));
+						effect.revived = true;
+						effect.hp_delta = revived_hp;
+						apply_status_inflict_list(
+								p_actor,
+								target,
+								p_action->get_revive_status_inflicts(),
+								p_status_db,
+								effect.applied_status_names,
+								effect.applied_status_turns,
+								effect.status_messages,
+								effect.auto_revived,
+								ignore_status_resist,
+								ignore_status_weakness,
+								ignore_elem_resist,
+								ignore_elem_weakness,
+								0,
+								&effect.removed_status_names,
+								ignore_self_status_res);
+					}
+				} else if (heal_val > 0) {
+					effect.hp_delta = target->apply_heal_ex(heal_val, allow_overheal_hp);
+				}
+
+				// 回復スキルに MP/TP 回復量が設定されている場合も適用
+				if (target->is_alive()) {
+					const int32_t mp_heal = compute_mp_damage(p_actor, target, p_action, 1.0, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true);
+					if (mp_heal > 0) {
+						effect.mp_delta = target->apply_mp_change_ex(mp_heal, allow_overheal_mp);
+					}
+					const double tp_heal = compute_tp_damage(p_actor, target, p_action, 1.0, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true);
+					if (tp_heal > 0.0) {
+						effect.tp_damage_delta = target->apply_tp_change_ex(tp_heal, allow_overheal_tp);
+					}
+
+					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
+					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res);
+					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
+				}
+			} else if (act_type == ACTION_TYPE_BUFF_DEBUFF) {
+				if (target->is_alive()) {
+					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
+					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res);
+					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
+				}
+			} else if (act_type == ACTION_TYPE_ITEM) {
+				const bool is_offensive_item = (scope == TARGET_SCOPE_SINGLE_ENEMY ||
+						scope == TARGET_SCOPE_ALL_ENEMIES ||
+						scope == TARGET_SCOPE_RANDOM_ENEMY);
+				const bool has_item_hp_damage = (is_offensive_item && p_action->get_base_power() > 0);
+				int32_t item_applied_damage = 0;
+				if (p_action->get_base_power() > 0 && target->is_alive()) {
+					const int32_t amount = compute_item_effect_amount(p_actor, p_action);
+					if (is_offensive_item) {
+						effect.element_multiplier = elem_mult;
+						int32_t scaled = static_cast<int32_t>(std::lround(static_cast<double>(amount) * elem_mult * hp_eff_mult));
+						if (scaled > 0 && p_action->get_hp_max_damage() > 0) {
+							scaled = std::min(scaled, p_action->get_hp_max_damage());
+						}
+						if (effect.is_covered && cover_dmg_reduction > 0 && scaled > 0) {
+							scaled = std::max(0, scaled - cover_dmg_reduction);
+						}
+						if (scaled > 0 && target->is_metal_body()) {
+							const int32_t metal_bonus = p_action->get_metal_bonus_hp_damage() + p_actor->get_effective_metal_bonus_damage();
+							scaled = std::max(0, 1 + metal_bonus);
+							effect.is_metal_body_reduced = true;
+						}
+						if (scaled > 0) {
+							if (target->is_invincible()) {
+								effect.invincible_blocked = true;
+							} else {
+								std::vector<godot::Ref<StatusEffectData>> auto_removed;
+								item_applied_damage = target->apply_damage_detailed(scaled, effect.auto_revived, auto_removed);
+								effect.hp_delta = -item_applied_damage;
+								effect.defeated = !target->is_alive();
+								if (item_applied_damage > 0) {
+									actor_dealt_any_damage = true;
+								}
+								handle_removed_statuses(p_actor, target, auto_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
+							}
+						} else if (scaled < 0) {
+							effect.hp_delta = target->apply_heal_ex(-scaled, allow_overheal_hp);
+						}
+					} else {
+						effect.hp_delta = target->apply_heal_ex(amount, allow_overheal_hp);
+					}
+				}
+				const bool allow_item_additional_effects = (!has_item_hp_damage || item_applied_damage > 0);
+				if (target->is_alive() && allow_item_additional_effects) {
+					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
+					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res);
+					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
+				}
+			} else {
+				// 攻撃系（ACTION_TYPE_ATTACK / ACTION_TYPE_SKILL_PHYSICAL / ACTION_TYPE_SKILL_MAGIC）
+				effect.element_multiplier = elem_mult;
+				const bool has_hp_damage_setting = (p_action->get_attack_power_multiplier() > 0.0 ||
+						p_action->get_base_power() > 0 ||
+						p_action->get_current_hp_power_rate() > 0.0 ||
+						p_action->get_max_hp_power_rate() > 0.0 ||
+						p_action->get_hp_damage_consumed_hp_multiplier() > 0.0 ||
+						p_action->get_hp_damage_consumed_mp_multiplier() > 0.0 ||
+						p_action->get_hp_damage_consumed_tp_multiplier() > 0.0);
+				const bool has_mp_damage_setting = (p_action->get_mp_attack_power_multiplier() > 0.0 ||
+						p_action->get_mp_base_power() > 0 ||
+						p_action->get_current_mp_power_rate() > 0.0 ||
+						p_action->get_max_mp_power_rate() > 0.0 ||
+						p_action->get_mp_damage_consumed_hp_multiplier() > 0.0 ||
+						p_action->get_mp_damage_consumed_mp_multiplier() > 0.0 ||
+						p_action->get_mp_damage_consumed_tp_multiplier() > 0.0);
+				const bool has_tp_damage_setting = (p_action->get_tp_attack_power_multiplier() > 0.0 ||
+						p_action->get_tp_base_power() > 0.0 ||
+						p_action->get_current_tp_power_rate() > 0.0 ||
+						p_action->get_max_tp_power_rate() > 0.0 ||
+						p_action->get_tp_damage_consumed_hp_multiplier() > 0.0 ||
+						p_action->get_tp_damage_consumed_mp_multiplier() > 0.0 ||
+						p_action->get_tp_damage_consumed_tp_multiplier() > 0.0);
+
+				bool is_crit = false;
+				bool is_guarded = false;
+				bool is_passive_guard = false;
+				int32_t damage = compute_skill_damage(
+						p_actor,
+						target,
+						p_action,
+						elem_mult,
+						hp_eff_mult,
+						consumed_hp,
+						consumed_mp,
+						consumed_tp,
+						is_crit,
+						is_guarded,
+						is_passive_guard);
+
+				// かばうダメージ防御値（肩代わりした場合のみ軽減・本人が直接狙われた場合は適用しない）
+				if (effect.is_covered && cover_dmg_reduction > 0 && damage > 0) {
+					damage = std::max(0, damage - cover_dmg_reduction);
+				}
+
+				// メタルボディ判定（HPダメージ）
+				const int32_t actor_metal_bonus = p_actor->get_effective_metal_bonus_damage();
+				if (damage > 0 && target->is_metal_body()) {
+					const int32_t total_metal_hp = p_action->get_metal_bonus_hp_damage() + actor_metal_bonus;
+					if (is_crit) {
+						damage = std::max(0, damage + total_metal_hp);
+					} else {
+						damage = std::max(0, 1 + total_metal_hp);
+						effect.is_metal_body_reduced = true;
+					}
+				}
+
+				int32_t applied_damage = 0;
+				std::vector<godot::Ref<StatusEffectData>> auto_removed_on_hit;
+				if (damage > 0) {
+					if (target->is_invincible()) {
+						// 無敵フラグはダメージを完全無効化
+						damage = 0;
+						effect.invincible_blocked = true;
+					} else {
+						applied_damage = target->apply_damage_detailed(damage, effect.auto_revived, auto_removed_on_hit);
+						effect.hp_delta = -applied_damage;
+						if (applied_damage > 0) {
+							actor_dealt_any_damage = true;
+						}
+					}
+				} else if (damage < 0) {
+					effect.hp_delta = target->apply_heal_ex(-damage, allow_overheal_hp);
+				}
+
+				if (!auto_removed_on_hit.empty()) {
+					handle_removed_statuses(p_actor, target, auto_removed_on_hit, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
+				}
+
+				// 被弾時 TP 獲得: 最大HP相当のダメージで最大TPの50%が溜まる
+				double target_tp_gain = 0.0;
+				if (applied_damage > 0 && target->is_alive() && target->get_max_hp() > 0 && target->get_max_tp() > 0) {
+					const double raw_tp = (static_cast<double>(applied_damage) / static_cast<double>(target->get_max_hp()))
+							* (static_cast<double>(target->get_max_tp()) * 0.5);
+					target_tp_gain = target->add_tp(raw_tp);
+				}
+
+				effect.tp_delta = target_tp_gain;
+				effect.is_critical = is_crit;
+				effect.is_guarded = is_guarded;
+				effect.is_passive_guard = is_passive_guard;
+
+				// 仕様: HPダメージが設定されたスキルでHPがノーダメージだった場合、対象への追加効果を発動しない
+				const bool allow_target_additional_effects = (!has_hp_damage_setting || applied_damage > 0);
+
+				// MPダメージ・TPダメージの適用（メタルボディ対応）
+				int32_t applied_mp_damage = 0;
+				double applied_tp_damage = 0.0;
+				if (target->is_alive() && allow_target_additional_effects) {
+					int32_t mp_dmg = compute_mp_damage(p_actor, target, p_action, elem_mult, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false);
+					if (mp_dmg > 0 && target->is_metal_body()) {
+						const int32_t total_metal_mp = p_action->get_metal_bonus_mp_damage() + actor_metal_bonus;
+						mp_dmg = is_crit ? std::max(0, mp_dmg + total_metal_mp) : std::max(0, 1 + total_metal_mp);
+					}
+					if (mp_dmg > 0) {
+						if (target->is_invincible()) {
+							effect.invincible_blocked = true;
+						} else {
+							effect.mp_delta = target->apply_mp_change(-mp_dmg);
+							if (effect.mp_delta < 0) {
+								applied_mp_damage = -effect.mp_delta;
+								actor_dealt_any_damage = true;
+							}
+						}
+					} else if (mp_dmg < 0) {
+						effect.mp_delta = target->apply_mp_change_ex(-mp_dmg, allow_overheal_mp);
+					}
+
+					double tp_dmg = compute_tp_damage(p_actor, target, p_action, elem_mult, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false);
+					if (tp_dmg > 0.0 && target->is_metal_body()) {
+						const double total_metal_tp = p_action->get_metal_bonus_tp_damage() + static_cast<double>(actor_metal_bonus);
+						tp_dmg = is_crit
+								? std::max(0.0, std::round((tp_dmg + total_metal_tp) * 10.0) / 10.0)
+								: std::max(0.0, std::round((1.0 + total_metal_tp) * 10.0) / 10.0);
+					}
+					if (tp_dmg > 0.0) {
+						if (target->is_invincible()) {
+							effect.invincible_blocked = true;
+						} else {
+							effect.tp_damage_delta = target->apply_tp_change(-tp_dmg);
+							if (effect.tp_damage_delta < -1e-6) {
+								applied_tp_damage = -effect.tp_damage_delta;
+								actor_dealt_any_damage = true;
+							}
+						}
+					} else if (tp_dmg < 0.0) {
+						effect.tp_damage_delta = target->apply_tp_change_ex(-tp_dmg, allow_overheal_tp);
+					}
+				}
+
+				// 武器依存時 HP吸収率・MP吸収率（与えたダメージに応じた割合で攻撃者が吸収）
+				if (applied_damage > 0 && p_actor->is_alive() &&
+						(act_type == ACTION_TYPE_ATTACK || act_type == ACTION_TYPE_SKILL_PHYSICAL || dmg_type == DAMAGE_TYPE_PHYSICAL)) {
+					const double hp_drain_rate = p_actor->get_effective_weapon_hp_drain_rate();
+					if (hp_drain_rate > 0.0) {
+						const int32_t drain_hp = std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(applied_damage) * hp_drain_rate)));
+						effect.drained_hp += p_actor->apply_heal_ex(drain_hp, allow_overheal_hp);
+					}
+					const double mp_drain_rate = p_actor->get_effective_weapon_mp_drain_rate();
+					if (mp_drain_rate > 0.0) {
+						const int32_t drain_mp = std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(applied_damage) * mp_drain_rate)));
+						effect.drained_mp += p_actor->apply_mp_change_ex(drain_mp, allow_overheal_mp);
+					}
+				}
+
+				// スキルの与ダメージ吸収率 (HP/MP/TP: プラスで吸収回復、マイナスで反動ダメージ)
+				if (p_actor->is_alive()) {
+					const double sk_hp_drain = p_action->get_hp_damage_drain_rate();
+					if (applied_damage > 0 && std::abs(sk_hp_drain) > 1e-9) {
+						const int32_t amt = std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(applied_damage) * std::abs(sk_hp_drain))));
+						if (sk_hp_drain > 0.0) {
+							effect.drained_hp += p_actor->apply_heal_ex(amt, allow_overheal_hp);
+						} else if (!p_actor->is_invincible()) {
+							bool recoil_rev = false;
+							std::vector<godot::Ref<StatusEffectData>> recoil_rem;
+							const int32_t dealt = p_actor->apply_damage_detailed(amt, recoil_rev, recoil_rem);
+							effect.drained_hp -= dealt;
+							if (!recoil_rem.empty()) {
+								handle_removed_statuses(p_actor, p_actor, recoil_rem, false, p_status_db, result.self_applied_status_names, result.self_applied_status_turns, result.status_messages, recoil_rev, 0);
+							}
+						}
+					}
+					const double sk_mp_drain = p_action->get_mp_damage_drain_rate();
+					const int32_t mp_drain_base = (applied_mp_damage > 0) ? applied_mp_damage : ((!has_mp_damage_setting && applied_damage > 0) ? applied_damage : 0);
+					if (p_actor->is_alive() && mp_drain_base > 0 && std::abs(sk_mp_drain) > 1e-9) {
+						const int32_t amt = std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(mp_drain_base) * std::abs(sk_mp_drain))));
+						if (sk_mp_drain > 0.0) {
+							effect.drained_mp += p_actor->apply_mp_change_ex(amt, allow_overheal_mp);
+						} else if (!p_actor->is_invincible()) {
+							effect.drained_mp += p_actor->apply_mp_change(-amt);
+						}
+					}
+					const double sk_tp_drain = p_action->get_tp_damage_drain_rate();
+					const double tp_drain_base = (applied_tp_damage > 0.0) ? applied_tp_damage : ((!has_tp_damage_setting && applied_damage > 0) ? static_cast<double>(applied_damage) : 0.0);
+					if (p_actor->is_alive() && tp_drain_base > 0.0 && std::abs(sk_tp_drain) > 1e-9) {
+						const double amt = std::max(0.1, std::round(tp_drain_base * std::abs(sk_tp_drain) * 10.0) / 10.0);
+						if (sk_tp_drain > 0.0) {
+							effect.drained_tp += p_actor->apply_tp_change_ex(amt, allow_overheal_tp);
+						} else if (!p_actor->is_invincible()) {
+							effect.drained_tp += p_actor->apply_tp_change(-amt);
+						}
+					}
+				}
+
+				// ガード率発動時の「ガードで解除率」判定（防御コマンドではない・自動付与状態は除外）
+				if (is_passive_guard && target->is_alive()) {
+					std::vector<godot::Ref<StatusEffectData>> guard_removed;
+					const auto active_list = target->get_removable_status_data_list();
+					for (const auto &st : active_list) {
+						if (st.is_valid() && st->get_remove_on_guard_chance() > 0.0 && roll_chance(st->get_remove_on_guard_chance())) {
+							godot::Ref<StatusEffectData> rdata;
+							godot::String rname;
+							if (target->remove_status_effect_with_data(st->get_status_id(), rdata, rname)) {
+								effect.removed_status_names.push_back(rname);
+								if (rdata.is_valid()) {
+									guard_removed.push_back(rdata);
+								}
+							}
+						}
+					}
+					handle_removed_statuses(p_actor, target, guard_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
+				}
+
+				// ダメージを受けた場合の「物理/魔法/その他ダメージで解除」＆「被弾時HP/MP回復」（自動付与状態は除外）
+				if (applied_damage > 0 && target->is_alive()) {
+					const double no_remove_rate = p_actor->get_effective_no_status_remove_on_attack_rate();
+					std::vector<godot::Ref<StatusEffectData>> dmg_removed;
+					const auto active_list = target->get_removable_status_data_list();
+					for (const auto &st : active_list) {
+						if (!st.is_valid()) {
+							continue;
+						}
+						double rem_chance = 0.0;
+						if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
+							rem_chance = st->get_remove_on_physical_damage_chance();
+						} else if (dmg_type == DAMAGE_TYPE_MAGIC) {
+							rem_chance = st->get_remove_on_magic_damage_chance();
+						} else {
+							rem_chance = st->get_remove_on_other_damage_chance();
+						}
+						if (rem_chance > 0.0) {
+							// 攻撃時異常無解除率（不利な状態のみ解除をスキップしてダメージを与えられる）
+							if (st->get_is_debuff() && no_remove_rate > 0.0 && roll_chance(no_remove_rate)) {
+								continue;
+							}
+							if (roll_chance(rem_chance)) {
+								godot::Ref<StatusEffectData> rdata;
+								godot::String rname;
+								if (target->remove_status_effect_with_data(st->get_status_id(), rdata, rname)) {
+									effect.removed_status_names.push_back(rname);
+									if (rdata.is_valid()) {
+										dmg_removed.push_back(rdata);
+									}
+								}
+							}
+						}
+					}
+					handle_removed_statuses(p_actor, target, dmg_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
+
+					// 被弾時 HP / MP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
+					if (target->is_alive()) {
+						std::vector<godot::Ref<StatusEffectData>> on_hit_removed;
+						bool on_hit_revived = false;
+						target->apply_on_hit_recovery(effect.on_hit_hp_delta, effect.on_hit_mp_delta, on_hit_revived, on_hit_removed);
+						if (on_hit_revived) {
+							effect.auto_revived = true;
+						}
+						handle_removed_statuses(p_actor, target, on_hit_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
+					}
+				}
+
+				effect.defeated = !target->is_alive();
+
+				// ダメージタイプ別のダメージ反射率
+				if (applied_damage > 0 && target->get_instance_id() != p_actor->get_instance_id() && p_actor->is_alive() && !p_actor->is_invincible()) {
+					double reflect_rate = 0.0;
+					if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
+						reflect_rate = target->get_effective_physical_damage_reflect_rate();
+					} else if (dmg_type == DAMAGE_TYPE_MAGIC) {
+						reflect_rate = target->get_effective_magic_damage_reflect_rate();
+					}
+					if (reflect_rate > 0.0) {
+						const int32_t raw_reflect = std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(applied_damage) * reflect_rate)));
+						bool actor_auto_rev = false;
+						std::vector<godot::Ref<StatusEffectData>> actor_rem;
+						effect.reflected_damage = p_actor->apply_damage_detailed(raw_reflect, actor_auto_rev, actor_rem);
+						if (!actor_rem.empty()) {
+							handle_removed_statuses(target, p_actor, actor_rem, false, p_status_db, result.self_applied_status_names, result.self_applied_status_turns, result.status_messages, actor_auto_rev, 0);
+						}
+					}
+				}
+
+				if (target->is_alive() && allow_target_additional_effects) {
+					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
+					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res);
+					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
+					if (act_type == ACTION_TYPE_ATTACK) {
+						apply_status_inflict_list(
+								p_actor,
+								target,
+								p_actor->get_attack_status_inflicts(),
+								p_status_db,
+								effect.applied_status_names,
+								effect.applied_status_turns,
+								effect.status_messages,
+								effect.auto_revived,
+								ignore_status_resist,
+								ignore_status_weakness,
+								ignore_elem_resist,
+								ignore_elem_weakness,
+								0,
+								&effect.removed_status_names,
+								ignore_self_status_res);
+					}
+					// 状態異常（ステータス変化）側の攻撃時状態付与（通常攻撃や物理スキルのみ）
+					if (act_type == ACTION_TYPE_ATTACK || act_type == ACTION_TYPE_SKILL_PHYSICAL) {
+						apply_status_inflict_list(
+								p_actor,
+								target,
+								p_actor->get_profile_attack_status_inflicts(),
+								p_status_db,
+								effect.applied_status_names,
+								effect.applied_status_turns,
+								effect.status_messages,
+								effect.auto_revived,
+								ignore_status_resist,
+								ignore_status_weakness,
+								ignore_elem_resist,
+								ignore_elem_weakness,
+								0,
+								&effect.removed_status_names,
+								ignore_self_status_res);
+					}
+					effect.defeated = !target->is_alive();
+				}
+			}
+
+			result.target_results.push_back(effect);
+		}
+	}
+
+	// 所持者の与ダメージ時解除率判定（相手にダメージを与えた場合、発動者自身の該当状態異常を解除）
+	if (actor_dealt_any_damage && p_actor->is_alive()) {
+		std::vector<godot::Ref<StatusEffectData>> deal_dmg_removed;
+		const auto actor_removable = p_actor->get_removable_status_data_list();
+		for (const auto &st : actor_removable) {
+			if (st.is_valid() && st->get_remove_on_deal_damage_chance() > 0.0 && roll_chance(st->get_remove_on_deal_damage_chance())) {
+				godot::Ref<StatusEffectData> rdata;
+				godot::String rname;
+				if (p_actor->remove_status_effect_with_data(st->get_status_id(), rdata, rname)) {
+					result.self_removed_status_names.push_back(rname);
+					if (rdata.is_valid()) {
+						deal_dmg_removed.push_back(rdata);
+					}
+				}
+			}
+		}
+		bool self_rem_rev = false;
+		handle_removed_statuses(p_actor, p_actor, deal_dmg_removed, false, p_status_db, result.self_applied_status_names, result.self_applied_status_turns, result.status_messages, self_rem_rev, 0);
+	}
+
+	// 自分への状態解除・状態付与
+	if (p_actor->is_alive()) {
+		bool self_rev = false;
+		apply_status_remove_list(p_actor, p_actor, p_action->get_self_status_removes(), p_status_db, result.self_removed_status_names, result.self_applied_status_names, result.self_applied_status_turns, result.status_messages, self_rev);
+		apply_status_inflict_list(
+				p_actor,
+				p_actor,
+				p_action->get_self_status_inflicts(),
+				p_status_db,
+				result.self_applied_status_names,
+				result.self_applied_status_turns,
+				result.status_messages,
+				self_rev,
+				actor_ignore_status_resist,
+				actor_ignore_status_weakness,
+				actor_ignore_elem_resist,
+				actor_ignore_elem_weakness,
+				0,
+				&result.self_removed_status_names,
+				ignore_self_status_res);
+	}
+
+	result.actor_tp_delta += p_actor->add_tp(p_action->get_tp_gain());
+	result.succeeded = true;
+	return result;
+}
+
+} // namespace hrpg

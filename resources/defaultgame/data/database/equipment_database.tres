@@ -1,0 +1,110 @@
+[gd_resource type="EquipmentDatabase" format=3]
+
+[sub_resource type="StatModifierProfile" id="Prof_iron_sword"]
+attack_flat = 8
+weapon_hp_drain_rate = 0.1
+
+[sub_resource type="EquipmentData" id="Equip_iron_sword"]
+equipment_id = "weapon_iron_sword"
+display_name = "鉄の剣"
+description = "片手剣。攻撃力+8、武器依存HP吸収+10%。"
+required_ep = 3
+equip_condition_id = "cond_sword_equipok"
+equipable_slot_ids = PackedStringArray("right_hand")
+stat_changes = SubResource("Prof_iron_sword")
+
+[sub_resource type="StatModifierProfile" id="Prof_greatsword"]
+attack_flat = 18
+physical_damage_bonus_rate = 0.15
+
+[sub_resource type="EquipmentData" id="Equip_greatsword"]
+equipment_id = "weapon_greatsword"
+display_name = "両手大剣"
+description = "両手持ちの大剣（左手装備不可）。攻撃力+18、与物理ダメージ+15%。"
+required_ep = 6
+equip_condition_id = "cond_sword_equipok"
+equipable_slot_ids = PackedStringArray("right_hand")
+blocked_slot_ids = PackedStringArray("left_hand")
+granted_skill_ids = PackedStringArray("power_slash")
+stat_changes = SubResource("Prof_greatsword")
+
+[sub_resource type="StatModifierProfile" id="Prof_magic_staff"]
+magic_attack_flat = 12
+mp_cost_reduction_rate = 0.1
+cost_reduction_tags = PackedStringArray("magic")
+auto_status_ids = PackedStringArray("buff_regen")
+
+[sub_resource type="EquipmentData" id="Equip_magic_staff"]
+equipment_id = "weapon_magic_staff"
+display_name = "賢者の杖"
+description = "両手杖（左手装備不可）。魔法力+12、magicタグ消費MP-10%、戦闘開始時[リジェネ]自動付与。"
+required_ep = 4
+equip_condition_id = "cond_staff_equipok"
+equipable_slot_ids = PackedStringArray("right_hand")
+blocked_slot_ids = PackedStringArray("left_hand")
+stat_changes = SubResource("Prof_magic_staff")
+
+[sub_resource type="StatModifierProfile" id="Prof_iron_shield"]
+defense_flat = 8
+guard_rate_flat = 0.1
+
+[sub_resource type="EquipmentData" id="Equip_iron_shield"]
+equipment_id = "armor_iron_shield"
+display_name = "鉄の盾"
+description = "左手用の鉄盾。防御力+8、ガード率+10%。"
+equipment_category = 1
+required_ep = 3
+equip_condition_id = "cond_shield_equipok"
+equipable_slot_ids = PackedStringArray("left_hand")
+stat_changes = SubResource("Prof_iron_shield")
+
+[sub_resource type="StatModifierProfile" id="Prof_knight_mail"]
+max_hp_flat = 30
+defense_flat = 10
+
+[sub_resource type="EquipmentData" id="Equip_knight_mail"]
+equipment_id = "armor_knight_mail"
+display_name = "騎士の鎧"
+description = "頑丈な鎧。最大HP+30、防御力+10。"
+equipment_category = 1
+required_ep = 4
+equip_condition_id = "cond_heavy_armor_equipok"
+equipable_slot_ids = PackedStringArray("body")
+stat_changes = SubResource("Prof_knight_mail")
+
+[sub_resource type="StatModifierProfile" id="Prof_mage_robe"]
+max_mp_flat = 20
+magic_defense_flat = 10
+mp_cost_reduction_rate = 0.1
+
+[sub_resource type="EquipmentData" id="Equip_mage_robe"]
+equipment_id = "armor_mage_robe"
+display_name = "魔導のローブ"
+description = "魔導士用のローブ。最大MP+20、抵抗力+10、全スキル消費MP-10%。"
+equipment_category = 1
+required_ep = 3
+equip_condition_id = "cond_robe_equipok"
+equipable_slot_ids = PackedStringArray("body")
+stat_changes = SubResource("Prof_mage_robe")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_08afb"]
+physical_damage_bonus_rate = -0.15000000000000002
+magic_damage_bonus_rate = 0.15000000000000002
+hp_cost_reduction_rate = 0.25
+element_resistances = {
+"fire": -0.30000000000000004,
+"holy": 2.0,
+"ice": 0.2999999999999998,
+"thunder": 1.5
+}
+
+[sub_resource type="EquipmentData" id="EquipmentData_4pc77"]
+equipment_id = "equip_7"
+display_name = "新規装備7"
+equipment_category = 1
+required_ep = 0
+equipable_slot_ids = PackedStringArray("accessory")
+stat_changes = SubResource("StatModifierProfile_08afb")
+
+[resource]
+equipments = Array[EquipmentData]([SubResource("Equip_iron_sword"), SubResource("Equip_greatsword"), SubResource("Equip_magic_staff"), SubResource("Equip_iron_shield"), SubResource("Equip_knight_mail"), SubResource("Equip_mage_robe"), SubResource("EquipmentData_4pc77")])

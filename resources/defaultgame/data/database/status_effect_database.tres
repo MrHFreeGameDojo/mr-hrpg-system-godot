@@ -1,0 +1,172 @@
+[gd_resource type="StatusEffectDatabase" format=3]
+
+[sub_resource type="StatModifierProfile" id="Profile_atk_up"]
+attack_rate = 0.3
+element_power_bonuses = {
+"fire": 0.2
+}
+
+[sub_resource type="StatusEffectData" id="Status_atk_up"]
+status_id = "buff_atk_up"
+display_name = "攻撃UP"
+description = "攻撃力が30%上昇し、炎属性の威力が20%上昇する。"
+stat_changes = SubResource("Profile_atk_up")
+
+[sub_resource type="StatModifierProfile" id="Profile_def_down"]
+defense_rate = -0.3
+physical_damage_reduction_rate = -0.1
+
+[sub_resource type="StatusEffectData" id="Status_def_down"]
+status_id = "debuff_def_down"
+display_name = "防御DOWN"
+description = "防御力が30%低下し、受ける物理ダメージが10%増加する。"
+is_debuff = true
+stat_changes = SubResource("Profile_def_down")
+
+[sub_resource type="StatModifierProfile" id="Profile_haste_combo"]
+agility_rate = 0.5
+action_priority = 10
+extra_action_chance = 0.5
+extra_action_roll_count = 2
+extra_action_guaranteed = 1
+skill_type_1_extra_activations = 1
+
+[sub_resource type="StatusEffectData" id="Status_haste_combo"]
+status_id = "buff_haste_combo"
+display_name = "神速連撃"
+description = "素早さ+50%、行動優先度+10、2～4回連続行動、さらにスキル種別1の発動回数+1。"
+stat_changes = SubResource("Profile_haste_combo")
+
+[sub_resource type="StatModifierProfile" id="Profile_poison"]
+hp_regen_flat = -5
+hp_regen_max_hp_rate = -0.05
+hp_regen_level_rate = -1.0
+hp_regen_element_id = "dark"
+
+[sub_resource type="StatusEffectData" id="Status_poison"]
+status_id = "debuff_poison"
+display_name = "猛毒"
+description = "行動終了ごとに闇属性の継続ダメージを受ける（闇耐性で軽減）。"
+is_debuff = true
+min_duration = 4
+max_duration = 4
+default_duration = 4
+stat_changes = SubResource("Profile_poison")
+
+[sub_resource type="StatModifierProfile" id="Profile_regen"]
+hp_regen_max_hp_rate = 0.1
+hp_regen_level_rate = 2.0
+hp_regen_element_id = "holy"
+mp_regen_max_mp_rate = 0.05
+mp_regen_element_id = "holy"
+
+[sub_resource type="StatusEffectData" id="Status_regen"]
+status_id = "buff_regen"
+display_name = "リジェネ"
+description = "行動終了ごとに光属性でHP・MPが自動回復する。"
+stat_changes = SubResource("Profile_regen")
+
+[sub_resource type="StatModifierProfile" id="Profile_reflect_barrier"]
+critical_nullify_rate = 0.5
+physical_damage_reflect_rate = 0.3
+magic_skill_reflect_rate = 0.5
+element_resistances = {
+"fire": 0.5,
+"ice": 0.25
+}
+element_weakness_reduction_rate = 0.5
+
+[sub_resource type="StatusEffectData" id="Status_reflect_barrier"]
+status_id = "buff_reflect_barrier"
+display_name = "反射障壁"
+description = "物理ダメージ30%反射、魔法スキル50%反射、クリティカル50%無効、炎・氷耐性、弱点影響50%軽減。"
+stat_changes = SubResource("Profile_reflect_barrier")
+
+[sub_resource type="StatModifierProfile" id="Profile_provoke"]
+defense_rate = 0.2
+guard_rate_flat = 0.25
+target_rate_bonus = 3.0
+
+[sub_resource type="StatusEffectData" id="Status_provoke"]
+status_id = "buff_provoke"
+display_name = "挑発"
+description = "狙われ度が大幅に上昇し、防御力+20%、ガード率+25%を得る。"
+stat_changes = SubResource("Profile_provoke")
+
+[sub_resource type="StatModifierProfile" id="Profile_invincible"]
+is_invincible = true
+
+[sub_resource type="StatusEffectData" id="Status_invincible"]
+status_id = "buff_invincible"
+display_name = "無敵"
+description = "1ターンの間、ダメージ・不利な状態異常・即死状態を完全に無効化する（回復は有効）。"
+min_duration = 1
+max_duration = 1
+default_duration = 1
+apply_message_ally = "%1 は無敵の加護に包まれた！"
+apply_message_enemy = "%1 は無敵状態になった！"
+remove_message_ally = "%1 の無敵が切れた。"
+remove_message_enemy = "%1 の無敵が切れた。"
+stat_changes = SubResource("Profile_invincible")
+
+[sub_resource type="StatModifierProfile" id="Profile_auto_revive"]
+
+[sub_resource type="StatusEffectData" id="Status_auto_revive"]
+status_id = "buff_auto_revive"
+display_name = "リレイズ"
+description = "永久持続。戦闘不能時に最大HP50%で自動蘇生し、発動時に解除される。"
+min_duration = 1
+max_duration = 1
+is_permanent = true
+default_duration = 1
+apply_message_ally = "%1 に自動蘇生の光が宿った！"
+apply_message_enemy = "%1 に自動蘇生が付与された！"
+remove_message_ally = "%1 のリレイズが消費された。"
+remove_message_enemy = "%1 のリレイズが消費された。"
+auto_revive_enabled = true
+auto_revive_hp_flat = 20
+auto_revive_hp_rate = 0.5
+auto_revive_hp_level_rate = 2.0
+stat_changes = SubResource("Profile_auto_revive")
+
+[sub_resource type="StatModifierProfile" id="Profile_confuse"]
+
+[sub_resource type="StatusEffectData" id="Status_confuse"]
+status_id = "debuff_confuse"
+display_name = "混乱"
+description = "2～4ターン行動制限（70%で敵味方ランダム攻撃）。物理ダメージ被弾時に50%で解除。"
+is_debuff = true
+min_duration = 2
+max_duration = 2
+default_duration = 2
+apply_message_ally = "%1 は混乱してしまった！"
+apply_message_enemy = "%1 は混乱した！"
+persist_message = "%1 は混乱している……"
+remove_message_ally = "%1 は正気に戻った！"
+remove_message_enemy = "%1 の混乱が解けた！"
+action_restriction = 2
+action_restriction_chance = 0.7
+remove_on_physical_damage_chance = 0.5
+stat_changes = SubResource("Profile_confuse")
+
+[sub_resource type="StatModifierProfile" id="Profile_petrify"]
+
+[sub_resource type="StatusEffectData" id="Status_petrify"]
+status_id = "debuff_petrify"
+display_name = "石化"
+description = "永久持続の全滅状態。全員が戦闘不能か石化になると全滅扱いになる。"
+is_debuff = true
+min_duration = 1
+max_duration = 1
+is_permanent = true
+default_duration = 1
+apply_message_ally = "%1 は石になってしまった！"
+apply_message_enemy = "%1 は石化した！"
+remove_message_ally = "%1 の石化が解けた！"
+remove_message_enemy = "%1 の石化が解けた！"
+instant_death_mode = 1
+action_restriction = 5
+stat_changes = SubResource("Profile_petrify")
+
+[resource]
+status_effects = Array[StatusEffectData]([SubResource("Status_atk_up"), SubResource("Status_def_down"), SubResource("Status_haste_combo"), SubResource("Status_poison"), SubResource("Status_regen"), SubResource("Status_reflect_barrier"), SubResource("Status_provoke"), SubResource("Status_invincible"), SubResource("Status_auto_revive"), SubResource("Status_confuse"), SubResource("Status_petrify")])

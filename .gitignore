@@ -1,0 +1,21 @@
+# Godot 4+ specific ignores
+.godot/
+.tmp.drivedownload/
+.tmp.driveupload/
+/android/
+docs/
+project_rules/
+release/
+*.TMP
+*.tmp
+.sconsign.dblite
+*.a
+*.obj
+*.o
+*.os
+*.pdb
+*.ilk
+*.exp
+*.lib
+Thumbs.db
+.DS_Store

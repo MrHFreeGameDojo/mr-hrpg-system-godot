@@ -1,0 +1,18 @@
+[gd_resource type="FlagNameDatabase" format=3]
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_1"]
+display_name = "汎用フラグ1"
+description = "テスト用汎用フラグ"
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_2"]
+key_id = "visited_var_tester"
+display_name = "変数テスト係訪問済み"
+description = "プロトタイプマップの変数テストイベントで使用"
+
+[sub_resource type="NamedKeyData" id="NamedKeyData_3"]
+key_id = "boss_defeated"
+display_name = "ボス撃破フラグ"
+description = "サンプルイベント用フラグ"
+
+[resource]
+entries = Array[NamedKeyData]([SubResource("NamedKeyData_1"), SubResource("NamedKeyData_2"), SubResource("NamedKeyData_3")])

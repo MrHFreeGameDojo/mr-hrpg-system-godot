@@ -1,0 +1,211 @@
+#ifndef HRPG_BATTLE_CALCULATOR_H
+#define HRPG_BATTLE_CALCULATOR_H
+
+#include <cstdint>
+#include <functional>
+#include <random>
+#include <vector>
+
+#include <godot_cpp/classes/ref.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+
+#include "battle_action.h"
+#include "battle_types.h"
+#include "battler_state.h"
+#include "condition_database.h"
+#include "element_database.h"
+#include "status_effect_database.h"
+#include "status_inflict_entry.h"
+#include "status_remove_entry.h"
+
+namespace hrpg {
+
+// 行動実行時の拡張コンテキスト（属性DB・所持金/アイテム消費・フラグ・かばう解決コールバック）
+struct ActionExecuteContext {
+	godot::Ref<ElementDatabase> element_db;
+	int32_t *party_gold = nullptr;
+	godot::Dictionary *party_inventory = nullptr;
+	const godot::Dictionary *runtime_flags = nullptr;
+	std::function<godot::Ref<BattlerState>(const godot::Ref<BattlerState> &, int32_t &)> resolve_cover_fn;
+};
+
+// ダメージ・属性・反射・無効・回復・蘇生・状態付与/解除・多段発動・クールタイム・汎用条件を担う純粋 C++ クラス。
+class BattleCalculator {
+private:
+	std::mt19937 rng;
+	double critical_multiplier = 1.5;
+	double guard_damage_multiplier = 0.5;
+	double variance_ratio = 0.1;
+
+	double roll_variance();
+	double roll_variance(double p_ratio);
+	int32_t roll_int_range(int32_t p_min, int32_t p_max);
+
+	void compute_element_multipliers(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action,
+			const godot::PackedStringArray &p_element_ids,
+			const godot::Ref<ElementDatabase> &p_element_db,
+			bool p_ignore_element_resist,
+			bool p_ignore_element_weakness,
+			double &r_combined_multiplier,
+			double &r_resist_only_multiplier) const;
+
+	double resolve_damage_rate_multiplier(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action,
+			double p_default_multiplier) const;
+
+	bool check_hit(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action,
+			double p_element_resist_multiplier,
+			bool &r_was_evaded);
+
+	bool has_any_removable_status(
+			const godot::Ref<BattlerState> &p_target,
+			const godot::TypedArray<StatusRemoveEntry> &p_removes) const;
+
+	void apply_status_inflict_list(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::TypedArray<StatusInflictEntry> &p_entries,
+			const godot::Ref<StatusEffectDatabase> &p_status_db,
+			std::vector<godot::String> &r_applied_names,
+			std::vector<int32_t> &r_applied_turns,
+			std::vector<godot::String> &r_status_messages,
+			bool &r_auto_revived,
+			bool p_ignore_status_resist = false,
+			bool p_ignore_status_weakness = false,
+			bool p_ignore_element_resist = false,
+			bool p_ignore_element_weakness = false,
+			int32_t p_chain_depth = 0,
+			std::vector<godot::String> *p_removed_names = nullptr,
+			bool p_ignore_self_status_resist = false);
+
+	void apply_status_remove_list(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::TypedArray<StatusRemoveEntry> &p_entries,
+			const godot::Ref<StatusEffectDatabase> &p_status_db,
+			std::vector<godot::String> &r_removed_names,
+			std::vector<godot::String> &r_applied_names,
+			std::vector<int32_t> &r_applied_turns,
+			std::vector<godot::String> &r_status_messages,
+			bool &r_auto_revived);
+
+	void try_apply_legacy_status_and_modifier(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action,
+			const godot::Ref<StatusEffectDatabase> &p_status_db,
+			TargetEffectResult &r_effect,
+			bool p_ignore_status_resist = false,
+			bool p_ignore_status_weakness = false,
+			bool p_ignore_element_resist = false,
+			bool p_ignore_element_weakness = false);
+
+	double resolve_ref_attack(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action) const;
+
+	double resolve_ref_defense(
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action) const;
+
+	int32_t compute_skill_damage(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action,
+			double p_element_multiplier,
+			double p_effective_multiplier,
+			int32_t p_consumed_hp,
+			int32_t p_consumed_mp,
+			double p_consumed_tp,
+			bool &r_is_critical,
+			bool &r_is_guarded,
+			bool &r_is_passive_guard);
+
+	int32_t compute_mp_damage(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action,
+			double p_element_multiplier,
+			double p_effective_multiplier,
+			int32_t p_consumed_hp,
+			int32_t p_consumed_mp,
+			double p_consumed_tp,
+			bool p_is_critical,
+			bool p_is_guarded,
+			bool p_is_heal);
+
+	double compute_tp_damage(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action,
+			double p_element_multiplier,
+			double p_effective_multiplier,
+			int32_t p_consumed_hp,
+			int32_t p_consumed_mp,
+			double p_consumed_tp,
+			bool p_is_critical,
+			bool p_is_guarded,
+			bool p_is_heal);
+
+	int32_t compute_heal_amount(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const godot::Ref<BattleAction> &p_action,
+			double p_effective_multiplier,
+			int32_t p_consumed_hp,
+			int32_t p_consumed_mp,
+			double p_consumed_tp);
+
+	int32_t compute_item_effect_amount(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action);
+
+public:
+	explicit BattleCalculator(uint32_t p_seed = 0);
+
+	void set_seed(uint32_t p_seed);
+	void set_critical_multiplier(double p_multiplier);
+	void set_guard_damage_reduction_rate(double p_rate);
+	void set_variance_ratio(double p_ratio);
+
+	bool roll_chance(double p_chance);
+	int32_t roll_action_count(const godot::Ref<BattlerState> &p_actor);
+	int32_t roll_activation_count(const godot::Ref<BattlerState> &p_actor, const godot::Ref<BattleAction> &p_action);
+
+	// 解除された状態異常に対するメッセージ出力と解除時付与状態（手動/自動）を実行
+	void handle_removed_statuses(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattlerState> &p_target,
+			const std::vector<godot::Ref<StatusEffectData>> &p_removed_list,
+			bool p_is_manual,
+			const godot::Ref<StatusEffectDatabase> &p_status_db,
+			std::vector<godot::String> &r_applied_names,
+			std::vector<int32_t> &r_applied_turns,
+			std::vector<godot::String> &r_status_messages,
+			bool &r_auto_revived,
+			int32_t p_chain_depth = 0);
+
+	ActionExecutionResult execute_action(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action,
+			const std::vector<godot::Ref<BattlerState>> &p_targets,
+			const godot::Ref<StatusEffectDatabase> &p_status_db = godot::Ref<StatusEffectDatabase>(),
+			int32_t p_current_turn = 1,
+			const godot::Ref<ConditionDatabase> &p_cond_db = godot::Ref<ConditionDatabase>(),
+			const godot::Ref<TagConditionDatabase> &p_tag_db = godot::Ref<TagConditionDatabase>(),
+			int32_t p_effective_scope = -1,
+			const ActionExecuteContext &p_ctx = ActionExecuteContext());
+};
+
+} // namespace hrpg
+
+#endif // HRPG_BATTLE_CALCULATOR_H

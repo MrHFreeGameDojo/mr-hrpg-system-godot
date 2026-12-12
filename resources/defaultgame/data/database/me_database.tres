@@ -1,0 +1,14 @@
+[gd_resource type="AudioDatabase" format=3]
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_27j2t"]
+audio_id = "me_gameover001"
+display_name = "ゲームオーバー"
+file_path = "res://resources/rtp/maoudamasii/audios/me/Jingle08.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_lnupy"]
+audio_id = "me_victory001"
+display_name = "勝利"
+file_path = "res://resources/rtp/maoudamasii/audios/me/Jingle02.mid"
+
+[resource]
+entries = Array[AudioEntryData]([SubResource("AudioEntryData_27j2t"), SubResource("AudioEntryData_lnupy")])

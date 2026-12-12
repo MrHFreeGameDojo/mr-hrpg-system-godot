@@ -1,0 +1,199 @@
+#include "game_system_database.h"
+
+#include <algorithm>
+
+namespace hrpg {
+
+void GameSystemDatabase::_bind_methods() {
+	using namespace godot;
+
+	ADD_GROUP("Game Info", "");
+
+	ClassDB::bind_method(D_METHOD("set_game_name", "name"), &GameSystemDatabase::set_game_name);
+	ClassDB::bind_method(D_METHOD("get_game_name"), &GameSystemDatabase::get_game_name);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::STRING, "game_name"),
+			"set_game_name",
+			"get_game_name");
+
+	ADD_GROUP("Battle System", "");
+
+	ClassDB::bind_method(D_METHOD("set_battle_mode", "mode"), &GameSystemDatabase::set_battle_mode);
+	ClassDB::bind_method(D_METHOD("get_battle_mode"), &GameSystemDatabase::get_battle_mode);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "battle_mode", PROPERTY_HINT_ENUM, "TurnBased:0,ATB:1"),
+			"set_battle_mode",
+			"get_battle_mode");
+
+	ClassDB::bind_method(D_METHOD("set_atb_speed_scale", "scale"), &GameSystemDatabase::set_atb_speed_scale);
+	ClassDB::bind_method(D_METHOD("get_atb_speed_scale"), &GameSystemDatabase::get_atb_speed_scale);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::FLOAT, "atb_speed_scale", PROPERTY_HINT_RANGE, "0.1,10.0,0.1"),
+			"set_atb_speed_scale",
+			"get_atb_speed_scale");
+
+	ClassDB::bind_method(D_METHOD("set_atb_wait_during_input", "wait"), &GameSystemDatabase::set_atb_wait_during_input);
+	ClassDB::bind_method(D_METHOD("get_atb_wait_during_input"), &GameSystemDatabase::get_atb_wait_during_input);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::BOOL, "atb_wait_during_input"),
+			"set_atb_wait_during_input",
+			"get_atb_wait_during_input");
+
+	ClassDB::bind_method(D_METHOD("set_guard_damage_reduction_rate", "rate"), &GameSystemDatabase::set_guard_damage_reduction_rate);
+	ClassDB::bind_method(D_METHOD("get_guard_damage_reduction_rate"), &GameSystemDatabase::get_guard_damage_reduction_rate);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::FLOAT, "guard_damage_reduction_rate", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"),
+			"set_guard_damage_reduction_rate",
+			"get_guard_damage_reduction_rate");
+
+	ADD_GROUP("Party & Startup Event", "");
+
+	ClassDB::bind_method(D_METHOD("set_max_party_members", "count"), &GameSystemDatabase::set_max_party_members);
+	ClassDB::bind_method(D_METHOD("get_max_party_members"), &GameSystemDatabase::get_max_party_members);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "max_party_members", PROPERTY_HINT_RANGE, "1,10,1"),
+			"set_max_party_members",
+			"get_max_party_members");
+
+	ClassDB::bind_method(D_METHOD("set_game_start_event_commands", "commands"), &GameSystemDatabase::set_game_start_event_commands);
+	ClassDB::bind_method(D_METHOD("get_game_start_event_commands"), &GameSystemDatabase::get_game_start_event_commands);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::ARRAY, "game_start_event_commands"),
+			"set_game_start_event_commands",
+			"get_game_start_event_commands");
+
+	ADD_GROUP("Audio", "");
+
+	ClassDB::bind_method(D_METHOD("set_title_bgm_id", "id"), &GameSystemDatabase::set_title_bgm_id);
+	ClassDB::bind_method(D_METHOD("get_title_bgm_id"), &GameSystemDatabase::get_title_bgm_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "title_bgm_id"), "set_title_bgm_id", "get_title_bgm_id");
+
+	ClassDB::bind_method(D_METHOD("set_battle_bgm_id", "id"), &GameSystemDatabase::set_battle_bgm_id);
+	ClassDB::bind_method(D_METHOD("get_battle_bgm_id"), &GameSystemDatabase::get_battle_bgm_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "battle_bgm_id"), "set_battle_bgm_id", "get_battle_bgm_id");
+
+	ClassDB::bind_method(D_METHOD("set_victory_me_id", "id"), &GameSystemDatabase::set_victory_me_id);
+	ClassDB::bind_method(D_METHOD("get_victory_me_id"), &GameSystemDatabase::get_victory_me_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "victory_me_id"), "set_victory_me_id", "get_victory_me_id");
+
+	ClassDB::bind_method(D_METHOD("set_victory_bgm_id", "id"), &GameSystemDatabase::set_victory_bgm_id);
+	ClassDB::bind_method(D_METHOD("get_victory_bgm_id"), &GameSystemDatabase::get_victory_bgm_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "victory_bgm_id"), "set_victory_bgm_id", "get_victory_bgm_id");
+
+	ClassDB::bind_method(D_METHOD("set_gameover_me_id", "id"), &GameSystemDatabase::set_gameover_me_id);
+	ClassDB::bind_method(D_METHOD("get_gameover_me_id"), &GameSystemDatabase::get_gameover_me_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "gameover_me_id"), "set_gameover_me_id", "get_gameover_me_id");
+
+	ClassDB::bind_method(D_METHOD("set_gameover_bgm_id", "id"), &GameSystemDatabase::set_gameover_bgm_id);
+	ClassDB::bind_method(D_METHOD("get_gameover_bgm_id"), &GameSystemDatabase::get_gameover_bgm_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "gameover_bgm_id"), "set_gameover_bgm_id", "get_gameover_bgm_id");
+
+	BIND_CONSTANT(MIN_PARTY_MEMBERS);
+	BIND_CONSTANT(MAX_PARTY_MEMBERS_LIMIT);
+}
+
+void GameSystemDatabase::set_game_name(const godot::String &p_name) {
+	game_name = p_name;
+}
+
+godot::String GameSystemDatabase::get_game_name() const {
+	return game_name;
+}
+
+void GameSystemDatabase::set_battle_mode(int32_t p_mode) {
+	battle_mode = (p_mode == BATTLE_MODE_ATB) ? BATTLE_MODE_ATB : BATTLE_MODE_TURN_BASED;
+}
+
+int32_t GameSystemDatabase::get_battle_mode() const {
+	return battle_mode;
+}
+
+void GameSystemDatabase::set_atb_speed_scale(double p_scale) {
+	atb_speed_scale = std::max(0.1, p_scale);
+}
+
+double GameSystemDatabase::get_atb_speed_scale() const {
+	return atb_speed_scale;
+}
+
+void GameSystemDatabase::set_atb_wait_during_input(bool p_wait) {
+	atb_wait_during_input = p_wait;
+}
+
+bool GameSystemDatabase::get_atb_wait_during_input() const {
+	return atb_wait_during_input;
+}
+
+void GameSystemDatabase::set_guard_damage_reduction_rate(double p_rate) {
+	guard_damage_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+}
+
+double GameSystemDatabase::get_guard_damage_reduction_rate() const {
+	return guard_damage_reduction_rate;
+}
+
+void GameSystemDatabase::set_max_party_members(int32_t p_count) {
+	max_party_members = std::clamp(p_count, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);
+}
+
+int32_t GameSystemDatabase::get_max_party_members() const {
+	return max_party_members;
+}
+
+void GameSystemDatabase::set_game_start_event_commands(const godot::Array &p_commands) {
+	game_start_event_commands = p_commands;
+}
+
+godot::Array GameSystemDatabase::get_game_start_event_commands() const {
+	return game_start_event_commands;
+}
+
+void GameSystemDatabase::set_title_bgm_id(const godot::String &p_id) {
+	title_bgm_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_title_bgm_id() const {
+	return title_bgm_id;
+}
+
+void GameSystemDatabase::set_battle_bgm_id(const godot::String &p_id) {
+	battle_bgm_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_battle_bgm_id() const {
+	return battle_bgm_id;
+}
+
+void GameSystemDatabase::set_victory_me_id(const godot::String &p_id) {
+	victory_me_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_victory_me_id() const {
+	return victory_me_id;
+}
+
+void GameSystemDatabase::set_victory_bgm_id(const godot::String &p_id) {
+	victory_bgm_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_victory_bgm_id() const {
+	return victory_bgm_id;
+}
+
+void GameSystemDatabase::set_gameover_me_id(const godot::String &p_id) {
+	gameover_me_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_gameover_me_id() const {
+	return gameover_me_id;
+}
+
+void GameSystemDatabase::set_gameover_bgm_id(const godot::String &p_id) {
+	gameover_bgm_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_gameover_bgm_id() const {
+	return gameover_bgm_id;
+}
+
+} // namespace hrpg

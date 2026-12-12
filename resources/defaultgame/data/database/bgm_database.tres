@@ -1,0 +1,39 @@
+[gd_resource type="AudioDatabase" format=3]
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_b2pm0"]
+audio_id = "bgm_title001"
+display_name = "タイトル"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Theme13.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_r00tv"]
+audio_id = "bgm_gameover001"
+display_name = "ゲームオーバー"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Event38.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_73pif"]
+audio_id = "bgm_battle001"
+display_name = "通常戦闘"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Battle37.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_kbi04"]
+audio_id = "bgm_victory001"
+display_name = "勝利"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Jingle05.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_cs876"]
+audio_id = "bgm_town001"
+display_name = "街"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Town01.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_nqf1t"]
+audio_id = "bgm_boss001"
+display_name = "ボス戦"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Boss02.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_giat6"]
+audio_id = "bgm_ending001"
+display_name = "ED"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Event28.mid"
+
+[resource]
+entries = Array[AudioEntryData]([SubResource("AudioEntryData_b2pm0"), SubResource("AudioEntryData_r00tv"), SubResource("AudioEntryData_73pif"), SubResource("AudioEntryData_kbi04"), SubResource("AudioEntryData_cs876"), SubResource("AudioEntryData_nqf1t"), SubResource("AudioEntryData_giat6")])

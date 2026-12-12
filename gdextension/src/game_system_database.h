@@ -1,0 +1,89 @@
+#ifndef HRPG_GAME_SYSTEM_DATABASE_H
+#define HRPG_GAME_SYSTEM_DATABASE_H
+
+#include <cstdint>
+
+#include <godot_cpp/classes/resource.hpp>
+#include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/string.hpp>
+
+#include "battle_types.h"
+
+namespace hrpg {
+
+// ゲーム全体のシステム設定（ターン制 / ATB 制の切り替え、パーティ最大人数、ゲーム開始時イベント等）を保持するデータベース Resource。
+// resources/defaultgame/data/database/game_system_database.tres として保存し、BattleManager へ接続して使用する。
+class GameSystemDatabase : public godot::Resource {
+	GDCLASS(GameSystemDatabase, godot::Resource)
+
+public:
+	static constexpr int32_t MIN_PARTY_MEMBERS = 1;
+	static constexpr int32_t MAX_PARTY_MEMBERS_LIMIT = 10;
+
+private:
+	godot::String game_name;
+	int32_t battle_mode = BATTLE_MODE_TURN_BASED;
+	double atb_speed_scale = 1.2;
+	bool atb_wait_during_input = true;
+	double guard_damage_reduction_rate = 0.5; // ガード率発動時のダメージ軽減率 (0.5=半減, 1.0=ダメージ無効)
+	int32_t max_party_members = 4;            // パーティメンバー最大数 (1〜10)
+	godot::Array game_start_event_commands;   // ゲーム開始時に自動実行されるイベントコマンド配列
+
+	godot::String title_bgm_id;               // タイトルBGM（BGM DBの audio_id）
+	godot::String battle_bgm_id;              // 戦闘BGM デフォルト（BGM DBの audio_id）
+	godot::String victory_me_id;              // 勝利ME デフォルト（ME DBの audio_id）
+	godot::String victory_bgm_id;             // 勝利BGM デフォルト（BGM DBの audio_id）
+	godot::String gameover_me_id;             // ゲームオーバーME（ME DBの audio_id）
+	godot::String gameover_bgm_id;            // ゲームオーバーBGM（BGM DBの audio_id）
+
+protected:
+	static void _bind_methods();
+
+public:
+	GameSystemDatabase() = default;
+	~GameSystemDatabase() override = default;
+
+	void set_game_name(const godot::String &p_name);
+	godot::String get_game_name() const;
+
+	void set_battle_mode(int32_t p_mode);
+	int32_t get_battle_mode() const;
+
+	void set_atb_speed_scale(double p_scale);
+	double get_atb_speed_scale() const;
+
+	void set_atb_wait_during_input(bool p_wait);
+	bool get_atb_wait_during_input() const;
+
+	void set_guard_damage_reduction_rate(double p_rate);
+	double get_guard_damage_reduction_rate() const;
+
+	void set_max_party_members(int32_t p_count);
+	int32_t get_max_party_members() const;
+
+	void set_game_start_event_commands(const godot::Array &p_commands);
+	godot::Array get_game_start_event_commands() const;
+
+	void set_title_bgm_id(const godot::String &p_id);
+	godot::String get_title_bgm_id() const;
+
+	void set_battle_bgm_id(const godot::String &p_id);
+	godot::String get_battle_bgm_id() const;
+
+	void set_victory_me_id(const godot::String &p_id);
+	godot::String get_victory_me_id() const;
+
+	void set_victory_bgm_id(const godot::String &p_id);
+	godot::String get_victory_bgm_id() const;
+
+	void set_gameover_me_id(const godot::String &p_id);
+	godot::String get_gameover_me_id() const;
+
+	void set_gameover_bgm_id(const godot::String &p_id);
+	godot::String get_gameover_bgm_id() const;
+};
+
+} // namespace hrpg
+
+#endif // HRPG_GAME_SYSTEM_DATABASE_H

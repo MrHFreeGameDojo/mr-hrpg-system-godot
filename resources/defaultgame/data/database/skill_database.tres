@@ -1,0 +1,277 @@
+[gd_resource type="SkillDatabase" format=3]
+
+[sub_resource type="SkillData" id="SkillData_power_slash"]
+skill_id = "power_slash"
+display_name = "強斬り"
+description = "斬撃属性の強力な物理斬撃を放つ（CT:2 / タグ:heavy_slash）。"
+use_message = "%2 は渾身の %1 を繰り出した！"
+attack_power_multiplier = 1.6
+defense_power_multiplier = 0.9
+base_power = 5
+hp_damage_variance = 0.0
+mp_cost = 5
+tp_gain = 12.5
+power_multiplier = 1.6
+physical_power_multiplier = 1.6
+defense_ignore_rate = 0.1
+skill_critical_rate = 0.1
+extra_activation_skill_type = 1
+cooldown_turns = 2
+cooldown_tag = "heavy_slash"
+element_ids = PackedStringArray("slash")
+skill_tags = PackedStringArray("physical", "weapon")
+
+[sub_resource type="SkillData" id="SkillData_flame_slash"]
+skill_id = "flame_slash"
+display_name = "烈火連斬"
+description = "斬撃＋炎の複数属性・物理＆魔法ハイブリッド1～2回発動スキル（防御無視25%）。"
+use_message = "%2 は紅蓮の刃 %1 を放った！"
+attack_power_multiplier = 0.8
+defense_power_multiplier = 0.75
+base_power = 6
+hp_damage_variance = 0.0
+mp_cost = 9
+tp_gain = 12.0
+power_multiplier = 0.8
+physical_power_multiplier = 0.8
+magic_power_multiplier = 0.8
+defense_ignore_rate = 0.25
+max_activations = 2
+extra_activation_skill_type = 1
+element_ids = PackedStringArray("slash", "fire")
+skill_tags = PackedStringArray("physical", "magic")
+
+[sub_resource type="StatusInflictEntry" id="Inflict_def_down"]
+status_id = "debuff_def_down"
+
+[sub_resource type="SkillData" id="SkillData_armor_break"]
+skill_id = "armor_break"
+display_name = "アーマーブレイク"
+description = "敵単体に斬撃物理ダメージを与え、[防御DOWN]を付与する。"
+use_message = "%2 の %1！"
+attack_power_multiplier = 1.1
+hp_damage_variance = 0.0
+mp_cost = 8
+power_multiplier = 1.1
+physical_power_multiplier = 1.1
+element_ids = PackedStringArray("slash")
+status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_def_down")])
+
+[sub_resource type="StatusInflictEntry" id="Inflict_poison"]
+status_id = "debuff_poison"
+chance = 0.85
+
+[sub_resource type="SkillData" id="SkillData_poison_blade"]
+skill_id = "poison_blade"
+display_name = "毒牙斬"
+description = "斬撃＋闇属性で攻撃し、85%の確率で[猛毒]を付与する。"
+use_message = "%2 の %1！"
+base_power = 4
+hp_damage_variance = 0.0
+mp_cost = 7
+physical_power_multiplier = 1.0
+element_ids = PackedStringArray("slash", "dark")
+status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_poison")])
+
+[sub_resource type="SkillData" id="SkillData_fireball"]
+skill_id = "fireball"
+display_name = "ファイアボール"
+description = "敵全体に炎属性の魔法ダメージを与える（必中・クリティカルなし）。"
+use_message = "%2 は %1 を詠唱した！"
+action_type = 2
+damage_type = 2
+target_scope = 1
+attack_power_multiplier = 1.3
+base_power = 8
+hp_damage_variance = 0.0
+mp_cost = 12
+tp_gain = 10.5
+power_multiplier = 1.3
+magic_power_multiplier = 1.3
+affected_by_hit_rate = false
+can_critical = false
+extra_activation_skill_type = 2
+element_ids = PackedStringArray("fire")
+skill_tags = PackedStringArray("magic", "spell")
+
+[sub_resource type="StatusInflictEntry" id="Inflict_regen"]
+status_id = "buff_regen"
+
+[sub_resource type="StatusRemoveEntry" id="Remove_poison"]
+status_id = "debuff_poison"
+
+[sub_resource type="StatusRemoveEntry" id="Remove_def_down"]
+status_id = "debuff_def_down"
+
+[sub_resource type="SkillData" id="SkillData_heal"]
+skill_id = "heal"
+display_name = "ヒール"
+description = "味方単体のHPを回復し、猛毒・防御DOWNを解除して[リジェネ]を付与する。"
+use_message = "%2 は %1 で癒やした！"
+action_type = 3
+damage_type = 0
+target_scope = 2
+attack_power_multiplier = 1.5
+base_power = 25
+hp_damage_variance = 0.0
+mp_cost = 8
+tp_gain = 8.5
+power_multiplier = 1.5
+magic_power_multiplier = 1.5
+affected_by_hit_rate = false
+can_critical = false
+usable_on_map = true
+element_ids = PackedStringArray("holy")
+skill_tags = PackedStringArray("magic", "heal")
+status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_regen")])
+status_removes = Array[StatusRemoveEntry]([SubResource("Remove_poison"), SubResource("Remove_def_down")])
+
+[sub_resource type="StatusInflictEntry" id="Inflict_revive_invincible"]
+status_id = "buff_invincible"
+duration_override = 1
+
+[sub_resource type="SkillData" id="SkillData_revive"]
+skill_id = "revive_light"
+display_name = "リザレクション"
+description = "戦闘不能の味方単体を蘇生し、蘇生直後1ターン[無敵]を付与する（生存対象には失敗・CT:3）。"
+use_message = "%2 は聖なる %1 を唱えた！"
+action_type = 3
+damage_type = 0
+target_scope = 2
+attack_power_multiplier = 1.2
+base_power = 40
+hp_damage_variance = 0.0
+mp_cost = 16
+power_multiplier = 1.2
+magic_power_multiplier = 1.2
+affected_by_hit_rate = false
+can_critical = false
+usable_on_map = true
+cooldown_turns = 3
+cooldown_tag = "revive_group"
+element_ids = PackedStringArray("holy")
+skill_tags = PackedStringArray("magic", "heal")
+revive_target = true
+revive_fail_if_alive = true
+revive_status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_revive_invincible")])
+
+[sub_resource type="StatusInflictEntry" id="Inflict_atk_up"]
+status_id = "buff_atk_up"
+
+[sub_resource type="SkillData" id="SkillData_battle_cry"]
+skill_id = "battle_cry"
+display_name = "戦意高揚"
+description = "味方全体に[攻撃UP]を付与する。"
+use_message = "%2 の %1！"
+action_type = 6
+damage_type = 0
+target_scope = 3
+mp_cost = 10
+affected_by_hit_rate = false
+can_critical = false
+status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_atk_up")])
+
+[sub_resource type="StatusInflictEntry" id="Inflict_haste"]
+status_id = "buff_haste_combo"
+
+[sub_resource type="SkillData" id="SkillData_haste"]
+skill_id = "haste"
+display_name = "神速連撃"
+description = "味方単体に[神速連撃]を付与する（行動優先度+10、2～4回行動、種別1発動+1）。"
+use_message = "%2 は %1 を付与した！"
+action_type = 6
+damage_type = 0
+target_scope = 2
+mp_cost = 12
+tp_gain = 8.0
+affected_by_hit_rate = false
+can_critical = false
+status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_haste")])
+
+[sub_resource type="StatusInflictEntry" id="Inflict_reflect"]
+status_id = "buff_reflect_barrier"
+
+[sub_resource type="SkillData" id="SkillData_reflect_barrier"]
+skill_id = "reflect_barrier"
+display_name = "反射障壁"
+description = "味方単体に[反射障壁]を付与する。"
+use_message = "%2 は %1 を展開した！"
+action_type = 6
+damage_type = 0
+target_scope = 2
+mp_cost = 10
+tp_gain = 8.0
+affected_by_hit_rate = false
+can_critical = false
+status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_reflect")])
+
+[sub_resource type="SkillData" id="SkillData_item_potion"]
+skill_id = "item_potion"
+display_name = "ポーション"
+description = "味方単体のHPをアイテム効果率に応じて回復する（基礎値60）。"
+use_message = "%2 は %1 を使った！"
+action_type = 7
+damage_type = 0
+target_scope = 2
+base_power = 60
+tp_gain = 5.0
+physical_power_multiplier = 1.0
+affected_by_hit_rate = false
+can_critical = false
+usable_on_map = true
+
+[sub_resource type="StatModifierProfile" id="Profile_passive_warrior_spirit"]
+max_hp_rate = 0.15
+attack_rate = 0.15
+guard_rate_flat = 0.05
+physical_damage_bonus_rate = 0.1
+
+[sub_resource type="SkillData" id="SkillData_passive_warrior_spirit"]
+skill_id = "passive_warrior_spirit"
+display_name = "戦士の闘志"
+description = "パッシブ：最大HP+15%、攻撃力+15%、物理与ダメージ+10%、ガード率+5%が常時発動する。"
+action_type = 8
+stat_changes = SubResource("Profile_passive_warrior_spirit")
+skill_tags = PackedStringArray("passive", "warrior")
+
+[sub_resource type="SkillData" id="SkillData_wooq7"]
+skill_id = "skill_fullburst"
+display_name = "フルバースト"
+description = "MPを全て消費して消費MPの3倍のダメージを与える"
+use_message = "%2 は %1 を使った！"
+action_type = 2
+damage_type = 2
+target_scope = 1
+attack_power_multiplier = 0.0
+defense_power_multiplier = 0.0
+hp_damage_consumed_mp_multiplier = 3.0
+hp_damage_variance = 0.0
+ignore_mp_cost_rate = true
+mp_cost_current_rate = 1.0
+mp_cost_min = 20
+tp_gain = 0.0
+power_multiplier = 0.0
+affected_by_hit_rate = false
+can_critical = false
+
+[sub_resource type="SkillData" id="SkillData_icj40"]
+skill_id = "skill_selfburst"
+display_name = "セルフバースト"
+description = "HPを全て消費して消費HPの3倍のダメージを与える"
+use_message = "%2 は %1 を使った！"
+action_type = 2
+damage_type = 2
+target_scope = 1
+attack_power_multiplier = 0.0
+defense_power_multiplier = 0.0
+hp_damage_consumed_hp_multiplier = 3.0
+hp_damage_variance = 0.0
+tp_gain = 0.0
+power_multiplier = 0.0
+hp_cost_current_rate = 0.5
+hp_cost_min = 20
+affected_by_hit_rate = false
+can_critical = false
+
+[resource]
+skills = Array[SkillData]([SubResource("SkillData_power_slash"), SubResource("SkillData_flame_slash"), SubResource("SkillData_armor_break"), SubResource("SkillData_poison_blade"), SubResource("SkillData_fireball"), SubResource("SkillData_heal"), SubResource("SkillData_revive"), SubResource("SkillData_battle_cry"), SubResource("SkillData_haste"), SubResource("SkillData_reflect_barrier"), SubResource("SkillData_item_potion"), SubResource("SkillData_passive_warrior_spirit"), SubResource("SkillData_wooq7"), SubResource("SkillData_icj40")])
