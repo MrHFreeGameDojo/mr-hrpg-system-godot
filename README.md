@@ -21,8 +21,6 @@ Godot Engine 4.7（Mobile レンダラー）をベースに、GDScript と C++ G
 
 ---
 
-
-
 ## 動作・開発環境
 
 - **Godot Engine**: `4.7`（Mobile レンダラー、`config/version="0.0.0.4"`）
