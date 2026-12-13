@@ -102,25 +102,40 @@ private:
 	double exp_gain_bonus_rate = 0.0;
 	double gold_gain_bonus_rate = 0.0;
 
-	// --- HP / MP 自動回復率（プラス=回復、マイナス=ダメージ/減少、属性耐性で軽減） ---
+	// --- HP / MP / TP 自動回復率（プラス=回復、マイナス=ダメージ/減少、属性耐性で軽減） ---
 	int32_t hp_regen_flat = 0;
 	double hp_regen_max_hp_rate = 0.0;
 	double hp_regen_level_rate = 0.0;
 	godot::String hp_regen_element_id;
+	int32_t hp_regen_absorb_mode = 0; // 0=0で止める, 1=±を反転させる
 	int32_t mp_regen_flat = 0;
 	double mp_regen_max_mp_rate = 0.0;
 	double mp_regen_level_rate = 0.0;
 	godot::String mp_regen_element_id;
+	int32_t mp_regen_absorb_mode = 0;
+	double tp_regen_flat = 0.0;
+	double tp_regen_max_tp_rate = 0.0;
+	double tp_regen_level_rate = 0.0;
+	godot::String tp_regen_element_id;
+	int32_t tp_regen_absorb_mode = 0;
 
-	// --- 被弾時 HP / MP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動） ---
+	// --- 被弾時 HP / MP / TP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動） ---
 	int32_t on_hit_hp_flat = 0;
 	double on_hit_hp_max_hp_rate = 0.0;
 	double on_hit_hp_level_rate = 0.0;
 	godot::String on_hit_hp_element_id;
+	int32_t on_hit_hp_absorb_mode = 0;
 	int32_t on_hit_mp_flat = 0;
 	double on_hit_mp_max_mp_rate = 0.0;
 	double on_hit_mp_level_rate = 0.0;
+	double on_hit_mp_damage_rate = 0.0; // 被弾時（HPダメージを受けた際）のMP回復率
 	godot::String on_hit_mp_element_id;
+	int32_t on_hit_mp_absorb_mode = 0;
+	double on_hit_tp_flat = 0.0;
+	double on_hit_tp_max_tp_rate = 0.0;
+	double on_hit_tp_level_rate = 0.0;
+	godot::String on_hit_tp_element_id;
+	int32_t on_hit_tp_absorb_mode = 0;
 
 	// --- 防御フラグ・ダメージ減少率 ---
 	bool is_guard_state = false;
@@ -302,7 +317,7 @@ public:
 	void set_gold_gain_bonus_rate(double p_v);
 	double get_gold_gain_bonus_rate() const;
 
-	// HP / MP 自動回復率（属性付き）
+	// HP / MP / TP 自動回復率（属性付き）
 	void set_hp_regen_flat(int32_t p_v);
 	int32_t get_hp_regen_flat() const;
 	void set_hp_regen_max_hp_rate(double p_v);
@@ -311,6 +326,8 @@ public:
 	double get_hp_regen_level_rate() const;
 	void set_hp_regen_element_id(const godot::String &p_id);
 	godot::String get_hp_regen_element_id() const;
+	void set_hp_regen_absorb_mode(int32_t p_mode);
+	int32_t get_hp_regen_absorb_mode() const;
 	void set_mp_regen_flat(int32_t p_v);
 	int32_t get_mp_regen_flat() const;
 	void set_mp_regen_max_mp_rate(double p_v);
@@ -319,8 +336,20 @@ public:
 	double get_mp_regen_level_rate() const;
 	void set_mp_regen_element_id(const godot::String &p_id);
 	godot::String get_mp_regen_element_id() const;
+	void set_mp_regen_absorb_mode(int32_t p_mode);
+	int32_t get_mp_regen_absorb_mode() const;
+	void set_tp_regen_flat(double p_v);
+	double get_tp_regen_flat() const;
+	void set_tp_regen_max_tp_rate(double p_v);
+	double get_tp_regen_max_tp_rate() const;
+	void set_tp_regen_level_rate(double p_v);
+	double get_tp_regen_level_rate() const;
+	void set_tp_regen_element_id(const godot::String &p_id);
+	godot::String get_tp_regen_element_id() const;
+	void set_tp_regen_absorb_mode(int32_t p_mode);
+	int32_t get_tp_regen_absorb_mode() const;
 
-	// 被弾時 HP / MP 回復
+	// 被弾時 HP / MP / TP 回復
 	void set_on_hit_hp_flat(int32_t p_v);
 	int32_t get_on_hit_hp_flat() const;
 	void set_on_hit_hp_max_hp_rate(double p_v);
@@ -329,14 +358,30 @@ public:
 	double get_on_hit_hp_level_rate() const;
 	void set_on_hit_hp_element_id(const godot::String &p_id);
 	godot::String get_on_hit_hp_element_id() const;
+	void set_on_hit_hp_absorb_mode(int32_t p_mode);
+	int32_t get_on_hit_hp_absorb_mode() const;
 	void set_on_hit_mp_flat(int32_t p_v);
 	int32_t get_on_hit_mp_flat() const;
 	void set_on_hit_mp_max_mp_rate(double p_v);
 	double get_on_hit_mp_max_mp_rate() const;
 	void set_on_hit_mp_level_rate(double p_v);
 	double get_on_hit_mp_level_rate() const;
+	void set_on_hit_mp_damage_rate(double p_v);
+	double get_on_hit_mp_damage_rate() const;
 	void set_on_hit_mp_element_id(const godot::String &p_id);
 	godot::String get_on_hit_mp_element_id() const;
+	void set_on_hit_mp_absorb_mode(int32_t p_mode);
+	int32_t get_on_hit_mp_absorb_mode() const;
+	void set_on_hit_tp_flat(double p_v);
+	double get_on_hit_tp_flat() const;
+	void set_on_hit_tp_max_tp_rate(double p_v);
+	double get_on_hit_tp_max_tp_rate() const;
+	void set_on_hit_tp_level_rate(double p_v);
+	double get_on_hit_tp_level_rate() const;
+	void set_on_hit_tp_element_id(const godot::String &p_id);
+	godot::String get_on_hit_tp_element_id() const;
+	void set_on_hit_tp_absorb_mode(int32_t p_mode);
+	int32_t get_on_hit_tp_absorb_mode() const;
 
 	// 防御フラグ・ダメージ減少率
 	void set_is_guard_state(bool p_v);

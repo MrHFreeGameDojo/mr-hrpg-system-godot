@@ -1,42 +1,5 @@
 [gd_resource type="StatusEffectDatabase" format=3]
 
-[sub_resource type="StatModifierProfile" id="Profile_atk_up"]
-attack_rate = 0.3
-element_power_bonuses = {
-"fire": 0.2
-}
-
-[sub_resource type="StatusEffectData" id="Status_atk_up"]
-status_id = "buff_atk_up"
-display_name = "攻撃UP"
-description = "攻撃力が30%上昇し、炎属性の威力が20%上昇する。"
-stat_changes = SubResource("Profile_atk_up")
-
-[sub_resource type="StatModifierProfile" id="Profile_def_down"]
-defense_rate = -0.3
-physical_damage_reduction_rate = -0.1
-
-[sub_resource type="StatusEffectData" id="Status_def_down"]
-status_id = "debuff_def_down"
-display_name = "防御DOWN"
-description = "防御力が30%低下し、受ける物理ダメージが10%増加する。"
-is_debuff = true
-stat_changes = SubResource("Profile_def_down")
-
-[sub_resource type="StatModifierProfile" id="Profile_haste_combo"]
-agility_rate = 0.5
-action_priority = 10
-extra_action_chance = 0.5
-extra_action_roll_count = 2
-extra_action_guaranteed = 1
-skill_type_1_extra_activations = 1
-
-[sub_resource type="StatusEffectData" id="Status_haste_combo"]
-status_id = "buff_haste_combo"
-display_name = "神速連撃"
-description = "素早さ+50%、行動優先度+10、2～4回連続行動、さらにスキル種別1の発動回数+1。"
-stat_changes = SubResource("Profile_haste_combo")
-
 [sub_resource type="StatModifierProfile" id="Profile_poison"]
 hp_regen_flat = -5
 hp_regen_max_hp_rate = -0.05
@@ -52,82 +15,6 @@ min_duration = 4
 max_duration = 4
 default_duration = 4
 stat_changes = SubResource("Profile_poison")
-
-[sub_resource type="StatModifierProfile" id="Profile_regen"]
-hp_regen_max_hp_rate = 0.1
-hp_regen_level_rate = 2.0
-hp_regen_element_id = "holy"
-mp_regen_max_mp_rate = 0.05
-mp_regen_element_id = "holy"
-
-[sub_resource type="StatusEffectData" id="Status_regen"]
-status_id = "buff_regen"
-display_name = "リジェネ"
-description = "行動終了ごとに光属性でHP・MPが自動回復する。"
-stat_changes = SubResource("Profile_regen")
-
-[sub_resource type="StatModifierProfile" id="Profile_reflect_barrier"]
-critical_nullify_rate = 0.5
-physical_damage_reflect_rate = 0.3
-magic_skill_reflect_rate = 0.5
-element_resistances = {
-"fire": 0.5,
-"ice": 0.25
-}
-element_weakness_reduction_rate = 0.5
-
-[sub_resource type="StatusEffectData" id="Status_reflect_barrier"]
-status_id = "buff_reflect_barrier"
-display_name = "反射障壁"
-description = "物理ダメージ30%反射、魔法スキル50%反射、クリティカル50%無効、炎・氷耐性、弱点影響50%軽減。"
-stat_changes = SubResource("Profile_reflect_barrier")
-
-[sub_resource type="StatModifierProfile" id="Profile_provoke"]
-defense_rate = 0.2
-guard_rate_flat = 0.25
-target_rate_bonus = 3.0
-
-[sub_resource type="StatusEffectData" id="Status_provoke"]
-status_id = "buff_provoke"
-display_name = "挑発"
-description = "狙われ度が大幅に上昇し、防御力+20%、ガード率+25%を得る。"
-stat_changes = SubResource("Profile_provoke")
-
-[sub_resource type="StatModifierProfile" id="Profile_invincible"]
-is_invincible = true
-
-[sub_resource type="StatusEffectData" id="Status_invincible"]
-status_id = "buff_invincible"
-display_name = "無敵"
-description = "1ターンの間、ダメージ・不利な状態異常・即死状態を完全に無効化する（回復は有効）。"
-min_duration = 1
-max_duration = 1
-default_duration = 1
-apply_message_ally = "%1 は無敵の加護に包まれた！"
-apply_message_enemy = "%1 は無敵状態になった！"
-remove_message_ally = "%1 の無敵が切れた。"
-remove_message_enemy = "%1 の無敵が切れた。"
-stat_changes = SubResource("Profile_invincible")
-
-[sub_resource type="StatModifierProfile" id="Profile_auto_revive"]
-
-[sub_resource type="StatusEffectData" id="Status_auto_revive"]
-status_id = "buff_auto_revive"
-display_name = "リレイズ"
-description = "永久持続。戦闘不能時に最大HP50%で自動蘇生し、発動時に解除される。"
-min_duration = 1
-max_duration = 1
-is_permanent = true
-default_duration = 1
-apply_message_ally = "%1 に自動蘇生の光が宿った！"
-apply_message_enemy = "%1 に自動蘇生が付与された！"
-remove_message_ally = "%1 のリレイズが消費された。"
-remove_message_enemy = "%1 のリレイズが消費された。"
-auto_revive_enabled = true
-auto_revive_hp_flat = 20
-auto_revive_hp_rate = 0.5
-auto_revive_hp_level_rate = 2.0
-stat_changes = SubResource("Profile_auto_revive")
 
 [sub_resource type="StatModifierProfile" id="Profile_confuse"]
 
@@ -168,5 +55,304 @@ instant_death_mode = 1
 action_restriction = 5
 stat_changes = SubResource("Profile_petrify")
 
+[sub_resource type="StatModifierProfile" id="Profile_atk_up"]
+attack_rate = 0.3
+element_power_bonuses = {
+"fire": 0.2
+}
+
+[sub_resource type="StatusEffectData" id="Status_atk_up"]
+status_id = "buff_atk_up"
+display_name = "攻撃UP"
+description = "攻撃力が30%上昇し、炎属性の威力が20%上昇する。"
+stat_changes = SubResource("Profile_atk_up")
+
+[sub_resource type="StatModifierProfile" id="Profile_def_down"]
+defense_rate = -0.3
+physical_damage_reduction_rate = -0.1
+
+[sub_resource type="StatusEffectData" id="Status_def_down"]
+status_id = "debuff_def_down"
+display_name = "防御DOWN"
+description = "防御力が30%低下し、受ける物理ダメージが10%増加する。"
+is_debuff = true
+stat_changes = SubResource("Profile_def_down")
+
+[sub_resource type="StatModifierProfile" id="Profile_haste_combo"]
+agility_rate = 0.5
+action_priority = 10
+extra_action_chance = 0.5
+extra_action_roll_count = 2
+extra_action_guaranteed = 1
+skill_type_1_extra_activations = 1
+
+[sub_resource type="StatusEffectData" id="Status_haste_combo"]
+status_id = "buff_haste_combo"
+display_name = "神速連撃"
+description = "素早さ+50%、行動優先度+10、2～4回連続行動、さらにスキル種別1の発動回数+1。"
+stat_changes = SubResource("Profile_haste_combo")
+
+[sub_resource type="StatModifierProfile" id="Profile_regen"]
+hp_regen_max_hp_rate = 0.1
+hp_regen_level_rate = 2.0
+hp_regen_element_id = "holy"
+mp_regen_max_mp_rate = 0.05
+mp_regen_element_id = "holy"
+
+[sub_resource type="StatusEffectData" id="Status_regen"]
+status_id = "buff_regen"
+display_name = "リジェネ"
+description = "行動終了ごとに光属性でHP・MPが自動回復する。"
+stat_changes = SubResource("Profile_regen")
+
+[sub_resource type="StatModifierProfile" id="Profile_auto_revive"]
+
+[sub_resource type="StatusEffectData" id="Status_auto_revive"]
+status_id = "buff_auto_revive"
+display_name = "リレイズ"
+description = "永久持続。戦闘不能時に最大HP50%で自動蘇生し、発動時に解除される。"
+min_duration = 1
+max_duration = 1
+is_permanent = true
+default_duration = 1
+apply_message_ally = "%1 に自動蘇生の光が宿った！"
+apply_message_enemy = "%1 に自動蘇生が付与された！"
+remove_message_ally = "%1 のリレイズが消費された。"
+remove_message_enemy = "%1 のリレイズが消費された。"
+auto_revive_enabled = true
+auto_revive_hp_flat = 20
+auto_revive_hp_rate = 0.5
+auto_revive_hp_level_rate = 2.0
+stat_changes = SubResource("Profile_auto_revive")
+
+[sub_resource type="StatModifierProfile" id="Profile_provoke"]
+defense_rate = 0.2
+guard_rate_flat = 0.25
+target_rate_bonus = 3.0
+
+[sub_resource type="StatusEffectData" id="Status_provoke"]
+status_id = "buff_provoke"
+display_name = "挑発"
+description = "狙われ度が大幅に上昇し、防御力+20%、ガード率+25%を得る。"
+stat_changes = SubResource("Profile_provoke")
+
+[sub_resource type="StatModifierProfile" id="Profile_reflect_barrier"]
+critical_nullify_rate = 0.5
+physical_damage_reflect_rate = 0.3
+magic_skill_reflect_rate = 0.5
+element_resistances = {
+"fire": 0.5,
+"ice": 0.25
+}
+element_weakness_reduction_rate = 0.5
+
+[sub_resource type="StatusEffectData" id="Status_reflect_barrier"]
+status_id = "buff_reflect_barrier"
+display_name = "反射障壁"
+description = "物理ダメージ30%反射、魔法スキル50%反射、クリティカル50%無効、炎・氷耐性、弱点影響50%軽減。"
+stat_changes = SubResource("Profile_reflect_barrier")
+
+[sub_resource type="StatModifierProfile" id="Profile_invincible"]
+is_invincible = true
+
+[sub_resource type="StatusEffectData" id="Status_invincible"]
+status_id = "buff_invincible"
+display_name = "無敵"
+description = "1ターンの間、ダメージ・不利な状態異常・即死状態を完全に無効化する（回復は有効）。"
+min_duration = 1
+max_duration = 1
+default_duration = 1
+apply_message_ally = "%1 は無敵の加護に包まれた！"
+apply_message_enemy = "%1 は無敵状態になった！"
+remove_message_ally = "%1 の無敵が切れた。"
+remove_message_enemy = "%1 の無敵が切れた。"
+stat_changes = SubResource("Profile_invincible")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_xem58"]
+element_weakness_reduction_rate = 0.25
+exp_gain_bonus_rate = 0.1
+gold_gain_bonus_rate = 0.1
+hp_regen_flat = -40
+hp_regen_max_hp_rate = -0.05
+hp_regen_level_rate = -1.0
+hp_regen_element_id = "fire"
+mp_regen_flat = 10
+mp_regen_max_mp_rate = 0.05
+mp_regen_level_rate = 0.5
+tp_regen_flat = 5.5
+tp_regen_max_tp_rate = 0.05
+tp_regen_level_rate = 0.2
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_ter76"]
+status_id = "test_status_regen_absorb_clamp"
+display_name = "テスト_自動回復(0止め)"
+description = "HP(炎属性/0止め)・MP・TPの自動回復/スリップと100%超時の0止め挙動を確認するための状態。"
+effect_priority = 2
+min_duration = 4
+max_duration = 4
+default_duration = 4
+apply_message_ally = "%1 は %2 に包まれた！"
+apply_message_enemy = "%1 は %2 を発動した！"
+persist_message = "%1 の %2 が持続している。"
+remove_message_ally = "%1 の %2 が切れた。"
+remove_message_enemy = "%1 の %2 が消えた。"
+stat_changes = SubResource("StatModifierProfile_xem58")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_yij33"]
+heal_bonus_rate = 0.2
+item_effect_bonus_rate = 0.25
+hp_regen_flat = -60
+hp_regen_max_hp_rate = -0.05
+hp_regen_element_id = "fire"
+hp_regen_absorb_mode = 1
+mp_regen_flat = -20
+mp_regen_max_mp_rate = -0.05
+mp_regen_element_id = "thunder"
+mp_regen_absorb_mode = 1
+tp_regen_flat = -10.0
+tp_regen_max_tp_rate = -0.05
+tp_regen_element_id = "holy"
+tp_regen_absorb_mode = 1
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_fa68d"]
+status_id = "test_status_regen_absorb_invert"
+display_name = "テスト_自動回復(±反転)"
+description = "HP(炎)・MP(雷)・TP(光)の自動スリップが耐性100%超時に回復へ反転するか確認するための状態。"
+effect_priority = 3
+stat_changes = SubResource("StatModifierProfile_yij33")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_nkhhb"]
+target_rate_bonus = 2.0
+critical_nullify_rate = 0.5
+physical_damage_reflect_rate = 0.15
+on_hit_hp_flat = 15
+on_hit_hp_max_hp_rate = 0.05
+on_hit_hp_level_rate = 1.0
+on_hit_hp_element_id = "holy"
+on_hit_mp_flat = 5
+on_hit_mp_max_mp_rate = 0.02
+on_hit_mp_level_rate = 0.2
+on_hit_mp_damage_rate = 0.25
+on_hit_mp_absorb_mode = 1
+on_hit_tp_flat = 4.5
+on_hit_tp_max_tp_rate = 0.05
+on_hit_tp_level_rate = 0.3
+is_guard_state = true
+guard_damage_reduction_rate = 0.4
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_padhf"]
+status_id = "test_status_on_hit_recovery"
+display_name = "テスト_被弾時回復・MP還元"
+description = "被弾時のHP/MP/TP回復、被弾MP回復率(HPダメ25%)、防御フラグ、狙われ度、反射を確認する状態。"
+effect_priority = 4
+min_duration = 5
+max_duration = 5
+default_duration = 5
+stat_changes = SubResource("StatModifierProfile_nkhhb")
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_1idpu"]
+status_id = "debuff_def_down"
+duration_override = 2
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_5yvix"]
+status_id = "buff_atk_up"
+duration_override = 2
+
+[sub_resource type="StatusOverlapEntry" id="StatusOverlapEntry_84hrg"]
+trigger_status_id = "debuff_poison"
+result_status_id = "debuff_def_down"
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_qg4nu"]
+hp_cost_reduction_rate = -0.2
+mp_cost_reduction_rate = -0.2
+tp_cost_reduction_rate = -0.2
+cost_reduction_tags = PackedStringArray("magic")
+inflict_status_turn_bonus = 1
+receive_status_turn_reduction = -1
+skill_tags = PackedStringArray("test_curse")
+on_hit_hp_flat = -30
+on_hit_hp_element_id = "ice"
+on_hit_hp_absorb_mode = 1
+on_hit_mp_flat = -10
+on_hit_mp_damage_rate = 0.1
+on_hit_mp_element_id = "ice"
+on_hit_mp_absorb_mode = 1
+on_hit_tp_flat = -5.0
+on_hit_tp_element_id = "ice"
+on_hit_tp_absorb_mode = 1
+auto_action_cancel_rate = 0.5
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_cvd1f"]
+status_id = "test_status_on_hit_absorb_invert"
+display_name = "テスト_被弾時属性反転・解除連動"
+description = "氷属性被弾時回復(±反転)、永続フラグ、全種解除条件、重複変化、手動/自動解除時付与を確認する状態。"
+is_debuff = true
+effect_priority = 5
+is_permanent = true
+resist_element_ids = PackedStringArray("ice")
+power_bonus_element_ids = PackedStringArray("ice")
+overlap_rules = Array[StatusOverlapEntry]([SubResource("StatusOverlapEntry_84hrg")])
+remove_on_physical_damage_chance = 0.25
+remove_on_magic_damage_chance = 0.25
+remove_on_other_damage_chance = 0.1
+remove_on_evade_chance = 0.3
+remove_on_deal_damage_chance = 0.2
+remove_on_guard_chance = 0.5
+remove_on_map_move = true
+remove_on_battle_end = true
+reset_atb_on_apply = true
+on_manual_remove_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_5yvix")])
+on_auto_remove_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_1idpu")])
+stat_changes = SubResource("StatModifierProfile_qg4nu")
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_nne32"]
+status_id = "buff_haste_combo"
+chance = 0.5
+duration_override = 2
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_uwt1h"]
+status_id = "debuff_def_down"
+chance = 0.3
+duration_override = 2
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_fwt21"]
+attack_rate = 0.2
+agility_rate = 0.15
+custom_stat_1_rate = 0.1
+attack_flat = 15
+agility_flat = 10
+custom_stat_1_flat = 20
+hit_rate_flat = 0.1
+evasion_rate_flat = 0.05
+critical_rate_flat = 0.15
+guard_rate_flat = 0.1
+tp_charge_bonus_rate = 0.3
+action_priority = 5
+extra_action_chance = 0.35
+extra_action_roll_count = 1
+skill_type_1_extra_activations = 1
+evasion_coefficient = 1
+attack_element_ids = PackedStringArray("thunder")
+attack_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_uwt1h")])
+no_status_remove_on_attack_rate = 0.5
+metal_bonus_damage = 2
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_kwrsx"]
+status_id = "test_status_restrict_and_revive"
+display_name = "テスト_行動制約・自動蘇生・特殊"
+description = "確率行動制限、自動蘇生、同時付与、固定/割合能力増減、回避係数、攻撃時付与を確認する状態。"
+effect_priority = 6
+min_duration = 2
+max_duration = 2
+default_duration = 2
+action_restriction = 1
+action_restriction_chance = 0.5
+simultaneous_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_nne32")])
+auto_revive_enabled = true
+auto_revive_hp_flat = 50
+auto_revive_hp_rate = 0.25
+auto_revive_hp_level_rate = 2.0
+stat_changes = SubResource("StatModifierProfile_fwt21")
+
 [resource]
-status_effects = Array[StatusEffectData]([SubResource("Status_atk_up"), SubResource("Status_def_down"), SubResource("Status_haste_combo"), SubResource("Status_poison"), SubResource("Status_regen"), SubResource("Status_reflect_barrier"), SubResource("Status_provoke"), SubResource("Status_invincible"), SubResource("Status_auto_revive"), SubResource("Status_confuse"), SubResource("Status_petrify")])
+status_effects = Array[StatusEffectData]([SubResource("Status_poison"), SubResource("Status_confuse"), SubResource("Status_petrify"), SubResource("Status_atk_up"), SubResource("Status_def_down"), SubResource("Status_haste_combo"), SubResource("Status_regen"), SubResource("Status_auto_revive"), SubResource("Status_provoke"), SubResource("Status_reflect_barrier"), SubResource("Status_invincible"), SubResource("StatusEffectData_ter76"), SubResource("StatusEffectData_fa68d"), SubResource("StatusEffectData_padhf"), SubResource("StatusEffectData_cvd1f"), SubResource("StatusEffectData_kwrsx")])

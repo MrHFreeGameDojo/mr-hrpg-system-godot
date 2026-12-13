@@ -23,6 +23,7 @@
 #include "battler_state.h"
 #include "condition_database.h"
 #include "element_database.h"
+#include "enemy_action_pattern.h"
 #include "enemy_troop_database.h"
 #include "equipment_database.h"
 #include "game_system_database.h"
@@ -46,13 +47,17 @@ private:
 	bool atb_wait_during_input = true;
 	bool auto_finish_presentation = false;
 	bool can_escape = true;
+	double escape_success_rate = 1.0;
+	bool escape_affected_by_enemy_level = false;
 	bool is_test_battle = false;
+	int32_t max_enemy_count = EnemyTroopData::MAX_TROOP_ENEMIES;
 
-	// パーティ所持金・所持アイテム・ランタイムフラグ連携（味方スキル消費・フラグ条件評価用）
+	// パーティ所持金・所持アイテム・ランタイムフラグ/変数連携（味方スキル消費・フラグ条件評価用）
 	bool enforce_party_resources = false;
 	int32_t party_gold = 0;
 	godot::Dictionary party_inventory;
 	godot::Dictionary runtime_flags;
+	godot::Dictionary runtime_int_vars;
 
 	// アクティブなかばう効果
 	struct ActiveCoverEffect {
@@ -83,6 +88,8 @@ private:
 
 	int32_t active_actor_id = -1;
 	int32_t remaining_actions_for_actor = 0;
+	int32_t current_actor_action_ordinal = 1;
+	int32_t next_instance_id_seq = 1;
 	int32_t pending_restricted_mode = ACTION_RESTRICTION_NONE;
 	godot::Ref<BattleAction> pending_action;
 
@@ -91,7 +98,8 @@ private:
 	godot::TypedArray<SkillData> resolve_skills_for_battler(
 			const godot::Ref<BattlerData> &p_data,
 			int32_t p_level = 1,
-			const godot::PackedStringArray &p_extra_skill_ids = godot::PackedStringArray()) const;
+			const godot::PackedStringArray &p_extra_skill_ids = godot::PackedStringArray(),
+			const godot::PackedStringArray &p_forgotten_skill_ids = godot::PackedStringArray()) const;
 	void apply_initial_equipment_and_auto_statuses(const godot::Ref<BattlerState> &p_state, const godot::Ref<BattlerData> &p_data);
 	void apply_battle_start_statuses_and_cooldowns(const godot::Ref<BattlerState> &p_state);
 	void apply_battle_end_status_removals();
@@ -103,6 +111,7 @@ private:
 			const godot::Ref<BattlerState> &p_orig_target,
 			int32_t &r_damage_reduction) const;
 	void tick_covers_on_actor_turn_end(int32_t p_actor_id);
+	void finish_actor_turn(const godot::Ref<BattlerState> &p_actor, ActionExecutionResult &r_exec_result);
 	godot::Ref<BattlerState> find_battler_internal(int32_t p_battler_id) const;
 	int32_t resolve_effective_scope(
 			const godot::Ref<BattlerState> &p_actor,
@@ -123,6 +132,24 @@ private:
 	void emit_atb_update();
 	godot::Dictionary convert_execution_result_to_dict(const ActionExecutionResult &p_result) const;
 	bool has_alive_battler_in_team(int32_t p_team) const;
+	int32_t count_alive_enemies() const;
+	double get_player_party_average_level() const;
+	double get_enemy_party_average_level() const;
+	bool evaluate_enemy_action_condition(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<EnemyActionCondition> &p_cond) const;
+	bool evaluate_enemy_pattern_conditions(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<EnemyActionPattern> &p_pattern) const;
+	godot::PackedInt32Array resolve_enemy_pattern_targets(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<EnemyActionPattern> &p_pattern,
+			const godot::Ref<SkillData> &p_skill,
+			bool &r_target_valid);
+	godot::Ref<BattleAction> build_enemy_action_from_pattern(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<EnemyActionPattern> &p_pattern,
+			bool &r_executable);
 
 protected:
 	static void _bind_methods();
@@ -149,8 +176,19 @@ public:
 	void set_can_escape(bool p_can_escape);
 	bool get_can_escape() const;
 
+	void set_escape_success_rate(double p_rate);
+	double get_escape_success_rate() const;
+
+	void set_escape_affected_by_enemy_level(bool p_affected);
+	bool get_escape_affected_by_enemy_level() const;
+
+	double get_effective_escape_rate() const;
+
 	void set_is_test_battle(bool p_is_test);
 	bool get_is_test_battle() const;
+
+	void set_max_enemy_count(int32_t p_count);
+	int32_t get_max_enemy_count() const;
 
 	void set_party_resources(int32_t p_gold, const godot::Dictionary &p_inventory, bool p_enforce = true);
 	int32_t get_party_gold() const;
@@ -159,6 +197,8 @@ public:
 
 	void set_runtime_flags(const godot::Dictionary &p_flags);
 	godot::Dictionary get_runtime_flags() const;
+	void set_runtime_int_vars(const godot::Dictionary &p_vars);
+	godot::Dictionary get_runtime_int_vars() const;
 	godot::Array get_active_covers() const;
 
 	void set_skill_database(const godot::Ref<SkillDatabase> &p_db);
@@ -206,6 +246,7 @@ public:
 
 	// 行動入力・逃走・演出完了通知（Godot/GDScript 側から呼び出す）
 	bool submit_action(const godot::Ref<BattleAction> &p_action);
+	bool execute_enemy_ai_turn(int32_t p_actor_id);
 	bool attempt_escape(int32_t p_actor_id = -1);
 	void notify_presentation_finished();
 

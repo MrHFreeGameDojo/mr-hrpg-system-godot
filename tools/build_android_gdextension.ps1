@@ -1,15 +1,44 @@
 ﻿# Android (arm64) 向け GDExtension ライブラリ (.so) 一括ビルドスクリプト
 # 生成先:
-#   bin/libbattle_core.android.template_debug.arm64.so
-#   bin/libbattle_core.android.template_release.arm64.so
+#   bin/libmrhrpg_editor.android.template_debug.arm64.so
+#   bin/libmrhrpg_editor.android.template_release.arm64.so
+#   bin/libmrhrpg_runtime.android.template_debug.arm64.so
+#   bin/libmrhrpg_runtime.android.template_release.arm64.so
 
 param(
 	[string]$AndroidSdkPath = "",
 	[string]$NdkVersion = "",
-	[string]$Target = "both" # "debug" | "release" | "both"
+	[ValidateSet("debug", "release", "both")]
+	[string]$Target = "both", # "debug" | "release" | "both"
+	[ValidateSet("editor", "runtime", "both")]
+	[string]$Variant = "both", # "editor" | "runtime" | "both"
+	[int]$Jobs = 8
 )
 
 $ErrorActionPreference = "Stop"
+
+function Resolve-SConsCommand {
+	$cmd = Get-Command "scons" -ErrorAction SilentlyContinue
+	if ($null -ne $cmd) {
+		return $cmd.Source
+	}
+	$pythonBase = Join-Path $env:LOCALAPPDATA "Python"
+	if (Test-Path $pythonBase) {
+		$found = Get-ChildItem -Path $pythonBase -Filter "scons.exe" -Recurse -ErrorAction SilentlyContinue |
+			Sort-Object FullName -Descending |
+			Select-Object -First 1
+		if ($null -ne $found) {
+			return $found.FullName
+		}
+	}
+	return $null
+}
+
+$sconsExe = Resolve-SConsCommand
+if ([string]::IsNullOrWhiteSpace($sconsExe)) {
+	Write-Error "scons コマンドが見つかりません。"
+	exit 1
+}
 
 # 1. Android SDK パスの解決
 if ([string]::IsNullOrWhiteSpace($AndroidSdkPath)) {
@@ -64,6 +93,8 @@ $gdextDir = Join-Path $projectRoot "gdextension"
 Write-Host "=== Android (arm64) GDExtension ビルド開始 ===" -ForegroundColor Cyan
 Write-Host "Android SDK : $AndroidSdkPath"
 Write-Host "NDK Version : $NdkVersion"
+Write-Host "Target      : $Target"
+Write-Host "Variant     : $Variant"
 
 $targets = @()
 if ($Target -eq "debug") {
@@ -74,13 +105,28 @@ if ($Target -eq "debug") {
 	$targets = @("template_debug", "template_release")
 }
 
-foreach ($t in $targets) {
-	Write-Host ""
-	Write-Host "--- Building platform=android target=$t arch=arm64 ---" -ForegroundColor Green
-	& scons -C $gdextDir platform=android target=$t arch=arm64 "ANDROID_HOME=$AndroidSdkPath" "ndk_version=$NdkVersion" -j8
-	if ($LASTEXITCODE -ne 0) {
-		Write-Error "SCons ビルドに失敗しました (target=$t)"
-		exit $LASTEXITCODE
+$variants = @()
+if ($Variant -eq "editor") {
+	$variants = @(@{ Name = "editor"; EditorBuildArg = "yes" })
+} elseif ($Variant -eq "runtime") {
+	$variants = @(@{ Name = "runtime"; EditorBuildArg = "no" })
+} else {
+	$variants = @(
+		@{ Name = "editor"; EditorBuildArg = "yes" },
+		@{ Name = "runtime"; EditorBuildArg = "no" }
+	)
+}
+
+foreach ($v in $variants) {
+	foreach ($t in $targets) {
+		$editorBuildArg = $v.EditorBuildArg
+		Write-Host ""
+		Write-Host "--- Building platform=android target=$t arch=arm64 editor_build=$editorBuildArg ---" -ForegroundColor Green
+		& $sconsExe -C $gdextDir platform=android target=$t arch=arm64 "editor_build=$editorBuildArg" "ANDROID_HOME=$AndroidSdkPath" "ndk_version=$NdkVersion" "-j$Jobs"
+		if ($LASTEXITCODE -ne 0) {
+			Write-Error "SCons ビルドに失敗しました (variant=$($v.Name), target=$t)"
+			exit $LASTEXITCODE
+		}
 	}
 }
 

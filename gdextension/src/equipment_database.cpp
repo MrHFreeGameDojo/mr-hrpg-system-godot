@@ -92,6 +92,10 @@ void EquipmentData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_price"), &EquipmentData::get_price);
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "price", PROPERTY_HINT_RANGE, "0,999999999,1"), "set_price", "get_price");
 
+	ClassDB::bind_method(D_METHOD("set_max_possession_count", "count"), &EquipmentData::set_max_possession_count);
+	ClassDB::bind_method(D_METHOD("get_max_possession_count"), &EquipmentData::get_max_possession_count);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_possession_count", PROPERTY_HINT_RANGE, "0,999999,1"), "set_max_possession_count", "get_max_possession_count");
+
 	ClassDB::bind_method(D_METHOD("set_equip_condition_id", "id"), &EquipmentData::set_equip_condition_id);
 	ClassDB::bind_method(D_METHOD("get_equip_condition_id"), &EquipmentData::get_equip_condition_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "equip_condition_id"), "set_equip_condition_id", "get_equip_condition_id");
@@ -131,6 +135,8 @@ void EquipmentData::set_required_ep(int32_t p_ep) { required_ep = std::max(0, p_
 int32_t EquipmentData::get_required_ep() const { return required_ep; }
 void EquipmentData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t EquipmentData::get_price() const { return price; }
+void EquipmentData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
+int32_t EquipmentData::get_max_possession_count() const { return max_possession_count; }
 void EquipmentData::set_equip_condition_id(const godot::String &p_id) { equip_condition_id = p_id; }
 godot::String EquipmentData::get_equip_condition_id() const { return equip_condition_id; }
 void EquipmentData::set_equipable_slot_ids(const godot::PackedStringArray &p_ids) { equipable_slot_ids = p_ids; }

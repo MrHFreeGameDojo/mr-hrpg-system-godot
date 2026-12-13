@@ -24,7 +24,7 @@ class TagConditionData : public godot::Resource {
 
 private:
 	godot::String tag_condition_id = "tag_cond_default";
-	godot::String display_name = "新規タグ判定";
+	godot::String display_name = godot::String::utf8("新規タグ判定");
 	godot::PackedStringArray success_tags;
 	godot::PackedStringArray fail_tags;
 	int32_t default_value = 0; // タグ無しの初期判定値 (0 または 1)
@@ -92,7 +92,7 @@ class ConditionData : public godot::Resource {
 
 private:
 	godot::String condition_id = "cond_default";
-	godot::String display_name = "新規汎用条件";
+	godot::String display_name = godot::String::utf8("新規汎用条件");
 
 	// 汎用タグ判定ID（複数設定可：すべて成功で合致）
 	godot::PackedStringArray tag_condition_ids;

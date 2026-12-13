@@ -31,7 +31,7 @@ public:
 
 private:
 	godot::String audio_id = "audio_1";
-	godot::String display_name = "新規オーディオ";
+	godot::String display_name = godot::String::utf8("新規オーディオ");
 	godot::String file_path;
 	int32_t volume = 100;
 	int32_t frequency = 100;

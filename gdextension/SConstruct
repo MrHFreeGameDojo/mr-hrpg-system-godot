@@ -2,11 +2,12 @@
 """
 RPG戦闘コア (GDExtension) ビルド用 SConstruct スクリプト。
 Godot 4.7.2 向けの godot-cpp (10.x / api_version=4.7) を参照し、
-Windows / Linux / Android (arm64) ビルドに対応する。
+Windows / Linux / Android (arm64) ビルドおよびエディター用・プレイヤー用ビルド分岐に対応する。
 
 使用例:
-  scons platform=windows target=template_debug arch=x86_64
-  scons platform=android target=template_release arch=arm64
+  scons platform=windows target=template_debug arch=x86_64 editor_build=yes
+  scons platform=windows target=template_release arch=x86_64 editor_build=no
+  scons platform=android target=template_release arch=arm64 editor_build=no
 """
 import os
 import sys
@@ -19,13 +20,28 @@ if not os.path.exists(os.path.join(godot_cpp_path, "SConstruct")):
     print("gdextension/godot-cpp に godot-cpp (10.0.0-stable 等) を配置するか、環境変数 GODOT_CPP_PATH を設定してください。")
     sys.exit(1)
 
+# editor_build オプション（yes=エディター用ビルド / no=プレイヤー用ランタイムビルド）
+# godot-cpp 側の UnknownVariables 警告を避けるため ARGUMENTS から取り出してから SConscript を呼ぶ
+raw_editor_build = str(ARGUMENTS.pop("editor_build", "yes")).strip().lower()
+if raw_editor_build in ("yes", "true", "1", "on"):
+    is_editor_build = True
+elif raw_editor_build in ("no", "false", "0", "off"):
+    is_editor_build = False
+else:
+    print(f"[Error] 不正な editor_build 値です: {raw_editor_build} (yes または no を指定してください)")
+    sys.exit(1)
+
 # Godot 4.7.x (4.7.2) 向け API バージョンを既定値として godot-cpp へ渡す
 api_version = ARGUMENTS.get("api_version", "4.7")
-env = SConscript(os.path.join(godot_cpp_path, "SConstruct"), exports=["api_version"])
+base_env = SConscript(os.path.join(godot_cpp_path, "SConstruct"), exports=["api_version"])
+# godot-cpp 本体の再ビルドを防ぐため、本プロジェクト固有フラグ (EDITOR_BUILD 等) は Clone した環境に適用する
+env = base_env.Clone()
 
 # C++17 標準を有効化
 if env["platform"] == "windows" and not env.get("use_mingw", False):
     env.Append(CXXFLAGS=["/std:c++17", "/utf-8"])
+    # 日本語パスを含む環境で SCons レスポンスファイル (@tmp) 経由の MSVC リンク文字化けを防止
+    env["MAXLINELENGTH"] = 16384
 else:
     env.Append(CXXFLAGS=["-std=c++17"])
 
@@ -33,12 +49,26 @@ else:
 if env["platform"] == "android":
     env.Append(LINKFLAGS=["-static-libstdc++"])
 
+# エディター用ビルド時のみ EDITOR_BUILD プリプロセッサ定義を付与
+if is_editor_build:
+    env.Append(CPPDEFINES=["EDITOR_BUILD"])
+    variant_dir_name = "e"
+    lib_prefix = "libmrhrpg_editor"
+else:
+    variant_dir_name = "r"
+    lib_prefix = "libmrhrpg_runtime"
+
+# 中間オブジェクトディレクトリをバリアント別に分離（.obj 名には suffix が含まれるため target/arch も分離済み）
+variant_build_dir = os.path.join("b", variant_dir_name)
+env.VariantDir(variant_build_dir, "src", duplicate=0)
+
 # インクルードパスとソースファイルを追加
 env.Append(CPPPATH=["src/"])
-sources = Glob("src/*.cpp")
+src_files = sorted(os.listdir("src"))
+sources = [os.path.join(variant_build_dir, f) for f in src_files if f.endswith(".cpp")]
 
-# 出力ライブラリパスを bin/ に統一
-output_path = "../bin/libbattle_core{}{}".format(env["suffix"], env["SHLIBSUFFIX"])
+# 出力ライブラリパスを bin/ に統一（editor / runtime でファイル名を判別可能に分離）
+output_path = "../bin/{}{}{}".format(lib_prefix, env["suffix"], env["SHLIBSUFFIX"])
 library = env.SharedLibrary(output_path, source=sources)
 
 Default(library)

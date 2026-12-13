@@ -5,7 +5,7 @@
 $ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
-$AppVersionPath = Join-Path $ProjectRoot "scripts\common\app_version.gd"
+$AppVersionPath = Join-Path $ProjectRoot "core\scripts\common\app_version.gd"
 $ProjectGodotPath = Join-Path $ProjectRoot "project.godot"
 $ExportPresetsPath = Join-Path $ProjectRoot "export_presets.cfg"
 
@@ -157,10 +157,18 @@ if ($currentCodeMatch.Success) {
 }
 
 $newExportText = $exportText
-$newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader "[preset.0.options]" -Key "application/file_version" -FormattedValue "`"$fileVersion`""
-$newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader "[preset.0.options]" -Key "application/product_version" -FormattedValue "`"$productVersion`""
-$newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader "[preset.1.options]" -Key "version/code" -FormattedValue "$androidVersionCode"
-$newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader "[preset.1.options]" -Key "version/name" -FormattedValue "`"$productVersion`""
+foreach ($winSection in @("[preset.0.options]", "[preset.2.options]")) {
+    if ($newExportText.Contains($winSection)) {
+        $newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader $winSection -Key "application/file_version" -FormattedValue "`"$fileVersion`""
+        $newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader $winSection -Key "application/product_version" -FormattedValue "`"$productVersion`""
+    }
+}
+foreach ($andSection in @("[preset.1.options]", "[preset.3.options]")) {
+    if ($newExportText.Contains($andSection)) {
+        $newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader $andSection -Key "version/code" -FormattedValue "$androidVersionCode"
+        $newExportText = Set-IniKeyInSection -Content $newExportText -SectionHeader $andSection -Key "version/name" -FormattedValue "`"$productVersion`""
+    }
+}
 
 if ($DryRun) {
     Write-Host ""

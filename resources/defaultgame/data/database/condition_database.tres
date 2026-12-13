@@ -1,27 +1,5 @@
 [gd_resource type="ConditionDatabase" format=3]
 
-[sub_resource type="ConditionData" id="Cond_can_cast_magic"]
-condition_id = "cond_can_cast_magic"
-display_name = "魔法詠唱可能（沈黙なし）"
-tag_condition_ids = PackedStringArray("tag_not_silenced")
-
-[sub_resource type="ConditionData" id="Cond_pinch_hp"]
-condition_id = "cond_pinch_hp"
-display_name = "ピンチ時（HP80以下）"
-hp_max_enabled = true
-hp_max_value = 80
-
-[sub_resource type="ConditionData" id="Cond_turn_multiple_3"]
-condition_id = "cond_turn_mult_3"
-display_name = "3の倍数ターン"
-turn_multiple_enabled = true
-turn_multiple_value = 3
-
-[sub_resource type="ConditionData" id="Cond_target_poisoned"]
-condition_id = "cond_target_poisoned"
-display_name = "対象が猛毒状態"
-required_status_ids = PackedStringArray("debuff_poison")
-
 [sub_resource type="ConditionData" id="ConditionData_c8el1"]
 condition_id = "cond_sword_equipok"
 display_name = "剣装備可"
@@ -47,5 +25,27 @@ condition_id = "cond_robe_equipok"
 display_name = "ローブ装備可"
 tag_condition_ids = PackedStringArray("tag_robe_equipok")
 
+[sub_resource type="ConditionData" id="Cond_can_cast_magic"]
+condition_id = "cond_can_cast_magic"
+display_name = "魔法詠唱可能（沈黙なし）"
+tag_condition_ids = PackedStringArray("tag_not_silenced")
+
+[sub_resource type="ConditionData" id="Cond_pinch_hp"]
+condition_id = "cond_pinch_hp"
+display_name = "ピンチ時（HP80以下）"
+hp_max_enabled = true
+hp_max_value = 80
+
+[sub_resource type="ConditionData" id="Cond_target_poisoned"]
+condition_id = "cond_target_poisoned"
+display_name = "対象が猛毒状態"
+required_status_ids = PackedStringArray("debuff_poison")
+
+[sub_resource type="ConditionData" id="Cond_turn_multiple_3"]
+condition_id = "cond_turn_mult_3"
+display_name = "3の倍数ターン"
+turn_multiple_enabled = true
+turn_multiple_value = 3
+
 [resource]
-conditions = Array[ConditionData]([SubResource("Cond_can_cast_magic"), SubResource("Cond_pinch_hp"), SubResource("Cond_turn_multiple_3"), SubResource("Cond_target_poisoned"), SubResource("ConditionData_c8el1"), SubResource("ConditionData_leycv"), SubResource("ConditionData_rsxf2"), SubResource("ConditionData_lffu5"), SubResource("ConditionData_0vryp")])
+conditions = Array[ConditionData]([SubResource("ConditionData_c8el1"), SubResource("ConditionData_leycv"), SubResource("ConditionData_rsxf2"), SubResource("ConditionData_lffu5"), SubResource("ConditionData_0vryp"), SubResource("Cond_can_cast_magic"), SubResource("Cond_pinch_hp"), SubResource("Cond_target_poisoned"), SubResource("Cond_turn_multiple_3")])

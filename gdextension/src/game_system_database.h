@@ -28,7 +28,12 @@ private:
 	bool atb_wait_during_input = true;
 	double guard_damage_reduction_rate = 0.5; // ガード率発動時のダメージ軽減率 (0.5=半減, 1.0=ダメージ無効)
 	int32_t max_party_members = 4;            // パーティメンバー最大数 (1〜10)
+	int32_t max_possession_count = 99;        // アイテム・装備の既定最大所持数
 	godot::Array game_start_event_commands;   // ゲーム開始時に自動実行されるイベントコマンド配列
+
+	godot::String start_map_id;               // プレイヤー初期位置のマップID（空欄=map_index既定を使用）
+	int32_t start_pos_x = -1;                 // プレイヤー初期位置X座標（-1=マップ側のplayer_start_posを使用）
+	int32_t start_pos_y = -1;                 // プレイヤー初期位置Y座標（-1=マップ側のplayer_start_posを使用）
 
 	godot::String title_bgm_id;               // タイトルBGM（BGM DBの audio_id）
 	godot::String battle_bgm_id;              // 戦闘BGM デフォルト（BGM DBの audio_id）
@@ -62,8 +67,20 @@ public:
 	void set_max_party_members(int32_t p_count);
 	int32_t get_max_party_members() const;
 
+	void set_max_possession_count(int32_t p_count);
+	int32_t get_max_possession_count() const;
+
 	void set_game_start_event_commands(const godot::Array &p_commands);
 	godot::Array get_game_start_event_commands() const;
+
+	void set_start_map_id(const godot::String &p_id);
+	godot::String get_start_map_id() const;
+
+	void set_start_pos_x(int32_t p_x);
+	int32_t get_start_pos_x() const;
+
+	void set_start_pos_y(int32_t p_y);
+	int32_t get_start_pos_y() const;
 
 	void set_title_bgm_id(const godot::String &p_id);
 	godot::String get_title_bgm_id() const;

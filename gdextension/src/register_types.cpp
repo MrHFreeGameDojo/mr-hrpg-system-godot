@@ -12,8 +12,11 @@
 #include "battler_state.h"
 #include "condition_database.h"
 #include "element_database.h"
+#include "enemy_action_pattern.h"
 #include "enemy_troop_database.h"
+#include "editor_android_apk_tools.h"
 #include "equipment_database.h"
+#include "game_package_archive.h"
 #include "game_system_database.h"
 #include "item_cost_entry.h"
 #include "midi_soundfont_stream.h"
@@ -49,8 +52,11 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::IntVarNameDatabase);
 	GDREGISTER_CLASS(hrpg::FloatVarNameDatabase);
 	GDREGISTER_CLASS(hrpg::StringVarNameDatabase);
+	GDREGISTER_CLASS(hrpg::EnemyTroopRandomEntry);
 	GDREGISTER_CLASS(hrpg::EnemyTroopData);
 	GDREGISTER_CLASS(hrpg::EnemyTroopDatabase);
+	GDREGISTER_CLASS(hrpg::EnemyActionCondition);
+	GDREGISTER_CLASS(hrpg::EnemyActionPattern);
 	GDREGISTER_CLASS(hrpg::TagConditionData);
 	GDREGISTER_CLASS(hrpg::TagConditionDatabase);
 	GDREGISTER_CLASS(hrpg::ConditionData);
@@ -78,6 +84,11 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::BattlerState);
 	GDREGISTER_CLASS(hrpg::BattleAction);
 	GDREGISTER_CLASS(hrpg::BattleManager);
+	GDREGISTER_CLASS(hrpg::GamePackageArchive);
+#ifdef EDITOR_BUILD
+	GDREGISTER_CLASS(hrpg::EditorPackageBuilder);
+	GDREGISTER_CLASS(hrpg::EditorAndroidApkTools);
+#endif
 }
 
 void uninitialize_battle_core_module(godot::ModuleInitializationLevel p_level) {

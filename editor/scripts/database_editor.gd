@@ -1,0 +1,7656 @@
+extends Control
+
+## バトラー・スキル・装備・装備スロット・状態異常・汎用条件・汎用タグ判定・属性・システムの9データベースをGUIで編集・保存するゲーム内データベースエディター。
+
+const TITLE_SCENE_PATH := "res://editor/scenes/title_scene.tscn"
+const BATTLE_SCENE_PATH := "res://core/scenes/battle/battle_test_scene.tscn"
+
+const BATTLER_DB_PATH := "res://resources/defaultgame/data/database/battler_database.tres"
+const SKILL_DB_PATH := "res://resources/defaultgame/data/database/skill_database.tres"
+const EQUIPMENT_DB_PATH := "res://resources/defaultgame/data/database/equipment_database.tres"
+const EQUIPMENT_SLOT_DB_PATH := "res://resources/defaultgame/data/database/equipment_slot_database.tres"
+const STATUS_DB_PATH := "res://resources/defaultgame/data/database/status_effect_database.tres"
+const CONDITION_DB_PATH := "res://resources/defaultgame/data/database/condition_database.tres"
+const TAG_CONDITION_DB_PATH := "res://resources/defaultgame/data/database/tag_condition_database.tres"
+const ELEMENT_DB_PATH := "res://resources/defaultgame/data/database/element_database.tres"
+const SYSTEM_DB_PATH := "res://resources/defaultgame/data/database/game_system_database.tres"
+
+const EQUIPMENT_CATEGORY_OPTIONS := [
+	{ "id": 0, "label": "武器 (Weapon)" },
+	{ "id": 1, "label": "防具 (Armor)" },
+]
+
+const STAT_REFERENCE_OPTIONS := [
+	{ "id": 1, "label": "攻撃力 (Attack)" },
+	{ "id": 2, "label": "防御力 (Defense)" },
+	{ "id": 3, "label": "魔法力 (MagicAttack)" },
+	{ "id": 4, "label": "抵抗力 (MagicDefense)" },
+	{ "id": 5, "label": "敏捷性 (Agility)" },
+	{ "id": 6, "label": "カスタム1 (Custom1)" },
+	{ "id": 7, "label": "カスタム2 (Custom2)" },
+	{ "id": 8, "label": "カスタム3 (Custom3)" },
+	{ "id": 9, "label": "カスタム4 (Custom4)" },
+	{ "id": 10, "label": "カスタム5 (Custom5)" },
+]
+
+const COMPARE_MODE_5_OPTIONS := [
+	{ "id": 0, "label": "指定なし (None)" },
+	{ "id": 1, "label": "指定値以上 (>=)" },
+	{ "id": 2, "label": "指定値以下 (<=)" },
+	{ "id": 3, "label": "指定値と同じ (==)" },
+	{ "id": 4, "label": "指定値の倍数 (% == 0)" },
+]
+
+const COMPARE_MODE_4_OPTIONS := [
+	{ "id": 0, "label": "指定なし (None)" },
+	{ "id": 1, "label": "指定値以上 (>=)" },
+	{ "id": 2, "label": "指定値以下 (<=)" },
+	{ "id": 3, "label": "指定値と同じ (==)" },
+]
+
+const INSTANT_DEATH_OPTIONS := [
+	{ "id": 0, "label": "即死でない" },
+	{ "id": 1, "label": "全滅状態（全員戦闘不能/全滅状態で全滅）" },
+	{ "id": 2, "label": "なったらHPを0にして戦闘不能にする" },
+]
+
+const ACTION_RESTRICTION_OPTIONS := [
+	{ "id": 0, "label": "なし" },
+	{ "id": 1, "label": "敵を攻撃" },
+	{ "id": 2, "label": "敵味方を攻撃" },
+	{ "id": 3, "label": "味方を攻撃" },
+	{ "id": 4, "label": "自分を攻撃" },
+	{ "id": 5, "label": "行動不能" },
+]
+
+const TAG_DEFAULT_VAL_OPTIONS := [
+	{ "id": 0, "label": "0（タグ無しは失敗）" },
+	{ "id": 1, "label": "1（タグ無しは成功）" },
+]
+
+const BATTLE_MODE_OPTIONS := [
+	{ "id": 0, "label": "コマンド式ターン制 (TurnBased)" },
+	{ "id": 1, "label": "ゲージ式ATB制 (ATB / 入力中ゲージ停止)" },
+]
+
+const ACTION_TYPE_OPTIONS := [
+	{ "id": 0, "label": "通常物理攻撃 (Attack)" },
+	{ "id": 1, "label": "物理スキル (PhysicalSkill)" },
+	{ "id": 2, "label": "魔法スキル (MagicSkill)" },
+	{ "id": 3, "label": "回復 (Heal)" },
+	{ "id": 4, "label": "防御 (Guard)" },
+	{ "id": 5, "label": "待機 (Wait)" },
+	{ "id": 6, "label": "状態異常・バフ専用 (BuffDebuff)" },
+	{ "id": 7, "label": "アイテム (Item)" },
+	{ "id": 8, "label": "パッシブ (Passive / 常時発動・使用不可)" },
+]
+
+const DAMAGE_TYPE_OPTIONS := [
+	{ "id": 0, "label": "その他 (Other)" },
+	{ "id": 1, "label": "物理 (Physical)" },
+	{ "id": 2, "label": "魔法 (Magic)" },
+]
+
+const EXTRA_SKILL_TYPE_OPTIONS := [
+	{ "id": 0, "label": "なし (None)" },
+	{ "id": 1, "label": "スキル種別1 (SkillType1)" },
+	{ "id": 2, "label": "スキル種別2 (SkillType2)" },
+	{ "id": 3, "label": "スキル種別3 (SkillType3)" },
+]
+
+const DAMAGE_RATE_OVERRIDE_OPTIONS := [
+	{ "id": 0, "label": "上書きなし（既定の種別を参照）" },
+	{ "id": 1, "label": "与える物理ダメージ率" },
+	{ "id": 2, "label": "与える魔法ダメージ率" },
+	{ "id": 3, "label": "与える回復量" },
+	{ "id": 4, "label": "与えるアイテム効果量" },
+]
+
+const COVER_TYPE_OPTIONS := [
+	{ "id": 0, "label": "なし" },
+	{ "id": 1, "label": "1. 自分以外の味方単体を自分がかばう" },
+	{ "id": 2, "label": "2. 自分以外の味方全体を自分がかばう" },
+	{ "id": 3, "label": "3. 自分以外の味方単体に自分を庇わせる" },
+	{ "id": 4, "label": "4. 自分以外の味方単体に対象以外の味方全体を庇わせる" },
+	{ "id": 5, "label": "5. 敵単体に自分を庇わせる" },
+	{ "id": 6, "label": "6. 敵単体に味方全体を庇わせる" },
+]
+
+const ELEMENT_TYPE_OPTIONS := [
+	{ "id": 0, "label": "物理（最大値）" },
+	{ "id": 1, "label": "魔法（最大値）" },
+	{ "id": 2, "label": "その他（最大値）" },
+	{ "id": 3, "label": "その他（乗算）" },
+]
+
+const TARGET_SCOPE_OPTIONS := [
+	{ "id": 0, "label": "敵単体 (SingleEnemy)" },
+	{ "id": 1, "label": "敵全体 (AllEnemies)" },
+	{ "id": 2, "label": "味方単体 (SingleAlly)" },
+	{ "id": 3, "label": "味方全体 (AllAllies)" },
+	{ "id": 4, "label": "自分自身 (Self)" },
+	{ "id": 5, "label": "味方一人ランダム (RandomAlly)" },
+	{ "id": 6, "label": "自分以外味方単体 (SingleAllyExceptSelf)" },
+	{ "id": 7, "label": "自分以外味方全体 (AllAlliesExceptSelf)" },
+	{ "id": 8, "label": "敵1体ランダム (RandomEnemy)" },
+	{ "id": 9, "label": "敵味方全体 (AllBoth)" },
+	{ "id": 10, "label": "敵味方ランダム (RandomBoth)" },
+	{ "id": 11, "label": "自分以外敵味方全体 (AllBothExceptSelf)" },
+	{ "id": 12, "label": "自分と敵単体 (SelfAndSingleEnemy)" },
+	{ "id": 13, "label": "自分と敵全体 (SelfAndAllEnemies)" },
+]
+
+@onready var root_vbox: VBoxContainer = $MarginContainer/RootVBox
+@onready var header_bar: HBoxContainer = $MarginContainer/RootVBox/HeaderBar
+@onready var status_label: Label = $MarginContainer/RootVBox/HeaderBar/StatusLabel
+@onready var save_button: Button = $MarginContainer/RootVBox/HeaderBar/SaveButton
+@onready var test_battle_button: Button = $MarginContainer/RootVBox/HeaderBar/TestBattleButton
+@onready var back_button: Button = $MarginContainer/RootVBox/HeaderBar/BackButton
+@onready var main_tabs: TabContainer = $MarginContainer/RootVBox/MainTabs
+
+var _battler_db: BattlerDatabase = null
+var _enemy_troop_db: EnemyTroopDatabase = null
+var _skill_db: SkillDatabase = null
+var _equipment_db: EquipmentDatabase = null
+var _equipment_slot_db: EquipmentSlotDatabase = null
+var _status_db: StatusEffectDatabase = null
+var _condition_db: ConditionDatabase = null
+var _tag_condition_db: TagConditionDatabase = null
+var _element_db: ElementDatabase = null
+var _flag_name_db: FlagNameDatabase = null
+var _int_var_name_db: IntVarNameDatabase = null
+var _float_var_name_db: FloatVarNameDatabase = null
+var _string_var_name_db: StringVarNameDatabase = null
+var _staff_roll_db: StaffRollDatabase = null
+var _bgm_db: AudioDatabase = null
+var _bgs_db: AudioDatabase = null
+var _me_db: AudioDatabase = null
+var _se_db: AudioDatabase = null
+var _system_db: GameSystemDatabase = null
+var _tileset_db: TilesetDatabase = null
+
+var _is_dirty: bool = false
+var _is_rebuilding: bool = false
+
+# 各タブの一覧と詳細コンテナ参照
+var _battler_list: ItemList
+var _battler_detail_tabs: TabContainer
+var _battler_basic_box: VBoxContainer
+var _battler_stats_box: VBoxContainer
+var _battler_rates_box: VBoxContainer
+var _selected_battler_idx: int = -1
+var _exp_preview_label: Label = null
+var _cumulative_exp_preview_label: Label = null
+
+var _skill_list: ItemList
+var _skill_detail_tabs: TabContainer
+var _skill_detail_box: VBoxContainer
+var _skill_profile_editor: StatModifierProfileEditor
+var _selected_skill_idx: int = -1
+
+var _equipment_list: ItemList
+var _equipment_basic_box: VBoxContainer
+var _equipment_profile_editor: StatModifierProfileEditor
+var _selected_equipment_idx: int = -1
+
+var _slot_list: ItemList
+var _slot_detail_box: VBoxContainer
+var _selected_slot_idx: int = -1
+
+var _status_list: ItemList
+var _status_basic_box: VBoxContainer
+var _status_profile_editor: StatModifierProfileEditor
+var _selected_status_idx: int = -1
+
+var _condition_list: ItemList
+var _condition_detail_box: VBoxContainer
+var _selected_condition_idx: int = -1
+
+var _tag_condition_list: ItemList
+var _tag_condition_detail_box: VBoxContainer
+var _selected_tag_condition_idx: int = -1
+
+var _element_list: ItemList
+var _element_detail_box: VBoxContainer
+var _selected_element_idx: int = -1
+
+var _troop_list: ItemList
+var _troop_detail_box: VBoxContainer
+var _selected_troop_idx: int = -1
+
+var _flag_name_list: ItemList
+var _flag_name_detail_box: VBoxContainer
+var _selected_flag_name_idx: int = -1
+
+var _int_var_name_list: ItemList
+var _int_var_name_detail_box: VBoxContainer
+var _selected_int_var_name_idx: int = -1
+
+var _float_var_name_list: ItemList
+var _float_var_name_detail_box: VBoxContainer
+var _selected_float_var_name_idx: int = -1
+
+var _string_var_name_list: ItemList
+var _string_var_name_detail_box: VBoxContainer
+var _selected_string_var_name_idx: int = -1
+
+var _staff_roll_list: ItemList
+var _staff_roll_detail_box: VBoxContainer
+var _selected_staff_roll_idx: int = -1
+
+var _audio_tab_states: Dictionary = {} # category -> { "list": ItemList, "detail_box": VBoxContainer, "selected_idx": int, "tab_idx": int }
+var _audio_picker_dialog: AcceptDialog = null
+var _audio_picker_search: LineEdit = null
+var _audio_picker_list: ItemList = null
+var _audio_picker_all_paths: PackedStringArray = PackedStringArray()
+var _audio_picker_filtered_paths: PackedStringArray = PackedStringArray()
+var _audio_picker_category: String = "bgm"
+var _audio_picker_on_picked: Callable = Callable()
+
+var _system_detail_box: VBoxContainer
+var _startup_event_editor: MapEventCommandEditor = null
+var _startup_editing_cmds: Array = []
+var _system_pos_picker: MapPositionPickerDialog = null
+var _charachip_picker_dialog: CharachipPickerDialog = null
+var _tileset_editor_panel: TilesetDatabaseEditorPanel = null
+var _battler_reward_preview_label: Label = null
+var _battler_action_preview_label: Label = null
+var _unsaved_dialog: AcceptDialog = null
+var _reset_dialog: ConfirmationDialog = null
+var _reset_button: Button = null
+
+var _list_clipboard_kind: String = ""
+var _list_clipboard_item: Variant = null
+var _list_clipboard_is_cut: bool = false
+
+# 複数ゲームデータ管理・Download書き出し・ストレージ読み込みUI
+var _profile_opt: OptionButton = null
+var _profile_ids: PackedStringArray = PackedStringArray()
+var _profile_delete_btn: Button = null
+var _pending_switch_profile_id: String = ""
+var _switch_unsaved_dialog: AcceptDialog = null
+var _new_profile_dialog: ConfirmationDialog = null
+var _new_profile_name_edit: LineEdit = null
+var _new_profile_folder_edit: LineEdit = null
+var _new_profile_validation_label: Label = null
+var _new_profile_mode_opt: OptionButton = null
+var _rename_profile_dialog: ConfirmationDialog = null
+var _rename_profile_edit: LineEdit = null
+var _rename_profile_folder_edit: LineEdit = null
+var _rename_profile_validation_label: Label = null
+var _delete_profile_dialog: ConfirmationDialog = null
+var _export_file_dialog: FileDialog = null
+var _import_dialog: AcceptDialog = null
+var _import_as_new_check: CheckBox = null
+var _import_downloads_list: ItemList = null
+var _import_download_paths: PackedStringArray = PackedStringArray()
+var _import_file_dialog: FileDialog = null
+var _info_dialog: AcceptDialog = null
+
+
+func _ready() -> void:
+	save_button.pressed.connect(_on_save_pressed)
+	test_battle_button.pressed.connect(_on_test_battle_pressed)
+	back_button.pressed.connect(_on_back_pressed)
+
+	_load_databases()
+	_setup_game_profile_bar()
+	_build_all_tabs()
+	_refresh_all_lists()
+	_setup_unsaved_confirm_dialog()
+	_setup_user_storage_reset_ui()
+	_setup_transfer_dialogs()
+	# TabContainer の初回タブ追加時に tab_changed が発火するため、構築完了後に接続する
+	main_tabs.tab_changed.connect(_on_main_tab_changed)
+	_update_header_status("データベースを読み込みました（保存先: %s）" % DatabaseStorage.get_storage_display_path())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.ctrl_pressed and event.keycode == KEY_S:
+			_save_all_databases()
+			get_viewport().set_input_as_handled()
+
+
+func _load_databases() -> void:
+	_element_db = DatabaseStorage.load_database(DatabaseStorage.ELEMENT_DB_FILE) as ElementDatabase
+	if _element_db == null:
+		_element_db = ElementDatabase.new()
+
+	_status_db = DatabaseStorage.load_database(DatabaseStorage.STATUS_DB_FILE) as StatusEffectDatabase
+	if _status_db == null:
+		_status_db = StatusEffectDatabase.new()
+
+	_tag_condition_db = DatabaseStorage.load_database(DatabaseStorage.TAG_CONDITION_DB_FILE) as TagConditionDatabase
+	if _tag_condition_db == null:
+		_tag_condition_db = TagConditionDatabase.new()
+
+	_condition_db = DatabaseStorage.load_database(DatabaseStorage.CONDITION_DB_FILE) as ConditionDatabase
+	if _condition_db == null:
+		_condition_db = ConditionDatabase.new()
+
+	_skill_db = DatabaseStorage.load_database(DatabaseStorage.SKILL_DB_FILE) as SkillDatabase
+	if _skill_db == null:
+		_skill_db = SkillDatabase.new()
+
+	_equipment_slot_db = DatabaseStorage.load_database(DatabaseStorage.EQUIPMENT_SLOT_DB_FILE) as EquipmentSlotDatabase
+	if _equipment_slot_db == null:
+		_equipment_slot_db = EquipmentSlotDatabase.new()
+
+	_equipment_db = DatabaseStorage.load_database(DatabaseStorage.EQUIPMENT_DB_FILE) as EquipmentDatabase
+	if _equipment_db == null:
+		_equipment_db = EquipmentDatabase.new()
+
+	_battler_db = DatabaseStorage.load_database(DatabaseStorage.BATTLER_DB_FILE) as BattlerDatabase
+	if _battler_db == null:
+		_battler_db = BattlerDatabase.new()
+
+	_enemy_troop_db = DatabaseStorage.load_database(DatabaseStorage.ENEMY_TROOP_DB_FILE) as EnemyTroopDatabase
+	if _enemy_troop_db == null:
+		_enemy_troop_db = EnemyTroopDatabase.new()
+
+	_flag_name_db = DatabaseStorage.load_database(DatabaseStorage.FLAG_NAME_DB_FILE) as FlagNameDatabase
+	if _flag_name_db == null:
+		_flag_name_db = FlagNameDatabase.new()
+
+	_int_var_name_db = DatabaseStorage.load_database(DatabaseStorage.INT_VAR_NAME_DB_FILE) as IntVarNameDatabase
+	if _int_var_name_db == null:
+		_int_var_name_db = IntVarNameDatabase.new()
+
+	_float_var_name_db = DatabaseStorage.load_database(DatabaseStorage.FLOAT_VAR_NAME_DB_FILE) as FloatVarNameDatabase
+	if _float_var_name_db == null:
+		_float_var_name_db = FloatVarNameDatabase.new()
+
+	_string_var_name_db = DatabaseStorage.load_database(DatabaseStorage.STRING_VAR_NAME_DB_FILE) as StringVarNameDatabase
+	if _string_var_name_db == null:
+		_string_var_name_db = StringVarNameDatabase.new()
+
+	_staff_roll_db = DatabaseStorage.load_staff_roll_database()
+
+	_bgm_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGM)
+	_bgs_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGS)
+	_me_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_ME)
+	_se_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_SE)
+
+	_system_db = DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
+	if _system_db == null:
+		_system_db = GameSystemDatabase.new()
+	if _system_db.game_name.strip_edges().is_empty():
+		_system_db.game_name = DatabaseStorage.get_active_game_name()
+
+	_tileset_db = DatabaseStorage.load_tileset_database()
+
+
+func _mark_dirty() -> void:
+	_is_dirty = true
+	_update_header_status("未保存の変更があります（保存先: %s）" % DatabaseStorage.get_storage_display_path())
+
+
+func _update_header_status(message: String) -> void:
+	var dirty_prefix := "* " if _is_dirty else ""
+	status_label.text = "%s%s" % [dirty_prefix, message]
+
+
+func _save_all_databases() -> bool:
+	var targets := [
+		{ "res": _system_db, "file": DatabaseStorage.SYSTEM_DB_FILE, "name": "システムDB" },
+		{ "res": _element_db, "file": DatabaseStorage.ELEMENT_DB_FILE, "name": "属性DB" },
+		{ "res": _tag_condition_db, "file": DatabaseStorage.TAG_CONDITION_DB_FILE, "name": "汎用タグ判定DB" },
+		{ "res": _condition_db, "file": DatabaseStorage.CONDITION_DB_FILE, "name": "汎用条件DB" },
+		{ "res": _status_db, "file": DatabaseStorage.STATUS_DB_FILE, "name": "状態異常DB" },
+		{ "res": _equipment_slot_db, "file": DatabaseStorage.EQUIPMENT_SLOT_DB_FILE, "name": "装備スロットDB" },
+		{ "res": _equipment_db, "file": DatabaseStorage.EQUIPMENT_DB_FILE, "name": "装備DB" },
+		{ "res": _skill_db, "file": DatabaseStorage.SKILL_DB_FILE, "name": "スキルDB" },
+		{ "res": _battler_db, "file": DatabaseStorage.BATTLER_DB_FILE, "name": "バトラーDB" },
+		{ "res": _enemy_troop_db, "file": DatabaseStorage.ENEMY_TROOP_DB_FILE, "name": "敵グループDB" },
+		{ "res": _flag_name_db, "file": DatabaseStorage.FLAG_NAME_DB_FILE, "name": "フラグ名DB" },
+		{ "res": _int_var_name_db, "file": DatabaseStorage.INT_VAR_NAME_DB_FILE, "name": "通常変数名DB" },
+		{ "res": _float_var_name_db, "file": DatabaseStorage.FLOAT_VAR_NAME_DB_FILE, "name": "小数点変数名DB" },
+		{ "res": _string_var_name_db, "file": DatabaseStorage.STRING_VAR_NAME_DB_FILE, "name": "文字列変数名DB" },
+		{ "res": _staff_roll_db, "file": DatabaseStorage.STAFF_ROLL_DB_FILE, "name": "スタッフロールDB" },
+		{ "res": _bgm_db, "file": DatabaseStorage.BGM_DB_FILE, "name": "BGM DB" },
+		{ "res": _bgs_db, "file": DatabaseStorage.BGS_DB_FILE, "name": "BGS DB" },
+		{ "res": _me_db, "file": DatabaseStorage.ME_DB_FILE, "name": "ME DB" },
+		{ "res": _se_db, "file": DatabaseStorage.SE_DB_FILE, "name": "SE DB" },
+		{ "res": _tileset_db, "file": DatabaseStorage.TILESET_DB_FILE, "name": "タイルセットDB" },
+	]
+
+	if _system_db != null:
+		var clean_game_name := _system_db.game_name.strip_edges()
+		if clean_game_name.is_empty():
+			clean_game_name = DatabaseStorage.get_active_game_name()
+		_system_db.game_name = clean_game_name
+
+	var errors: PackedStringArray = PackedStringArray()
+	for entry in targets:
+		var err: Error = DatabaseStorage.save_database(entry["res"], entry["file"])
+		if err != OK:
+			errors.push_back("%s (Error %d)" % [entry["name"], err])
+
+	if errors.is_empty():
+		AudioManager.invalidate_database_caches()
+		if _system_db != null and not _system_db.game_name.strip_edges().is_empty():
+			DatabaseStorage.rename_game_profile(DatabaseStorage.get_active_game_id(), _system_db.game_name, false)
+			_refresh_profile_selector()
+		_is_dirty = false
+		_update_header_status("全データベースを保存しました（%s）" % DatabaseStorage.get_storage_display_path())
+		return true
+
+	_update_header_status("保存失敗: " + ", ".join(errors))
+	return false
+
+
+func _on_save_pressed() -> void:
+	_save_all_databases()
+
+
+func _on_test_battle_pressed() -> void:
+	AudioManager.stop_all_audio()
+	if _save_all_databases():
+		get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+
+
+func _setup_user_storage_reset_ui() -> void:
+	if header_bar == null:
+		return
+
+	_reset_button = Button.new()
+	_reset_button.text = "初期データに戻す"
+	_reset_button.tooltip_text = "現在のゲームデータの編集内容を削除し、アプリ同梱の初期データへ戻します。"
+	_reset_button.visible = DatabaseStorage.is_using_user_storage()
+	_reset_button.pressed.connect(func() -> void:
+		if _reset_dialog != null:
+			_reset_dialog.popup_centered()
+	)
+	header_bar.add_child(_reset_button)
+	header_bar.move_child(_reset_button, back_button.get_index())
+
+	_reset_dialog = ConfirmationDialog.new()
+	_reset_dialog.title = "初期データに戻しますか？"
+	_reset_dialog.dialog_text = "現在選択中のゲームデータに保存した編集内容を削除し、\nアプリ同梱の初期データへ戻します。よろしいですか？"
+	_reset_dialog.ok_button_text = "初期データに戻す"
+	_reset_dialog.cancel_button_text = "キャンセル"
+	_reset_dialog.confirmed.connect(func() -> void:
+		DatabaseStorage.reset_user_databases()
+		_load_databases()
+		_is_dirty = false
+		_refresh_all_lists()
+		_update_header_status("変更を破棄し、初期データを再読み込みしました。")
+	)
+	add_child(_reset_dialog)
+
+
+func _setup_game_profile_bar() -> void:
+	if root_vbox == null:
+		return
+
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 6)
+	bar.add_theme_constant_override("v_separation", 6)
+
+	var lbl := Label.new()
+	lbl.text = "ゲームデータ:"
+	bar.add_child(lbl)
+
+	_profile_opt = OptionButton.new()
+	_profile_opt.custom_minimum_size = Vector2(240, 0)
+	_configure_wrapping_option_button(_profile_opt, false)
+	_profile_opt.item_selected.connect(_on_profile_selected)
+	bar.add_child(_profile_opt)
+
+	var new_btn := Button.new()
+	new_btn.text = "新規作成"
+	new_btn.tooltip_text = "新しいゲームデータを作成して切り替えます。"
+	new_btn.pressed.connect(func() -> void:
+		if _new_profile_name_edit != null:
+			_new_profile_name_edit.text = "ゲームデータ%d" % (DatabaseStorage.list_game_profiles().size() + 1)
+		if _new_profile_folder_edit != null:
+			_new_profile_folder_edit.text = DatabaseStorage.generate_default_folder_name()
+		if _new_profile_mode_opt != null:
+			_new_profile_mode_opt.select(0)
+		_validate_new_profile_inputs()
+		if _new_profile_dialog != null:
+			_new_profile_dialog.reset_size()
+			_new_profile_dialog.popup_centered()
+	)
+	bar.add_child(new_btn)
+
+	var rename_btn := Button.new()
+	rename_btn.text = "名称変更"
+	rename_btn.tooltip_text = "現在選択中のゲームデータの名前やフォルダ名を変更します。"
+	rename_btn.pressed.connect(func() -> void:
+		var active_id := DatabaseStorage.get_active_game_id()
+		if _rename_profile_edit != null:
+			_rename_profile_edit.text = DatabaseStorage.get_active_game_name()
+		if _rename_profile_folder_edit != null:
+			_rename_profile_folder_edit.text = active_id
+			_rename_profile_folder_edit.editable = (active_id != DatabaseStorage.DEFAULT_GAME_ID)
+		_validate_rename_profile_inputs()
+		if _rename_profile_dialog != null:
+			_rename_profile_dialog.reset_size()
+			_rename_profile_dialog.popup_centered()
+	)
+	bar.add_child(rename_btn)
+
+	_profile_delete_btn = Button.new()
+	_profile_delete_btn.text = "削除"
+	_profile_delete_btn.pressed.connect(func() -> void:
+		if _delete_profile_dialog != null:
+			var active_id := DatabaseStorage.get_active_game_id()
+			var block_reason := DatabaseStorage.get_delete_block_reason(active_id)
+			if not block_reason.is_empty():
+				_show_info("削除できません", block_reason)
+				return
+			var active_name := DatabaseStorage.get_active_game_name()
+			_delete_profile_dialog.dialog_text = "ゲームデータ「%s」(%s) を削除しますか？\nこの操作は取り消せません。" % [active_name, active_id]
+			_delete_profile_dialog.popup_centered()
+	)
+	bar.add_child(_profile_delete_btn)
+
+	var sep := VSeparator.new()
+	bar.add_child(sep)
+
+	var export_btn := Button.new()
+	export_btn.text = "Downloadへ書出"
+	export_btn.tooltip_text = "現在のゲームデータ一式を ZIP ファイルとして Download フォルダへ書き出します。"
+	export_btn.pressed.connect(_on_export_to_downloads_pressed)
+	bar.add_child(export_btn)
+
+	var import_btn := Button.new()
+	import_btn.text = "ストレージから読込"
+	import_btn.tooltip_text = "Download フォルダや端末ストレージからゲームデータ (.zip) を読み込みます。"
+	import_btn.pressed.connect(_on_open_import_dialog)
+	bar.add_child(import_btn)
+
+	root_vbox.add_child(bar)
+	root_vbox.move_child(bar, main_tabs.get_index())
+
+	# 切り替え時の未保存確認ダイアログ
+	_switch_unsaved_dialog = AcceptDialog.new()
+	_switch_unsaved_dialog.title = "未保存の変更があります"
+	_switch_unsaved_dialog.dialog_text = "現在のゲームデータに未保存の変更があります。\n切り替える前に保存しますか？"
+	_switch_unsaved_dialog.ok_button_text = "保存して切り替え"
+	_switch_unsaved_dialog.add_button("保存せず切り替え", false, "discard")
+	_switch_unsaved_dialog.add_cancel_button("キャンセル")
+	_switch_unsaved_dialog.confirmed.connect(func() -> void:
+		if _save_all_databases():
+			_apply_profile_switch(_pending_switch_profile_id)
+	)
+	_switch_unsaved_dialog.custom_action.connect(func(action_name: StringName) -> void:
+		if action_name == &"discard":
+			_switch_unsaved_dialog.hide()
+			_apply_profile_switch(_pending_switch_profile_id)
+	)
+	_switch_unsaved_dialog.canceled.connect(func() -> void:
+		_refresh_profile_selector()
+	)
+	add_child(_switch_unsaved_dialog)
+
+	# 新規ゲームデータ作成ダイアログ
+	_new_profile_dialog = ConfirmationDialog.new()
+	_new_profile_dialog.title = "新規ゲームデータ作成"
+	_new_profile_dialog.ok_button_text = "作成"
+	_new_profile_dialog.cancel_button_text = "キャンセル"
+	var new_vb := VBoxContainer.new()
+	new_vb.custom_minimum_size = Vector2(440, 0)
+	new_vb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	new_vb.add_theme_constant_override("separation", 6)
+	var new_lbl := Label.new()
+	new_lbl.text = "作成するゲームデータの名前を入力してください:"
+	new_vb.add_child(new_lbl)
+	_new_profile_name_edit = LineEdit.new()
+	_new_profile_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_profile_name_edit.placeholder_text = "例: オリジナルRPG"
+	_new_profile_name_edit.text_changed.connect(func(_t: String) -> void:
+		_validate_new_profile_inputs()
+	)
+	new_vb.add_child(_new_profile_name_edit)
+
+	var folder_lbl := Label.new()
+	folder_lbl.text = "フォルダ名（半角英数のみ）:"
+	new_vb.add_child(folder_lbl)
+	_new_profile_folder_edit = LineEdit.new()
+	_new_profile_folder_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_profile_folder_edit.placeholder_text = "例: originalrpg (A-Z, a-z, 0-9 のみ)"
+	_new_profile_folder_edit.text_changed.connect(func(_t: String) -> void:
+		_validate_new_profile_inputs()
+	)
+	new_vb.add_child(_new_profile_folder_edit)
+
+	_new_profile_validation_label = Label.new()
+	_new_profile_validation_label.custom_minimum_size = Vector2(440, 38)
+	_new_profile_validation_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_profile_validation_label.add_theme_font_size_override("font_size", 12)
+	_new_profile_validation_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	new_vb.add_child(_new_profile_validation_label)
+
+	var mode_lbl := Label.new()
+	mode_lbl.text = "初期データの内容:"
+	new_vb.add_child(mode_lbl)
+	_new_profile_mode_opt = OptionButton.new()
+	_new_profile_mode_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_new_profile_mode_opt.clip_text = true
+	_new_profile_mode_opt.add_item("標準テンプレートから作成（サンプル一式を複製）", 0)
+	_new_profile_mode_opt.add_item("現在開いているゲームデータを複製して作成", 1)
+	_new_profile_mode_opt.add_item("空のゲームデータとして新規作成（全DB初期状態）", 2)
+	new_vb.add_child(_new_profile_mode_opt)
+	_new_profile_dialog.add_child(new_vb)
+	_new_profile_dialog.confirmed.connect(func() -> void:
+		if not _validate_new_profile_inputs():
+			if _new_profile_dialog != null:
+				_new_profile_dialog.reset_size()
+				_new_profile_dialog.popup_centered()
+			return
+		if _is_dirty:
+			_save_all_databases()
+		var mode_id := _new_profile_mode_opt.get_selected_id() if _new_profile_mode_opt != null else 0
+		var copy_from := DatabaseStorage.get_active_game_id() if mode_id == 1 else ""
+		var create_empty := (mode_id == 2)
+		var folder_name := _new_profile_folder_edit.text if _new_profile_folder_edit != null else ""
+		var result := DatabaseStorage.create_game_profile_with_result(
+			_new_profile_name_edit.text,
+			folder_name,
+			copy_from,
+			create_empty
+		)
+		if not result.get("ok", false):
+			_show_info("作成失敗", str(result.get("error", "ゲームデータの作成に失敗しました。")))
+			return
+		var created_id := str(result.get("id", ""))
+		var created_name := str(result.get("name", ""))
+		_apply_profile_switch(created_id)
+		_update_header_status("ゲームデータ「%s」(%s) を新規作成しました（%s）" % [created_name, created_id, DatabaseStorage.get_storage_display_path()])
+	)
+	add_child(_new_profile_dialog)
+
+	# 名称変更ダイアログ
+	_rename_profile_dialog = ConfirmationDialog.new()
+	_rename_profile_dialog.title = "ゲームデータ名称・フォルダ名変更"
+	_rename_profile_dialog.ok_button_text = "変更"
+	_rename_profile_dialog.cancel_button_text = "キャンセル"
+	var ren_vb := VBoxContainer.new()
+	ren_vb.custom_minimum_size = Vector2(440, 0)
+	ren_vb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ren_vb.add_theme_constant_override("separation", 6)
+
+	var ren_lbl := Label.new()
+	ren_lbl.text = "新しいゲームデータ名:"
+	ren_vb.add_child(ren_lbl)
+	_rename_profile_edit = LineEdit.new()
+	_rename_profile_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rename_profile_edit.placeholder_text = "例: オリジナルRPG"
+	_rename_profile_edit.text_changed.connect(func(_t: String) -> void:
+		_validate_rename_profile_inputs()
+	)
+	ren_vb.add_child(_rename_profile_edit)
+
+	var ren_folder_lbl := Label.new()
+	ren_folder_lbl.text = "フォルダ名（半角英数のみ）:"
+	ren_vb.add_child(ren_folder_lbl)
+	_rename_profile_folder_edit = LineEdit.new()
+	_rename_profile_folder_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rename_profile_folder_edit.placeholder_text = "例: originalrpg (A-Z, a-z, 0-9 のみ)"
+	_rename_profile_folder_edit.text_changed.connect(func(_t: String) -> void:
+		_validate_rename_profile_inputs()
+	)
+	ren_vb.add_child(_rename_profile_folder_edit)
+
+	_rename_profile_validation_label = Label.new()
+	_rename_profile_validation_label.custom_minimum_size = Vector2(440, 38)
+	_rename_profile_validation_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rename_profile_validation_label.add_theme_font_size_override("font_size", 12)
+	_rename_profile_validation_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	ren_vb.add_child(_rename_profile_validation_label)
+
+	_rename_profile_dialog.add_child(ren_vb)
+	_rename_profile_dialog.confirmed.connect(func() -> void:
+		if not _validate_rename_profile_inputs():
+			if _rename_profile_dialog != null:
+				_rename_profile_dialog.reset_size()
+				_rename_profile_dialog.popup_centered()
+			return
+		var active_id := DatabaseStorage.get_active_game_id()
+		var new_name := _rename_profile_edit.text.strip_edges()
+		var target_folder := ""
+		if active_id != DatabaseStorage.DEFAULT_GAME_ID and _rename_profile_folder_edit != null:
+			target_folder = _rename_profile_folder_edit.text
+		var result := DatabaseStorage.rename_game_profile_full(active_id, new_name, target_folder, not _is_dirty)
+		if not result.get("ok", false):
+			_show_info("名称変更失敗", str(result.get("error", "ゲームデータの変更に失敗しました。")))
+			return
+		if _system_db != null:
+			_system_db.game_name = new_name
+			_rebuild_system_detail()
+		_refresh_profile_selector()
+		_update_header_status("ゲームデータを更新しました（%s）" % DatabaseStorage.get_storage_display_path())
+	)
+	add_child(_rename_profile_dialog)
+
+	# 削除確認ダイアログ
+	_delete_profile_dialog = ConfirmationDialog.new()
+	_delete_profile_dialog.title = "ゲームデータ削除"
+	_delete_profile_dialog.ok_button_text = "削除する"
+	_delete_profile_dialog.cancel_button_text = "キャンセル"
+	_delete_profile_dialog.confirmed.connect(func() -> void:
+		var cur_id := DatabaseStorage.get_active_game_id()
+		var cur_name := DatabaseStorage.get_active_game_name()
+		if DatabaseStorage.delete_game_profile(cur_id):
+			_apply_profile_switch(DatabaseStorage.get_active_game_id())
+			_update_header_status("ゲームデータ「%s」を削除しました（現在: %s）" % [cur_name, DatabaseStorage.get_storage_display_path()])
+		else:
+			var reason := DatabaseStorage.get_delete_block_reason(cur_id)
+			_show_info("削除できません", reason if not reason.is_empty() else "このゲームデータは削除できません。")
+	)
+	add_child(_delete_profile_dialog)
+
+	_refresh_profile_selector()
+
+
+func _validate_new_profile_inputs() -> bool:
+	if _new_profile_dialog == null:
+		return false
+	var game_name := _new_profile_name_edit.text.strip_edges() if _new_profile_name_edit != null else ""
+	var folder_name := _new_profile_folder_edit.text if _new_profile_folder_edit != null else ""
+	var ok_btn := _new_profile_dialog.get_ok_button()
+
+	if game_name.is_empty():
+		if _new_profile_validation_label != null:
+			_new_profile_validation_label.text = "ゲーム名を入力してください。"
+			_new_profile_validation_label.modulate = Color(1.0, 0.45, 0.45)
+		if ok_btn != null:
+			ok_btn.disabled = true
+		return false
+
+	var check := DatabaseStorage.validate_new_folder_name(folder_name)
+	if not check.get("ok", false):
+		if _new_profile_validation_label != null:
+			_new_profile_validation_label.text = str(check.get("error", "フォルダ名が不正です。"))
+			_new_profile_validation_label.modulate = Color(1.0, 0.45, 0.45)
+		if ok_btn != null:
+			ok_btn.disabled = true
+		return false
+
+	if _new_profile_validation_label != null:
+		_new_profile_validation_label.text = "作成先: %s" % DatabaseStorage.get_user_database_dir(folder_name)
+		_new_profile_validation_label.modulate = Color(0.74, 0.84, 0.96)
+	if ok_btn != null:
+		ok_btn.disabled = false
+	return true
+
+
+func _validate_rename_profile_inputs() -> bool:
+	if _rename_profile_dialog == null:
+		return false
+	var active_id := DatabaseStorage.get_active_game_id()
+	var game_name := _rename_profile_edit.text.strip_edges() if _rename_profile_edit != null else ""
+	var folder_name := _rename_profile_folder_edit.text if _rename_profile_folder_edit != null else active_id
+	var ok_btn := _rename_profile_dialog.get_ok_button()
+
+	if game_name.is_empty():
+		if _rename_profile_validation_label != null:
+			_rename_profile_validation_label.text = "ゲーム名を入力してください。"
+			_rename_profile_validation_label.modulate = Color(1.0, 0.45, 0.45)
+		if ok_btn != null:
+			ok_btn.disabled = true
+		return false
+
+	if active_id == DatabaseStorage.DEFAULT_GAME_ID:
+		if _rename_profile_validation_label != null:
+			_rename_profile_validation_label.text = "※ 標準データ (%s) のフォルダ名は変更できません（ゲーム名のみ変更可）。" % DatabaseStorage.DEFAULT_GAME_ID
+			_rename_profile_validation_label.modulate = Color(0.74, 0.84, 0.96)
+		if ok_btn != null:
+			ok_btn.disabled = false
+		return true
+
+	if folder_name != active_id:
+		var check := DatabaseStorage.validate_new_folder_name(folder_name, active_id)
+		if not check.get("ok", false):
+			if _rename_profile_validation_label != null:
+				_rename_profile_validation_label.text = str(check.get("error", "フォルダ名が不正です。"))
+				_rename_profile_validation_label.modulate = Color(1.0, 0.45, 0.45)
+			if ok_btn != null:
+				ok_btn.disabled = true
+			return false
+		if _rename_profile_validation_label != null:
+			_rename_profile_validation_label.text = "変更後: %s" % DatabaseStorage.get_user_database_dir(folder_name)
+			_rename_profile_validation_label.modulate = Color(0.74, 0.84, 0.96)
+	else:
+		if _rename_profile_validation_label != null:
+			_rename_profile_validation_label.text = "現在地: %s" % DatabaseStorage.get_user_database_dir(folder_name)
+			_rename_profile_validation_label.modulate = Color(0.74, 0.84, 0.96)
+
+	if ok_btn != null:
+		ok_btn.disabled = false
+	return true
+
+
+func _refresh_profile_selector() -> void:
+	if _profile_opt == null:
+		return
+	_profile_opt.clear()
+	_profile_ids.clear()
+	var profiles := DatabaseStorage.list_game_profiles()
+	var active_id := DatabaseStorage.get_active_game_id()
+	var sel := 0
+	for i in range(profiles.size()):
+		var gid := str(profiles[i].get("id", ""))
+		var gname := str(profiles[i].get("name", gid))
+		_profile_ids.push_back(gid)
+		_profile_opt.add_item("%s (%s)" % [gname, gid], i)
+		if gid == active_id:
+			sel = i
+	if not _profile_ids.is_empty():
+		_profile_opt.select(sel)
+	if _profile_delete_btn != null:
+		var reason := DatabaseStorage.get_delete_block_reason(active_id)
+		var can_delete := reason.is_empty()
+		_profile_delete_btn.disabled = not can_delete
+		_profile_delete_btn.tooltip_text = "現在選択中のゲームデータを削除します。" if can_delete else reason
+	if _reset_button != null:
+		_reset_button.visible = DatabaseStorage.is_using_user_storage()
+
+
+func _on_profile_selected(idx: int) -> void:
+	if idx < 0 or idx >= _profile_ids.size():
+		return
+	var target_id := _profile_ids[idx]
+	if target_id == DatabaseStorage.get_active_game_id():
+		return
+	if _is_dirty and _switch_unsaved_dialog != null:
+		_pending_switch_profile_id = target_id
+		_switch_unsaved_dialog.popup_centered()
+		return
+	_apply_profile_switch(target_id)
+
+
+func _apply_profile_switch(target_id: String) -> void:
+	DatabaseStorage.set_active_game_id(target_id)
+	_load_databases()
+	_is_dirty = false
+	_refresh_profile_selector()
+	_refresh_all_lists()
+	_update_header_status("ゲームデータを切り替えました（%s）" % DatabaseStorage.get_storage_display_path())
+
+
+func _setup_transfer_dialogs() -> void:
+	_info_dialog = AcceptDialog.new()
+	_info_dialog.title = "通知"
+	add_child(_info_dialog)
+
+	# 書き出し先選択フォールバック用 FileDialog
+	_export_file_dialog = FileDialog.new()
+	_export_file_dialog.title = "書き出し先を選択 (ZIP)"
+	_export_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_export_file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	_export_file_dialog.use_native_dialog = true
+	_export_file_dialog.filters = PackedStringArray(["*.zip ; MrHRPG ゲームデータパッケージ"])
+	_export_file_dialog.file_selected.connect(func(path: String) -> void:
+		var res := DatabaseStorage.export_to_zip(path, _collect_in_memory_db_map())
+		if res.get("ok", false):
+			_show_info("書き出し完了", "ゲームデータを書き出しました:\n%s" % str(res.get("path", path)))
+		else:
+			_show_info("書き出し失敗", str(res.get("error", "不明なエラー")))
+	)
+	add_child(_export_file_dialog)
+
+	# ストレージから読込ダイアログ（Download一覧 ＋ ファイルピッカー）
+	_import_dialog = AcceptDialog.new()
+	_import_dialog.title = "ストレージからゲームデータを読み込み"
+	_import_dialog.ok_button_text = "選択したZIPを読み込む"
+	_import_dialog.add_button("ファイルを選択...", false, "browse")
+	_import_dialog.add_cancel_button("キャンセル")
+
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(540, 280)
+	vb.add_theme_constant_override("separation", 8)
+
+	_import_as_new_check = CheckBox.new()
+	_import_as_new_check.text = "新しいゲームデータとして共存追加する（OFFで現在のデータへ上書き）"
+	_import_as_new_check.button_pressed = true
+	vb.add_child(_import_as_new_check)
+
+	var dl_lbl := Label.new()
+	dl_lbl.text = "Download フォルダ内のゲームデータ (.zip):"
+	vb.add_child(dl_lbl)
+
+	_import_downloads_list = ItemList.new()
+	_import_downloads_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_import_downloads_list.item_activated.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < _import_download_paths.size():
+			_import_dialog.hide()
+			_execute_import_zip(_import_download_paths[idx])
+	)
+	vb.add_child(_import_downloads_list)
+
+	_import_dialog.add_child(vb)
+	_import_dialog.confirmed.connect(func() -> void:
+		var sel := _import_downloads_list.get_selected_items()
+		if sel.is_empty():
+			_show_info("未選択", "一覧から ZIP ファイルを選択するか、「ファイルを選択...」を押してください。")
+			return
+		var idx: int = sel[0]
+		if idx >= 0 and idx < _import_download_paths.size():
+			_execute_import_zip(_import_download_paths[idx])
+	)
+	_import_dialog.custom_action.connect(func(action_name: StringName) -> void:
+		if action_name == &"browse":
+			_import_dialog.hide()
+			_import_file_dialog.current_dir = DatabaseStorage.get_downloads_dir()
+			_import_file_dialog.popup_centered_ratio(0.75)
+	)
+	add_child(_import_dialog)
+
+	# 任意パス参照用 FileDialog（Windows / Android ストレージ対応）
+	_import_file_dialog = FileDialog.new()
+	_import_file_dialog.title = "読み込むゲームデータ (.zip) を選択"
+	_import_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_import_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_import_file_dialog.use_native_dialog = true
+	_import_file_dialog.filters = PackedStringArray(["*.zip ; MrHRPG ゲームデータパッケージ"])
+	_import_file_dialog.file_selected.connect(func(path: String) -> void:
+		_execute_import_zip(path)
+	)
+	add_child(_import_file_dialog)
+
+
+func _collect_in_memory_db_map() -> Dictionary:
+	return {
+		DatabaseStorage.SYSTEM_DB_FILE: _system_db,
+		DatabaseStorage.ELEMENT_DB_FILE: _element_db,
+		DatabaseStorage.TAG_CONDITION_DB_FILE: _tag_condition_db,
+		DatabaseStorage.CONDITION_DB_FILE: _condition_db,
+		DatabaseStorage.STATUS_DB_FILE: _status_db,
+		DatabaseStorage.EQUIPMENT_SLOT_DB_FILE: _equipment_slot_db,
+		DatabaseStorage.EQUIPMENT_DB_FILE: _equipment_db,
+		DatabaseStorage.SKILL_DB_FILE: _skill_db,
+		DatabaseStorage.BATTLER_DB_FILE: _battler_db,
+		DatabaseStorage.ENEMY_TROOP_DB_FILE: _enemy_troop_db,
+		DatabaseStorage.FLAG_NAME_DB_FILE: _flag_name_db,
+		DatabaseStorage.INT_VAR_NAME_DB_FILE: _int_var_name_db,
+		DatabaseStorage.FLOAT_VAR_NAME_DB_FILE: _float_var_name_db,
+		DatabaseStorage.STRING_VAR_NAME_DB_FILE: _string_var_name_db,
+		DatabaseStorage.STAFF_ROLL_DB_FILE: _staff_roll_db,
+		DatabaseStorage.BGM_DB_FILE: _bgm_db,
+		DatabaseStorage.BGS_DB_FILE: _bgs_db,
+		DatabaseStorage.ME_DB_FILE: _me_db,
+		DatabaseStorage.SE_DB_FILE: _se_db,
+		DatabaseStorage.TILESET_DB_FILE: _tileset_db,
+	}
+
+
+func _on_export_to_downloads_pressed() -> void:
+	if OS.get_name() == "Android":
+		OS.request_permissions()
+
+	var dl_dir := DatabaseStorage.get_downloads_dir()
+	var file_name := DatabaseStorage.build_suggested_export_filename()
+	var full_path := dl_dir.path_join(file_name)
+	var res := DatabaseStorage.export_to_zip(full_path, _collect_in_memory_db_map())
+	if res.get("ok", false):
+		_update_header_status("Downloadへ書き出しました: %s" % file_name)
+		_show_info("書き出し完了", "Download フォルダへ書き出しました:\n%s" % full_path)
+	else:
+		# Android の Scoped Storage 等で直接書き込めない場合は保存ダイアログを提示
+		_export_file_dialog.current_dir = dl_dir
+		_export_file_dialog.current_file = file_name
+		_export_file_dialog.popup_centered_ratio(0.75)
+
+
+func _on_open_import_dialog() -> void:
+	if OS.get_name() == "Android":
+		OS.request_permissions()
+
+	_import_downloads_list.clear()
+	_import_download_paths = DatabaseStorage.list_zip_files_in_downloads()
+	if _import_download_paths.is_empty():
+		_import_downloads_list.add_item("（Downloadフォルダに .zip が見つかりません。「ファイルを選択...」から指定できます）")
+		_import_downloads_list.set_item_disabled(0, true)
+	else:
+		for p in _import_download_paths:
+			_import_downloads_list.add_item(p.get_file())
+		_import_downloads_list.select(0)
+
+	_import_dialog.popup_centered()
+
+
+func _execute_import_zip(zip_path: String) -> void:
+	var as_new := _import_as_new_check.button_pressed if _import_as_new_check != null else true
+	var res := DatabaseStorage.import_from_zip(zip_path, as_new)
+	if not res.get("ok", false):
+		_show_info("読み込み失敗", str(res.get("error", "不明なエラー")))
+		return
+
+	_load_databases()
+	_is_dirty = false
+	_refresh_profile_selector()
+	_refresh_all_lists()
+	var msg := "ゲームデータ「%s」(%d ファイル) を読み込みました。" % [str(res.get("game_name", "")), int(res.get("file_count", 0))]
+	_update_header_status(msg)
+	_show_info("読み込み完了", msg)
+
+
+func _show_info(title_text: String, body_text: String) -> void:
+	if _info_dialog == null:
+		return
+	_info_dialog.title = title_text
+	_info_dialog.dialog_text = body_text
+	_info_dialog.popup_centered()
+
+
+func _setup_unsaved_confirm_dialog() -> void:
+	_unsaved_dialog = AcceptDialog.new()
+	_unsaved_dialog.title = "未保存の変更があります"
+	_unsaved_dialog.dialog_text = "データベースに未保存の変更があります。\nタイトル画面へ戻る前に保存しますか？"
+	_unsaved_dialog.ok_button_text = "保存してタイトルに戻る"
+	_unsaved_dialog.add_button("保存しないでタイトルに戻る", false, "discard")
+	_unsaved_dialog.add_cancel_button("エディター編集を続ける")
+	_unsaved_dialog.confirmed.connect(func() -> void:
+		if _save_all_databases():
+			AudioManager.stop_all_audio()
+			get_tree().change_scene_to_file(TITLE_SCENE_PATH)
+	)
+	_unsaved_dialog.custom_action.connect(func(action_name: StringName) -> void:
+		if action_name == &"discard":
+			# 未保存の変更が ResourceLoader のキャッシュに残らないようディスクから巻き戻す
+			_load_databases()
+			_is_dirty = false
+			_unsaved_dialog.hide()
+			AudioManager.stop_all_audio()
+			get_tree().change_scene_to_file(TITLE_SCENE_PATH)
+	)
+	add_child(_unsaved_dialog)
+
+
+func _on_back_pressed() -> void:
+	if _is_dirty and _unsaved_dialog != null:
+		_unsaved_dialog.popup_centered()
+		return
+	AudioManager.stop_all_audio()
+	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
+
+
+func _on_main_tab_changed(tab_idx: int) -> void:
+	# 他タブで属性・状態異常・装備・汎用条件・スキル・バトラー等を追加/変更した内容を即座にフォームへ再反映する
+	match tab_idx:
+		0:
+			_refresh_battler_list()
+			_rebuild_battler_detail()
+		1:
+			_refresh_troop_list()
+			_rebuild_troop_detail()
+		2:
+			_refresh_skill_list()
+			_rebuild_skill_detail()
+		3:
+			_refresh_equipment_list()
+			_rebuild_equipment_detail()
+		4:
+			_refresh_slot_list()
+			_rebuild_slot_detail()
+		5:
+			_refresh_status_list()
+			_rebuild_status_detail()
+		6:
+			_refresh_condition_list()
+			_rebuild_condition_detail()
+		7:
+			_refresh_tag_condition_list()
+			_rebuild_tag_condition_detail()
+		8:
+			_refresh_element_list()
+			_rebuild_element_detail()
+		9:
+			_refresh_flag_name_list()
+			_rebuild_flag_name_detail()
+		10:
+			_refresh_int_var_name_list()
+			_rebuild_int_var_name_detail()
+		11:
+			_refresh_float_var_name_list()
+			_rebuild_float_var_name_detail()
+		12:
+			_refresh_string_var_name_list()
+			_rebuild_string_var_name_detail()
+		13:
+			_rebuild_system_detail()
+		14:
+			if _tileset_editor_panel != null:
+				_tileset_editor_panel.set_database(_tileset_db)
+		15:
+			_refresh_staff_roll_list()
+			_rebuild_staff_roll_detail()
+		16:
+			_refresh_audio_list(DatabaseStorage.AUDIO_CATEGORY_BGM)
+			_rebuild_audio_detail(DatabaseStorage.AUDIO_CATEGORY_BGM)
+		17:
+			_refresh_audio_list(DatabaseStorage.AUDIO_CATEGORY_BGS)
+			_rebuild_audio_detail(DatabaseStorage.AUDIO_CATEGORY_BGS)
+		18:
+			_refresh_audio_list(DatabaseStorage.AUDIO_CATEGORY_ME)
+			_rebuild_audio_detail(DatabaseStorage.AUDIO_CATEGORY_ME)
+		19:
+			_refresh_audio_list(DatabaseStorage.AUDIO_CATEGORY_SE)
+			_rebuild_audio_detail(DatabaseStorage.AUDIO_CATEGORY_SE)
+
+
+# ============================================================================
+# タブ初期構築
+# ============================================================================
+
+func _build_all_tabs() -> void:
+	_build_battler_tab()
+	_build_troop_tab()
+	_build_skill_tab()
+	_build_equipment_tab()
+	_build_equipment_slot_tab()
+	_build_status_tab()
+	_build_condition_tab()
+	_build_tag_condition_tab()
+	_build_element_tab()
+	_build_flag_name_tab()
+	_build_int_var_name_tab()
+	_build_float_var_name_tab()
+	_build_string_var_name_tab()
+	_build_system_tab()
+	_build_tileset_tab()
+	_build_staff_roll_tab()
+	_build_audio_tabs()
+	_setup_audio_picker_dialog()
+
+
+func _create_split_tab(tab_title: String, on_add: Callable, on_dup: Callable, on_del: Callable) -> Dictionary:
+	var split := HSplitContainer.new()
+	split.name = tab_title
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.split_offset = 240
+	main_tabs.add_child(split)
+
+	var left_vbox := VBoxContainer.new()
+	left_vbox.custom_minimum_size = Vector2(220, 0)
+	left_vbox.add_theme_constant_override("separation", 4)
+	split.add_child(left_vbox)
+
+	var btn_bar := HBoxContainer.new()
+	btn_bar.add_theme_constant_override("separation", 4)
+	left_vbox.add_child(btn_bar)
+
+	var add_btn := Button.new()
+	add_btn.text = "追加"
+	add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_btn.pressed.connect(on_add)
+	btn_bar.add_child(add_btn)
+
+	var insert_btn := Button.new()
+	insert_btn.text = "挿入"
+	insert_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_bar.add_child(insert_btn)
+
+	if on_dup.is_valid():
+		var dup_btn := Button.new()
+		dup_btn.text = "複製"
+		dup_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dup_btn.pressed.connect(on_dup)
+		btn_bar.add_child(dup_btn)
+
+	var del_btn := Button.new()
+	del_btn.text = "削除"
+	del_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	del_btn.pressed.connect(on_del)
+	btn_bar.add_child(del_btn)
+
+	var sort_bar := HBoxContainer.new()
+	sort_bar.add_theme_constant_override("separation", 4)
+	left_vbox.add_child(sort_bar)
+
+	var up_btn := Button.new()
+	up_btn.text = "上へ"
+	up_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sort_bar.add_child(up_btn)
+
+	var down_btn := Button.new()
+	down_btn.text = "下へ"
+	down_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sort_bar.add_child(down_btn)
+
+	var list := ItemList.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.allow_rmb_select = true
+	_configure_wrapping_item_list(list)
+	left_vbox.add_child(list)
+
+	var right_root := PanelContainer.new()
+	right_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_child(right_root)
+
+	return {
+		"list": list,
+		"right": right_root,
+		"insert_btn": insert_btn,
+		"up_btn": up_btn,
+		"down_btn": down_btn,
+	}
+
+
+func _make_unique_list_id(existing_ids: PackedStringArray, base_id: String, suffix: String = "_copy") -> String:
+	var candidate := base_id + suffix
+	if not existing_ids.has(candidate):
+		return candidate
+	var n := 2
+	while true:
+		candidate = "%s%s_%d" % [base_id, suffix, n]
+		if not existing_ids.has(candidate):
+			return candidate
+		n += 1
+	return candidate
+
+
+func _clone_list_entry(item: Variant) -> Variant:
+	if item == null:
+		return null
+	if item is Object and (item as Object).has_method("duplicate_data"):
+		return (item as Object).call("duplicate_data")
+	if item is Resource:
+		return (item as Resource).duplicate(true)
+	return item
+
+
+func _attach_list_operations(parts: Dictionary, ops: Dictionary) -> void:
+	var list: ItemList = parts.get("list") as ItemList
+	var insert_btn: Button = parts.get("insert_btn") as Button
+	var up_btn: Button = parts.get("up_btn") as Button
+	var down_btn: Button = parts.get("down_btn") as Button
+	if list == null:
+		return
+
+	var kind: String = str(ops.get("kind", ""))
+	var get_array: Callable = ops["get_array"]
+	var set_array: Callable = ops["set_array"]
+	var get_selected: Callable = ops["get_selected"]
+	var set_selected: Callable = ops["set_selected"]
+	var create_new: Callable = ops["create_new"]
+	var duplicate_item: Callable = ops["duplicate_item"]
+	var refresh: Callable = ops["refresh"]
+	var on_select_changed: Callable = ops.get("on_select_changed", refresh)
+
+	var do_insert := func() -> void:
+		var arr: Array = get_array.call()
+		var new_item: Variant = create_new.call()
+		if new_item == null:
+			return
+		var sel: int = int(get_selected.call())
+		var insert_idx := sel if (sel >= 0 and sel < arr.size()) else arr.size()
+		arr.insert(insert_idx, new_item)
+		set_array.call(arr)
+		set_selected.call(insert_idx)
+		_mark_dirty()
+		refresh.call()
+
+	var do_move := func(delta: int) -> void:
+		var arr: Array = get_array.call()
+		var sel: int = int(get_selected.call())
+		var target_idx := sel + delta
+		if sel < 0 or sel >= arr.size() or target_idx < 0 or target_idx >= arr.size():
+			return
+		var tmp: Variant = arr[target_idx]
+		arr[target_idx] = arr[sel]
+		arr[sel] = tmp
+		set_array.call(arr)
+		set_selected.call(target_idx)
+		_mark_dirty()
+		refresh.call()
+
+	var do_copy := func() -> void:
+		var arr: Array = get_array.call()
+		var sel: int = int(get_selected.call())
+		if sel < 0 or sel >= arr.size():
+			return
+		_list_clipboard_kind = kind
+		_list_clipboard_item = _clone_list_entry(arr[sel])
+		_list_clipboard_is_cut = false
+
+	var do_cut := func() -> void:
+		var arr: Array = get_array.call()
+		var sel: int = int(get_selected.call())
+		if sel < 0 or sel >= arr.size():
+			return
+		_list_clipboard_kind = kind
+		_list_clipboard_item = _clone_list_entry(arr[sel])
+		_list_clipboard_is_cut = true
+		arr.remove_at(sel)
+		set_array.call(arr)
+		set_selected.call(mini(sel, arr.size() - 1))
+		_mark_dirty()
+		refresh.call()
+
+	var do_paste := func() -> void:
+		if _list_clipboard_item == null or _list_clipboard_kind != kind:
+			return
+		var arr: Array = get_array.call()
+		var pasted: Variant = duplicate_item.call(_list_clipboard_item, _list_clipboard_is_cut)
+		if pasted == null:
+			return
+		_list_clipboard_is_cut = false
+		var sel: int = int(get_selected.call())
+		var insert_idx := sel if (sel >= 0 and sel < arr.size()) else arr.size()
+		arr.insert(insert_idx, pasted)
+		set_array.call(arr)
+		set_selected.call(insert_idx)
+		_mark_dirty()
+		refresh.call()
+
+	if insert_btn != null:
+		insert_btn.pressed.connect(do_insert)
+	if up_btn != null:
+		up_btn.pressed.connect(func() -> void: do_move.call(-1))
+	if down_btn != null:
+		down_btn.pressed.connect(func() -> void: do_move.call(1))
+
+	var popup := PopupMenu.new()
+	popup.add_item("選択位置に挿入", 0)
+	popup.add_item("コピー", 1)
+	popup.add_item("切り取り", 2)
+	popup.add_item("貼り付け", 3)
+	list.add_child(popup)
+
+	popup.id_pressed.connect(func(id: int) -> void:
+		match id:
+			0:
+				do_insert.call()
+			1:
+				do_copy.call()
+			2:
+				do_cut.call()
+			3:
+				do_paste.call()
+	)
+
+	var open_context_menu := func(local_pos: Vector2) -> void:
+		var arr: Array = get_array.call()
+		var hit_idx := list.get_item_at_position(local_pos, true)
+		if hit_idx >= 0 and hit_idx < arr.size():
+			list.select(hit_idx)
+			if int(get_selected.call()) != hit_idx:
+				set_selected.call(hit_idx)
+				on_select_changed.call()
+		var sel_now: int = int(get_selected.call())
+		var has_sel := (sel_now >= 0 and sel_now < arr.size())
+		var can_paste := (_list_clipboard_item != null and _list_clipboard_kind == kind)
+		popup.set_item_disabled(1, not has_sel)
+		popup.set_item_disabled(2, not has_sel)
+		popup.set_item_disabled(3, not can_paste)
+		popup.position = Vector2i(list.get_screen_position() + local_pos)
+		popup.reset_size()
+		popup.popup()
+
+	var press_state := {
+		"seq": 0,
+		"active": false,
+		"start_pos": Vector2.ZERO,
+		"pos": Vector2.ZERO,
+	}
+	list.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+				press_state["active"] = false
+				press_state["seq"] = int(press_state["seq"]) + 1
+				open_context_menu.call(mb.position)
+				list.accept_event()
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					press_state["active"] = true
+					press_state["start_pos"] = mb.position
+					press_state["pos"] = mb.position
+					var cur_seq := int(press_state["seq"]) + 1
+					press_state["seq"] = cur_seq
+					get_tree().create_timer(0.55).timeout.connect(func() -> void:
+						if bool(press_state["active"]) and int(press_state["seq"]) == cur_seq:
+							press_state["active"] = false
+							open_context_menu.call(press_state["pos"])
+					)
+				else:
+					press_state["active"] = false
+					press_state["seq"] = int(press_state["seq"]) + 1
+		elif event is InputEventMouseMotion:
+			if bool(press_state["active"]):
+				var mm := event as InputEventMouseMotion
+				press_state["pos"] = mm.position
+				if mm.position.distance_to(press_state["start_pos"]) > 12.0:
+					press_state["active"] = false
+		elif event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if st.pressed:
+				press_state["active"] = true
+				press_state["start_pos"] = st.position
+				press_state["pos"] = st.position
+				var cur_seq := int(press_state["seq"]) + 1
+				press_state["seq"] = cur_seq
+				get_tree().create_timer(0.55).timeout.connect(func() -> void:
+					if bool(press_state["active"]) and int(press_state["seq"]) == cur_seq:
+						press_state["active"] = false
+						open_context_menu.call(press_state["pos"])
+				)
+			else:
+				press_state["active"] = false
+				press_state["seq"] = int(press_state["seq"]) + 1
+		elif event is InputEventScreenDrag:
+			if bool(press_state["active"]):
+				var sd := event as InputEventScreenDrag
+				press_state["pos"] = sd.position
+				if sd.position.distance_to(press_state["start_pos"]) > 12.0:
+					press_state["active"] = false
+	)
+
+
+func _create_scroll_vbox(parent: Node, tab_name: String = "") -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	if not tab_name.is_empty():
+		scroll.name = tab_name
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(scroll)
+
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	scroll.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 10)
+	margin.add_child(vbox)
+	return vbox
+
+
+func _build_battler_tab() -> void:
+	var parts := _create_split_tab("バトラーDB", _on_add_battler, _on_dup_battler, _on_del_battler)
+	_battler_list = parts["list"]
+	_battler_list.item_selected.connect(func(idx: int) -> void:
+		_selected_battler_idx = idx
+		_rebuild_battler_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "battler",
+		"get_array": func() -> Array: return _battler_db.battlers.duplicate() if _battler_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _battler_db != null:
+				_battler_db.battlers = arr,
+		"get_selected": func() -> int: return _selected_battler_idx,
+		"set_selected": func(idx: int) -> void: _selected_battler_idx = idx,
+		"create_new": func() -> Variant:
+			var b := BattlerData.new()
+			var idx := (_battler_db.battlers.size() if _battler_db != null else 0) + 1
+			b.battler_id = "battler_%d" % idx
+			b.display_name = "新規バトラー%d" % idx
+			return b,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var b := _clone_list_entry(src) as BattlerData
+			if b != null and not is_cut and _battler_db != null:
+				var ids := PackedStringArray()
+				for x in _battler_db.battlers:
+					if x != null:
+						ids.push_back(x.battler_id)
+				b.battler_id = _make_unique_list_id(ids, b.battler_id)
+				b.display_name = b.display_name + " (コピー)"
+			return b,
+		"refresh": func() -> void:
+			_refresh_battler_list()
+			_rebuild_battler_detail(),
+		"on_select_changed": func() -> void: _rebuild_battler_detail(),
+	})
+
+	_battler_detail_tabs = TabContainer.new()
+	_battler_detail_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_battler_detail_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parts["right"].add_child(_battler_detail_tabs)
+
+	_battler_basic_box = _create_scroll_vbox(_battler_detail_tabs, "基本・レベル/経験値")
+	_battler_stats_box = _create_scroll_vbox(_battler_detail_tabs, "能力値・成長率")
+	_battler_rates_box = _create_scroll_vbox(_battler_detail_tabs, "各種率・耐性・スキル")
+
+
+func _build_skill_tab() -> void:
+	var parts := _create_split_tab("スキルDB", _on_add_skill, _on_dup_skill, _on_del_skill)
+	_skill_list = parts["list"]
+	_skill_list.item_selected.connect(func(idx: int) -> void:
+		_selected_skill_idx = idx
+		_rebuild_skill_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "skill",
+		"get_array": func() -> Array: return _skill_db.skills.duplicate() if _skill_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _skill_db != null:
+				_skill_db.skills = arr,
+		"get_selected": func() -> int: return _selected_skill_idx,
+		"set_selected": func(idx: int) -> void: _selected_skill_idx = idx,
+		"create_new": func() -> Variant:
+			var s := SkillData.new()
+			var idx := (_skill_db.skills.size() if _skill_db != null else 0) + 1
+			s.skill_id = "skill_%d" % idx
+			s.display_name = "新規スキル%d" % idx
+			return s,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var s := _clone_list_entry(src) as SkillData
+			if s != null and not is_cut and _skill_db != null:
+				var ids := PackedStringArray()
+				for x in _skill_db.skills:
+					if x != null:
+						ids.push_back(x.skill_id)
+				s.skill_id = _make_unique_list_id(ids, s.skill_id)
+				s.display_name = s.display_name + " (コピー)"
+			return s,
+		"refresh": func() -> void:
+			_refresh_skill_list()
+			_rebuild_skill_detail(),
+		"on_select_changed": func() -> void: _rebuild_skill_detail(),
+	})
+
+	_skill_detail_tabs = TabContainer.new()
+	_skill_detail_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skill_detail_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parts["right"].add_child(_skill_detail_tabs)
+
+	_skill_detail_box = _create_scroll_vbox(_skill_detail_tabs, "基本設定")
+
+	# 状態異常と同一の定義 (StatModifierProfile / StatModifierProfileEditor) を参照する「ステータス変化」タブ（パッシブ時のみ表示）
+	var profile_margin := MarginContainer.new()
+	profile_margin.name = "ステータス変化"
+	profile_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	profile_margin.add_theme_constant_override("margin_left", 10)
+	profile_margin.add_theme_constant_override("margin_right", 10)
+	profile_margin.add_theme_constant_override("margin_top", 10)
+	profile_margin.add_theme_constant_override("margin_bottom", 10)
+	_skill_detail_tabs.add_child(profile_margin)
+
+	_skill_profile_editor = StatModifierProfileEditor.new()
+	_skill_profile_editor.modified.connect(_mark_dirty)
+	profile_margin.add_child(_skill_profile_editor)
+	_skill_detail_tabs.set_tab_hidden(1, true)
+
+
+func _build_equipment_tab() -> void:
+	var parts := _create_split_tab("装備DB", _on_add_equipment, _on_dup_equipment, _on_del_equipment)
+	_equipment_list = parts["list"]
+	_equipment_list.item_selected.connect(func(idx: int) -> void:
+		_selected_equipment_idx = idx
+		_rebuild_equipment_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "equipment",
+		"get_array": func() -> Array: return _equipment_db.equipments.duplicate() if _equipment_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _equipment_db != null:
+				_equipment_db.equipments = arr,
+		"get_selected": func() -> int: return _selected_equipment_idx,
+		"set_selected": func(idx: int) -> void: _selected_equipment_idx = idx,
+		"create_new": func() -> Variant:
+			var eq := EquipmentData.new()
+			var idx := (_equipment_db.equipments.size() if _equipment_db != null else 0) + 1
+			eq.equipment_id = "equip_%d" % idx
+			eq.display_name = "新規装備%d" % idx
+			eq.stat_changes = StatModifierProfile.new()
+			return eq,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var eq := _clone_list_entry(src) as EquipmentData
+			if eq != null:
+				if eq.stat_changes == null:
+					eq.stat_changes = StatModifierProfile.new()
+				if not is_cut and _equipment_db != null:
+					var ids := PackedStringArray()
+					for x in _equipment_db.equipments:
+						if x != null:
+							ids.push_back(x.equipment_id)
+					eq.equipment_id = _make_unique_list_id(ids, eq.equipment_id)
+					eq.display_name = eq.display_name + " (コピー)"
+			return eq,
+		"refresh": func() -> void:
+			_refresh_equipment_list()
+			_rebuild_equipment_detail(),
+		"on_select_changed": func() -> void: _rebuild_equipment_detail(),
+	})
+
+	var detail_tabs := TabContainer.new()
+	detail_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parts["right"].add_child(detail_tabs)
+
+	_equipment_basic_box = _create_scroll_vbox(detail_tabs, "基本設定")
+
+	# パッシブ・状態異常と同一の StatModifierProfileEditor を共有する「ステータス変化」タブ
+	var profile_margin := MarginContainer.new()
+	profile_margin.name = "ステータス変化"
+	profile_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	profile_margin.add_theme_constant_override("margin_left", 10)
+	profile_margin.add_theme_constant_override("margin_right", 10)
+	profile_margin.add_theme_constant_override("margin_top", 10)
+	profile_margin.add_theme_constant_override("margin_bottom", 10)
+	detail_tabs.add_child(profile_margin)
+
+	_equipment_profile_editor = StatModifierProfileEditor.new()
+	_equipment_profile_editor.modified.connect(_mark_dirty)
+	profile_margin.add_child(_equipment_profile_editor)
+
+
+func _build_equipment_slot_tab() -> void:
+	var parts := _create_split_tab("装備スロットDB", _on_add_slot, Callable(), _on_del_slot)
+	_slot_list = parts["list"]
+	_slot_list.item_selected.connect(func(idx: int) -> void:
+		_selected_slot_idx = idx
+		_rebuild_slot_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "slot",
+		"get_array": func() -> Array: return _equipment_slot_db.slots.duplicate() if _equipment_slot_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _equipment_slot_db != null:
+				_equipment_slot_db.slots = arr,
+		"get_selected": func() -> int: return _selected_slot_idx,
+		"set_selected": func(idx: int) -> void: _selected_slot_idx = idx,
+		"create_new": func() -> Variant:
+			var sl := EquipmentSlotData.new()
+			var idx := (_equipment_slot_db.slots.size() if _equipment_slot_db != null else 0) + 1
+			sl.slot_id = "slot_%d" % idx
+			sl.display_name = "装備箇所%d" % idx
+			return sl,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var sl := _clone_list_entry(src) as EquipmentSlotData
+			if sl != null and not is_cut and _equipment_slot_db != null:
+				var ids := PackedStringArray()
+				for x in _equipment_slot_db.slots:
+					if x != null:
+						ids.push_back(x.slot_id)
+				sl.slot_id = _make_unique_list_id(ids, sl.slot_id)
+				sl.display_name = sl.display_name + " (コピー)"
+			return sl,
+		"refresh": func() -> void:
+			_refresh_slot_list()
+			_rebuild_slot_detail(),
+		"on_select_changed": func() -> void: _rebuild_slot_detail(),
+	})
+	_slot_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_status_tab() -> void:
+	var parts := _create_split_tab("状態異常DB", _on_add_status, _on_dup_status, _on_del_status)
+	_status_list = parts["list"]
+	_status_list.item_selected.connect(func(idx: int) -> void:
+		_selected_status_idx = idx
+		_rebuild_status_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "status",
+		"get_array": func() -> Array: return _status_db.status_effects.duplicate() if _status_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _status_db != null:
+				_status_db.status_effects = arr,
+		"get_selected": func() -> int: return _selected_status_idx,
+		"set_selected": func(idx: int) -> void: _selected_status_idx = idx,
+		"create_new": func() -> Variant:
+			var st := StatusEffectData.new()
+			var idx := (_status_db.status_effects.size() if _status_db != null else 0) + 1
+			st.status_id = "status_%d" % idx
+			st.display_name = "新規状態異常%d" % idx
+			st.stat_changes = StatModifierProfile.new()
+			return st,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var st := _clone_list_entry(src) as StatusEffectData
+			if st != null:
+				if st.stat_changes == null:
+					st.stat_changes = StatModifierProfile.new()
+				if not is_cut and _status_db != null:
+					var ids := PackedStringArray()
+					for x in _status_db.status_effects:
+						if x != null:
+							ids.push_back(x.status_id)
+					st.status_id = _make_unique_list_id(ids, st.status_id)
+					st.display_name = st.display_name + " (コピー)"
+			return st,
+		"refresh": func() -> void:
+			_refresh_status_list()
+			_rebuild_status_detail(),
+		"on_select_changed": func() -> void: _rebuild_status_detail(),
+	})
+
+	var detail_tabs := TabContainer.new()
+	detail_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parts["right"].add_child(detail_tabs)
+
+	_status_basic_box = _create_scroll_vbox(detail_tabs, "基本設定")
+
+	# 将来の装備等と共通構造の「ステータス変化」タブ
+	var profile_margin := MarginContainer.new()
+	profile_margin.name = "ステータス変化"
+	profile_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	profile_margin.add_theme_constant_override("margin_left", 10)
+	profile_margin.add_theme_constant_override("margin_right", 10)
+	profile_margin.add_theme_constant_override("margin_top", 10)
+	profile_margin.add_theme_constant_override("margin_bottom", 10)
+	detail_tabs.add_child(profile_margin)
+
+	_status_profile_editor = StatModifierProfileEditor.new()
+	_status_profile_editor.modified.connect(_mark_dirty)
+	profile_margin.add_child(_status_profile_editor)
+
+
+func _build_condition_tab() -> void:
+	var parts := _create_split_tab("汎用条件DB", _on_add_condition, _on_dup_condition, _on_del_condition)
+	_condition_list = parts["list"]
+	_condition_list.item_selected.connect(func(idx: int) -> void:
+		_selected_condition_idx = idx
+		_rebuild_condition_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "condition",
+		"get_array": func() -> Array: return _condition_db.conditions.duplicate() if _condition_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _condition_db != null:
+				_condition_db.conditions = arr,
+		"get_selected": func() -> int: return _selected_condition_idx,
+		"set_selected": func(idx: int) -> void: _selected_condition_idx = idx,
+		"create_new": func() -> Variant:
+			var c := ConditionData.new()
+			var idx := (_condition_db.conditions.size() if _condition_db != null else 0) + 1
+			c.condition_id = "cond_%d" % idx
+			c.display_name = "新規汎用条件%d" % idx
+			return c,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var c := _clone_list_entry(src) as ConditionData
+			if c != null and not is_cut and _condition_db != null:
+				var ids := PackedStringArray()
+				for x in _condition_db.conditions:
+					if x != null:
+						ids.push_back(x.condition_id)
+				c.condition_id = _make_unique_list_id(ids, c.condition_id)
+				c.display_name = c.display_name + " (コピー)"
+			return c,
+		"refresh": func() -> void:
+			_refresh_condition_list()
+			_rebuild_condition_detail(),
+		"on_select_changed": func() -> void: _rebuild_condition_detail(),
+	})
+	_condition_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_tag_condition_tab() -> void:
+	var parts := _create_split_tab("汎用タグ判定DB", _on_add_tag_condition, _on_dup_tag_condition, _on_del_tag_condition)
+	_tag_condition_list = parts["list"]
+	_tag_condition_list.item_selected.connect(func(idx: int) -> void:
+		_selected_tag_condition_idx = idx
+		_rebuild_tag_condition_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "tag_condition",
+		"get_array": func() -> Array: return _tag_condition_db.tag_conditions.duplicate() if _tag_condition_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _tag_condition_db != null:
+				_tag_condition_db.tag_conditions = arr,
+		"get_selected": func() -> int: return _selected_tag_condition_idx,
+		"set_selected": func(idx: int) -> void: _selected_tag_condition_idx = idx,
+		"create_new": func() -> Variant:
+			var tc := TagConditionData.new()
+			var idx := (_tag_condition_db.tag_conditions.size() if _tag_condition_db != null else 0) + 1
+			tc.tag_condition_id = "tag_cond_%d" % idx
+			tc.display_name = "新規タグ判定%d" % idx
+			return tc,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var tc := _clone_list_entry(src) as TagConditionData
+			if tc != null and not is_cut and _tag_condition_db != null:
+				var ids := PackedStringArray()
+				for x in _tag_condition_db.tag_conditions:
+					if x != null:
+						ids.push_back(x.tag_condition_id)
+				tc.tag_condition_id = _make_unique_list_id(ids, tc.tag_condition_id)
+				tc.display_name = tc.display_name + " (コピー)"
+			return tc,
+		"refresh": func() -> void:
+			_refresh_tag_condition_list()
+			_rebuild_tag_condition_detail(),
+		"on_select_changed": func() -> void: _rebuild_tag_condition_detail(),
+	})
+	_tag_condition_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_element_tab() -> void:
+	var parts := _create_split_tab("属性DB", _on_add_element, Callable(), _on_del_element)
+	_element_list = parts["list"]
+	_element_list.item_selected.connect(func(idx: int) -> void:
+		_selected_element_idx = idx
+		_rebuild_element_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "element",
+		"get_array": func() -> Array: return _element_db.elements.duplicate() if _element_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _element_db != null:
+				_element_db.elements = arr,
+		"get_selected": func() -> int: return _selected_element_idx,
+		"set_selected": func(idx: int) -> void: _selected_element_idx = idx,
+		"create_new": func() -> Variant:
+			var elem := ElementData.new()
+			var idx := (_element_db.elements.size() if _element_db != null else 0) + 1
+			elem.element_id = "element_%d" % idx
+			elem.display_name = "新規属性%d" % idx
+			return elem,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var elem := _clone_list_entry(src) as ElementData
+			if elem != null and not is_cut and _element_db != null:
+				var ids := PackedStringArray()
+				for x in _element_db.elements:
+					if x != null:
+						ids.push_back(x.element_id)
+				elem.element_id = _make_unique_list_id(ids, elem.element_id)
+				elem.display_name = elem.display_name + " (コピー)"
+			return elem,
+		"refresh": func() -> void:
+			_refresh_element_list()
+			_rebuild_element_detail(),
+		"on_select_changed": func() -> void: _rebuild_element_detail(),
+	})
+	_element_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_troop_tab() -> void:
+	var parts := _create_split_tab("敵グループDB", _on_add_troop, _on_dup_troop, _on_del_troop)
+	_troop_list = parts["list"]
+	_troop_list.item_selected.connect(func(idx: int) -> void:
+		_selected_troop_idx = idx
+		_rebuild_troop_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "troop",
+		"get_array": func() -> Array: return _enemy_troop_db.troops.duplicate() if _enemy_troop_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _enemy_troop_db != null:
+				_enemy_troop_db.troops = arr,
+		"get_selected": func() -> int: return _selected_troop_idx,
+		"set_selected": func(idx: int) -> void: _selected_troop_idx = idx,
+		"create_new": func() -> Variant:
+			var tr := EnemyTroopData.new()
+			var n := (_enemy_troop_db.troops.size() if _enemy_troop_db != null else 0) + 1
+			tr.troop_id = "troop_%d" % n
+			tr.display_name = "敵グループ %d" % n
+			tr.max_enemy_count = 10
+			if _battler_db != null:
+				for b: BattlerData in _battler_db.battlers:
+					if b != null and not b.is_ally:
+						tr.enemy_ids = PackedStringArray([b.battler_id])
+						tr.enemy_spawn_rates = PackedFloat64Array([1.0])
+						break
+			return tr,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var tr := _clone_list_entry(src) as EnemyTroopData
+			if tr != null and not is_cut and _enemy_troop_db != null:
+				var ids := PackedStringArray()
+				for x in _enemy_troop_db.troops:
+					if x != null:
+						ids.push_back(x.troop_id)
+				tr.troop_id = _make_unique_list_id(ids, tr.troop_id)
+				tr.display_name = "%s (複製)" % tr.display_name
+			return tr,
+		"refresh": func() -> void:
+			_refresh_troop_list()
+			_rebuild_troop_detail(),
+		"on_select_changed": func() -> void: _rebuild_troop_detail(),
+	})
+	_troop_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _attach_named_db_list_ops(
+		parts: Dictionary,
+		kind: String,
+		db_getter: Callable,
+		prefix_name: String,
+		get_sel: Callable,
+		set_sel: Callable,
+		refresh_fn: Callable,
+		rebuild_fn: Callable) -> void:
+	_attach_list_operations(parts, {
+		"kind": kind,
+		"get_array": func() -> Array:
+			var db_obj: Object = db_getter.call()
+			return db_obj.get("entries") if db_obj != null else [],
+		"set_array": func(arr: Array) -> void:
+			var db_obj: Object = db_getter.call()
+			if db_obj != null:
+				db_obj.set("entries", arr),
+		"get_selected": get_sel,
+		"set_selected": set_sel,
+		"create_new": func() -> Variant:
+			var db_obj: Object = db_getter.call()
+			if db_obj == null:
+				return null
+			var arr: Array = db_obj.get("entries")
+			var next_num := arr.size() + 1
+			var candidate_id := str(next_num)
+			while db_obj.has_method("has_key") and bool(db_obj.call("has_key", candidate_id)):
+				next_num += 1
+				candidate_id = str(next_num)
+			var item := NamedKeyData.new()
+			item.key_id = candidate_id
+			item.display_name = "%s %s" % [prefix_name, candidate_id]
+			item.description = ""
+			return item,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var copy := _clone_list_entry(src) as NamedKeyData
+			var db_obj: Object = db_getter.call()
+			if copy != null and not is_cut and db_obj != null:
+				var ids := PackedStringArray()
+				var arr: Array = db_obj.get("entries")
+				for x in arr:
+					if x is NamedKeyData:
+						ids.push_back((x as NamedKeyData).key_id)
+				copy.key_id = _make_unique_list_id(ids, copy.key_id)
+				copy.display_name = "%s (複製)" % copy.display_name
+			return copy,
+		"refresh": func() -> void:
+			refresh_fn.call()
+			rebuild_fn.call(),
+		"on_select_changed": rebuild_fn,
+	})
+
+
+func _build_flag_name_tab() -> void:
+	var parts := _create_split_tab("フラグ名DB", _on_add_flag_name, _on_dup_flag_name, _on_del_flag_name)
+	_flag_name_list = parts["list"]
+	_flag_name_list.item_selected.connect(func(idx: int) -> void:
+		_selected_flag_name_idx = idx
+		_rebuild_flag_name_detail()
+	)
+	_attach_named_db_list_ops(
+		parts,
+		"flag_name",
+		func() -> Object: return _flag_name_db,
+		"フラグ",
+		func() -> int: return _selected_flag_name_idx,
+		func(idx: int) -> void: _selected_flag_name_idx = idx,
+		_refresh_flag_name_list,
+		_rebuild_flag_name_detail
+	)
+	_flag_name_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_int_var_name_tab() -> void:
+	var parts := _create_split_tab("通常変数名DB", _on_add_int_var_name, _on_dup_int_var_name, _on_del_int_var_name)
+	_int_var_name_list = parts["list"]
+	_int_var_name_list.item_selected.connect(func(idx: int) -> void:
+		_selected_int_var_name_idx = idx
+		_rebuild_int_var_name_detail()
+	)
+	_attach_named_db_list_ops(
+		parts,
+		"int_var_name",
+		func() -> Object: return _int_var_name_db,
+		"通常変数",
+		func() -> int: return _selected_int_var_name_idx,
+		func(idx: int) -> void: _selected_int_var_name_idx = idx,
+		_refresh_int_var_name_list,
+		_rebuild_int_var_name_detail
+	)
+	_int_var_name_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_float_var_name_tab() -> void:
+	var parts := _create_split_tab("小数点変数名DB", _on_add_float_var_name, _on_dup_float_var_name, _on_del_float_var_name)
+	_float_var_name_list = parts["list"]
+	_float_var_name_list.item_selected.connect(func(idx: int) -> void:
+		_selected_float_var_name_idx = idx
+		_rebuild_float_var_name_detail()
+	)
+	_attach_named_db_list_ops(
+		parts,
+		"float_var_name",
+		func() -> Object: return _float_var_name_db,
+		"小数点変数",
+		func() -> int: return _selected_float_var_name_idx,
+		func(idx: int) -> void: _selected_float_var_name_idx = idx,
+		_refresh_float_var_name_list,
+		_rebuild_float_var_name_detail
+	)
+	_float_var_name_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_staff_roll_tab() -> void:
+	var parts := _create_split_tab("スタッフロールDB", _on_add_staff_roll, _on_dup_staff_roll, _on_del_staff_roll)
+	_staff_roll_list = parts["list"]
+	_staff_roll_list.item_selected.connect(func(idx: int) -> void:
+		_selected_staff_roll_idx = idx
+		_rebuild_staff_roll_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "staff_roll",
+		"get_array": func() -> Array:
+			var arr: Array = []
+			if _staff_roll_db != null:
+				for x in _staff_roll_db.staff_rolls:
+					arr.append(x)
+			return arr,
+		"set_array": func(arr: Array) -> void:
+			if _staff_roll_db != null:
+				var next: Array[StaffRollData] = []
+				for x in arr:
+					if x is StaffRollData:
+						next.append(x as StaffRollData)
+				_staff_roll_db.staff_rolls = next,
+		"get_selected": func() -> int: return _selected_staff_roll_idx,
+		"set_selected": func(idx: int) -> void: _selected_staff_roll_idx = idx,
+		"create_new": func() -> Variant:
+			var sr := StaffRollData.new()
+			var n := (_staff_roll_db.staff_rolls.size() if _staff_roll_db != null else 0) + 1
+			sr.staff_roll_id = "staff_roll_%d" % n
+			sr.display_name = "スタッフロール%d" % n
+			var sec := StaffRollSectionData.new()
+			sec.section_title = "制作"
+			var it := StaffRollItemData.new()
+			sec.items.append(it)
+			sr.sections.append(sec)
+			return sr,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var sr := _clone_list_entry(src) as StaffRollData
+			if sr != null and not is_cut and _staff_roll_db != null:
+				var ids := PackedStringArray()
+				for x: StaffRollData in _staff_roll_db.staff_rolls:
+					if x != null:
+						ids.push_back(x.staff_roll_id)
+				sr.staff_roll_id = _make_unique_list_id(ids, sr.staff_roll_id)
+				sr.display_name = sr.display_name + " (複製)"
+			return sr,
+		"refresh": func() -> void:
+			_refresh_staff_roll_list()
+			_rebuild_staff_roll_detail(),
+		"on_select_changed": func() -> void: _rebuild_staff_roll_detail(),
+	})
+	_staff_roll_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_string_var_name_tab() -> void:
+	var parts := _create_split_tab("文字列変数名DB", _on_add_string_var_name, _on_dup_string_var_name, _on_del_string_var_name)
+	_string_var_name_list = parts["list"]
+	_string_var_name_list.item_selected.connect(func(idx: int) -> void:
+		_selected_string_var_name_idx = idx
+		_rebuild_string_var_name_detail()
+	)
+	_attach_named_db_list_ops(
+		parts,
+		"string_var_name",
+		func() -> Object: return _string_var_name_db,
+		"文字列変数",
+		func() -> int: return _selected_string_var_name_idx,
+		func(idx: int) -> void: _selected_string_var_name_idx = idx,
+		_refresh_string_var_name_list,
+		_rebuild_string_var_name_detail
+	)
+	_string_var_name_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _build_system_tab() -> void:
+	var panel := PanelContainer.new()
+	panel.name = "システムDB"
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_tabs.add_child(panel)
+	_system_detail_box = _create_scroll_vbox(panel)
+
+	_startup_event_editor = MapEventCommandEditor.new()
+	_startup_event_editor.commands_modified.connect(func() -> void:
+		if _system_db != null:
+			_system_db.game_start_event_commands = _startup_editing_cmds
+		_mark_dirty()
+		_rebuild_system_detail()
+	)
+	add_child(_startup_event_editor)
+
+	_system_pos_picker = MapPositionPickerDialog.new()
+	add_child(_system_pos_picker)
+
+
+func _build_tileset_tab() -> void:
+	_tileset_editor_panel = TilesetDatabaseEditorPanel.new()
+	_tileset_editor_panel.name = "タイルセットDB"
+	_tileset_editor_panel.modified.connect(_mark_dirty)
+	main_tabs.add_child(_tileset_editor_panel)
+	_tileset_editor_panel.set_database(_tileset_db)
+
+
+func _refresh_all_lists() -> void:
+	_refresh_battler_list()
+	_refresh_troop_list()
+	_refresh_skill_list()
+	_refresh_equipment_list()
+	_refresh_slot_list()
+	_refresh_status_list()
+	_refresh_condition_list()
+	_refresh_tag_condition_list()
+	_refresh_element_list()
+	_refresh_flag_name_list()
+	_refresh_int_var_name_list()
+	_refresh_float_var_name_list()
+	_refresh_string_var_name_list()
+	_refresh_staff_roll_list()
+	_rebuild_battler_detail()
+	_rebuild_troop_detail()
+	_rebuild_skill_detail()
+	_rebuild_equipment_detail()
+	_rebuild_slot_detail()
+	_rebuild_status_detail()
+	_rebuild_condition_detail()
+	_rebuild_tag_condition_detail()
+	_rebuild_element_detail()
+	_rebuild_flag_name_detail()
+	_rebuild_int_var_name_detail()
+	_rebuild_float_var_name_detail()
+	_rebuild_string_var_name_detail()
+	_rebuild_system_detail()
+	if _tileset_editor_panel != null:
+		_tileset_editor_panel.set_database(_tileset_db)
+	_rebuild_staff_roll_detail()
+	for cat: String in [
+		DatabaseStorage.AUDIO_CATEGORY_BGM,
+		DatabaseStorage.AUDIO_CATEGORY_BGS,
+		DatabaseStorage.AUDIO_CATEGORY_ME,
+		DatabaseStorage.AUDIO_CATEGORY_SE,
+	]:
+		_refresh_audio_list(cat)
+		_rebuild_audio_detail(cat)
+
+
+# ============================================================================
+# バトラーDB 編集
+# ============================================================================
+
+func _refresh_battler_list() -> void:
+	if _battler_list == null:
+		return
+	_battler_list.clear()
+	for b in _battler_db.battlers:
+		if b == null:
+			continue
+		var side := "味方" if b.is_ally else "敵"
+		_battler_list.add_item("[%s] %s (Lv.%d)" % [side, b.display_name, b.level])
+
+	if _battler_db.battlers.is_empty():
+		_selected_battler_idx = -1
+	else:
+		_selected_battler_idx = clampi(_selected_battler_idx, 0, _battler_db.battlers.size() - 1)
+		_battler_list.select(_selected_battler_idx)
+
+
+func _on_add_battler() -> void:
+	var b := BattlerData.new()
+	var idx := _battler_db.battlers.size() + 1
+	b.battler_id = "battler_%d" % idx
+	b.display_name = "新規バトラー%d" % idx
+	var arr := _battler_db.battlers.duplicate()
+	arr.append(b)
+	_battler_db.battlers = arr
+	_selected_battler_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_battler_list()
+	_rebuild_battler_detail()
+
+
+func _on_dup_battler() -> void:
+	if _selected_battler_idx < 0 or _selected_battler_idx >= _battler_db.battlers.size():
+		return
+	var src: BattlerData = _battler_db.battlers[_selected_battler_idx]
+	if src == null:
+		return
+	var copy: BattlerData = src.duplicate(true)
+	copy.battler_id = src.battler_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	var arr := _battler_db.battlers.duplicate()
+	arr.append(copy)
+	_battler_db.battlers = arr
+	_selected_battler_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_battler_list()
+	_rebuild_battler_detail()
+
+
+func _on_del_battler() -> void:
+	if _selected_battler_idx < 0 or _selected_battler_idx >= _battler_db.battlers.size():
+		return
+	var arr := _battler_db.battlers.duplicate()
+	arr.remove_at(_selected_battler_idx)
+	_battler_db.battlers = arr
+	_selected_battler_idx = mini(_selected_battler_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_battler_list()
+	_rebuild_battler_detail()
+
+
+func _rebuild_battler_detail() -> void:
+	_is_rebuilding = true
+	_clear_children(_battler_basic_box)
+	_clear_children(_battler_stats_box)
+	_clear_children(_battler_rates_box)
+	_exp_preview_label = null
+	_cumulative_exp_preview_label = null
+	_battler_reward_preview_label = null
+	_battler_action_preview_label = null
+
+	if _selected_battler_idx < 0 or _selected_battler_idx >= _battler_db.battlers.size():
+		_is_rebuilding = false
+		return
+
+	var b: BattlerData = _battler_db.battlers[_selected_battler_idx]
+	if b == null:
+		_is_rebuilding = false
+		return
+
+	# --- サブタブ1: 基本・レベル/経験値 ---
+	var id_grid := _create_section_grid(_battler_basic_box, "基本情報", 2)
+	_add_text_field(id_grid, "バトラーID", b, "battler_id", _refresh_battler_list)
+	_add_text_field(id_grid, "表示名", b, "display_name", _refresh_battler_list)
+	_add_bool_field(id_grid, "味方キャラクター（経験値・初期/最終Lv有効）", b, "is_ally", func() -> void:
+		_refresh_battler_list()
+		call_deferred("_rebuild_battler_detail")
+	)
+	_add_bool_field(id_grid, "メタルボディ（被ダメを1+追加ダメージへ軽減・会心無効）", b, "is_metal_body")
+	if b.is_ally:
+		_build_walk_graphic_field(id_grid, b)
+
+	var start_st_grid := _create_section_grid(_battler_basic_box, "戦闘開始時状態付与（複数選択可・永続／通常解除や自動解除フラグで解除可）", 3)
+	_add_string_array_checkboxes(start_st_grid, b, "battle_start_status_ids", _get_status_entries())
+
+	var lv_grid := _create_section_grid(_battler_basic_box, "レベル・経験値（必要EXP = 係数A×Lv² + 係数B×Lv + 係数C）", 2)
+	_add_int_field(lv_grid, "現在/基準レベル", b, "level", 1, 999, _refresh_battler_list)
+	if b.is_ally:
+		_add_int_field(lv_grid, "初期レベル（味方）", b, "initial_level", 1, 999)
+		_add_int_field(lv_grid, "最終レベル（味方）", b, "max_level", 1, 999)
+		_add_int_field(lv_grid, "現在経験値（味方）", b, "experience", 0, 99999999)
+		_add_float_field(lv_grid, "経験値 係数A", b, "exp_coeff_a", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
+		_add_float_field(lv_grid, "経験値 係数B", b, "exp_coeff_b", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
+		_add_float_field(lv_grid, "経験値 係数C", b, "exp_coeff_c", 0.0, 100000.0, 0.1, _update_exp_preview.bind(b))
+		_exp_preview_label = Label.new()
+		_configure_wrapping_label(_exp_preview_label)
+		_exp_preview_label.modulate = Color(0.55, 0.85, 1.0)
+		_battler_basic_box.add_child(_exp_preview_label)
+		_cumulative_exp_preview_label = Label.new()
+		_configure_wrapping_label(_cumulative_exp_preview_label)
+		_cumulative_exp_preview_label.modulate = Color(0.65, 0.92, 0.78)
+		_battler_basic_box.add_child(_cumulative_exp_preview_label)
+		_update_exp_preview(b)
+	else:
+		_add_int_field(lv_grid, "基礎獲得経験値（敵）", b, "reward_exp", 0, 999999, _update_reward_preview.bind(b))
+		_add_float_field(lv_grid, "獲得EXP 成長係数A (×Lv²)", b, "reward_exp_coeff_a", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
+		_add_float_field(lv_grid, "獲得EXP 成長係数B (×Lv)", b, "reward_exp_coeff_b", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
+		_add_int_field(lv_grid, "基礎獲得金額（敵）", b, "reward_gold", 0, 999999, _update_reward_preview.bind(b))
+		_add_float_field(lv_grid, "獲得金額 成長係数A (×Lv²)", b, "reward_gold_coeff_a", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
+		_add_float_field(lv_grid, "獲得金額 成長係数B (×Lv)", b, "reward_gold_coeff_b", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
+		_battler_reward_preview_label = Label.new()
+		_configure_wrapping_label(_battler_reward_preview_label)
+		_battler_reward_preview_label.modulate = Color(0.55, 0.85, 1.0)
+		_battler_basic_box.add_child(_battler_reward_preview_label)
+		_update_reward_preview(b)
+
+	var res_grid := _create_section_grid(_battler_basic_box, "基礎リソース（Lv1基準）", 2)
+	_add_int_field(res_grid, "最大HP", b, "max_hp", 1, 999999)
+	_add_int_field(res_grid, "最大MP", b, "max_mp", 0, 99999)
+	_add_int_field(res_grid, "最大TP", b, "max_tp", 0, 9999)
+	_add_int_field(res_grid, "初期TP", b, "initial_tp", 0, 9999)
+	if b.is_ally:
+		_add_int_field(res_grid, "基本EP（味方装備必要ポイント上限）", b, "base_ep", 0, 9999, func() -> void:
+			call_deferred("_rebuild_battler_detail")
+		)
+		_add_float_field(res_grid, "1LvあたりEP成長値（小数点可）", b, "ep_growth", 0.0, 999.0, 0.05, func() -> void:
+			call_deferred("_rebuild_battler_detail")
+		)
+		var wslot_grid := _create_section_grid(_battler_basic_box, "武器欄装備可能スロット解放（味方のみ・二刀流用など複数選択可）", 3)
+		_add_string_array_checkboxes(wslot_grid, b, "weapon_equipable_slot_ids", _get_slot_entries(), func() -> void:
+			call_deferred("_rebuild_battler_detail")
+		)
+		_build_initial_equipment_section(_battler_basic_box, b)
+
+	# --- サブタブ2: 能力値・成長率 ---
+	var stat_grid := _create_section_grid(_battler_stats_box, "基礎能力値（Lv1基準）", 2)
+	_add_int_field(stat_grid, "攻撃力", b, "attack", 0, 9999)
+	_add_int_field(stat_grid, "防御力", b, "defense", 0, 9999)
+	_add_int_field(stat_grid, "魔法力", b, "magic_attack", 0, 9999)
+	_add_int_field(stat_grid, "抵抗力", b, "magic_defense", 0, 9999)
+	_add_int_field(stat_grid, "素早さ", b, "agility", 1, 9999)
+	_add_int_field(stat_grid, "カスタム能力値1", b, "custom_stat_1", -9999, 9999)
+	_add_int_field(stat_grid, "カスタム能力値2", b, "custom_stat_2", -9999, 9999)
+	_add_int_field(stat_grid, "カスタム能力値3", b, "custom_stat_3", -9999, 9999)
+	_add_int_field(stat_grid, "カスタム能力値4", b, "custom_stat_4", -9999, 9999)
+	_add_int_field(stat_grid, "カスタム能力値5", b, "custom_stat_5", -9999, 9999)
+
+	var growth_grid := _create_section_grid(_battler_stats_box, "1レベルあたりの成長率（小数点指定）", 2)
+	_add_float_field(growth_grid, "最大HP成長率", b, "max_hp_growth", 0.0, 9999.0, 0.01)
+	_add_float_field(growth_grid, "最大MP成長率", b, "max_mp_growth", 0.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "攻撃力成長率", b, "attack_growth", 0.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "防御力成長率", b, "defense_growth", 0.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "魔法力成長率", b, "magic_attack_growth", 0.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "抵抗力成長率", b, "magic_defense_growth", 0.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "素早さ成長率", b, "agility_growth", 0.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "カスタム1成長率", b, "custom_stat_1_growth", -999.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "カスタム2成長率", b, "custom_stat_2_growth", -999.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "カスタム3成長率", b, "custom_stat_3_growth", -999.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "カスタム4成長率", b, "custom_stat_4_growth", -999.0, 999.0, 0.01)
+	_add_float_field(growth_grid, "カスタム5成長率", b, "custom_stat_5_growth", -999.0, 999.0, 0.01)
+
+	# --- サブタブ3: 各種率・耐性・スキル ---
+	var phys_grid := _create_section_grid(_battler_rates_box, "物理攻撃のみに影響する率", 2)
+	_add_float_field(phys_grid, "命中率", b, "hit_rate", 0.0, 2.0, 0.01)
+	_add_float_field(phys_grid, "回避率", b, "evasion_rate", 0.0, 1.0, 0.01)
+	_add_float_field(phys_grid, "クリティカル率", b, "critical_rate", 0.0, 1.0, 0.01)
+	_add_float_field(phys_grid, "ガード率", b, "guard_rate", 0.0, 1.0, 0.01)
+
+	var eff_grid := _create_section_grid(_battler_rates_box, "ダメージ・回復・アイテム・HP/MP/TP軽減・TPチャージ増加率", 2)
+	_add_float_field(eff_grid, "与物理ダメージ増加率", b, "physical_damage_bonus_rate", -0.9, 10.0, 0.01)
+	_add_float_field(eff_grid, "与魔法ダメージ増加率", b, "magic_damage_bonus_rate", -0.9, 10.0, 0.01)
+	_add_float_field(eff_grid, "与回復量増加率", b, "heal_bonus_rate", -0.9, 10.0, 0.01)
+	_add_float_field(eff_grid, "与アイテム効果増加率", b, "item_effect_rate", -1.0, 10.0, 0.01)
+	_add_float_field(eff_grid, "消費HP減少率", b, "hp_cost_reduction_rate", 0.0, 1.0, 0.01)
+	_add_float_field(eff_grid, "消費MP減少率", b, "mp_cost_reduction_rate", 0.0, 1.0, 0.01)
+	_add_float_field(eff_grid, "消費TP減少率", b, "tp_cost_reduction_rate", 0.0, 1.0, 0.01)
+	_add_tags_field(eff_grid, "消費ポイント減少タグ（空欄=全スキル）", b, "cost_reduction_tags")
+	_add_float_field(eff_grid, "TPチャージ増加率", b, "tp_charge_rate", -1.0, 10.0, 0.01)
+
+	var refl_act_grid := _create_section_grid(_battler_rates_box, "スキル反射率・行動回数追加（状態異常DBと同様仕様）", 2)
+	_add_float_field(refl_act_grid, "物理スキル反射率", b, "physical_skill_reflect_rate", 0.0, 1.0, 0.05)
+	_add_float_field(refl_act_grid, "魔法スキル反射率", b, "magic_skill_reflect_rate", 0.0, 1.0, 0.05)
+	_add_float_field(refl_act_grid, "追加行動確率 (0.0～1.0)", b, "extra_action_chance", 0.0, 1.0, 0.05, _update_battler_action_preview.bind(b))
+	_add_int_field(refl_act_grid, "確率判定回数", b, "extra_action_roll_count", 0, 10, _update_battler_action_preview.bind(b))
+	_add_int_field(refl_act_grid, "確定増加回数", b, "extra_action_guaranteed", 0, 10, _update_battler_action_preview.bind(b))
+	_battler_action_preview_label = Label.new()
+	_configure_wrapping_label(_battler_action_preview_label)
+	_battler_action_preview_label.modulate = Color(0.55, 0.85, 1.0)
+	_battler_rates_box.add_child(_battler_action_preview_label)
+	_update_battler_action_preview(b)
+
+	var tag_grid := _create_section_grid(_battler_rates_box, "タグ（スキル判定・味方装備可能判定）", 2)
+	_add_tags_field(tag_grid, "スキルタグ（カンマ区切り）", b, "skill_tags")
+	if b.is_ally:
+		_add_tags_field(tag_grid, "装備タグ（味方のみ・カンマ区切り）", b, "equipment_tags")
+
+	var atk_elem_grid := _create_section_grid(_battler_rates_box, "通常攻撃時の属性（複数選択可）", 3)
+	_add_string_array_checkboxes(atk_elem_grid, b, "attack_element_ids", _get_element_entries())
+
+	_build_status_inflict_list_section(
+		_battler_rates_box,
+		"通常攻撃時に付与する状態（複数設定可・持続ターン0=基本値使用）",
+		b,
+		"attack_status_inflicts",
+		"_rebuild_battler_detail"
+	)
+
+	var elem_res_grid := _create_section_grid(_battler_rates_box, "属性耐性（複数設定可: 0.5=半減, 1.0=無効, -0.5=弱点）", 2)
+	_add_dictionary_rate_fields(elem_res_grid, b, "element_resistances", _get_element_entries(), -2.0, 3.0)
+
+	var elem_pow_grid := _create_section_grid(_battler_rates_box, "属性威力上昇率（複数設定可）", 2)
+	_add_dictionary_rate_fields(elem_pow_grid, b, "element_power_bonuses", _get_element_entries(), -0.9, 5.0)
+
+	var status_res_grid := _create_section_grid(_battler_rates_box, "状態異常耐性（不利な状態異常のみ影響: 0.5=半減, 1.0=無効, -0.5=弱点）", 2)
+	_add_dictionary_rate_fields(status_res_grid, b, "status_resistances", _get_debuff_status_entries(), -2.0, 1.0)
+
+	if b.is_ally:
+		_build_learnable_skills_section(_battler_rates_box, b)
+	else:
+		var skill_grid := _create_section_grid(_battler_rates_box, "習得パッシブ（パッシブスキルのみ・複数選択可）", 3)
+		_add_string_array_checkboxes(skill_grid, b, "skill_ids", _get_passive_skill_entries())
+		_build_enemy_action_patterns_section(_battler_rates_box, b)
+
+	_is_rebuilding = false
+
+
+func _format_comma_int(value: int) -> String:
+	var neg := value < 0
+	var s := str(absi(value))
+	var out := ""
+	var n := s.length()
+	for i in range(n):
+		if i > 0 and (n - i) % 3 == 0:
+			out += ","
+		out += s[i]
+	return ("-" + out) if neg else out
+
+
+func _update_exp_preview(b: BattlerData) -> void:
+	if _exp_preview_label == null or b == null:
+		return
+	var row1_parts: PackedStringArray = PackedStringArray()
+	for lv in range(1, 6):
+		row1_parts.push_back("Lv%d=>Lv%d: %s" % [lv, lv + 1, _format_comma_int(b.calculate_required_exp(lv))])
+	var row2_parts: PackedStringArray = PackedStringArray([
+		"Lv98=>Lv99: %s" % _format_comma_int(b.calculate_required_exp(98)),
+		"Lv998=>Lv999: %s" % _format_comma_int(b.calculate_required_exp(998)),
+		"Lv9998=>Lv9999: %s" % _format_comma_int(b.calculate_required_exp(9998)),
+	])
+	_exp_preview_label.text = "  必要EXPプレビュー: " + " / ".join(row1_parts) + "\n  必要EXPプレビュー(高Lv): " + " / ".join(row2_parts)
+
+	if _cumulative_exp_preview_label != null:
+		var cum_parts: PackedStringArray = PackedStringArray([
+			"Lv98=>Lv99: %s" % _format_comma_int(b.calculate_cumulative_exp(99)),
+			"Lv998=>Lv999: %s" % _format_comma_int(b.calculate_cumulative_exp(999)),
+			"Lv9998=>Lv9999: %s" % _format_comma_int(b.calculate_cumulative_exp(9999)),
+		])
+		_cumulative_exp_preview_label.text = "  累計EXPプレビュー: " + " / ".join(cum_parts)
+
+
+func _update_reward_preview(b: BattlerData) -> void:
+	if _battler_reward_preview_label == null or b == null:
+		return
+	var lv := b.level
+	_battler_reward_preview_label.text = "  現在Lv.%d の撃破報酬: %d EXP / %d G（基礎 + 係数A×Lv² + 係数B×Lv）" % [
+		lv,
+		b.calculate_reward_exp(lv),
+		b.calculate_reward_gold(lv),
+	]
+
+
+func _update_battler_action_preview(b: BattlerData) -> void:
+	if _battler_action_preview_label == null or b == null:
+		return
+	var min_act := 1 + b.extra_action_guaranteed
+	var max_act := min_act + (b.extra_action_roll_count if b.extra_action_chance > 0.0 else 0)
+	_battler_action_preview_label.text = "  → 基礎行動回数プレビュー: %d ～ %d 回行動" % [min_act, max_act]
+
+
+func _build_status_inflict_list_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "付与状態を追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := StatusInflictEntry.new()
+		var st_entries := _get_status_entries()
+		if not st_entries.is_empty():
+			entry.status_id = st_entries[0]["id"]
+		entry.chance = 0.5
+		entry.duration_override = 0
+		var arr: Array = target.get(prop_name).duplicate()
+		arr.append(entry)
+		target.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	header_row.add_child(add_btn)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	var status_entries := _get_status_entries()
+	for i in range(entries.size()):
+		var entry: StatusInflictEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		vbox.add_child(row)
+
+		var opt := OptionButton.new()
+		_configure_wrapping_option_button(opt, true)
+		var ids := PackedStringArray()
+		var sel := 0
+		for j in range(status_entries.size()):
+			var sid: String = status_entries[j]["id"]
+			ids.push_back(sid)
+			opt.add_item("%s (%s)" % [status_entries[j]["name"], sid], j)
+			if sid == entry.status_id:
+				sel = j
+		if not ids.is_empty():
+			opt.select(sel)
+		opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			if sel_idx >= 0 and sel_idx < ids.size():
+				entry.status_id = ids[sel_idx]
+				_mark_dirty()
+		)
+		row.add_child(opt)
+
+		var ch_lbl := Label.new()
+		ch_lbl.text = "付与率"
+		row.add_child(ch_lbl)
+
+		var ch_spin := SpinBox.new()
+		ch_spin.min_value = 0.0
+		ch_spin.max_value = 1.0
+		ch_spin.step = 0.05
+		ch_spin.custom_minimum_size = Vector2(90, 0)
+		ch_spin.value = entry.chance
+		ch_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.chance = v
+			_mark_dirty()
+		)
+		row.add_child(ch_spin)
+
+		var dur_lbl := Label.new()
+		dur_lbl.text = "ターン上書き(0=基本)"
+		row.add_child(dur_lbl)
+
+		var dur_spin := SpinBox.new()
+		dur_spin.min_value = 0
+		dur_spin.max_value = 99
+		dur_spin.step = 1
+		dur_spin.rounded = true
+		dur_spin.custom_minimum_size = Vector2(80, 0)
+		dur_spin.value = entry.duration_override
+		dur_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.duration_override = int(round(v))
+			_mark_dirty()
+		)
+		row.add_child(dur_spin)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var idx_to_del := i
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if idx_to_del >= 0 and idx_to_del < arr.size():
+				arr.remove_at(idx_to_del)
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row.add_child(del_btn)
+
+
+func _build_status_remove_list_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "解除状態を追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := StatusRemoveEntry.new()
+		var st_entries := _get_status_entries()
+		if not st_entries.is_empty():
+			entry.status_id = st_entries[0]["id"]
+		entry.chance = 1.0
+		var arr: Array = target.get(prop_name).duplicate()
+		arr.append(entry)
+		target.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	header_row.add_child(add_btn)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	var status_entries := _get_status_entries()
+	for i in range(entries.size()):
+		var entry: StatusRemoveEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		vbox.add_child(row)
+
+		var opt := OptionButton.new()
+		_configure_wrapping_option_button(opt, true)
+		var ids := PackedStringArray()
+		var sel := 0
+		for j in range(status_entries.size()):
+			var sid: String = status_entries[j]["id"]
+			ids.push_back(sid)
+			opt.add_item("%s (%s)" % [status_entries[j]["name"], sid], j)
+			if sid == entry.status_id:
+				sel = j
+		if not ids.is_empty():
+			opt.select(sel)
+		opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			if sel_idx >= 0 and sel_idx < ids.size():
+				entry.status_id = ids[sel_idx]
+				_mark_dirty()
+		)
+		row.add_child(opt)
+
+		var ch_lbl := Label.new()
+		ch_lbl.text = "解除率"
+		row.add_child(ch_lbl)
+
+		var ch_spin := SpinBox.new()
+		ch_spin.min_value = 0.0
+		ch_spin.max_value = 1.0
+		ch_spin.step = 0.05
+		ch_spin.custom_minimum_size = Vector2(90, 0)
+		ch_spin.value = entry.chance
+		ch_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.chance = v
+			_mark_dirty()
+		)
+		row.add_child(ch_spin)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var idx_to_del := i
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if idx_to_del >= 0 and idx_to_del < arr.size():
+				arr.remove_at(idx_to_del)
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row.add_child(del_btn)
+
+
+# ============================================================================
+# スキルDB 編集
+# ============================================================================
+
+func _refresh_skill_list() -> void:
+	if _skill_list == null:
+		return
+	_skill_list.clear()
+	for s in _skill_db.skills:
+		if s == null:
+			continue
+		var prefix := "[パッシブ] " if s.action_type == 8 else ""
+		_skill_list.add_item("%s%s (%s)" % [prefix, s.display_name, s.skill_id])
+
+	if _skill_db.skills.is_empty():
+		_selected_skill_idx = -1
+	else:
+		_selected_skill_idx = clampi(_selected_skill_idx, 0, _skill_db.skills.size() - 1)
+		_skill_list.select(_selected_skill_idx)
+
+
+func _on_add_skill() -> void:
+	var s := SkillData.new()
+	var idx := _skill_db.skills.size() + 1
+	s.skill_id = "skill_%d" % idx
+	s.display_name = "新規スキル%d" % idx
+	var arr := _skill_db.skills.duplicate()
+	arr.append(s)
+	_skill_db.skills = arr
+	_selected_skill_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_skill_list()
+	_rebuild_skill_detail()
+
+
+func _on_dup_skill() -> void:
+	if _selected_skill_idx < 0 or _selected_skill_idx >= _skill_db.skills.size():
+		return
+	var src: SkillData = _skill_db.skills[_selected_skill_idx]
+	if src == null:
+		return
+	var copy: SkillData = src.duplicate(true)
+	copy.skill_id = src.skill_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	var arr := _skill_db.skills.duplicate()
+	arr.append(copy)
+	_skill_db.skills = arr
+	_selected_skill_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_skill_list()
+	_rebuild_skill_detail()
+
+
+func _on_del_skill() -> void:
+	if _selected_skill_idx < 0 or _selected_skill_idx >= _skill_db.skills.size():
+		return
+	var arr := _skill_db.skills.duplicate()
+	arr.remove_at(_selected_skill_idx)
+	_skill_db.skills = arr
+	_selected_skill_idx = mini(_selected_skill_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_skill_list()
+	_rebuild_skill_detail()
+
+
+func _rebuild_skill_detail() -> void:
+	_is_rebuilding = true
+	_clear_children(_skill_detail_box)
+
+	if _selected_skill_idx < 0 or _selected_skill_idx >= _skill_db.skills.size():
+		if _skill_detail_tabs != null:
+			_skill_detail_tabs.set_tab_hidden(1, true)
+			_skill_detail_tabs.current_tab = 0
+		if _skill_profile_editor != null:
+			_skill_profile_editor.bind_profile(null, _element_db, _status_db)
+		_is_rebuilding = false
+		return
+
+	var s: SkillData = _skill_db.skills[_selected_skill_idx]
+	if s == null:
+		if _skill_detail_tabs != null:
+			_skill_detail_tabs.set_tab_hidden(1, true)
+			_skill_detail_tabs.current_tab = 0
+		if _skill_profile_editor != null:
+			_skill_profile_editor.bind_profile(null, _element_db, _status_db)
+		_is_rebuilding = false
+		return
+
+	var is_passive: bool = (s.action_type == 8)
+
+	var id_grid := _create_section_grid(_skill_detail_box, "スキル基本情報", 2)
+	_add_text_field(id_grid, "スキルID", s, "skill_id", _refresh_skill_list)
+	_add_text_field(id_grid, "表示名", s, "display_name", _refresh_skill_list)
+	_add_multiline_text_field_stacked(id_grid, "説明文（改行で複数行設定可）", s, "description", "スキルの説明文を入力（Enterで改行）")
+	if not is_passive:
+		# 要望: スキルの使用時文章は1行目に項目名、2行目に入力欄の2段表示
+		_add_text_field_stacked(id_grid, "使用時文章（%1=スキル名, %2=発動者）", s, "use_message", Callable(), "例: %2 の %1！")
+	if s.action_type == 7:
+		_add_int_field(id_grid, "ショップ標準価格 (G)", s, "price", 0, 999999999)
+		_add_int_field(id_grid, "最大所持数（0以下=システムDB参照）", s, "max_possession_count", 0, 999999)
+	_add_bool_field(id_grid, "自分への状態付与の耐性無視（自身付与時は耐性・弱点倍率を1.0固定）", s, "ignore_self_status_resistance")
+
+	var beh_grid := _create_section_grid(_skill_detail_box, "行動種別" if is_passive else "種別・ダメージタイプ・対象・行動優先度", 2)
+	_add_enum_field(beh_grid, "行動種別", s, "action_type", ACTION_TYPE_OPTIONS, func() -> void:
+		_refresh_skill_list()
+		call_deferred("_rebuild_skill_detail")
+	)
+
+	if is_passive:
+		if s.stat_changes == null:
+			s.stat_changes = StatModifierProfile.new()
+		_skill_detail_tabs.set_tab_hidden(1, false)
+		_skill_profile_editor.bind_profile(s.stat_changes, _element_db, _status_db, true, _equipment_slot_db)
+
+		var p_meta_grid := _create_section_grid(_skill_detail_box, "パッシブ効果優先度・表示設定", 2)
+		_add_int_field(p_meta_grid, "効果優先度（高い順に計算・状態異常と統合）", s, "effect_priority", -9999, 9999)
+		_add_bool_field(p_meta_grid, "非表示フラグ（スキル一覧等に非表示）", s, "is_hidden")
+
+		var p_cond_grid := _create_section_grid(_skill_detail_box, "パッシブ発動条件（所持者が非合致時は効果無効・汎用条件DBから選択）", 1)
+		_add_string_option_field_stacked(p_cond_grid, "パッシブ発動条件（空欄=常時発動）", s, "passive_condition_id", _get_condition_entries(), "なし（常時発動）")
+
+		var p_tag_grid := _create_section_grid(_skill_detail_box, "スキルタグ（汎用条件判定等で使用）", 1)
+		_add_tags_field(p_tag_grid, "スキルタグ（カンマ区切り）", s, "skill_tags")
+
+		var passive_note := Label.new()
+		passive_note.text = "※パッシブスキルはスキル画面から使用できませんが、習得していて発動条件を満たす間は常時効果が発動します。\n※パッシブの具体的な効果は上の「ステータス変化」タブ（状態異常・装備と同一定義）で設定してください。"
+		passive_note.modulate = Color(0.55, 0.88, 0.72)
+		passive_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_skill_detail_box.add_child(passive_note)
+
+		_is_rebuilding = false
+		return
+
+	_skill_detail_tabs.set_tab_hidden(1, true)
+	if _skill_detail_tabs.current_tab == 1:
+		_skill_detail_tabs.current_tab = 0
+	_skill_profile_editor.bind_profile(null, _element_db, _status_db, false, _equipment_slot_db)
+
+	_add_enum_field(beh_grid, "ダメージタイプ", s, "damage_type", DAMAGE_TYPE_OPTIONS)
+	_add_enum_field(beh_grid, "ターゲット範囲（全14種）", s, "target_scope", TARGET_SCOPE_OPTIONS)
+	_add_int_field(beh_grid, "行動優先度（素早さより優先）", s, "action_priority", -999, 999)
+
+	_build_stat_reference_list_section(
+		_skill_detail_box,
+		"攻撃力参照能力値（複数設定可・未設定時は種別既定能力値を参照）",
+		s,
+		"attack_stat_refs",
+		"_rebuild_skill_detail"
+	)
+	if s.action_type != 3:
+		_build_stat_reference_list_section(
+			_skill_detail_box,
+			"防御力参照能力値（複数設定可・未設定時は種別既定能力値を参照）",
+			s,
+			"defense_stat_refs",
+			"_rebuild_skill_detail"
+		)
+
+	var cond_entries := _get_condition_entries()
+
+	var hp_pow_grid := _create_section_grid(_skill_detail_box, "HP威力設定（攻撃力倍率・防御力倍率・固定威力・割合威力・消費量倍率・特効・最大ダメージ）", 2)
+	_add_float_field(hp_pow_grid, "攻撃力倍率", s, "attack_power_multiplier", 0.0, 20.0, 0.05)
+	if s.action_type != 3:
+		_add_float_field(hp_pow_grid, "防御力倍率（1.0=通常, 0.0=防御無視）", s, "defense_power_multiplier", 0.0, 10.0, 0.05)
+	_add_int_field(hp_pow_grid, "固定威力ボーナス", s, "base_power", 0, 99999)
+	_add_float_field(hp_pow_grid, "現在HP依存割合威力", s, "current_hp_power_rate", 0.0, 5.0, 0.01)
+	_add_float_field(hp_pow_grid, "最大HP依存割合威力", s, "max_hp_power_rate", 0.0, 5.0, 0.01)
+	_add_float_field(hp_pow_grid, "HPダメージ消費HP倍率", s, "hp_damage_consumed_hp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(hp_pow_grid, "HPダメージ消費MP倍率（例:マダンテ=3.0）", s, "hp_damage_consumed_mp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(hp_pow_grid, "HPダメージ消費TP倍率", s, "hp_damage_consumed_tp_multiplier", 0.0, 100.0, 0.05)
+	_add_int_field(hp_pow_grid, "最大ダメージ（0以下=指定なし）", s, "hp_max_damage", 0, 9999999)
+	_add_float_field(hp_pow_grid, "HPダメージ分散率（0.2=±20%, 最大1.0）", s, "hp_damage_variance", 0.0, 1.0, 0.01)
+	_add_int_field(hp_pow_grid, "HPメタル系追加ダメージ量", s, "metal_bonus_hp_damage", -9999, 9999)
+	_add_float_field(hp_pow_grid, "HP与ダメージ吸収率（+吸収 / -反動）", s, "hp_damage_drain_rate", -10.0, 10.0, 0.05)
+	_add_bool_field(hp_pow_grid, "最大HP超え回復許可（既に超過時は変動なし）", s, "allow_overheal_hp")
+	_add_string_option_field_stacked(hp_pow_grid, "HP威力特効条件（対象者合致で威力増加）", s, "hp_effective_condition_id", cond_entries, "なし")
+	_add_float_field(hp_pow_grid, "HP特効倍率（小数点）", s, "hp_effective_multiplier", 0.0, 20.0, 0.05)
+	if s.action_type == 3:
+		var heal_note := Label.new()
+		heal_note.text = "※行動種別が「回復」の場合、回復量は対象の防御力・抵抗力の影響を受けません。"
+		_configure_wrapping_label(heal_note)
+		heal_note.modulate = Color(0.60, 0.85, 0.98)
+		_skill_detail_box.add_child(heal_note)
+
+	var mp_pow_grid := _create_section_grid(_skill_detail_box, "MPダメージ / MP回復設定（すべて0で発動なし・消費量倍率・特効・最大ダメージ・分散率）", 2)
+	_add_float_field(mp_pow_grid, "MP攻撃力倍率", s, "mp_attack_power_multiplier", 0.0, 20.0, 0.05)
+	if s.action_type != 3:
+		_add_float_field(mp_pow_grid, "MP防御力倍率", s, "mp_defense_power_multiplier", 0.0, 10.0, 0.05)
+	_add_int_field(mp_pow_grid, "MP固定威力ボーナス", s, "mp_base_power", 0, 99999)
+	_add_float_field(mp_pow_grid, "現在MP依存割合威力", s, "current_mp_power_rate", 0.0, 5.0, 0.01)
+	_add_float_field(mp_pow_grid, "最大MP依存割合威力", s, "max_mp_power_rate", 0.0, 5.0, 0.01)
+	_add_float_field(mp_pow_grid, "MPダメージ消費HP倍率", s, "mp_damage_consumed_hp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(mp_pow_grid, "MPダメージ消費MP倍率", s, "mp_damage_consumed_mp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(mp_pow_grid, "MPダメージ消費TP倍率", s, "mp_damage_consumed_tp_multiplier", 0.0, 100.0, 0.05)
+	_add_int_field(mp_pow_grid, "MP最大ダメージ（0以下=指定なし）", s, "mp_max_damage", 0, 9999999)
+	_add_float_field(mp_pow_grid, "MPダメージ分散率（0.2=±20%, 最大1.0）", s, "mp_damage_variance", 0.0, 1.0, 0.01)
+	_add_int_field(mp_pow_grid, "MPメタル系追加ダメージ量", s, "metal_bonus_mp_damage", -9999, 9999)
+	_add_float_field(mp_pow_grid, "MP与ダメージ吸収率（+吸収 / -反動）", s, "mp_damage_drain_rate", -10.0, 10.0, 0.05)
+	_add_bool_field(mp_pow_grid, "最大MP超え回復許可（既に超過時は変動なし）", s, "allow_overheal_mp")
+	_add_string_option_field_stacked(mp_pow_grid, "MP威力特効条件（対象者合致で威力増加）", s, "mp_effective_condition_id", cond_entries, "なし")
+	_add_float_field(mp_pow_grid, "MP特効倍率（小数点）", s, "mp_effective_multiplier", 0.0, 20.0, 0.05)
+
+	var tp_pow_grid := _create_section_grid(_skill_detail_box, "TPダメージ / TP回復設定（すべて0で発動なし・消費量倍率・特効・最大ダメージ・分散率）", 2)
+	_add_float_field(tp_pow_grid, "TP攻撃力倍率", s, "tp_attack_power_multiplier", 0.0, 20.0, 0.05)
+	if s.action_type != 3:
+		_add_float_field(tp_pow_grid, "TP防御力倍率", s, "tp_defense_power_multiplier", 0.0, 10.0, 0.05)
+	_add_float_field(tp_pow_grid, "TP固定威力ボーナス", s, "tp_base_power", 0.0, 9999.0, 0.5)
+	_add_float_field(tp_pow_grid, "現在TP依存割合威力", s, "current_tp_power_rate", 0.0, 5.0, 0.01)
+	_add_float_field(tp_pow_grid, "最大TP依存割合威力", s, "max_tp_power_rate", 0.0, 5.0, 0.01)
+	_add_float_field(tp_pow_grid, "TPダメージ消費HP倍率", s, "tp_damage_consumed_hp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(tp_pow_grid, "TPダメージ消費MP倍率", s, "tp_damage_consumed_mp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(tp_pow_grid, "TPダメージ消費TP倍率", s, "tp_damage_consumed_tp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(tp_pow_grid, "TP最大ダメージ（0以下=指定なし）", s, "tp_max_damage", 0.0, 99999.0, 0.5)
+	_add_float_field(tp_pow_grid, "TPダメージ分散率（0.2=±20%, 最大1.0）", s, "tp_damage_variance", 0.0, 1.0, 0.01)
+	_add_float_field(tp_pow_grid, "TPメタル系追加ダメージ量", s, "metal_bonus_tp_damage", -9999.0, 9999.0, 0.5)
+	_add_float_field(tp_pow_grid, "TP与ダメージ吸収率（+吸収 / -反動）", s, "tp_damage_drain_rate", -10.0, 10.0, 0.05)
+	_add_bool_field(tp_pow_grid, "最大TP超え回復許可（既に超過時は変動なし）", s, "allow_overheal_tp")
+	_add_string_option_field_stacked(tp_pow_grid, "TP威力特効条件（対象者合致で威力増加）", s, "tp_effective_condition_id", cond_entries, "なし")
+	_add_float_field(tp_pow_grid, "TP特効倍率（小数点）", s, "tp_effective_multiplier", 0.0, 20.0, 0.05)
+
+	var cost_grid := _create_section_grid(_skill_detail_box, "消費HP・消費MP・消費TP・消費所持金・消費率無視・獲得TP", 2)
+	_add_tags_field(cost_grid, "消費ポイント減少タグ（カンマ区切り）", s, "cost_reduction_tags")
+	_add_float_field(cost_grid, "獲得TP（小数点可）", s, "tp_gain", 0.0, 999.0, 0.1)
+	_add_int_field(cost_grid, "消費HP（固定値）", s, "hp_cost", 0, 999999)
+	_add_float_field(cost_grid, "消費HP（現在HP割合: 0.1=10%）", s, "hp_cost_current_rate", 0.0, 1.0, 0.01)
+	_add_float_field(cost_grid, "消費HP（最大HP割合: 0.1=10%）", s, "hp_cost_max_rate", 0.0, 1.0, 0.01)
+	_add_int_field(cost_grid, "消費HP 最低消費量（0=指定なし）", s, "hp_cost_min", 0, 999999)
+	_add_int_field(cost_grid, "消費HP 最大消費量（0=指定なし）", s, "hp_cost_max", 0, 999999)
+	_add_bool_field(cost_grid, "HP消費率無視（HP消費減少率に影響しない）", s, "ignore_hp_cost_rate")
+	_add_bool_field(cost_grid, "MP消費率無視（MP消費減少率に影響しない）", s, "ignore_mp_cost_rate")
+	_add_bool_field(cost_grid, "TP消費率無視（TP消費減少率に影響しない）", s, "ignore_tp_cost_rate")
+	_add_int_field(cost_grid, "消費MP（固定値）", s, "mp_cost", 0, 9999)
+	_add_float_field(cost_grid, "消費MP（現在MP割合）", s, "mp_cost_current_rate", 0.0, 1.0, 0.01)
+	_add_float_field(cost_grid, "消費MP（最大MP割合）", s, "mp_cost_max_rate", 0.0, 1.0, 0.01)
+	_add_int_field(cost_grid, "消費MP 最低消費量（0=指定なし）", s, "mp_cost_min", 0, 9999)
+	_add_int_field(cost_grid, "消費MP 最大消費量（0=指定なし）", s, "mp_cost_max", 0, 9999)
+	_add_float_field(cost_grid, "消費TP（固定値）", s, "tp_cost", 0.0, 9999.0, 0.1)
+	_add_float_field(cost_grid, "消費TP（現在TP割合）", s, "tp_cost_current_rate", 0.0, 1.0, 0.01)
+	_add_float_field(cost_grid, "消費TP（最大TP割合）", s, "tp_cost_max_rate", 0.0, 1.0, 0.01)
+	_add_float_field(cost_grid, "消費TP 最低消費量（0=指定なし）", s, "tp_cost_min", 0.0, 9999.0, 0.5)
+	_add_float_field(cost_grid, "消費TP 最大消費量（0=指定なし）", s, "tp_cost_max", 0.0, 9999.0, 0.5)
+	_add_int_field(cost_grid, "消費所持金（固定値 G）", s, "gold_cost", 0, 99999999)
+	_add_float_field(cost_grid, "消費所持金（所持金割合: 0.1=10%）", s, "gold_cost_rate", 0.0, 1.0, 0.01)
+	_add_int_field(cost_grid, "消費所持金 最低消費量（0=指定なし）", s, "gold_cost_min", 0, 99999999)
+	_add_int_field(cost_grid, "消費所持金 最大消費量（0=指定なし）", s, "gold_cost_max", 0, 99999999)
+	_add_string_option_field(cost_grid, "消費変数（参照元: 通常変数名DB）", s, "var_cost_key", _get_int_var_entries(), "なし（消費しない）")
+	_add_int_field(cost_grid, "消費変数（固定値）", s, "var_cost", 0, 99999999)
+	_add_float_field(cost_grid, "消費変数（現在値割合: 0.1=10%）", s, "var_cost_rate", 0.0, 1.0, 0.01)
+	_add_int_field(cost_grid, "消費変数 最低消費量（0=指定なし）", s, "var_cost_min", 0, 99999999)
+	_add_int_field(cost_grid, "消費変数 最大消費量（0=指定なし）", s, "var_cost_max", 0, 99999999)
+
+	_build_item_cost_list_section(
+		_skill_detail_box,
+		"消費アイテム（複数設定可：アイテムIDと消費数のペア）",
+		s,
+		"item_costs",
+		"_rebuild_skill_detail"
+	)
+
+	var acc_grid := _create_section_grid(_skill_detail_box, "成功率・クリティカル・無視・発動回数・計算上書き・発動タイミング", 2)
+	_add_float_field(acc_grid, "成功率 (1.0=100%)", s, "success_rate", 0.0, 2.0, 0.01)
+	_add_bool_field(acc_grid, "命中率・回避率の影響を受ける", s, "affected_by_hit_rate")
+	_add_bool_field(acc_grid, "クリティカルあり", s, "can_critical")
+	_add_float_field(acc_grid, "スキル固有クリティカル率 (0.0～1.0)", s, "skill_critical_rate", 0.0, 1.0, 0.01)
+	_add_bool_field(acc_grid, "回避率無視", s, "ignore_evasion")
+	_add_bool_field(acc_grid, "ガード率無視（パッシブガード率）", s, "ignore_guard")
+	_add_bool_field(acc_grid, "防御状態無視（防御コマンド・防御フラグ軽減を無視）", s, "ignore_guard_state")
+	_add_enum_field(acc_grid, "ダメージ/回復率上書き", s, "damage_rate_override", DAMAGE_RATE_OVERRIDE_OPTIONS)
+	_add_int_field(acc_grid, "最低発動回数", s, "min_activations", 1, 20)
+	_add_int_field(acc_grid, "最大発動回数", s, "max_activations", 1, 20)
+	_add_enum_field(acc_grid, "追加発動用スキル種別", s, "extra_activation_skill_type", EXTRA_SKILL_TYPE_OPTIONS)
+	_add_bool_field(acc_grid, "発動タイミング: 移動時", s, "usable_on_map")
+	_add_bool_field(acc_grid, "発動タイミング: 戦闘時", s, "usable_in_battle")
+	_add_bool_field(acc_grid, "発動タイミング: テスト時限定", s, "usable_in_test_only")
+	_add_string_option_field_stacked(acc_grid, "スキル表示条件（非合致時はスキル一覧に非表示）", s, "display_condition_id", cond_entries, "なし（常時表示）")
+
+	var weapon_grid := _create_section_grid(_skill_detail_box, "武器影響（装備武器の特性反映・武器本数連撃）", 2)
+	_add_bool_field(weapon_grid, "武器特性の影響を受ける（属性付与・状態付与・武器回避/ガード無視・武器吸収等）", s, "affected_by_weapon")
+	_add_bool_field(weapon_grid, "武器の数だけ連撃を行う（素手時は1回扱い）", s, "repeat_by_weapon_count")
+
+	var cover_grid := _create_section_grid(_skill_detail_box, "かばう関連", 2)
+	_add_enum_field(cover_grid, "かばう種別", s, "cover_type", COVER_TYPE_OPTIONS)
+	_add_int_field(cover_grid, "かばうターン数", s, "cover_turns", 1, 99)
+	_add_float_field(cover_grid, "かばうHP条件（最低HP割合: 0.25=25%以上）", s, "cover_min_hp_rate", 0.0, 1.0, 0.05)
+	_add_string_option_field_stacked(cover_grid, "かばうHP条件（汎用条件DB・任意）", s, "cover_hp_condition_id", cond_entries, "なし")
+	_add_int_field(cover_grid, "かばうダメージ防御値（肩代わり時のみ軽減）", s, "cover_damage_reduction", 0, 999999)
+	_add_bool_field(cover_grid, "対象側のかばう無視（敵対象のみ有効）", s, "ignore_target_cover")
+
+	var cd_grid := _create_section_grid(_skill_detail_box, "クールタイム（タグ一致で一括適用・空欄で個別適用）", 2)
+	_add_int_field(cd_grid, "クールタイム（ターン数）", s, "cooldown_turns", 0, 99)
+	_add_int_field(cd_grid, "開始時クールタイム（戦闘開始時ターン数）", s, "initial_cooldown_turns", 0, 99)
+	_add_text_field_stacked(cd_grid, "クールタイムタグ", s, "cooldown_tag", Callable(), "例: heavy_slash（空欄=個別）")
+
+	# 要望: 汎用条件連携系の項目名12種は1行目に項目名、2行目にプルダウンの2段表示
+	var cond_grid := _create_section_grid(_skill_detail_box, "汎用条件連携（汎用条件DBから選択）", 2)
+	_add_string_option_field_stacked(cond_grid, "対象全体化条件（発動者合致で全体化）", s, "aoe_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "命中条件（対象者非合致で失敗）", s, "hit_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "使用条件（発動者非合致で使用不可）", s, "use_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "反射条件（対象者合致で反射）", s, "reflect_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "発動者属性耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_element_resist_actor_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "対象者属性耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_element_resist_target_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "発動者属性弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_element_weakness_actor_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "対象者属性弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_element_weakness_target_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "発動者状態耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_status_resist_actor_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "対象者状態耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_status_resist_target_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "発動者状態弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_status_weakness_actor_condition_id", cond_entries, "なし")
+	_add_string_option_field_stacked(cond_grid, "対象者状態弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_status_weakness_target_condition_id", cond_entries, "なし")
+
+	var tag_grid := _create_section_grid(_skill_detail_box, "スキルタグ（使用可否・命中可否判定用）", 1)
+	_add_tags_field(tag_grid, "スキルタグ（カンマ区切り）", s, "skill_tags")
+
+	var elem_entries := _get_element_entries()
+	var elem_grid := _create_section_grid(_skill_detail_box, "付与属性（複数選択可）", 3)
+	_add_string_array_checkboxes(elem_grid, s, "element_ids", elem_entries)
+
+	var elem_opt_grid := _create_section_grid(_skill_detail_box, "属性拡張オプション（反転・ランダム付与・耐性/威力無視・命中依存）", 2)
+	_add_bool_field(elem_opt_grid, "属性耐性反転（属性倍率 1.0 を基準に反転）", s, "invert_element_resistance")
+	_add_bool_field(elem_opt_grid, "ランダム属性フラグ（付与属性からランダム1個付与）", s, "random_element_flag")
+	_add_bool_field(elem_opt_grid, "属性耐性影響なし（属性耐性・弱点を無視）", s, "ignore_element_resistance_always")
+	_add_bool_field(elem_opt_grid, "属性威力影響なし（属性威力上昇率を無視）", s, "ignore_element_power_bonus")
+	_add_bool_field(elem_opt_grid, "成功率属性耐性依存（命中率が属性耐性に影響）", s, "success_rate_depends_on_element_resistance")
+
+	var neut_elem_grid := _create_section_grid(_skill_detail_box, "耐性時威力通常属性（複数選択可：耐性ありの属性の威力を通常化）", 3)
+	_add_string_array_checkboxes(neut_elem_grid, s, "neutralize_resist_element_ids", elem_entries)
+
+	var boost_elem_grid := _create_section_grid(_skill_detail_box, "弱点時威力上昇属性（複数選択可：弱点時に属性耐性へさらに-0.5加算/+50%）", 3)
+	_add_string_array_checkboxes(boost_elem_grid, s, "boost_weakness_element_ids", elem_entries)
+
+	_build_status_inflict_list_section(
+		_skill_detail_box,
+		"対象への状態付与（状態ごとに付与率・持続ターン上書き / 0=基本値使用）",
+		s,
+		"status_inflicts",
+		"_rebuild_skill_detail"
+	)
+
+	_build_status_remove_list_section(
+		_skill_detail_box,
+		"対象への状態解除（状態ごとに解除率設定）",
+		s,
+		"status_removes",
+		"_rebuild_skill_detail"
+	)
+
+	var rem_opt_grid := _create_section_grid(_skill_detail_box, "状態解除オプション", 1)
+	_add_bool_field(rem_opt_grid, "対象状態無解除時無効（解除できる状態がない時、命中判定を失敗とみなす）", s, "invalid_if_no_status_removed")
+
+	if s.action_type == 3:
+		var rev_grid := _create_section_grid(_skill_detail_box, "対象蘇生（行動種別が「回復」の時のみ有効）", 1)
+		_add_bool_field(rev_grid, "対象蘇生（戦闘不能の味方を蘇生する）", s, "revive_target", func() -> void:
+			call_deferred("_rebuild_skill_detail")
+		)
+		if s.revive_target:
+			_add_bool_option_field(
+				rev_grid,
+				"対象が戦闘不能でない場合の命中判定",
+				s,
+				"revive_fail_if_alive",
+				"戦闘不能でない場合も命中判定に成功する",
+				"戦闘不能でない場合は命中判定に失敗する"
+			)
+		_build_status_inflict_list_section(
+			_skill_detail_box,
+			"対象蘇生時状態付与（蘇生した対象に付与する状態 / 0=基本値使用）",
+			s,
+			"revive_status_inflicts",
+			"_rebuild_skill_detail"
+		)
+
+	_build_status_inflict_list_section(
+		_skill_detail_box,
+		"自分への状態付与（発動者自身へ付与 / 0=基本値使用）",
+		s,
+		"self_status_inflicts",
+		"_rebuild_skill_detail"
+	)
+
+	_build_status_remove_list_section(
+		_skill_detail_box,
+		"自分への状態解除（発動者自身の状態を解除）",
+		s,
+		"self_status_removes",
+		"_rebuild_skill_detail"
+	)
+
+	_is_rebuilding = false
+
+
+# ============================================================================
+# 装備DB 編集
+# ============================================================================
+
+func _refresh_equipment_list() -> void:
+	if _equipment_list == null:
+		return
+	_equipment_list.clear()
+	for eq in _equipment_db.equipments:
+		if eq == null:
+			continue
+		var cat := "武器" if eq.equipment_category == 0 else "防具"
+		var cond_mark := " [条件]" if not eq.equip_condition_id.is_empty() else ""
+		_equipment_list.add_item("[%s/EP:%d/%dG]%s %s" % [cat, eq.required_ep, eq.price, cond_mark, eq.display_name])
+
+	if _equipment_db.equipments.is_empty():
+		_selected_equipment_idx = -1
+	else:
+		_selected_equipment_idx = clampi(_selected_equipment_idx, 0, _equipment_db.equipments.size() - 1)
+		_equipment_list.select(_selected_equipment_idx)
+
+
+func _on_add_equipment() -> void:
+	var eq := EquipmentData.new()
+	var idx := _equipment_db.equipments.size() + 1
+	eq.equipment_id = "equip_%d" % idx
+	eq.display_name = "新規装備%d" % idx
+	eq.stat_changes = StatModifierProfile.new()
+	var arr := _equipment_db.equipments.duplicate()
+	arr.append(eq)
+	_equipment_db.equipments = arr
+	_selected_equipment_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_equipment_list()
+	_rebuild_equipment_detail()
+
+
+func _on_dup_equipment() -> void:
+	if _selected_equipment_idx < 0 or _selected_equipment_idx >= _equipment_db.equipments.size():
+		return
+	var src: EquipmentData = _equipment_db.equipments[_selected_equipment_idx]
+	if src == null:
+		return
+	var copy: EquipmentData = src.duplicate(true)
+	copy.equipment_id = src.equipment_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	if copy.stat_changes == null:
+		copy.stat_changes = StatModifierProfile.new()
+	var arr := _equipment_db.equipments.duplicate()
+	arr.append(copy)
+	_equipment_db.equipments = arr
+	_selected_equipment_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_equipment_list()
+	_rebuild_equipment_detail()
+
+
+func _on_del_equipment() -> void:
+	if _selected_equipment_idx < 0 or _selected_equipment_idx >= _equipment_db.equipments.size():
+		return
+	var arr := _equipment_db.equipments.duplicate()
+	arr.remove_at(_selected_equipment_idx)
+	_equipment_db.equipments = arr
+	_selected_equipment_idx = mini(_selected_equipment_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_equipment_list()
+	_rebuild_equipment_detail()
+
+
+func _rebuild_equipment_detail() -> void:
+	if _equipment_basic_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_equipment_basic_box)
+
+	if _selected_equipment_idx < 0 or _selected_equipment_idx >= _equipment_db.equipments.size():
+		_equipment_profile_editor.bind_profile(null, _element_db, _status_db, true, _equipment_slot_db)
+		_is_rebuilding = false
+		return
+
+	var eq: EquipmentData = _equipment_db.equipments[_selected_equipment_idx]
+	if eq == null:
+		_equipment_profile_editor.bind_profile(null, _element_db, _status_db, true, _equipment_slot_db)
+		_is_rebuilding = false
+		return
+
+	if eq.stat_changes == null:
+		eq.stat_changes = StatModifierProfile.new()
+
+	var grid := _create_section_grid(_equipment_basic_box, "装備 基本設定", 2)
+	_add_text_field(grid, "装備ID", eq, "equipment_id", _refresh_equipment_list)
+	_add_text_field(grid, "表示名", eq, "display_name", _refresh_equipment_list)
+	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", eq, "description", "装備の説明文を入力（Enterで改行）")
+	_add_enum_field(grid, "装備種別（武器 / 防具）", eq, "equipment_category", EQUIPMENT_CATEGORY_OPTIONS, _refresh_equipment_list)
+	_add_int_field(grid, "必要EP（不足時は装備不可）", eq, "required_ep", 0, 9999, _refresh_equipment_list)
+	_add_int_field(grid, "ショップ標準価格 (G)", eq, "price", 0, 999999999, _refresh_equipment_list)
+	_add_int_field(grid, "最大所持数（0以下=システムDB参照）", eq, "max_possession_count", 0, 999999, _refresh_equipment_list)
+
+	var cond_grid := _create_section_grid(_equipment_basic_box, "装備条件（汎用条件DBから選択・非合致時は装備不可）", 1)
+	_add_string_option_field_stacked(cond_grid, "装備条件（空欄=条件なし）", eq, "equip_condition_id", _get_condition_entries(), "なし（条件なし）")
+
+	var slot_entries := _get_slot_entries()
+	var allow_grid := _create_section_grid(_equipment_basic_box, "装備可能箇所（複数選択可）", 3)
+	_add_string_array_checkboxes(allow_grid, eq, "equipable_slot_ids", slot_entries)
+
+	var block_grid := _create_section_grid(_equipment_basic_box, "同時装備禁止箇所（複数選択可：両手剣・両手杖など）", 3)
+	_add_string_array_checkboxes(block_grid, eq, "blocked_slot_ids", slot_entries)
+
+	var skill_grid := _create_section_grid(_equipment_basic_box, "装備時スキル習得（複数選択可）", 3)
+	_add_string_array_checkboxes(skill_grid, eq, "granted_skill_ids", _get_skill_entries())
+
+	_equipment_profile_editor.bind_profile(eq.stat_changes, _element_db, _status_db, true, _equipment_slot_db)
+	_is_rebuilding = false
+
+
+# ============================================================================
+# 装備スロットDB 編集
+# ============================================================================
+
+func _refresh_slot_list() -> void:
+	if _slot_list == null:
+		return
+	_slot_list.clear()
+	for sl in _equipment_slot_db.slots:
+		if sl == null:
+			continue
+		_slot_list.add_item("%s (%s)" % [sl.display_name, sl.slot_id])
+
+	if _equipment_slot_db.slots.is_empty():
+		_selected_slot_idx = -1
+	else:
+		_selected_slot_idx = clampi(_selected_slot_idx, 0, _equipment_slot_db.slots.size() - 1)
+		_slot_list.select(_selected_slot_idx)
+
+
+func _on_add_slot() -> void:
+	var sl := EquipmentSlotData.new()
+	var idx := _equipment_slot_db.slots.size() + 1
+	sl.slot_id = "slot_%d" % idx
+	sl.display_name = "装備箇所%d" % idx
+	var arr := _equipment_slot_db.slots.duplicate()
+	arr.append(sl)
+	_equipment_slot_db.slots = arr
+	_selected_slot_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_slot_list()
+	_rebuild_slot_detail()
+
+
+func _on_del_slot() -> void:
+	if _selected_slot_idx < 0 or _selected_slot_idx >= _equipment_slot_db.slots.size():
+		return
+	var arr := _equipment_slot_db.slots.duplicate()
+	arr.remove_at(_selected_slot_idx)
+	_equipment_slot_db.slots = arr
+	_selected_slot_idx = mini(_selected_slot_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_slot_list()
+	_rebuild_slot_detail()
+
+
+func _rebuild_slot_detail() -> void:
+	if _slot_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_slot_detail_box)
+
+	if _selected_slot_idx < 0 or _selected_slot_idx >= _equipment_slot_db.slots.size():
+		_is_rebuilding = false
+		return
+
+	var sl: EquipmentSlotData = _equipment_slot_db.slots[_selected_slot_idx]
+	if sl == null:
+		_is_rebuilding = false
+		return
+
+	var grid := _create_section_grid(_slot_detail_box, "装備スロット定義", 2)
+	_add_text_field(grid, "スロットID", sl, "slot_id", _refresh_slot_list)
+	_add_text_field(grid, "表示名", sl, "display_name", _refresh_slot_list)
+	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", sl, "description", "装備スロットの説明文を入力（Enterで改行）")
+
+	_is_rebuilding = false
+
+
+# ============================================================================
+# 状態異常DB 編集
+# ============================================================================
+
+func _refresh_status_list() -> void:
+	if _status_list == null:
+		return
+	_status_list.clear()
+	for st in _status_db.status_effects:
+		if st == null:
+			continue
+		var tag := "デバフ" if st.is_debuff else "バフ"
+		_status_list.add_item("[%s] %s (%s)" % [tag, st.display_name, st.status_id])
+
+	if _status_db.status_effects.is_empty():
+		_selected_status_idx = -1
+	else:
+		_selected_status_idx = clampi(_selected_status_idx, 0, _status_db.status_effects.size() - 1)
+		_status_list.select(_selected_status_idx)
+
+
+func _on_add_status() -> void:
+	var st := StatusEffectData.new()
+	var idx := _status_db.status_effects.size() + 1
+	st.status_id = "status_%d" % idx
+	st.display_name = "新規状態異常%d" % idx
+	st.stat_changes = StatModifierProfile.new()
+	var arr := _status_db.status_effects.duplicate()
+	arr.append(st)
+	_status_db.status_effects = arr
+	_selected_status_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_status_list()
+	_rebuild_status_detail()
+
+
+func _on_dup_status() -> void:
+	if _selected_status_idx < 0 or _selected_status_idx >= _status_db.status_effects.size():
+		return
+	var src: StatusEffectData = _status_db.status_effects[_selected_status_idx]
+	if src == null:
+		return
+	var copy: StatusEffectData = src.duplicate(true)
+	copy.status_id = src.status_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	if copy.stat_changes == null:
+		copy.stat_changes = StatModifierProfile.new()
+	var arr := _status_db.status_effects.duplicate()
+	arr.append(copy)
+	_status_db.status_effects = arr
+	_selected_status_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_status_list()
+	_rebuild_status_detail()
+
+
+func _on_del_status() -> void:
+	if _selected_status_idx < 0 or _selected_status_idx >= _status_db.status_effects.size():
+		return
+	var arr := _status_db.status_effects.duplicate()
+	arr.remove_at(_selected_status_idx)
+	_status_db.status_effects = arr
+	_selected_status_idx = mini(_selected_status_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_status_list()
+	_rebuild_status_detail()
+
+
+func _rebuild_status_detail() -> void:
+	_is_rebuilding = true
+	_clear_children(_status_basic_box)
+
+	if _selected_status_idx < 0 or _selected_status_idx >= _status_db.status_effects.size():
+		_status_profile_editor.bind_profile(null, _element_db, _status_db)
+		_is_rebuilding = false
+		return
+
+	var st: StatusEffectData = _status_db.status_effects[_selected_status_idx]
+	if st == null:
+		_status_profile_editor.bind_profile(null, _element_db, _status_db)
+		_is_rebuilding = false
+		return
+
+	if st.stat_changes == null:
+		st.stat_changes = StatModifierProfile.new()
+
+	var grid := _create_section_grid(_status_basic_box, "状態異常 基本設定・持続ターン", 2)
+	_add_text_field(grid, "状態異常ID", st, "status_id", _refresh_status_list)
+	_add_text_field(grid, "表示名", st, "display_name", _refresh_status_list)
+	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", st, "description", "状態異常の説明文を入力（Enterで改行）")
+	_add_bool_field(grid, "デバフ（不利な状態異常）として扱う", st, "is_debuff", _refresh_status_list)
+	_add_bool_field(grid, "非表示フラグ（一覧・耐性表示に非表示）", st, "is_hidden")
+	_add_int_field(grid, "効果優先度（高い順に計算・パッシブと統合）", st, "effect_priority", -9999, 9999)
+	_add_int_field(grid, "最低持続ターン", st, "min_duration", 1, 99)
+	_add_int_field(grid, "最大持続ターン", st, "max_duration", 1, 99)
+	_add_bool_field(grid, "永久持続（付与側で1以上指定時は有限持続）", st, "is_permanent")
+
+	var msg_grid := _create_section_grid(_status_basic_box, "文章設定（%1=対象名, %2=状態名）", 2)
+	_add_text_field_stacked(msg_grid, "発生時文章（味方）", st, "apply_message_ally", Callable(), "例: %1は%2になった！")
+	_add_text_field_stacked(msg_grid, "発生時文章（敵）", st, "apply_message_enemy", Callable(), "例: %1に%2を付与した！")
+	_add_text_field_stacked(msg_grid, "持続時文章（味方・敵共用）", st, "persist_message", Callable(), "例: %1は%2に苦しんでいる…")
+	_add_text_field_stacked(msg_grid, "解除時文章（味方）", st, "remove_message_ally", Callable(), "例: %1の%2が治った！")
+	_add_text_field_stacked(msg_grid, "解除時文章（敵）", st, "remove_message_enemy", Callable(), "例: %1の%2が解けた！")
+
+	var ko_grid := _create_section_grid(_status_basic_box, "即死状態・行動制限（優先度: 行動不能>自分>味方>敵味方>敵）", 2)
+	_add_enum_field(ko_grid, "即死状態", st, "instant_death_mode", INSTANT_DEATH_OPTIONS)
+	_add_enum_field(ko_grid, "行動制限", st, "action_restriction", ACTION_RESTRICTION_OPTIONS)
+	_add_float_field(ko_grid, "行動制限の発動確率 (0.0～1.0)", st, "action_restriction_chance", 0.0, 1.0, 0.05)
+
+	# 旧データ互換: refer_element_power_bonus が有効で power_bonus_element_ids が未設定なら移行表示
+	if st.power_bonus_element_ids.is_empty() and st.refer_element_power_bonus and not st.resist_element_ids.is_empty():
+		st.power_bonus_element_ids = st.resist_element_ids.duplicate()
+
+	var elem_res_link_grid := _create_section_grid(_status_basic_box, "状態耐性の属性耐性乗算（複数選択可）", 3)
+	_add_string_array_checkboxes(elem_res_link_grid, st, "resist_element_ids", _get_element_entries())
+	var elem_pow_link_grid := _create_section_grid(_status_basic_box, "状態付与率の属性威力増加率参照（複数選択可・属性耐性乗算とは独立設定可）", 3)
+	_add_string_array_checkboxes(elem_pow_link_grid, st, "power_bonus_element_ids", _get_element_entries())
+
+	_build_status_overlap_list_section(
+		_status_basic_box,
+		"重複時の変化・解除設定（複数設定可：この状態が付与中に指定状態がかかった時）",
+		st,
+		"overlap_rules",
+		"_rebuild_status_detail"
+	)
+
+	var rem_grid := _create_section_grid(_status_basic_box, "解除タイミング・解除率", 2)
+	_add_float_field(rem_grid, "物理ダメージで解除する確率", st, "remove_on_physical_damage_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "魔法ダメージで解除する確率", st, "remove_on_magic_damage_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "その他ダメージで解除する確率", st, "remove_on_other_damage_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "回避で解除する確率", st, "remove_on_evade_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "所持者の与ダメージ時解除率 (0.0～1.0)", st, "remove_on_deal_damage_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "ガードで解除率（ガード率軽減時・防御コマンド除外）", st, "remove_on_guard_chance", 0.0, 1.0, 0.05)
+	_add_bool_field(rem_grid, "移動時解除フラグ（マップ移動で解除）", st, "remove_on_map_move")
+	_add_bool_field(rem_grid, "戦闘終了時解除フラグ（戦闘終了で解除）", st, "remove_on_battle_end")
+	_add_bool_field(rem_grid, "戦闘不能で解除する", st, "remove_on_death")
+
+	var apply_opt_grid := _create_section_grid(_status_basic_box, "付与時オプション", 1)
+	_add_bool_field(apply_opt_grid, "付与時ATB初期化（付与された瞬間にATBゲージを0にリセット）", st, "reset_atb_on_apply")
+	_build_status_inflict_list_section(
+		_status_basic_box,
+		"同時付与状態（この状態が付与された際、同時に付与する別状態と持続ターン / 0=基本値）",
+		st,
+		"simultaneous_status_inflicts",
+		"_rebuild_status_detail"
+	)
+
+	var ar_grid := _create_section_grid(_status_basic_box, "戦闘不能時自動蘇生（発動時この状態を自動解除）", 2)
+	_add_bool_field(ar_grid, "戦闘不能時自動蘇生を有効にする", st, "auto_revive_enabled")
+	_add_int_field(ar_grid, "自動蘇生HP（固定値）", st, "auto_revive_hp_flat", 0, 99999)
+	_add_float_field(ar_grid, "自動蘇生HP（最大HP割合）", st, "auto_revive_hp_rate", 0.0, 1.0, 0.05)
+	_add_float_field(ar_grid, "自動蘇生HP（レベル倍率）", st, "auto_revive_hp_level_rate", 0.0, 100.0, 0.5)
+
+	_build_status_inflict_list_section(
+		_status_basic_box,
+		"状態解除時付与状態（手動解除時 / 0=基本値使用）",
+		st,
+		"on_manual_remove_status_inflicts",
+		"_rebuild_status_detail"
+	)
+
+	_build_status_inflict_list_section(
+		_status_basic_box,
+		"状態解除時付与状態（自動解除時 / 0=基本値使用）",
+		st,
+		"on_auto_remove_status_inflicts",
+		"_rebuild_status_detail"
+	)
+
+	_status_profile_editor.bind_profile(st.stat_changes, _element_db, _status_db)
+	_is_rebuilding = false
+
+
+# ============================================================================
+# 汎用条件DB 編集
+# ============================================================================
+
+func _refresh_condition_list() -> void:
+	if _condition_list == null:
+		return
+	_condition_list.clear()
+	for c in _condition_db.conditions:
+		if c == null:
+			continue
+		_condition_list.add_item("%s (%s)" % [c.display_name, c.condition_id])
+
+	if _condition_db.conditions.is_empty():
+		_selected_condition_idx = -1
+	else:
+		_selected_condition_idx = clampi(_selected_condition_idx, 0, _condition_db.conditions.size() - 1)
+		_condition_list.select(_selected_condition_idx)
+
+
+func _on_add_condition() -> void:
+	var c := ConditionData.new()
+	var idx := _condition_db.conditions.size() + 1
+	c.condition_id = "cond_%d" % idx
+	c.display_name = "新規汎用条件%d" % idx
+	var arr := _condition_db.conditions.duplicate()
+	arr.append(c)
+	_condition_db.conditions = arr
+	_selected_condition_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_condition_list()
+	_rebuild_condition_detail()
+
+
+func _on_dup_condition() -> void:
+	if _selected_condition_idx < 0 or _selected_condition_idx >= _condition_db.conditions.size():
+		return
+	var src: ConditionData = _condition_db.conditions[_selected_condition_idx]
+	if src == null:
+		return
+	var copy: ConditionData = src.duplicate(true)
+	copy.condition_id = src.condition_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	var arr := _condition_db.conditions.duplicate()
+	arr.append(copy)
+	_condition_db.conditions = arr
+	_selected_condition_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_condition_list()
+	_rebuild_condition_detail()
+
+
+func _on_del_condition() -> void:
+	if _selected_condition_idx < 0 or _selected_condition_idx >= _condition_db.conditions.size():
+		return
+	var arr := _condition_db.conditions.duplicate()
+	arr.remove_at(_selected_condition_idx)
+	_condition_db.conditions = arr
+	_selected_condition_idx = mini(_selected_condition_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_condition_list()
+	_rebuild_condition_detail()
+
+
+func _rebuild_condition_detail() -> void:
+	if _condition_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_condition_detail_box)
+
+	if _selected_condition_idx < 0 or _selected_condition_idx >= _condition_db.conditions.size():
+		_is_rebuilding = false
+		return
+
+	var c: ConditionData = _condition_db.conditions[_selected_condition_idx]
+	if c == null:
+		_is_rebuilding = false
+		return
+
+	var id_grid := _create_section_grid(_condition_detail_box, "汎用条件 基本情報", 2)
+	_add_text_field(id_grid, "条件ID", c, "condition_id", _refresh_condition_list)
+	_add_text_field(id_grid, "表示名", c, "display_name", _refresh_condition_list)
+
+	var tag_grid := _create_section_grid(_condition_detail_box, "汎用タグ判定（複数選択可・すべて成功で合致）", 2)
+	_add_string_array_checkboxes(tag_grid, c, "tag_condition_ids", _get_tag_condition_entries())
+
+	var lv_cmp_grid := _create_section_grid(_condition_detail_box, "レベル比較（指定値以上・指定値以下・指定値の倍数を同時設定可）", 3)
+	_add_toggle_int_field(lv_cmp_grid, "指定値以上", c, "level_min_enabled", "level_min_value", 1, 9999)
+	_add_toggle_int_field(lv_cmp_grid, "指定値以下", c, "level_max_enabled", "level_max_value", 1, 9999)
+	_add_toggle_int_field(lv_cmp_grid, "指定値の倍数", c, "level_multiple_enabled", "level_multiple_value", 1, 9999)
+
+	var turn_cmp_grid := _create_section_grid(_condition_detail_box, "現在ターン比較（指定値以上・指定値以下・指定値の倍数を同時設定可）", 3)
+	_add_toggle_int_field(turn_cmp_grid, "指定値以上", c, "turn_min_enabled", "turn_min_value", 1, 9999)
+	_add_toggle_int_field(turn_cmp_grid, "指定値以下", c, "turn_max_enabled", "turn_max_value", 1, 9999)
+	_add_toggle_int_field(turn_cmp_grid, "指定値の倍数", c, "turn_multiple_enabled", "turn_multiple_value", 1, 9999)
+
+	var res_cmp_grid := _create_section_grid(_condition_detail_box, "HP / MP / TP 比較（指定値以上・指定値以下を同時設定可）", 2)
+	_add_toggle_int_field(res_cmp_grid, "HP 指定値以上", c, "hp_min_enabled", "hp_min_value", 0, 9999999)
+	_add_toggle_int_field(res_cmp_grid, "HP 指定値以下", c, "hp_max_enabled", "hp_max_value", 0, 9999999)
+	_add_toggle_int_field(res_cmp_grid, "MP 指定値以上", c, "mp_min_enabled", "mp_min_value", 0, 999999)
+	_add_toggle_int_field(res_cmp_grid, "MP 指定値以下", c, "mp_max_enabled", "mp_max_value", 0, 999999)
+	_add_toggle_float_field(res_cmp_grid, "TP 指定値以上", c, "tp_min_enabled", "tp_min_value", 0.0, 9999.0, 0.1)
+	_add_toggle_float_field(res_cmp_grid, "TP 指定値以下", c, "tp_max_enabled", "tp_max_value", 0.0, 9999.0, 0.1)
+
+	var st_grid := _create_section_grid(_condition_detail_box, "状態異常（かかっているかどうか判定・複数選択可）", 3)
+	_add_string_array_checkboxes(st_grid, c, "required_status_ids", _get_status_entries())
+
+	var flag_grid := _create_section_grid(_condition_detail_box, "フラグ条件（フラグ名DB参照・複数選択可・すべてONで成立）", 3)
+	_add_string_array_checkboxes(flag_grid, c, "required_flag_ids", _get_flag_entries())
+
+	_is_rebuilding = false
+
+
+# ============================================================================
+# 汎用タグ判定DB 編集
+# ============================================================================
+
+func _refresh_tag_condition_list() -> void:
+	if _tag_condition_list == null:
+		return
+	_tag_condition_list.clear()
+	for tc in _tag_condition_db.tag_conditions:
+		if tc == null:
+			continue
+		_tag_condition_list.add_item("%s (%s)" % [tc.display_name, tc.tag_condition_id])
+
+	if _tag_condition_db.tag_conditions.is_empty():
+		_selected_tag_condition_idx = -1
+	else:
+		_selected_tag_condition_idx = clampi(_selected_tag_condition_idx, 0, _tag_condition_db.tag_conditions.size() - 1)
+		_tag_condition_list.select(_selected_tag_condition_idx)
+
+
+func _on_add_tag_condition() -> void:
+	var tc := TagConditionData.new()
+	var idx := _tag_condition_db.tag_conditions.size() + 1
+	tc.tag_condition_id = "tag_cond_%d" % idx
+	tc.display_name = "新規タグ判定%d" % idx
+	var arr := _tag_condition_db.tag_conditions.duplicate()
+	arr.append(tc)
+	_tag_condition_db.tag_conditions = arr
+	_selected_tag_condition_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_tag_condition_list()
+	_rebuild_tag_condition_detail()
+
+
+func _on_dup_tag_condition() -> void:
+	if _selected_tag_condition_idx < 0 or _selected_tag_condition_idx >= _tag_condition_db.tag_conditions.size():
+		return
+	var src: TagConditionData = _tag_condition_db.tag_conditions[_selected_tag_condition_idx]
+	if src == null:
+		return
+	var copy: TagConditionData = src.duplicate(true)
+	copy.tag_condition_id = src.tag_condition_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	var arr := _tag_condition_db.tag_conditions.duplicate()
+	arr.append(copy)
+	_tag_condition_db.tag_conditions = arr
+	_selected_tag_condition_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_tag_condition_list()
+	_rebuild_tag_condition_detail()
+
+
+func _on_del_tag_condition() -> void:
+	if _selected_tag_condition_idx < 0 or _selected_tag_condition_idx >= _tag_condition_db.tag_conditions.size():
+		return
+	var arr := _tag_condition_db.tag_conditions.duplicate()
+	arr.remove_at(_selected_tag_condition_idx)
+	_tag_condition_db.tag_conditions = arr
+	_selected_tag_condition_idx = mini(_selected_tag_condition_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_tag_condition_list()
+	_rebuild_tag_condition_detail()
+
+
+func _rebuild_tag_condition_detail() -> void:
+	if _tag_condition_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_tag_condition_detail_box)
+
+	if _selected_tag_condition_idx < 0 or _selected_tag_condition_idx >= _tag_condition_db.tag_conditions.size():
+		_is_rebuilding = false
+		return
+
+	var tc: TagConditionData = _tag_condition_db.tag_conditions[_selected_tag_condition_idx]
+	if tc == null:
+		_is_rebuilding = false
+		return
+
+	var id_grid := _create_section_grid(_tag_condition_detail_box, "汎用タグ判定 基本設定", 2)
+	_add_text_field(id_grid, "タグ判定ID", tc, "tag_condition_id", _refresh_tag_condition_list)
+	_add_text_field(id_grid, "表示名", tc, "display_name", _refresh_tag_condition_list)
+	_add_enum_field(id_grid, "タグ無しの初期判定値", tc, "default_value", TAG_DEFAULT_VAL_OPTIONS)
+
+	var tag_grid := _create_section_grid(_tag_condition_detail_box, "成功タグ・失敗タグ（コンマ区切りで複数設定可）", 1)
+	_add_tags_field(tag_grid, "成功タグ（合致ごとに +1）", tc, "success_tags")
+	_add_tags_field(tag_grid, "失敗タグ（合致ごとに -1）", tc, "fail_tags")
+
+	var tc_entries := _get_tag_condition_entries()
+	var chain_grid := _create_section_grid(_tag_condition_detail_box, "連続判定（成功時 / 失敗時の次判定）", 2)
+	_add_string_option_field(chain_grid, "判定成功時", tc, "on_success_next_id", tc_entries, "そこで判定をやめる")
+	_add_string_option_field(chain_grid, "判定失敗時", tc, "on_fail_next_id", tc_entries, "そこで判定をやめる")
+
+	var note := Label.new()
+	note.text = "※判定式: 初期判定値(0/1) + 成功タグ合致数 - 失敗タグ合致数 >= 1 で成功。\n※無限ループ防止のため、連続で100回判定した場合はエラーメッセージを出力してそこで判定を終了します。"
+	note.modulate = Color(0.65, 0.80, 0.95)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tag_condition_detail_box.add_child(note)
+
+	_is_rebuilding = false
+
+
+# ============================================================================
+# 属性DB 編集
+# ============================================================================
+
+func _refresh_element_list() -> void:
+	if _element_list == null:
+		return
+	_element_list.clear()
+	for elem in _element_db.elements:
+		if elem == null:
+			continue
+		_element_list.add_item("%s (%s)" % [elem.display_name, elem.element_id])
+
+	if _element_db.elements.is_empty():
+		_selected_element_idx = -1
+	else:
+		_selected_element_idx = clampi(_selected_element_idx, 0, _element_db.elements.size() - 1)
+		_element_list.select(_selected_element_idx)
+
+
+func _on_add_element() -> void:
+	var elem := ElementData.new()
+	var idx := _element_db.elements.size() + 1
+	elem.element_id = "element_%d" % idx
+	elem.display_name = "新規属性%d" % idx
+	var arr := _element_db.elements.duplicate()
+	arr.append(elem)
+	_element_db.elements = arr
+	_selected_element_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_element_list()
+	_rebuild_element_detail()
+
+
+func _on_del_element() -> void:
+	if _selected_element_idx < 0 or _selected_element_idx >= _element_db.elements.size():
+		return
+	var arr := _element_db.elements.duplicate()
+	arr.remove_at(_selected_element_idx)
+	_element_db.elements = arr
+	_selected_element_idx = mini(_selected_element_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_element_list()
+	_rebuild_element_detail()
+
+
+func _rebuild_element_detail() -> void:
+	_is_rebuilding = true
+	_clear_children(_element_detail_box)
+
+	if _selected_element_idx >= 0 and _selected_element_idx < _element_db.elements.size():
+		var elem: ElementData = _element_db.elements[_selected_element_idx]
+		if elem != null:
+			var grid := _create_section_grid(_element_detail_box, "属性定義", 2)
+			_add_text_field(grid, "属性ID", elem, "element_id", _refresh_element_list)
+			_add_text_field(grid, "表示名", elem, "display_name", _refresh_element_list)
+			_add_enum_field(grid, "属性タイプ", elem, "element_type", ELEMENT_TYPE_OPTIONS)
+			_add_bool_field(grid, "非表示フラグ（属性一覧・耐性表示から隠す）", elem, "is_hidden")
+
+	if _element_db != null:
+		var lim_grid := _create_section_grid(_element_detail_box, "属性耐性の上限・下限設定（全属性共通 / 0.5=半減, 1.0=無効, -0.5=弱点, 1.5=吸収）", 2)
+		_add_float_field(lim_grid, "装備・パッシブ合算時 最大耐性値（味方）", _element_db, "ally_equip_passive_max_resistance", -10.0, 10.0, 0.05)
+		_add_float_field(lim_grid, "装備・パッシブ合算時 最小耐性値（味方）", _element_db, "ally_equip_passive_min_resistance", -10.0, 10.0, 0.05)
+		_add_float_field(lim_grid, "装備・パッシブ合算時 最大耐性値（敵）", _element_db, "enemy_equip_passive_max_resistance", -10.0, 10.0, 0.05)
+		_add_float_field(lim_grid, "装備・パッシブ合算時 最小耐性値（敵）", _element_db, "enemy_equip_passive_min_resistance", -10.0, 10.0, 0.05)
+		_add_float_field(lim_grid, "最終耐性 最大耐性値（味方）", _element_db, "ally_final_max_resistance", -10.0, 10.0, 0.05)
+		_add_float_field(lim_grid, "最終耐性 最小耐性値（味方）", _element_db, "ally_final_min_resistance", -10.0, 10.0, 0.05)
+		_add_float_field(lim_grid, "最終耐性 最大耐性値（敵）", _element_db, "enemy_final_max_resistance", -10.0, 10.0, 0.05)
+		_add_float_field(lim_grid, "最終耐性 最小耐性値（敵）", _element_db, "enemy_final_min_resistance", -10.0, 10.0, 0.05)
+
+		var formula_note := Label.new()
+		formula_note.text = "※最終属性倍率 = (物理[最大値]の最弱倍率) × (魔法[最大値]の最弱倍率) × (その他[最大値]の最弱倍率) × (その他[乗算]の総積)\n※装備・パッシブ合算時、および最終計算後にそれぞれ上記の上限・下限でクランプされます。"
+		formula_note.modulate = Color(0.65, 0.85, 0.98)
+		formula_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_element_detail_box.add_child(formula_note)
+
+	_is_rebuilding = false
+
+
+# ============================================================================
+# システムDB 編集（ターン制 / ATB 制の切り替え）
+# ============================================================================
+# 敵グループDB 編集
+# ============================================================================
+
+func _refresh_troop_list() -> void:
+	if _troop_list == null:
+		return
+	_troop_list.clear()
+	if _enemy_troop_db == null:
+		return
+	for i in range(_enemy_troop_db.troops.size()):
+		var tr: EnemyTroopData = _enemy_troop_db.troops[i]
+		if tr == null:
+			continue
+		_troop_list.add_item("%02d: %s (%s / 敵%d体・上限%d)" % [i + 1, tr.display_name, tr.troop_id, tr.enemy_ids.size(), tr.max_enemy_count])
+	if _enemy_troop_db.troops.is_empty():
+		_selected_troop_idx = -1
+	else:
+		_selected_troop_idx = clampi(_selected_troop_idx, 0, _enemy_troop_db.troops.size() - 1)
+		_troop_list.select(_selected_troop_idx)
+
+
+func _on_add_troop() -> void:
+	if _enemy_troop_db == null:
+		return
+	var tr := EnemyTroopData.new()
+	var n := _enemy_troop_db.troops.size() + 1
+	tr.troop_id = "troop_%d" % n
+	tr.display_name = "敵グループ %d" % n
+	tr.max_enemy_count = 10
+	if _battler_db != null:
+		for b: BattlerData in _battler_db.battlers:
+			if b != null and not b.is_ally:
+				tr.enemy_ids = PackedStringArray([b.battler_id])
+				break
+	var arr := _enemy_troop_db.troops
+	arr.append(tr)
+	_enemy_troop_db.troops = arr
+	_selected_troop_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_troop_list()
+	_rebuild_troop_detail()
+
+
+func _on_dup_troop() -> void:
+	if _enemy_troop_db == null or _selected_troop_idx < 0 or _selected_troop_idx >= _enemy_troop_db.troops.size():
+		return
+	var src: EnemyTroopData = _enemy_troop_db.troops[_selected_troop_idx]
+	if src == null:
+		return
+	var copy: EnemyTroopData = src.duplicate(true) as EnemyTroopData
+	copy.troop_id = "%s_copy" % src.troop_id
+	copy.display_name = "%s (複製)" % src.display_name
+	var arr := _enemy_troop_db.troops
+	arr.insert(_selected_troop_idx + 1, copy)
+	_enemy_troop_db.troops = arr
+	_selected_troop_idx += 1
+	_mark_dirty()
+	_refresh_troop_list()
+	_rebuild_troop_detail()
+
+
+func _on_del_troop() -> void:
+	if _enemy_troop_db == null or _selected_troop_idx < 0 or _selected_troop_idx >= _enemy_troop_db.troops.size():
+		return
+	var arr := _enemy_troop_db.troops
+	arr.remove_at(_selected_troop_idx)
+	_enemy_troop_db.troops = arr
+	_selected_troop_idx = mini(_selected_troop_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_troop_list()
+	_rebuild_troop_detail()
+
+
+func _rebuild_troop_detail() -> void:
+	if _troop_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_troop_detail_box)
+
+	if _enemy_troop_db == null or _selected_troop_idx < 0 or _selected_troop_idx >= _enemy_troop_db.troops.size():
+		var hint := Label.new()
+		hint.text = "左の一覧から敵グループを選択するか、「追加」で新規作成してください。"
+		_troop_detail_box.add_child(hint)
+		_is_rebuilding = false
+		return
+
+	var tr: EnemyTroopData = _enemy_troop_db.troops[_selected_troop_idx]
+	var basic_grid := _create_section_grid(_troop_detail_box, "敵グループ基本設定 (enemy_troop_database.tres)", 2)
+	_add_text_field(basic_grid, "敵グループID", tr, "troop_id", _refresh_troop_list, "例: troop_goblin")
+	_add_text_field(basic_grid, "敵グループ名", tr, "display_name", _refresh_troop_list, "例: ゴブリン小隊")
+	_add_int_field(basic_grid, "敵キャラ最大出現数 (1〜10 / 仲間呼び上限)", tr, "max_enemy_count", 1, EnemyTroopData.MAX_TROOP_ENEMIES, func() -> void:
+		_refresh_troop_list()
+		_rebuild_troop_detail()
+	)
+	_add_float_field(basic_grid, "逃走成功率（基本逃走率: 1.0=100%）", tr, "escape_success_rate", 0.0, 1.0, 0.0001)
+	_add_bool_field(basic_grid, "敵レベルに影響するか（基本逃走率 × 味方平均Lv ÷ 敵平均Lv）", tr, "escape_affected_by_enemy_level")
+
+	var note := Label.new()
+	note.text = "※最初に登場する敵キャラは最大 %d 体まで設定可能です（同じ敵キャラを複数回追加することも可能です）。\n「敵キャラ最大出現数」は戦闘中に同時に出現できる上限数（後続の仲間呼び機能も含む）です。" % EnemyTroopData.MAX_TROOP_ENEMIES
+	note.modulate = Color(0.72, 0.86, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_troop_detail_box.add_child(note)
+
+	var list_hdr := Label.new()
+	list_hdr.text = "■ 初期出現敵キャラ一覧（現在 %d / %d 体）" % [tr.enemy_ids.size(), EnemyTroopData.MAX_TROOP_ENEMIES]
+	list_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_troop_detail_box.add_child(list_hdr)
+
+	var list_panel := PanelContainer.new()
+	list_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_troop_detail_box.add_child(list_panel)
+
+	var list_vb := VBoxContainer.new()
+	list_vb.add_theme_constant_override("separation", 6)
+	list_panel.add_child(list_vb)
+
+	# 敵バトラー候補一覧を構築
+	var enemy_choices: Array = []
+	if _battler_db != null:
+		for b: BattlerData in _battler_db.battlers:
+			if b != null and not b.is_ally:
+				enemy_choices.append({
+					"id": b.battler_id,
+					"label": "%s (%s / Lv.%d)" % [b.display_name, b.battler_id, b.level],
+				})
+
+	# 初期出現敵キャラ一覧の選択肢（通常敵 + ランダムグループ1〜3）
+	var slot_choices: Array = enemy_choices.duplicate(true)
+	for g_idx in range(1, 4):
+		slot_choices.append({
+			"id": EnemyTroopData.get_random_group_token(g_idx),
+			"label": EnemyTroopData.get_random_group_display_name(g_idx),
+		})
+
+	var cur_ids: PackedStringArray = tr.enemy_ids
+	if cur_ids.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "（敵キャラが設定されていません。下の「+ 敵キャラを追加」から追加してください）"
+		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
+		list_vb.add_child(empty_lbl)
+	else:
+		for i in range(cur_ids.size()):
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			list_vb.add_child(row)
+
+			var idx_lbl := Label.new()
+			var over_cap_mark := " [上限超過]" if (i + 1 > tr.max_enemy_count) else ""
+			idx_lbl.text = "敵%02d%s:" % [i + 1, over_cap_mark]
+			idx_lbl.custom_minimum_size = Vector2(96, 0)
+			if not over_cap_mark.is_empty():
+				idx_lbl.add_theme_color_override("font_color", Color(1.0, 0.65, 0.45))
+			row.add_child(idx_lbl)
+
+			var eopt := OptionButton.new()
+			_configure_wrapping_option_button(eopt, true)
+			var row_opts: Array = slot_choices.duplicate(true)
+			var cur_eid := str(cur_ids[i])
+			var found_idx := -1
+			for j in range(row_opts.size()):
+				if str(row_opts[j]["id"]) == cur_eid:
+					found_idx = j
+					break
+			if found_idx < 0:
+				row_opts.push_front({ "id": cur_eid, "label": "(未登録) %s" % cur_eid })
+				found_idx = 0
+			for j in range(row_opts.size()):
+				eopt.add_item(str(row_opts[j]["label"]), j)
+			eopt.select(found_idx)
+			var slot_idx := i
+			eopt.item_selected.connect(func(sel: int) -> void:
+				if _is_rebuilding or sel < 0 or sel >= row_opts.size():
+					return
+				var updated := tr.enemy_ids
+				if slot_idx >= 0 and slot_idx < updated.size():
+					updated[slot_idx] = str(row_opts[sel]["id"])
+					tr.enemy_ids = updated
+					_mark_dirty()
+					_refresh_troop_list()
+			)
+			row.add_child(eopt)
+
+			var spawn_lbl := Label.new()
+			spawn_lbl.text = "出現率:"
+			row.add_child(spawn_lbl)
+
+			var spawn_spin := SpinBox.new()
+			spawn_spin.min_value = 0.0
+			spawn_spin.max_value = 1.0
+			spawn_spin.step = 0.0001
+			spawn_spin.custom_minimum_size = Vector2(96, 0)
+			spawn_spin.value = tr.get_enemy_spawn_rate(slot_idx)
+			spawn_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				tr.set_enemy_spawn_rate(slot_idx, v)
+				_mark_dirty()
+			)
+			row.add_child(spawn_spin)
+
+			var up_btn := Button.new()
+			up_btn.text = "▲"
+			up_btn.disabled = (i <= 0)
+			up_btn.pressed.connect(func() -> void:
+				var updated := tr.enemy_ids
+				var rates := _get_padded_troop_spawn_rates(tr)
+				if slot_idx > 0 and slot_idx < updated.size():
+					var tmp := updated[slot_idx - 1]
+					updated[slot_idx - 1] = updated[slot_idx]
+					updated[slot_idx] = tmp
+					var rtmp := rates[slot_idx - 1]
+					rates[slot_idx - 1] = rates[slot_idx]
+					rates[slot_idx] = rtmp
+					tr.enemy_ids = updated
+					tr.enemy_spawn_rates = rates
+					_mark_dirty()
+					_rebuild_troop_detail()
+			)
+			row.add_child(up_btn)
+
+			var down_btn := Button.new()
+			down_btn.text = "▼"
+			down_btn.disabled = (i >= cur_ids.size() - 1)
+			down_btn.pressed.connect(func() -> void:
+				var updated := tr.enemy_ids
+				var rates := _get_padded_troop_spawn_rates(tr)
+				if slot_idx >= 0 and slot_idx + 1 < updated.size():
+					var tmp := updated[slot_idx + 1]
+					updated[slot_idx + 1] = updated[slot_idx]
+					updated[slot_idx] = tmp
+					var rtmp := rates[slot_idx + 1]
+					rates[slot_idx + 1] = rates[slot_idx]
+					rates[slot_idx] = rtmp
+					tr.enemy_ids = updated
+					tr.enemy_spawn_rates = rates
+					_mark_dirty()
+					_rebuild_troop_detail()
+			)
+			row.add_child(down_btn)
+
+			var dup_btn := Button.new()
+			dup_btn.text = "複製"
+			dup_btn.disabled = (cur_ids.size() >= EnemyTroopData.MAX_TROOP_ENEMIES)
+			dup_btn.pressed.connect(func() -> void:
+				var updated := tr.enemy_ids
+				var rates := _get_padded_troop_spawn_rates(tr)
+				if updated.size() < EnemyTroopData.MAX_TROOP_ENEMIES and slot_idx >= 0 and slot_idx < updated.size():
+					updated.push_back(updated[slot_idx])
+					rates.push_back(rates[slot_idx])
+					tr.enemy_ids = updated
+					tr.enemy_spawn_rates = rates
+					_mark_dirty()
+					_refresh_troop_list()
+					_rebuild_troop_detail()
+			)
+			row.add_child(dup_btn)
+
+			var del_btn := Button.new()
+			del_btn.text = "削除"
+			del_btn.pressed.connect(func() -> void:
+				var updated := tr.enemy_ids
+				var rates := _get_padded_troop_spawn_rates(tr)
+				if slot_idx >= 0 and slot_idx < updated.size():
+					updated.remove_at(slot_idx)
+					if slot_idx < rates.size():
+						rates.remove_at(slot_idx)
+					tr.enemy_ids = updated
+					tr.enemy_spawn_rates = rates
+					_mark_dirty()
+					_refresh_troop_list()
+					_rebuild_troop_detail()
+			)
+			row.add_child(del_btn)
+
+	# 敵追加行
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 8)
+	list_vb.add_child(add_row)
+
+	var add_opt := OptionButton.new()
+	_configure_wrapping_option_button(add_opt, true)
+	for i in range(slot_choices.size()):
+		add_opt.add_item(str(slot_choices[i]["label"]), i)
+	add_row.add_child(add_opt)
+
+	var add_btn := Button.new()
+	add_btn.text = "+ 敵キャラを追加 (%d/%d)" % [cur_ids.size(), EnemyTroopData.MAX_TROOP_ENEMIES]
+	add_btn.disabled = slot_choices.is_empty() or cur_ids.size() >= EnemyTroopData.MAX_TROOP_ENEMIES
+	add_btn.pressed.connect(func() -> void:
+		var sel := add_opt.get_selected_id()
+		if sel >= 0 and sel < slot_choices.size():
+			var updated := tr.enemy_ids
+			var rates := _get_padded_troop_spawn_rates(tr)
+			if updated.size() < EnemyTroopData.MAX_TROOP_ENEMIES:
+				updated.push_back(str(slot_choices[sel]["id"]))
+				rates.push_back(1.0)
+				tr.enemy_ids = updated
+				tr.enemy_spawn_rates = rates
+				_mark_dirty()
+				_refresh_troop_list()
+				_rebuild_troop_detail()
+	)
+	add_row.add_child(add_btn)
+
+	# ランダム敵指定（ランダムグループ1〜3）
+	for g_idx in range(1, 4):
+		_build_troop_random_group_section(tr, g_idx, "random_group_%d" % g_idx, enemy_choices)
+
+	_is_rebuilding = false
+
+
+func _build_troop_random_group_section(
+		tr: EnemyTroopData,
+		group_index: int,
+		prop_name: String,
+		enemy_choices: Array) -> void:
+	var hdr := Label.new()
+	hdr.text = "■ %s（重み付きランダム抽選リスト）" % EnemyTroopData.get_random_group_display_name(group_index)
+	hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_troop_detail_box.add_child(hdr)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_troop_detail_box.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
+
+	var entries: Array = tr.get(prop_name)
+	if entries.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "（候補が登録されていません。下の「+ 候補を追加」から敵キャラを追加してください）"
+		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
+		vb.add_child(empty_lbl)
+	else:
+		for i in range(entries.size()):
+			var entry := entries[i] as EnemyTroopRandomEntry
+			if entry == null:
+				continue
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			vb.add_child(row)
+
+			var idx_lbl := Label.new()
+			idx_lbl.text = "候補%02d:" % (i + 1)
+			idx_lbl.custom_minimum_size = Vector2(72, 0)
+			row.add_child(idx_lbl)
+
+			var eopt := OptionButton.new()
+			_configure_wrapping_option_button(eopt, true)
+			var row_opts: Array = enemy_choices.duplicate(true)
+			var cur_eid := entry.enemy_id
+			var found_idx := -1
+			for j in range(row_opts.size()):
+				if str(row_opts[j]["id"]) == cur_eid:
+					found_idx = j
+					break
+			if found_idx < 0:
+				row_opts.push_front({ "id": cur_eid, "label": "(未登録) %s" % cur_eid })
+				found_idx = 0
+			for j in range(row_opts.size()):
+				eopt.add_item(str(row_opts[j]["label"]), j)
+			eopt.select(found_idx)
+			eopt.item_selected.connect(func(sel: int) -> void:
+				if _is_rebuilding or sel < 0 or sel >= row_opts.size():
+					return
+				entry.enemy_id = str(row_opts[sel]["id"])
+				_mark_dirty()
+			)
+			row.add_child(eopt)
+
+			var w_lbl := Label.new()
+			w_lbl.text = "出現優先度:"
+			row.add_child(w_lbl)
+
+			var w_spin := SpinBox.new()
+			w_spin.min_value = 0.0
+			w_spin.max_value = 999999.0
+			w_spin.step = 0.01
+			w_spin.custom_minimum_size = Vector2(96, 0)
+			w_spin.value = entry.weight
+			w_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				entry.weight = v
+				_mark_dirty()
+			)
+			row.add_child(w_spin)
+
+			var slot_idx := i
+			var del_btn := Button.new()
+			del_btn.text = "削除"
+			del_btn.pressed.connect(func() -> void:
+				var updated: Array = tr.get(prop_name).duplicate()
+				if slot_idx >= 0 and slot_idx < updated.size():
+					updated.remove_at(slot_idx)
+					tr.set(prop_name, updated)
+					_mark_dirty()
+					_rebuild_troop_detail()
+			)
+			row.add_child(del_btn)
+
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 8)
+	vb.add_child(add_row)
+
+	var add_opt := OptionButton.new()
+	_configure_wrapping_option_button(add_opt, true)
+	for i in range(enemy_choices.size()):
+		add_opt.add_item(str(enemy_choices[i]["label"]), i)
+	add_row.add_child(add_opt)
+
+	var add_btn := Button.new()
+	add_btn.text = "+ 候補を追加"
+	add_btn.disabled = enemy_choices.is_empty()
+	add_btn.pressed.connect(func() -> void:
+		var sel := add_opt.get_selected_id()
+		if sel >= 0 and sel < enemy_choices.size():
+			var updated: Array = tr.get(prop_name).duplicate()
+			var new_entry := EnemyTroopRandomEntry.new()
+			new_entry.enemy_id = str(enemy_choices[sel]["id"])
+			new_entry.weight = 1.0
+			updated.push_back(new_entry)
+			tr.set(prop_name, updated)
+			_mark_dirty()
+			_rebuild_troop_detail()
+	)
+	add_row.add_child(add_btn)
+
+
+func _get_padded_troop_spawn_rates(tr: EnemyTroopData) -> PackedFloat64Array:
+	var rates := PackedFloat64Array()
+	if tr == null:
+		return rates
+	var existing: PackedFloat64Array = tr.enemy_spawn_rates
+	for i in range(tr.enemy_ids.size()):
+		rates.push_back(existing[i] if i < existing.size() else 1.0)
+	return rates
+
+
+# ============================================================================
+# フラグ名DB / 通常変数名DB / 小数点変数名DB / 文字列変数名DB 編集
+# ============================================================================
+
+func _refresh_named_db_list(db_obj: Object, list_ctrl: ItemList, cur_idx: int) -> int:
+	if list_ctrl == null:
+		return -1
+	list_ctrl.clear()
+	if db_obj == null:
+		return -1
+	var arr: Array = db_obj.get("entries")
+	for i in range(arr.size()):
+		var entry: NamedKeyData = arr[i] as NamedKeyData
+		if entry == null:
+			continue
+		list_ctrl.add_item("%02d: [%s] %s" % [i + 1, entry.key_id, entry.display_name])
+	if arr.is_empty():
+		return -1
+	var next_idx := clampi(cur_idx, 0, arr.size() - 1)
+	list_ctrl.select(next_idx)
+	return next_idx
+
+
+func _add_named_db_entry(db_obj: Object, prefix_name: String) -> int:
+	if db_obj == null:
+		return -1
+	var arr: Array = db_obj.get("entries")
+	var next_num := arr.size() + 1
+	var candidate_id := str(next_num)
+	while db_obj.has_method("has_key") and bool(db_obj.call("has_key", candidate_id)):
+		next_num += 1
+		candidate_id = str(next_num)
+	var item := NamedKeyData.new()
+	item.key_id = candidate_id
+	item.display_name = "%s %s" % [prefix_name, candidate_id]
+	item.description = ""
+	arr.append(item)
+	db_obj.set("entries", arr)
+	_mark_dirty()
+	return arr.size() - 1
+
+
+func _dup_named_db_entry(db_obj: Object, cur_idx: int) -> int:
+	if db_obj == null:
+		return -1
+	var arr: Array = db_obj.get("entries")
+	if cur_idx < 0 or cur_idx >= arr.size():
+		return cur_idx
+	var src: NamedKeyData = arr[cur_idx] as NamedKeyData
+	if src == null:
+		return cur_idx
+	var copy: NamedKeyData = src.duplicate(true) as NamedKeyData
+	copy.key_id = "%s_copy" % src.key_id
+	copy.display_name = "%s (複製)" % src.display_name
+	arr.insert(cur_idx + 1, copy)
+	db_obj.set("entries", arr)
+	_mark_dirty()
+	return cur_idx + 1
+
+
+func _del_named_db_entry(db_obj: Object, cur_idx: int) -> int:
+	if db_obj == null:
+		return -1
+	var arr: Array = db_obj.get("entries")
+	if cur_idx < 0 or cur_idx >= arr.size():
+		return cur_idx
+	arr.remove_at(cur_idx)
+	db_obj.set("entries", arr)
+	_mark_dirty()
+	return mini(cur_idx, arr.size() - 1)
+
+
+func _rebuild_named_db_detail(
+		detail_box: VBoxContainer,
+		db_obj: Object,
+		cur_idx: int,
+		section_title: String,
+		id_label: String,
+		name_label: String,
+		on_list_refresh: Callable) -> void:
+	if detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(detail_box)
+
+	if db_obj == null:
+		_is_rebuilding = false
+		return
+	var arr: Array = db_obj.get("entries")
+	if cur_idx < 0 or cur_idx >= arr.size():
+		var hint := Label.new()
+		hint.text = "左の一覧から項目を選択するか、「追加」で新規登録してください。"
+		detail_box.add_child(hint)
+		_is_rebuilding = false
+		return
+
+	var entry: NamedKeyData = arr[cur_idx] as NamedKeyData
+	var grid := _create_section_grid(detail_box, section_title, 1)
+	_add_text_field(grid, id_label, entry, "key_id", on_list_refresh, "例: 1 または boss_defeated")
+	_add_text_field(grid, name_label, entry, "display_name", on_list_refresh, "例: ボス撃破済み")
+	_add_text_field(grid, "メモ / 説明", entry, "description", Callable(), "用途メモ（任意）")
+
+	var note := Label.new()
+	note.text = "※ここで登録した項目は、イベントコマンドの操作対象・条件分岐の選択肢として直接参照されます。"
+	note.modulate = Color(0.72, 0.86, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_box.add_child(note)
+	_is_rebuilding = false
+
+
+func _refresh_flag_name_list() -> void:
+	_selected_flag_name_idx = _refresh_named_db_list(_flag_name_db, _flag_name_list, _selected_flag_name_idx)
+
+
+func _on_add_flag_name() -> void:
+	_selected_flag_name_idx = _add_named_db_entry(_flag_name_db, "フラグ")
+	_refresh_flag_name_list()
+	_rebuild_flag_name_detail()
+
+
+func _on_dup_flag_name() -> void:
+	_selected_flag_name_idx = _dup_named_db_entry(_flag_name_db, _selected_flag_name_idx)
+	_refresh_flag_name_list()
+	_rebuild_flag_name_detail()
+
+
+func _on_del_flag_name() -> void:
+	_selected_flag_name_idx = _del_named_db_entry(_flag_name_db, _selected_flag_name_idx)
+	_refresh_flag_name_list()
+	_rebuild_flag_name_detail()
+
+
+func _rebuild_flag_name_detail() -> void:
+	_rebuild_named_db_detail(_flag_name_detail_box, _flag_name_db, _selected_flag_name_idx, "フラグ名定義 (flag_name_database.tres)", "フラグID / 番号", "フラグ名", _refresh_flag_name_list)
+
+
+func _refresh_int_var_name_list() -> void:
+	_selected_int_var_name_idx = _refresh_named_db_list(_int_var_name_db, _int_var_name_list, _selected_int_var_name_idx)
+
+
+func _on_add_int_var_name() -> void:
+	_selected_int_var_name_idx = _add_named_db_entry(_int_var_name_db, "通常変数")
+	_refresh_int_var_name_list()
+	_rebuild_int_var_name_detail()
+
+
+func _on_dup_int_var_name() -> void:
+	_selected_int_var_name_idx = _dup_named_db_entry(_int_var_name_db, _selected_int_var_name_idx)
+	_refresh_int_var_name_list()
+	_rebuild_int_var_name_detail()
+
+
+func _on_del_int_var_name() -> void:
+	_selected_int_var_name_idx = _del_named_db_entry(_int_var_name_db, _selected_int_var_name_idx)
+	_refresh_int_var_name_list()
+	_rebuild_int_var_name_detail()
+
+
+func _rebuild_int_var_name_detail() -> void:
+	_rebuild_named_db_detail(_int_var_name_detail_box, _int_var_name_db, _selected_int_var_name_idx, "通常変数名定義 (int_var_name_database.tres)", "通常変数ID / 番号", "通常変数名", _refresh_int_var_name_list)
+
+
+func _refresh_float_var_name_list() -> void:
+	_selected_float_var_name_idx = _refresh_named_db_list(_float_var_name_db, _float_var_name_list, _selected_float_var_name_idx)
+
+
+func _on_add_float_var_name() -> void:
+	_selected_float_var_name_idx = _add_named_db_entry(_float_var_name_db, "小数点変数")
+	_refresh_float_var_name_list()
+	_rebuild_float_var_name_detail()
+
+
+func _on_dup_float_var_name() -> void:
+	_selected_float_var_name_idx = _dup_named_db_entry(_float_var_name_db, _selected_float_var_name_idx)
+	_refresh_float_var_name_list()
+	_rebuild_float_var_name_detail()
+
+
+func _on_del_float_var_name() -> void:
+	_selected_float_var_name_idx = _del_named_db_entry(_float_var_name_db, _selected_float_var_name_idx)
+	_refresh_float_var_name_list()
+	_rebuild_float_var_name_detail()
+
+
+func _rebuild_float_var_name_detail() -> void:
+	_rebuild_named_db_detail(_float_var_name_detail_box, _float_var_name_db, _selected_float_var_name_idx, "小数点変数名定義 (float_var_name_database.tres)", "小数点変数ID / 番号", "小数点変数名", _refresh_float_var_name_list)
+
+
+func _refresh_string_var_name_list() -> void:
+	_selected_string_var_name_idx = _refresh_named_db_list(_string_var_name_db, _string_var_name_list, _selected_string_var_name_idx)
+
+
+func _on_add_string_var_name() -> void:
+	_selected_string_var_name_idx = _add_named_db_entry(_string_var_name_db, "文字列変数")
+	_refresh_string_var_name_list()
+	_rebuild_string_var_name_detail()
+
+
+func _on_dup_string_var_name() -> void:
+	_selected_string_var_name_idx = _dup_named_db_entry(_string_var_name_db, _selected_string_var_name_idx)
+	_refresh_string_var_name_list()
+	_rebuild_string_var_name_detail()
+
+
+func _on_del_string_var_name() -> void:
+	_selected_string_var_name_idx = _del_named_db_entry(_string_var_name_db, _selected_string_var_name_idx)
+	_refresh_string_var_name_list()
+	_rebuild_string_var_name_detail()
+
+
+func _rebuild_string_var_name_detail() -> void:
+	_rebuild_named_db_detail(_string_var_name_detail_box, _string_var_name_db, _selected_string_var_name_idx, "文字列変数名定義 (string_var_name_database.tres)", "文字列変数ID / 番号", "文字列変数名", _refresh_string_var_name_list)
+
+
+# ============================================================================
+# システムDB 編集
+# ============================================================================
+
+func _rebuild_system_detail() -> void:
+	if _system_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_system_detail_box)
+
+	var info_grid := _create_section_grid(_system_detail_box, "ゲーム基本設定 (resources/defaultgame/data/database/game_system_database.tres)", 1)
+	_add_text_field(info_grid, "ゲーム名", _system_db, "game_name", Callable(), "例: オリジナルRPG")
+
+	var grid := _create_section_grid(_system_detail_box, "戦闘システム設定 (resources/defaultgame/data/database/game_system_database.tres)", 2)
+	_add_enum_field(grid, "戦闘進行方式（ターン制 / ATB制）", _system_db, "battle_mode", BATTLE_MODE_OPTIONS)
+	_add_float_field(grid, "ATB ゲージ速度倍率", _system_db, "atb_speed_scale", 0.1, 10.0, 0.1)
+	_add_float_field(grid, "ガード率発動時ダメージ軽減率（0.5=半減, 1.0=無効）", _system_db, "guard_damage_reduction_rate", 0.0, 1.0, 0.05)
+
+	var party_grid := _create_section_grid(_system_detail_box, "パーティ・アイテム・ゲーム開始時イベント設定", 1)
+	_add_int_field(party_grid, "パーティメンバー最大数 (1〜10人)", _system_db, "max_party_members", 1, 10)
+	_add_int_field(party_grid, "最大所持数（アイテム・装備の既定上限）", _system_db, "max_possession_count", 1, 999999)
+
+	var start_cmds: Array = _system_db.game_start_event_commands
+	var startup_row := HBoxContainer.new()
+	startup_row.add_theme_constant_override("separation", 10)
+	party_grid.add_child(startup_row)
+
+	var startup_lbl := Label.new()
+	startup_lbl.text = "ゲーム開始時に自動実行されるイベント（現在 %d 件）" % start_cmds.size()
+	startup_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	startup_row.add_child(startup_lbl)
+
+	var edit_startup_btn := Button.new()
+	edit_startup_btn.text = "ゲーム開始時イベントを編集..."
+	edit_startup_btn.custom_minimum_size = Vector2(220, 36)
+	edit_startup_btn.pressed.connect(func() -> void:
+		if _startup_event_editor == null or _system_db == null:
+			return
+		_startup_editing_cmds = _system_db.game_start_event_commands
+		_startup_event_editor.open_for_command_list(
+			"ゲーム開始時自動実行イベント",
+			_startup_editing_cmds,
+			true,
+			{
+				"battler_db": _battler_db,
+				"skill_db": _skill_db,
+				"equipment_db": _equipment_db,
+				"status_db": _status_db,
+				"enemy_troop_db": _enemy_troop_db,
+				"flag_name_db": _flag_name_db,
+				"int_var_name_db": _int_var_name_db,
+				"float_var_name_db": _float_var_name_db,
+				"string_var_name_db": _string_var_name_db,
+				"staff_roll_db": _staff_roll_db,
+				"bgm_db": _bgm_db,
+				"bgs_db": _bgs_db,
+				"me_db": _me_db,
+				"se_db": _se_db,
+			}
+		)
+	)
+	startup_row.add_child(edit_startup_btn)
+
+	if not start_cmds.is_empty():
+		var preview_lines := PackedStringArray()
+		var ctx := {
+			"battler_db": _battler_db,
+			"skill_db": _skill_db,
+			"equipment_db": _equipment_db,
+			"status_db": _status_db,
+			"enemy_troop_db": _enemy_troop_db,
+			"flag_name_db": _flag_name_db,
+			"int_var_name_db": _int_var_name_db,
+			"float_var_name_db": _float_var_name_db,
+			"string_var_name_db": _string_var_name_db,
+			"staff_roll_db": _staff_roll_db,
+			"bgm_db": _bgm_db,
+			"bgs_db": _bgs_db,
+			"me_db": _me_db,
+			"se_db": _se_db,
+		}
+		var max_preview := mini(start_cmds.size(), 6)
+		for i in range(max_preview):
+			if typeof(start_cmds[i]) == TYPE_DICTIONARY:
+				preview_lines.push_back("  %02d: %s" % [i + 1, MapEventCommand.format_summary(start_cmds[i], ctx)])
+		if start_cmds.size() > max_preview:
+			preview_lines.push_back("  ...他 %d 件" % (start_cmds.size() - max_preview))
+		var preview_lbl := Label.new()
+		preview_lbl.text = "\n".join(preview_lines)
+		preview_lbl.modulate = Color(0.82, 0.90, 1.0)
+		preview_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		party_grid.add_child(preview_lbl)
+
+	var startup_note := Label.new()
+	startup_note.text = "※ゲーム開始時（ニューゲーム）はパーティメンバー0人で開始されます。初期パーティの加入等はゲーム開始時イベントで設定してください。\n※ゲーム開始時イベントにセルフフラグ・セルフ通常変数を挿入しても何も実行されません。"
+	startup_note.modulate = Color(0.75, 0.88, 0.98)
+	startup_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	party_grid.add_child(startup_note)
+
+	var audio_grid := _create_section_grid(_system_detail_box, "システムオーディオ設定 (BGM / ME)", 2)
+	var bgm_opts := _collect_audio_options_for_system(DatabaseStorage.AUDIO_CATEGORY_BGM)
+	var me_opts := _collect_audio_options_for_system(DatabaseStorage.AUDIO_CATEGORY_ME)
+	_add_string_option_field(audio_grid, "タイトルBGM", _system_db, "title_bgm_id", bgm_opts, "(なし)")
+	_add_string_option_field(audio_grid, "戦闘BGM（デフォルト時）", _system_db, "battle_bgm_id", bgm_opts, "(なし)")
+	_add_string_option_field(audio_grid, "勝利ME（デフォルト時）", _system_db, "victory_me_id", me_opts, "(なし)")
+	_add_string_option_field(audio_grid, "勝利BGM（デフォルト時）", _system_db, "victory_bgm_id", bgm_opts, "(なし)")
+	_add_string_option_field(audio_grid, "ゲームオーバーME", _system_db, "gameover_me_id", me_opts, "(なし)")
+	_add_string_option_field(audio_grid, "ゲームオーバーBGM", _system_db, "gameover_bgm_id", bgm_opts, "(なし)")
+
+	_build_system_initial_position_section()
+
+	var note := Label.new()
+	note.text = "※ATB制ではコマンド入力中、ATBゲージの増加は自動的に停止します。保存後に「スタート（戦闘）」または「保存して戦闘テスト」で反映されます。"
+	note.modulate = Color(0.65, 0.80, 0.95)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_system_detail_box.add_child(note)
+
+	_is_rebuilding = false
+
+
+func _build_system_initial_position_section() -> void:
+	if _system_detail_box == null or _system_db == null:
+		return
+	var init_pos_grid := _create_section_grid(_system_detail_box, "プレイヤー初期位置設定（ニューゲーム・マップテスト開始地点）", 1)
+	var map_entries := DatabaseStorage.list_map_entries()
+	var cur_start_map := _system_db.start_map_id.strip_edges()
+	var cur_start_x := int(_system_db.start_pos_x)
+	var cur_start_y := int(_system_db.start_pos_y)
+
+	var pos_summary_lbl := Label.new()
+	if cur_start_map.is_empty() or cur_start_x < 0 or cur_start_y < 0:
+		var def_mid := DatabaseStorage.get_default_start_map_id()
+		var def_mdata := DatabaseStorage.load_map_by_id(def_mid, true)
+		var def_pos := def_mdata.player_start_pos if def_mdata != null else Vector2i.ZERO
+		pos_summary_lbl.text = "現在設定: 未設定（既定マップ %s / 座標 (%d, %d) を使用）" % [def_mid, def_pos.x, def_pos.y]
+	else:
+		var m_title := cur_start_map
+		for me: Dictionary in map_entries:
+			if str(me.get("map_id", "")) == cur_start_map:
+				m_title = "%s [%s]" % [str(me.get("map_name", cur_start_map)), cur_start_map]
+				break
+		pos_summary_lbl.text = "現在設定: %s / 座標 (%d, %d)" % [m_title, cur_start_x, cur_start_y]
+	pos_summary_lbl.modulate = Color(0.86, 0.94, 1.0)
+	init_pos_grid.add_child(pos_summary_lbl)
+
+	var pos_ctrl_row := HBoxContainer.new()
+	pos_ctrl_row.add_theme_constant_override("separation", 8)
+	init_pos_grid.add_child(pos_ctrl_row)
+
+	var map_lbl := Label.new()
+	map_lbl.text = "初期マップ:"
+	pos_ctrl_row.add_child(map_lbl)
+
+	var map_opt := OptionButton.new()
+	_configure_wrapping_option_button(map_opt, true)
+	map_opt.add_item("(未設定：既定マップを使用)", 0)
+	var sel_map_idx := 0
+	for i in range(map_entries.size()):
+		var me: Dictionary = map_entries[i]
+		var mid := str(me.get("map_id", ""))
+		var mname := str(me.get("map_name", mid))
+		map_opt.add_item("%s [%s]" % [mname, mid], i + 1)
+		if mid == cur_start_map:
+			sel_map_idx = i + 1
+	map_opt.select(sel_map_idx)
+	map_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		if idx <= 0:
+			_system_db.start_map_id = ""
+			_system_db.start_pos_x = -1
+			_system_db.start_pos_y = -1
+		else:
+			var chosen_id := str(map_entries[idx - 1].get("map_id", ""))
+			_system_db.start_map_id = chosen_id
+			var m_loaded := DatabaseStorage.load_map_by_id(chosen_id, true)
+			if _system_db.start_pos_x < 0 or _system_db.start_pos_y < 0:
+				var p := m_loaded.player_start_pos if m_loaded != null else Vector2i.ZERO
+				_system_db.start_pos_x = p.x
+				_system_db.start_pos_y = p.y
+		_mark_dirty()
+		call_deferred("_rebuild_system_detail")
+	)
+	pos_ctrl_row.add_child(map_opt)
+
+	var x_lbl := Label.new()
+	x_lbl.text = "X:"
+	pos_ctrl_row.add_child(x_lbl)
+	var x_spin := SpinBox.new()
+	x_spin.min_value = 0
+	x_spin.max_value = 999
+	x_spin.value = maxi(0, cur_start_x)
+	x_spin.editable = not cur_start_map.is_empty()
+	x_spin.value_changed.connect(func(val: float) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		_system_db.start_pos_x = int(val)
+		if _system_db.start_pos_y < 0:
+			_system_db.start_pos_y = 0
+		_mark_dirty()
+	)
+	pos_ctrl_row.add_child(x_spin)
+
+	var y_lbl := Label.new()
+	y_lbl.text = "Y:"
+	pos_ctrl_row.add_child(y_lbl)
+	var y_spin := SpinBox.new()
+	y_spin.min_value = 0
+	y_spin.max_value = 999
+	y_spin.value = maxi(0, cur_start_y)
+	y_spin.editable = not cur_start_map.is_empty()
+	y_spin.value_changed.connect(func(val: float) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		_system_db.start_pos_y = int(val)
+		if _system_db.start_pos_x < 0:
+			_system_db.start_pos_x = 0
+		_mark_dirty()
+	)
+	pos_ctrl_row.add_child(y_spin)
+
+	var pos_btn_row := HBoxContainer.new()
+	pos_btn_row.add_theme_constant_override("separation", 8)
+	init_pos_grid.add_child(pos_btn_row)
+
+	var pick_map_btn := Button.new()
+	pick_map_btn.text = "マップを見ながら指定..."
+	pick_map_btn.custom_minimum_size = Vector2(210, 34)
+	pick_map_btn.pressed.connect(func() -> void:
+		if _system_pos_picker == null or _system_db == null:
+			return
+		var init_mid := _system_db.start_map_id.strip_edges()
+		if init_mid.is_empty():
+			init_mid = DatabaseStorage.get_default_start_map_id()
+		var init_pos := Vector2i(_system_db.start_pos_x, _system_db.start_pos_y)
+		if init_pos.x < 0 or init_pos.y < 0:
+			var m_loaded := DatabaseStorage.load_map_by_id(init_mid, true)
+			init_pos = m_loaded.player_start_pos if m_loaded != null else Vector2i.ZERO
+		_system_pos_picker.open_picker(
+			init_mid,
+			init_pos,
+			func(picked_map_id: String, picked_pos: Vector2i) -> void:
+				if _system_db == null:
+					return
+				_system_db.start_map_id = picked_map_id
+				_system_db.start_pos_x = picked_pos.x
+				_system_db.start_pos_y = picked_pos.y
+				_mark_dirty()
+				_rebuild_system_detail(),
+			{
+				"dialog_title": "プレイヤー初期位置をマップから指定",
+				"map_label": "初期マップ:",
+				"allow_same_map_option": false,
+				"tileset_db": _tileset_db,
+			}
+		)
+	)
+	pos_btn_row.add_child(pick_map_btn)
+
+	var reset_pos_btn := Button.new()
+	reset_pos_btn.text = "未設定に戻す"
+	reset_pos_btn.disabled = cur_start_map.is_empty() and cur_start_x < 0 and cur_start_y < 0
+	reset_pos_btn.pressed.connect(func() -> void:
+		if _system_db == null:
+			return
+		_system_db.start_map_id = ""
+		_system_db.start_pos_x = -1
+		_system_db.start_pos_y = -1
+		_mark_dirty()
+		_rebuild_system_detail()
+	)
+	pos_btn_row.add_child(reset_pos_btn)
+
+
+# ============================================================================
+# 共通フォーム生成ヘルパー
+# ============================================================================
+
+func _configure_wrapping_item_list(list: ItemList) -> void:
+	if list == null:
+		return
+	list.icon_mode = ItemList.ICON_MODE_TOP
+	list.max_text_lines = 4
+	list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	list.fixed_column_width = 216
+	list.resized.connect(func() -> void:
+		var target_w := maxi(140, int(list.size.x) - 24)
+		if list.fixed_column_width != target_w:
+			list.fixed_column_width = target_w
+	)
+
+
+func _configure_wrapping_label(lbl: Label, expand: bool = true) -> void:
+	if lbl == null:
+		return
+	if expand:
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.clip_text = false
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _configure_wrapping_checkbox(cb: CheckBox, expand: bool = true) -> void:
+	if cb == null:
+		return
+	if expand:
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb.clip_text = false
+	cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _configure_wrapping_option_button(opt: OptionButton, expand: bool = true) -> void:
+	if opt == null:
+		return
+	if expand:
+		opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item = false
+	opt.clip_text = false
+	opt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _clear_children(node: Node) -> void:
+	for child in node.get_children():
+		child.queue_free()
+
+
+func _create_section_grid(parent: VBoxContainer, title: String, columns: int) -> GridContainer:
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	parent.add_child(header)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 6)
+	panel.add_child(grid)
+	return grid
+
+
+func _add_text_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		on_changed: Callable = Callable(),
+		placeholder: String = "") -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.custom_minimum_size = Vector2(120, 0)
+	_configure_wrapping_label(lbl, false)
+	row.add_child(lbl)
+
+	var edit := LineEdit.new()
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.text = str(target.get(prop_name))
+	if not placeholder.is_empty():
+		edit.placeholder_text = placeholder
+	edit.text_changed.connect(func(new_text: String) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, new_text)
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	row.add_child(edit)
+
+
+func _add_int_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		min_val: int,
+		max_val: int,
+		on_changed: Callable = Callable()) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	row.add_child(lbl)
+
+	var spin := SpinBox.new()
+	spin.min_value = min_val
+	spin.max_value = max_val
+	spin.step = 1
+	spin.rounded = true
+	spin.custom_minimum_size = Vector2(96, 0)
+	spin.value = int(target.get(prop_name))
+	spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, int(round(v)))
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	row.add_child(spin)
+
+
+func _add_float_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		min_val: float,
+		max_val: float,
+		step_val: float,
+		on_changed: Callable = Callable()) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	row.add_child(lbl)
+
+	var spin := SpinBox.new()
+	spin.min_value = min_val
+	spin.max_value = max_val
+	spin.step = step_val
+	spin.custom_minimum_size = Vector2(96, 0)
+	spin.value = float(target.get(prop_name))
+	spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, v)
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	row.add_child(spin)
+
+
+func _add_bool_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		on_changed: Callable = Callable()) -> void:
+	var cb := CheckBox.new()
+	cb.text = label_text
+	_configure_wrapping_checkbox(cb)
+	cb.button_pressed = bool(target.get(prop_name))
+	cb.toggled.connect(func(pressed: bool) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, pressed)
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	parent_grid.add_child(cb)
+
+
+func _add_toggle_int_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		enabled_prop: String,
+		value_prop: String,
+		min_val: int,
+		max_val: int) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 6)
+	parent_grid.add_child(row)
+
+	var cb := CheckBox.new()
+	cb.text = label_text
+	_configure_wrapping_checkbox(cb)
+	cb.button_pressed = bool(target.get(enabled_prop))
+	row.add_child(cb)
+
+	var spin := SpinBox.new()
+	spin.min_value = min_val
+	spin.max_value = max_val
+	spin.step = 1
+	spin.rounded = true
+	spin.custom_minimum_size = Vector2(96, 0)
+	spin.value = int(target.get(value_prop))
+	spin.editable = cb.button_pressed
+	spin.modulate = Color(1.0, 1.0, 1.0, 1.0) if cb.button_pressed else Color(0.65, 0.65, 0.65, 0.75)
+	row.add_child(spin)
+
+	cb.toggled.connect(func(pressed: bool) -> void:
+		spin.editable = pressed
+		spin.modulate = Color(1.0, 1.0, 1.0, 1.0) if pressed else Color(0.65, 0.65, 0.65, 0.75)
+		if _is_rebuilding:
+			return
+		target.set(enabled_prop, pressed)
+		_mark_dirty()
+	)
+	spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		target.set(value_prop, int(round(v)))
+		_mark_dirty()
+	)
+
+
+func _add_toggle_float_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		enabled_prop: String,
+		value_prop: String,
+		min_val: float,
+		max_val: float,
+		step_val: float) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 6)
+	parent_grid.add_child(row)
+
+	var cb := CheckBox.new()
+	cb.text = label_text
+	_configure_wrapping_checkbox(cb)
+	cb.button_pressed = bool(target.get(enabled_prop))
+	row.add_child(cb)
+
+	var spin := SpinBox.new()
+	spin.min_value = min_val
+	spin.max_value = max_val
+	spin.step = step_val
+	spin.custom_minimum_size = Vector2(96, 0)
+	spin.value = float(target.get(value_prop))
+	spin.editable = cb.button_pressed
+	spin.modulate = Color(1.0, 1.0, 1.0, 1.0) if cb.button_pressed else Color(0.65, 0.65, 0.65, 0.75)
+	row.add_child(spin)
+
+	cb.toggled.connect(func(pressed: bool) -> void:
+		spin.editable = pressed
+		spin.modulate = Color(1.0, 1.0, 1.0, 1.0) if pressed else Color(0.65, 0.65, 0.65, 0.75)
+		if _is_rebuilding:
+			return
+		target.set(enabled_prop, pressed)
+		_mark_dirty()
+	)
+	spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		target.set(value_prop, v)
+		_mark_dirty()
+	)
+
+
+func _build_status_overlap_list_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "重複設定を追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := StatusOverlapEntry.new()
+		var st_entries := _get_status_entries()
+		if not st_entries.is_empty():
+			entry.trigger_status_id = st_entries[0]["id"]
+		entry.result_status_id = ""
+		var arr: Array = target.get(prop_name).duplicate()
+		arr.append(entry)
+		target.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	header_row.add_child(add_btn)
+
+	var note := Label.new()
+	note.text = "  ※ 重複する状態がかかった時、元の状態と重複する状態は付与されず、変化先状態へ変化（なしの場合は元の状態を解除）します。"
+	note.modulate = Color(0.72, 0.84, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(note)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	var status_entries := _get_status_entries()
+	for i in range(entries.size()):
+		var entry: StatusOverlapEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		vbox.add_child(row)
+
+		var trig_lbl := Label.new()
+		trig_lbl.text = "重複する状態:"
+		row.add_child(trig_lbl)
+
+		var trig_opt := OptionButton.new()
+		_configure_wrapping_option_button(trig_opt, true)
+		var trig_ids := PackedStringArray()
+		var trig_sel := 0
+		for j in range(status_entries.size()):
+			var sid: String = status_entries[j]["id"]
+			trig_ids.push_back(sid)
+			trig_opt.add_item("%s (%s)" % [status_entries[j]["name"], sid], j)
+			if sid == entry.trigger_status_id:
+				trig_sel = j
+		if not trig_ids.is_empty():
+			trig_opt.select(trig_sel)
+		trig_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			if sel_idx >= 0 and sel_idx < trig_ids.size():
+				entry.trigger_status_id = trig_ids[sel_idx]
+				_mark_dirty()
+		)
+		row.add_child(trig_opt)
+
+		var arrow_lbl := Label.new()
+		arrow_lbl.text = "→ 変化先:"
+		row.add_child(arrow_lbl)
+
+		var res_opt := OptionButton.new()
+		_configure_wrapping_option_button(res_opt, true)
+		var res_ids := PackedStringArray([""])
+		res_opt.add_item("なし（元状態を解除のみ）", 0)
+		var res_sel := 0
+		for j in range(status_entries.size()):
+			var sid: String = status_entries[j]["id"]
+			res_ids.push_back(sid)
+			res_opt.add_item("%s (%s)" % [status_entries[j]["name"], sid], j + 1)
+			if sid == entry.result_status_id:
+				res_sel = j + 1
+		res_opt.select(res_sel)
+		res_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			if sel_idx >= 0 and sel_idx < res_ids.size():
+				entry.result_status_id = res_ids[sel_idx]
+				_mark_dirty()
+		)
+		row.add_child(res_opt)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var row_idx := i
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if row_idx >= 0 and row_idx < arr.size():
+				arr.remove_at(row_idx)
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row.add_child(del_btn)
+
+
+func _add_tags_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String) -> void:
+	# 1行目に項目名、2行目に入力欄の2段表示
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 3)
+	parent_grid.add_child(box)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	box.add_child(lbl)
+
+	var edit := LineEdit.new()
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var current_tags: PackedStringArray = target.get(prop_name)
+	edit.text = ", ".join(current_tags)
+	edit.placeholder_text = "例: physical, magic, sword"
+	edit.text_changed.connect(func(new_text: String) -> void:
+		if _is_rebuilding:
+			return
+		var parsed := PackedStringArray()
+		for raw in new_text.split(",", false):
+			var trimmed := raw.strip_edges()
+			if not trimmed.is_empty() and not parsed.has(trimmed):
+				parsed.push_back(trimmed)
+		target.set(prop_name, parsed)
+		_mark_dirty()
+	)
+	box.add_child(edit)
+
+
+func _add_enum_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		options: Array,
+		on_changed: Callable = Callable()) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	row.add_child(lbl)
+
+	var opt := OptionButton.new()
+	opt.custom_minimum_size = Vector2(180, 0)
+	_configure_wrapping_option_button(opt, false)
+	var current_id := int(target.get(prop_name))
+	var selected_index := 0
+	for i in range(options.size()):
+		opt.add_item(options[i]["label"], options[i]["id"])
+		if options[i]["id"] == current_id:
+			selected_index = i
+	opt.select(selected_index)
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, opt.get_item_id(idx))
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	row.add_child(opt)
+
+
+func _add_dictionary_rate_fields(
+		parent_grid: GridContainer,
+		target: Object,
+		prop_name: String,
+		entries: Array,
+		min_val: float,
+		max_val: float) -> void:
+	var current_dict: Dictionary = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（対象データベースに項目がありません）"
+		parent_grid.add_child(empty)
+		return
+
+	for item in entries:
+		var key: String = item["id"]
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		parent_grid.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = "%s (%s)" % [item["name"], key]
+		_configure_wrapping_label(lbl)
+		row.add_child(lbl)
+
+		var spin := SpinBox.new()
+		spin.min_value = min_val
+		spin.max_value = max_val
+		spin.step = 0.05
+		spin.custom_minimum_size = Vector2(110, 0)
+		spin.value = float(current_dict.get(key, 0.0))
+		spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			var dict: Dictionary = target.get(prop_name).duplicate()
+			if is_zero_approx(v):
+				dict.erase(key)
+			else:
+				dict[key] = v
+			target.set(prop_name, dict)
+			_mark_dirty()
+		)
+		row.add_child(spin)
+
+
+func _add_string_array_checkboxes(
+		parent_grid: GridContainer,
+		target: Object,
+		prop_name: String,
+		entries: Array,
+		on_changed: Callable = Callable()) -> void:
+	var current_arr: PackedStringArray = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（対象データベースに項目がありません）"
+		_configure_wrapping_label(empty)
+		parent_grid.add_child(empty)
+		return
+
+	for item in entries:
+		var key: String = item["id"]
+		var cb := CheckBox.new()
+		cb.text = "%s (%s)" % [item["name"], key]
+		_configure_wrapping_checkbox(cb)
+		cb.tooltip_text = cb.text
+		cb.button_pressed = current_arr.has(key)
+		cb.toggled.connect(func(pressed: bool) -> void:
+			if _is_rebuilding:
+				return
+			var arr: PackedStringArray = target.get(prop_name)
+			var existing_idx := arr.find(key)
+			if pressed and existing_idx < 0:
+				arr.push_back(key)
+			elif not pressed and existing_idx >= 0:
+				arr.remove_at(existing_idx)
+			target.set(prop_name, arr)
+			_mark_dirty()
+			if on_changed.is_valid():
+				on_changed.call()
+		)
+		parent_grid.add_child(cb)
+
+
+func _add_bool_option_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		false_label: String,
+		true_label: String) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	row.add_child(lbl)
+
+	var opt := OptionButton.new()
+	opt.custom_minimum_size = Vector2(240, 0)
+	_configure_wrapping_option_button(opt, false)
+	opt.add_item(false_label, 0)
+	opt.add_item(true_label, 1)
+	opt.select(1 if bool(target.get(prop_name)) else 0)
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, opt.get_item_id(idx) == 1)
+		_mark_dirty()
+	)
+	row.add_child(opt)
+
+
+func _add_string_option_field(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		entries: Array,
+		empty_label: String = "なし") -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	row.add_child(lbl)
+
+	var opt := OptionButton.new()
+	opt.custom_minimum_size = Vector2(180, 0)
+	_configure_wrapping_option_button(opt, false)
+	var current_id: String = str(target.get(prop_name))
+	var ids: PackedStringArray = PackedStringArray([""])
+	opt.add_item(empty_label, 0)
+	var sel := 0
+	for i in range(entries.size()):
+		var eid: String = entries[i]["id"]
+		ids.push_back(eid)
+		opt.add_item("%s (%s)" % [entries[i]["name"], eid], i + 1)
+		if eid == current_id:
+			sel = i + 1
+	opt.select(sel)
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		if idx >= 0 and idx < ids.size():
+			target.set(prop_name, ids[idx])
+			_mark_dirty()
+	)
+	row.add_child(opt)
+
+
+func _build_initial_equipment_section(parent: VBoxContainer, b: BattlerData) -> void:
+	var max_ep := int(round(float(b.base_ep) + b.ep_growth * float(maxi(0, b.level - 1))))
+	var used_ep := 0
+	var init_eq: Dictionary = b.initial_equipment
+	for eq_id in init_eq.values():
+		var eq_obj := _equipment_db.get_equipment_by_id(str(eq_id))
+		if eq_obj != null:
+			used_ep += eq_obj.required_ep
+
+	var title := "味方初期装備（現在Lv.%d 最大EP: %d / 消費EP: %d）" % [b.level, max_ep, used_ep]
+	var grid := _create_section_grid(parent, title, 2)
+	var slots := _get_slot_entries()
+	if slots.is_empty():
+		var empty := Label.new()
+		empty.text = "（装備スロットDBに項目がありません）"
+		grid.add_child(empty)
+		return
+
+	# 武器欄装備可能スロット解放の合算（味方本体 + 習得パッシブ + 初期装備由来）
+	var unlocked_weapon_slots := PackedStringArray()
+	for sid in b.weapon_equipable_slot_ids:
+		if not sid.is_empty() and not unlocked_weapon_slots.has(sid):
+			unlocked_weapon_slots.push_back(sid)
+	for entry in b.learnable_skills:
+		if entry == null:
+			continue
+		if entry.learn_level <= 1 or b.level >= entry.learn_level:
+			var sk := _skill_db.get_skill_by_id(entry.skill_id)
+			if sk != null and sk.action_type == 8 and sk.stat_changes != null:
+				for sid in sk.stat_changes.weapon_equipable_slot_ids:
+					if not sid.is_empty() and not unlocked_weapon_slots.has(sid):
+						unlocked_weapon_slots.push_back(sid)
+	for eq_id in init_eq.values():
+		var eq_obj := _equipment_db.get_equipment_by_id(str(eq_id))
+		if eq_obj != null and eq_obj.stat_changes != null:
+			for sid in eq_obj.stat_changes.weapon_equipable_slot_ids:
+				if not sid.is_empty() and not unlocked_weapon_slots.has(sid):
+					unlocked_weapon_slots.push_back(sid)
+
+	for sl in slots:
+		var slot_id: String = sl["id"]
+		var weapon_unlocked := unlocked_weapon_slots.has(slot_id)
+		var candidates: Array = []
+		for eq in _equipment_db.equipments:
+			if eq == null:
+				continue
+			var allowed_by_slot := eq.equipable_slot_ids.is_empty() or eq.equipable_slot_ids.has(slot_id)
+			if not allowed_by_slot and weapon_unlocked and eq.equipment_category == 0:
+				allowed_by_slot = true
+			if allowed_by_slot:
+				candidates.append({ "id": eq.equipment_id, "name": "%s [EP:%d]" % [eq.display_name, eq.required_ep] })
+
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = "%s (%s)" % [sl["name"], slot_id]
+		_configure_wrapping_label(lbl)
+		row.add_child(lbl)
+
+		var opt := OptionButton.new()
+		opt.custom_minimum_size = Vector2(180, 0)
+		_configure_wrapping_option_button(opt, true)
+		var ids := PackedStringArray([""])
+		opt.add_item("なし", 0)
+		var cur_eq_id := str(init_eq.get(slot_id, ""))
+		var sel := 0
+		for i in range(candidates.size()):
+			ids.push_back(candidates[i]["id"])
+			opt.add_item(candidates[i]["name"], i + 1)
+			if candidates[i]["id"] == cur_eq_id:
+				sel = i + 1
+		opt.select(sel)
+		opt.item_selected.connect(func(idx: int) -> void:
+			if _is_rebuilding:
+				return
+			var dict: Dictionary = b.initial_equipment.duplicate()
+			if idx <= 0:
+				dict.erase(slot_id)
+			elif idx < ids.size():
+				dict[slot_id] = ids[idx]
+			b.initial_equipment = dict
+			_mark_dirty()
+			call_deferred("_rebuild_battler_detail")
+		)
+		row.add_child(opt)
+
+
+func _build_enemy_action_patterns_section(parent: VBoxContainer, b: BattlerData) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ 行動パターン（敵のみ・条件全一致AND＆優先度重み抽選）"
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "行動パターンを追加"
+	add_btn.pressed.connect(func() -> void:
+		var pat := EnemyActionPattern.new()
+		pat.action_kind = EnemyActionPattern.ENEMY_ACTION_ATTACK
+		pat.priority = 5
+		pat.target_strategy = EnemyActionPattern.TARGET_STRATEGY_RANDOM
+		var arr: Array = b.action_patterns.duplicate()
+		arr.append(pat)
+		b.action_patterns = arr
+		_mark_dirty()
+		call_deferred("_rebuild_battler_detail")
+	)
+	header_row.add_child(add_btn)
+
+	var info_lbl := Label.new()
+	info_lbl.text = "※ 条件リスト内の「敵側」＝プレイヤーパーティ側、「味方側」＝敵パーティ側を指します。優先度差 4 以内 (重み=5-(最大-p)) が確率抽選され、条件を満たす行動がない場合は「待機」します。"
+	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_lbl.add_theme_font_size_override("font_size", 12)
+	info_lbl.modulate = Color(0.75, 0.84, 0.95)
+	parent.add_child(info_lbl)
+
+	var patterns: Array = b.action_patterns
+	if patterns.is_empty():
+		var empty_panel := PanelContainer.new()
+		empty_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		parent.add_child(empty_panel)
+		var empty_lbl := Label.new()
+		empty_lbl.text = "（行動パターン未設定：行動時は「待機」になります）"
+		empty_panel.add_child(empty_lbl)
+		return
+
+	var active_skills := _get_active_skill_entries()
+	var enemy_battlers := _get_enemy_battler_entries()
+	var cond_entries := _get_condition_entries()
+
+	var action_items := [
+		{ "id": EnemyActionPattern.ENEMY_ACTION_ATTACK, "label": "通常攻撃" },
+		{ "id": EnemyActionPattern.ENEMY_ACTION_SKILL, "label": "スキル" },
+		{ "id": EnemyActionPattern.ENEMY_ACTION_WAIT, "label": "待機" },
+		{ "id": EnemyActionPattern.ENEMY_ACTION_DEFENSE, "label": "防御" },
+		{ "id": EnemyActionPattern.ENEMY_ACTION_ESCAPE, "label": "逃げる" },
+		{ "id": EnemyActionPattern.ENEMY_ACTION_SUMMON, "label": "仲間を呼ぶ" },
+		{ "id": EnemyActionPattern.ENEMY_ACTION_TRANSFORM, "label": "変身" },
+	]
+	var target_items := [
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_RANDOM, "label": "ランダム" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_LOWEST_HP, "label": "HPが最低の対象" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_HIGHEST_HP, "label": "HPが最高の対象" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_LOWEST_MAX_HP, "label": "最大HPが最低の対象" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_HIGHEST_MAX_HP, "label": "最大HPが最高の対象" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_LOWEST_HP_RATE, "label": "HP割合が最低の対象" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_HIGHEST_HP_RATE, "label": "HP割合が最高の対象" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_CONDITION_RANDOM, "label": "汎用条件を満たした対象のうちランダム" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_DEAD_RANDOM, "label": "戦闘不能の対象のうちランダム" },
+		{ "id": EnemyActionPattern.TARGET_STRATEGY_SELF, "label": "自分" },
+	]
+	var transform_modes := [
+		{ "id": EnemyActionPattern.TRANSFORM_KEEP_VALUE, "label": "HP/MPを現在値そのまま引き継ぐ" },
+		{ "id": EnemyActionPattern.TRANSFORM_FULL_RECOVER, "label": "HP/MPを全回復する" },
+		{ "id": EnemyActionPattern.TRANSFORM_KEEP_RATIO, "label": "HP/MPの割合をそのまま引き継ぐ" },
+	]
+
+	for i in range(patterns.size()):
+		var pat: EnemyActionPattern = patterns[i]
+		if pat == null:
+			continue
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		parent.add_child(card)
+
+		var card_vb := VBoxContainer.new()
+		card_vb.add_theme_constant_override("separation", 6)
+		card.add_child(card_vb)
+
+		# ヘッダ行（番号・行動・優先度・行動対象・並替/複製/削除）
+		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", 6)
+		card_vb.add_child(top_row)
+
+		var idx_lbl := Label.new()
+		idx_lbl.text = "#%d" % (i + 1)
+		idx_lbl.add_theme_color_override("font_color", Color(0.95, 0.85, 0.45))
+		top_row.add_child(idx_lbl)
+
+		var act_lbl := Label.new()
+		act_lbl.text = "行動:"
+		top_row.add_child(act_lbl)
+
+		var act_opt := OptionButton.new()
+		act_opt.custom_minimum_size = Vector2(110, 0)
+		_configure_wrapping_option_button(act_opt, false)
+		var act_sel := 0
+		for j in range(action_items.size()):
+			act_opt.add_item(action_items[j]["label"], action_items[j]["id"])
+			if int(action_items[j]["id"]) == pat.action_kind:
+				act_sel = j
+		act_opt.select(act_sel)
+		act_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			pat.action_kind = act_opt.get_item_id(sel_idx)
+			if pat.action_kind == EnemyActionPattern.ENEMY_ACTION_SKILL and pat.skill_id.is_empty() and not active_skills.is_empty():
+				pat.skill_id = active_skills[0]["id"]
+			elif pat.action_kind == EnemyActionPattern.ENEMY_ACTION_SUMMON and pat.summon_battler_id.is_empty() and not enemy_battlers.is_empty():
+				pat.summon_battler_id = b.battler_id
+			elif pat.action_kind == EnemyActionPattern.ENEMY_ACTION_TRANSFORM and pat.transform_battler_id.is_empty() and not enemy_battlers.is_empty():
+				pat.transform_battler_id = enemy_battlers[0]["id"]
+			_mark_dirty()
+			call_deferred("_rebuild_battler_detail")
+		)
+		top_row.add_child(act_opt)
+
+		var prio_lbl := Label.new()
+		prio_lbl.text = "優先度:"
+		top_row.add_child(prio_lbl)
+
+		var prio_spin := SpinBox.new()
+		prio_spin.min_value = -999
+		prio_spin.max_value = 999
+		prio_spin.step = 1
+		prio_spin.rounded = true
+		prio_spin.custom_minimum_size = Vector2(76, 0)
+		prio_spin.value = pat.priority
+		prio_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			pat.priority = int(round(v))
+			_mark_dirty()
+		)
+		top_row.add_child(prio_spin)
+
+		var tgt_lbl := Label.new()
+		tgt_lbl.text = "行動対象:"
+		top_row.add_child(tgt_lbl)
+
+		var tgt_opt := OptionButton.new()
+		_configure_wrapping_option_button(tgt_opt, true)
+		var tgt_sel := 0
+		for j in range(target_items.size()):
+			tgt_opt.add_item(target_items[j]["label"], target_items[j]["id"])
+			if int(target_items[j]["id"]) == pat.target_strategy:
+				tgt_sel = j
+		tgt_opt.select(tgt_sel)
+		tgt_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			pat.target_strategy = tgt_opt.get_item_id(sel_idx)
+			if pat.target_strategy == EnemyActionPattern.TARGET_STRATEGY_CONDITION_RANDOM and pat.target_condition_id.is_empty() and not cond_entries.is_empty():
+				pat.target_condition_id = cond_entries[0]["id"]
+			_mark_dirty()
+			call_deferred("_rebuild_battler_detail")
+		)
+		top_row.add_child(tgt_opt)
+
+		var pat_idx := i
+		var up_btn := Button.new()
+		up_btn.text = "↑"
+		up_btn.disabled = (i == 0)
+		up_btn.pressed.connect(func() -> void:
+			var arr: Array = b.action_patterns.duplicate()
+			if pat_idx > 0 and pat_idx < arr.size():
+				var tmp = arr[pat_idx - 1]
+				arr[pat_idx - 1] = arr[pat_idx]
+				arr[pat_idx] = tmp
+				b.action_patterns = arr
+				_mark_dirty()
+				call_deferred("_rebuild_battler_detail")
+		)
+		top_row.add_child(up_btn)
+
+		var down_btn := Button.new()
+		down_btn.text = "↓"
+		down_btn.disabled = (i == patterns.size() - 1)
+		down_btn.pressed.connect(func() -> void:
+			var arr: Array = b.action_patterns.duplicate()
+			if pat_idx >= 0 and pat_idx < arr.size() - 1:
+				var tmp = arr[pat_idx + 1]
+				arr[pat_idx + 1] = arr[pat_idx]
+				arr[pat_idx] = tmp
+				b.action_patterns = arr
+				_mark_dirty()
+				call_deferred("_rebuild_battler_detail")
+		)
+		top_row.add_child(down_btn)
+
+		var dup_btn := Button.new()
+		dup_btn.text = "複製"
+		dup_btn.pressed.connect(func() -> void:
+			var arr: Array = b.action_patterns.duplicate()
+			if pat_idx >= 0 and pat_idx < arr.size():
+				var copy_pat: EnemyActionPattern = pat.duplicate(true)
+				arr.insert(pat_idx + 1, copy_pat)
+				b.action_patterns = arr
+				_mark_dirty()
+				call_deferred("_rebuild_battler_detail")
+		)
+		top_row.add_child(dup_btn)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = b.action_patterns.duplicate()
+			if pat_idx >= 0 and pat_idx < arr.size():
+				arr.remove_at(pat_idx)
+				b.action_patterns = arr
+				_mark_dirty()
+				call_deferred("_rebuild_battler_detail")
+		)
+		top_row.add_child(del_btn)
+
+		# 行動別追加設定行
+		if pat.action_kind == EnemyActionPattern.ENEMY_ACTION_SKILL:
+			var sk_row := HBoxContainer.new()
+			sk_row.add_theme_constant_override("separation", 8)
+			card_vb.add_child(sk_row)
+
+			var sk_lbl := Label.new()
+			sk_lbl.text = "使用スキル:"
+			sk_row.add_child(sk_lbl)
+
+			var sk_opt := OptionButton.new()
+			_configure_wrapping_option_button(sk_opt, true)
+			var sk_ids := PackedStringArray()
+			var sk_sel := 0
+			for j in range(active_skills.size()):
+				var sid: String = active_skills[j]["id"]
+				sk_ids.push_back(sid)
+				sk_opt.add_item("%s (%s)" % [active_skills[j]["name"], sid], j)
+				if sid == pat.skill_id:
+					sk_sel = j
+			if not sk_ids.is_empty():
+				sk_opt.select(sk_sel)
+				if pat.skill_id.is_empty():
+					pat.skill_id = sk_ids[sk_sel]
+			else:
+				sk_opt.add_item("（使用可能なアクティブスキルなし）", 0)
+			sk_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				if sel_idx >= 0 and sel_idx < sk_ids.size():
+					pat.skill_id = sk_ids[sel_idx]
+					_mark_dirty()
+			)
+			sk_row.add_child(sk_opt)
+
+		elif pat.action_kind == EnemyActionPattern.ENEMY_ACTION_SUMMON:
+			var sum_row := HBoxContainer.new()
+			sum_row.add_theme_constant_override("separation", 8)
+			card_vb.add_child(sum_row)
+
+			var sum_lbl := Label.new()
+			sum_lbl.text = "呼ぶ敵バトラー:"
+			sum_row.add_child(sum_lbl)
+
+			var sum_opt := OptionButton.new()
+			_configure_wrapping_option_button(sum_opt, true)
+			var sum_ids := PackedStringArray()
+			var sum_sel := 0
+			for j in range(enemy_battlers.size()):
+				var eid: String = enemy_battlers[j]["id"]
+				sum_ids.push_back(eid)
+				sum_opt.add_item("%s (%s)" % [enemy_battlers[j]["name"], eid], j)
+				if eid == pat.summon_battler_id:
+					sum_sel = j
+			if not sum_ids.is_empty():
+				sum_opt.select(sum_sel)
+				if pat.summon_battler_id.is_empty():
+					pat.summon_battler_id = sum_ids[sum_sel]
+			sum_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				if sel_idx >= 0 and sel_idx < sum_ids.size():
+					pat.summon_battler_id = sum_ids[sel_idx]
+					_mark_dirty()
+			)
+			sum_row.add_child(sum_opt)
+
+			var red_lbl := Label.new()
+			red_lbl.text = "報酬減少率 (0.0=減少なし, 1.0=報酬0):"
+			sum_row.add_child(red_lbl)
+
+			var red_spin := SpinBox.new()
+			red_spin.min_value = 0.0
+			red_spin.max_value = 1.0
+			red_spin.step = 0.05
+			red_spin.custom_minimum_size = Vector2(85, 0)
+			red_spin.value = pat.summon_reward_reduction_rate
+			red_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				pat.summon_reward_reduction_rate = v
+				_mark_dirty()
+			)
+			sum_row.add_child(red_spin)
+
+		elif pat.action_kind == EnemyActionPattern.ENEMY_ACTION_TRANSFORM:
+			var tr_row := HBoxContainer.new()
+			tr_row.add_theme_constant_override("separation", 8)
+			card_vb.add_child(tr_row)
+
+			var tr_lbl := Label.new()
+			tr_lbl.text = "変身先敵バトラー:"
+			tr_row.add_child(tr_lbl)
+
+			var tr_opt := OptionButton.new()
+			_configure_wrapping_option_button(tr_opt, true)
+			var tr_ids := PackedStringArray()
+			var tr_sel := 0
+			for j in range(enemy_battlers.size()):
+				var eid: String = enemy_battlers[j]["id"]
+				tr_ids.push_back(eid)
+				tr_opt.add_item("%s (%s)" % [enemy_battlers[j]["name"], eid], j)
+				if eid == pat.transform_battler_id:
+					tr_sel = j
+			if not tr_ids.is_empty():
+				tr_opt.select(tr_sel)
+				if pat.transform_battler_id.is_empty():
+					pat.transform_battler_id = tr_ids[tr_sel]
+			tr_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				if sel_idx >= 0 and sel_idx < tr_ids.size():
+					pat.transform_battler_id = tr_ids[sel_idx]
+					_mark_dirty()
+			)
+			tr_row.add_child(tr_opt)
+
+			var mode_lbl := Label.new()
+			mode_lbl.text = "HP/MP引継:"
+			tr_row.add_child(mode_lbl)
+
+			var mode_opt := OptionButton.new()
+			mode_opt.custom_minimum_size = Vector2(190, 0)
+			_configure_wrapping_option_button(mode_opt, false)
+			var mode_sel := 0
+			for j in range(transform_modes.size()):
+				mode_opt.add_item(transform_modes[j]["label"], transform_modes[j]["id"])
+				if int(transform_modes[j]["id"]) == pat.transform_hp_mp_mode:
+					mode_sel = j
+			mode_opt.select(mode_sel)
+			mode_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				pat.transform_hp_mp_mode = mode_opt.get_item_id(sel_idx)
+				_mark_dirty()
+			)
+			tr_row.add_child(mode_opt)
+
+		# 行動対象が「汎用条件を満たした対象のうちランダム」のときの条件ID選択
+		if pat.target_strategy == EnemyActionPattern.TARGET_STRATEGY_CONDITION_RANDOM:
+			var tc_row := HBoxContainer.new()
+			tc_row.add_theme_constant_override("separation", 8)
+			card_vb.add_child(tc_row)
+
+			var tc_lbl := Label.new()
+			tc_lbl.text = "対象判定の汎用条件:"
+			tc_row.add_child(tc_lbl)
+
+			var tc_opt := OptionButton.new()
+			_configure_wrapping_option_button(tc_opt, true)
+			var tc_ids := PackedStringArray([""])
+			tc_opt.add_item("（条件未指定：生存対象からランダム）", 0)
+			var tc_sel := 0
+			for j in range(cond_entries.size()):
+				var cid: String = cond_entries[j]["id"]
+				tc_ids.push_back(cid)
+				tc_opt.add_item("%s (%s)" % [cond_entries[j]["name"], cid], j + 1)
+				if cid == pat.target_condition_id:
+					tc_sel = j + 1
+			tc_opt.select(tc_sel)
+			tc_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				if sel_idx >= 0 and sel_idx < tc_ids.size():
+					pat.target_condition_id = tc_ids[sel_idx]
+					_mark_dirty()
+			)
+			tc_row.add_child(tc_opt)
+
+		# 条件リスト（AND）
+		_build_enemy_pattern_conditions_ui(card_vb, pat, cond_entries)
+
+
+func _build_enemy_pattern_conditions_ui(parent: VBoxContainer, pat: EnemyActionPattern, cond_entries: Array) -> void:
+	var cond_hdr := HBoxContainer.new()
+	cond_hdr.add_theme_constant_override("separation", 8)
+	parent.add_child(cond_hdr)
+
+	var cond_title := Label.new()
+	cond_title.text = "条件（すべて満たすと成立／空なら常時成立）:"
+	cond_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cond_title.add_theme_font_size_override("font_size", 13)
+	cond_title.modulate = Color(0.78, 0.88, 0.98)
+	cond_hdr.add_child(cond_title)
+
+	var add_cond_btn := Button.new()
+	add_cond_btn.text = "条件を追加"
+	add_cond_btn.pressed.connect(func() -> void:
+		var c := EnemyActionCondition.new()
+		c.condition_type = EnemyActionCondition.ENEMY_COND_HP_RATE
+		c.target_scope = EnemyActionCondition.ENEMY_COND_SCOPE_SELF
+		c.min_rate = 0.0
+		c.max_rate = 0.5
+		var arr: Array = pat.conditions.duplicate()
+		arr.append(c)
+		pat.conditions = arr
+		_mark_dirty()
+		call_deferred("_rebuild_battler_detail")
+	)
+	cond_hdr.add_child(add_cond_btn)
+
+	var cond_list: Array = pat.conditions
+	if cond_list.is_empty():
+		return
+
+	var cond_type_items := [
+		{ "id": EnemyActionCondition.ENEMY_COND_HP_RATE, "label": "HP条件" },
+		{ "id": EnemyActionCondition.ENEMY_COND_MP_RATE, "label": "MP条件" },
+		{ "id": EnemyActionCondition.ENEMY_COND_TP_RATE, "label": "TP条件" },
+		{ "id": EnemyActionCondition.ENEMY_COND_GENERIC, "label": "汎用条件判定" },
+		{ "id": EnemyActionCondition.ENEMY_COND_MULTI_ACTION, "label": "複数行動条件" },
+		{ "id": EnemyActionCondition.ENEMY_COND_PARTY_LEVEL, "label": "パーティレベル条件" },
+		{ "id": EnemyActionCondition.ENEMY_COND_TURN, "label": "ターン数条件" },
+	]
+	var scope_5_items := [
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_SELF, "label": "自分" },
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_SINGLE_FOE, "label": "敵側1人" },
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_SINGLE_ALLY, "label": "味方側1人" },
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_ALL_FOES, "label": "敵側全体" },
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_ALL_ALLIES, "label": "味方側全体" },
+	]
+	var scope_3_items := [
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_SELF, "label": "自分" },
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_SINGLE_FOE, "label": "敵側1人" },
+		{ "id": EnemyActionCondition.ENEMY_COND_SCOPE_SINGLE_ALLY, "label": "味方側1人" },
+	]
+	var party_lv_modes := [
+		{ "id": EnemyActionCondition.PARTY_LEVEL_MODE_RANGE, "label": "設定値A～Bの範囲内" },
+		{ "id": EnemyActionCondition.PARTY_LEVEL_MODE_STRONGER, "label": "自分より強い(割合)" },
+		{ "id": EnemyActionCondition.PARTY_LEVEL_MODE_WEAKER, "label": "自分より弱い(割合)" },
+	]
+
+	for ci in range(cond_list.size()):
+		var c: EnemyActionCondition = cond_list[ci]
+		if c == null:
+			continue
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		parent.add_child(row)
+
+		var type_opt := OptionButton.new()
+		type_opt.custom_minimum_size = Vector2(130, 0)
+		_configure_wrapping_option_button(type_opt, false)
+		var type_sel := 0
+		for j in range(cond_type_items.size()):
+			type_opt.add_item(cond_type_items[j]["label"], cond_type_items[j]["id"])
+			if int(cond_type_items[j]["id"]) == c.condition_type:
+				type_sel = j
+		type_opt.select(type_sel)
+		type_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			c.condition_type = type_opt.get_item_id(sel_idx)
+			if c.condition_type == EnemyActionCondition.ENEMY_COND_GENERIC:
+				if c.target_scope > EnemyActionCondition.ENEMY_COND_SCOPE_SINGLE_ALLY:
+					c.target_scope = EnemyActionCondition.ENEMY_COND_SCOPE_SELF
+				if c.generic_condition_id.is_empty() and not cond_entries.is_empty():
+					c.generic_condition_id = cond_entries[0]["id"]
+			_mark_dirty()
+			call_deferred("_rebuild_battler_detail")
+		)
+		row.add_child(type_opt)
+
+		if c.condition_type in [
+			EnemyActionCondition.ENEMY_COND_HP_RATE,
+			EnemyActionCondition.ENEMY_COND_MP_RATE,
+			EnemyActionCondition.ENEMY_COND_TP_RATE,
+		]:
+			var sc_opt := OptionButton.new()
+			var sc_sel := 0
+			for j in range(scope_5_items.size()):
+				sc_opt.add_item(scope_5_items[j]["label"], scope_5_items[j]["id"])
+				if int(scope_5_items[j]["id"]) == c.target_scope:
+					sc_sel = j
+			sc_opt.select(sc_sel)
+			sc_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				c.target_scope = sc_opt.get_item_id(sel_idx)
+				_mark_dirty()
+			)
+			row.add_child(sc_opt)
+
+			var a_lbl := Label.new()
+			a_lbl.text = "割合A:"
+			row.add_child(a_lbl)
+
+			var a_spin := SpinBox.new()
+			a_spin.min_value = 0.0
+			a_spin.max_value = 1.0
+			a_spin.step = 0.01
+			a_spin.custom_minimum_size = Vector2(78, 0)
+			a_spin.value = c.min_rate
+			a_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				c.min_rate = v
+				_mark_dirty()
+			)
+			row.add_child(a_spin)
+
+			var tilde := Label.new()
+			tilde.text = "～ B:"
+			row.add_child(tilde)
+
+			var b_spin := SpinBox.new()
+			b_spin.min_value = 0.0
+			b_spin.max_value = 1.0
+			b_spin.step = 0.01
+			b_spin.custom_minimum_size = Vector2(78, 0)
+			b_spin.value = c.max_rate
+			b_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				c.max_rate = v
+				_mark_dirty()
+			)
+			row.add_child(b_spin)
+
+		elif c.condition_type == EnemyActionCondition.ENEMY_COND_GENERIC:
+			var sc_opt := OptionButton.new()
+			var sc_sel := 0
+			for j in range(scope_3_items.size()):
+				sc_opt.add_item(scope_3_items[j]["label"], scope_3_items[j]["id"])
+				if int(scope_3_items[j]["id"]) == c.target_scope:
+					sc_sel = j
+			sc_opt.select(sc_sel)
+			sc_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				c.target_scope = sc_opt.get_item_id(sel_idx)
+				_mark_dirty()
+			)
+			row.add_child(sc_opt)
+
+			var gc_opt := OptionButton.new()
+			_configure_wrapping_option_button(gc_opt, true)
+			var gc_ids := PackedStringArray()
+			var gc_sel := 0
+			for j in range(cond_entries.size()):
+				var cid: String = cond_entries[j]["id"]
+				gc_ids.push_back(cid)
+				gc_opt.add_item("%s (%s)" % [cond_entries[j]["name"], cid], j)
+				if cid == c.generic_condition_id:
+					gc_sel = j
+			if not gc_ids.is_empty():
+				gc_opt.select(gc_sel)
+				if c.generic_condition_id.is_empty():
+					c.generic_condition_id = gc_ids[gc_sel]
+			else:
+				gc_opt.add_item("（汎用条件DBが空です）", 0)
+			gc_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				if sel_idx >= 0 and sel_idx < gc_ids.size():
+					c.generic_condition_id = gc_ids[sel_idx]
+					_mark_dirty()
+			)
+			row.add_child(gc_opt)
+
+		elif c.condition_type == EnemyActionCondition.ENEMY_COND_MULTI_ACTION:
+			var ma_lbl := Label.new()
+			ma_lbl.text = "何回目の行動か (0=回数不問で常に成立):"
+			row.add_child(ma_lbl)
+
+			var ma_spin := SpinBox.new()
+			ma_spin.min_value = 0
+			ma_spin.max_value = 99
+			ma_spin.step = 1
+			ma_spin.rounded = true
+			ma_spin.custom_minimum_size = Vector2(80, 0)
+			ma_spin.value = c.action_index
+			ma_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				c.action_index = int(round(v))
+				_mark_dirty()
+			)
+			row.add_child(ma_spin)
+
+		elif c.condition_type == EnemyActionCondition.ENEMY_COND_PARTY_LEVEL:
+			var pm_opt := OptionButton.new()
+			var pm_sel := 0
+			for j in range(party_lv_modes.size()):
+				pm_opt.add_item(party_lv_modes[j]["label"], party_lv_modes[j]["id"])
+				if int(party_lv_modes[j]["id"]) == c.party_level_mode:
+					pm_sel = j
+			pm_opt.select(pm_sel)
+			pm_opt.item_selected.connect(func(sel_idx: int) -> void:
+				if _is_rebuilding:
+					return
+				c.party_level_mode = pm_opt.get_item_id(sel_idx)
+				_mark_dirty()
+				call_deferred("_rebuild_battler_detail")
+			)
+			row.add_child(pm_opt)
+
+			if c.party_level_mode == EnemyActionCondition.PARTY_LEVEL_MODE_RANGE:
+				var lva_lbl := Label.new()
+				lva_lbl.text = "A:"
+				row.add_child(lva_lbl)
+
+				var lva_spin := SpinBox.new()
+				lva_spin.min_value = 1
+				lva_spin.max_value = 999
+				lva_spin.step = 1
+				lva_spin.rounded = true
+				lva_spin.custom_minimum_size = Vector2(76, 0)
+				lva_spin.value = c.level_min
+				lva_spin.value_changed.connect(func(v: float) -> void:
+					if _is_rebuilding:
+						return
+					c.level_min = int(round(v))
+					_mark_dirty()
+				)
+				row.add_child(lva_spin)
+
+				var lvb_lbl := Label.new()
+				lvb_lbl.text = "～ B:"
+				row.add_child(lvb_lbl)
+
+				var lvb_spin := SpinBox.new()
+				lvb_spin.min_value = 1
+				lvb_spin.max_value = 999
+				lvb_spin.step = 1
+				lvb_spin.rounded = true
+				lvb_spin.custom_minimum_size = Vector2(76, 0)
+				lvb_spin.value = c.level_max
+				lvb_spin.value_changed.connect(func(v: float) -> void:
+					if _is_rebuilding:
+						return
+					c.level_max = int(round(v))
+					_mark_dirty()
+				)
+				row.add_child(lvb_spin)
+			else:
+				var dr_lbl := Label.new()
+				dr_lbl.text = "比較割合 (例:0.2=20%差):"
+				row.add_child(dr_lbl)
+
+				var dr_spin := SpinBox.new()
+				dr_spin.min_value = 0.0
+				dr_spin.max_value = 10.0
+				dr_spin.step = 0.01
+				dr_spin.custom_minimum_size = Vector2(82, 0)
+				dr_spin.value = c.level_diff_rate
+				dr_spin.value_changed.connect(func(v: float) -> void:
+					if _is_rebuilding:
+						return
+					c.level_diff_rate = v
+					_mark_dirty()
+				)
+				row.add_child(dr_spin)
+
+		elif c.condition_type == EnemyActionCondition.ENEMY_COND_TURN:
+			var ta_lbl := Label.new()
+			ta_lbl.text = "ターン = A:"
+			row.add_child(ta_lbl)
+
+			var ta_spin := SpinBox.new()
+			ta_spin.min_value = 1
+			ta_spin.max_value = 999
+			ta_spin.step = 1
+			ta_spin.rounded = true
+			ta_spin.custom_minimum_size = Vector2(76, 0)
+			ta_spin.value = c.turn_start
+			ta_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				c.turn_start = int(round(v))
+				_mark_dirty()
+			)
+			row.add_child(ta_spin)
+
+			var tb_lbl := Label.new()
+			tb_lbl.text = "+ B:"
+			row.add_child(tb_lbl)
+
+			var tb_spin := SpinBox.new()
+			tb_spin.min_value = 0
+			tb_spin.max_value = 999
+			tb_spin.step = 1
+			tb_spin.rounded = true
+			tb_spin.custom_minimum_size = Vector2(76, 0)
+			tb_spin.value = c.turn_step
+			tb_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				c.turn_step = int(round(v))
+				_mark_dirty()
+			)
+			row.add_child(tb_spin)
+
+			var alpha_lbl := Label.new()
+			alpha_lbl.text = "× α (α≧0)"
+			row.add_child(alpha_lbl)
+
+		var spacer := Control.new()
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if c.condition_type != EnemyActionCondition.ENEMY_COND_GENERIC:
+			row.add_child(spacer)
+
+		var del_c_btn := Button.new()
+		del_c_btn.text = "削除"
+		var c_idx := ci
+		del_c_btn.pressed.connect(func() -> void:
+			var arr: Array = pat.conditions.duplicate()
+			if c_idx >= 0 and c_idx < arr.size():
+				arr.remove_at(c_idx)
+				pat.conditions = arr
+				_mark_dirty()
+				call_deferred("_rebuild_battler_detail")
+		)
+		row.add_child(del_c_btn)
+
+
+func _build_learnable_skills_section(parent: VBoxContainer, b: BattlerData) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ 味方習得スキル（習得レベル 1以下=常時使用可能）"
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "習得スキルを追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := SkillLearnEntry.new()
+		var sk_entries := _get_skill_entries()
+		if not sk_entries.is_empty():
+			entry.skill_id = sk_entries[0]["id"]
+		entry.learn_level = 1
+		var arr: Array = b.learnable_skills.duplicate()
+		arr.append(entry)
+		b.learnable_skills = arr
+		_mark_dirty()
+		call_deferred("_rebuild_battler_detail")
+	)
+	header_row.add_child(add_btn)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = b.learnable_skills
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	var sk_entries := _get_skill_entries()
+	for i in range(entries.size()):
+		var entry: SkillLearnEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		vbox.add_child(row)
+
+		var opt := OptionButton.new()
+		_configure_wrapping_option_button(opt, true)
+		var ids := PackedStringArray()
+		var sel := 0
+		for j in range(sk_entries.size()):
+			var sid: String = sk_entries[j]["id"]
+			ids.push_back(sid)
+			opt.add_item("%s (%s)" % [sk_entries[j]["name"], sid], j)
+			if sid == entry.skill_id:
+				sel = j
+		if not ids.is_empty():
+			opt.select(sel)
+		opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			if sel_idx >= 0 and sel_idx < ids.size():
+				entry.skill_id = ids[sel_idx]
+				_mark_dirty()
+		)
+		row.add_child(opt)
+
+		var lv_lbl := Label.new()
+		lv_lbl.text = "習得Lv(<=1常時)"
+		row.add_child(lv_lbl)
+
+		var lv_spin := SpinBox.new()
+		lv_spin.min_value = 0
+		lv_spin.max_value = 999
+		lv_spin.step = 1
+		lv_spin.rounded = true
+		lv_spin.custom_minimum_size = Vector2(85, 0)
+		lv_spin.value = entry.learn_level
+		lv_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.learn_level = int(round(v))
+			_mark_dirty()
+		)
+		row.add_child(lv_spin)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var idx_to_del := i
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = b.learnable_skills.duplicate()
+			if idx_to_del >= 0 and idx_to_del < arr.size():
+				arr.remove_at(idx_to_del)
+				b.learnable_skills = arr
+				_mark_dirty()
+				call_deferred("_rebuild_battler_detail")
+		)
+		row.add_child(del_btn)
+
+
+func _build_stat_reference_list_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "参照能力値を追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := StatReferenceEntry.new()
+		entry.stat_type = 1
+		entry.multiplier = 1.0
+		var arr: Array = target.get(prop_name).duplicate()
+		arr.append(entry)
+		target.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	header_row.add_child(add_btn)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（未設定：行動種別・ダメージタイプに応じた標準能力値を自動参照）"
+		_configure_wrapping_label(empty)
+		vbox.add_child(empty)
+		return
+
+	for i in range(entries.size()):
+		var entry: StatReferenceEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		vbox.add_child(row)
+
+		var opt := OptionButton.new()
+		_configure_wrapping_option_button(opt, true)
+		var sel := 0
+		for j in range(STAT_REFERENCE_OPTIONS.size()):
+			opt.add_item(STAT_REFERENCE_OPTIONS[j]["label"], STAT_REFERENCE_OPTIONS[j]["id"])
+			if STAT_REFERENCE_OPTIONS[j]["id"] == entry.stat_type:
+				sel = j
+		opt.select(sel)
+		opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.stat_type = opt.get_item_id(sel_idx)
+			_mark_dirty()
+		)
+		row.add_child(opt)
+
+		var m_lbl := Label.new()
+		m_lbl.text = "適用倍率"
+		row.add_child(m_lbl)
+
+		var m_spin := SpinBox.new()
+		m_spin.min_value = -10.0
+		m_spin.max_value = 10.0
+		m_spin.step = 0.05
+		m_spin.custom_minimum_size = Vector2(96, 0)
+		m_spin.value = entry.multiplier
+		m_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.multiplier = v
+			_mark_dirty()
+		)
+		row.add_child(m_spin)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var idx_to_del := i
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if idx_to_del >= 0 and idx_to_del < arr.size():
+				arr.remove_at(idx_to_del)
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row.add_child(del_btn)
+
+
+func _add_multiline_text_field_stacked(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		placeholder: String = "") -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 3)
+	parent_grid.add_child(box)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	box.add_child(lbl)
+
+	var edit := TextEdit.new()
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.custom_minimum_size = Vector2(0, 76)
+	edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	edit.text = str(target.get(prop_name))
+	if not placeholder.is_empty():
+		edit.placeholder_text = placeholder
+	edit.text_changed.connect(func() -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, edit.text)
+		_mark_dirty()
+	)
+	box.add_child(edit)
+
+
+func _add_text_field_stacked(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		on_changed: Callable = Callable(),
+		placeholder: String = "") -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 3)
+	parent_grid.add_child(box)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	box.add_child(lbl)
+
+	var edit := LineEdit.new()
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.text = str(target.get(prop_name))
+	if not placeholder.is_empty():
+		edit.placeholder_text = placeholder
+	edit.text_changed.connect(func(new_text: String) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, new_text)
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	box.add_child(edit)
+
+
+func _add_string_option_field_stacked(
+		parent_grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		entries: Array,
+		empty_label: String = "なし") -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 3)
+	parent_grid.add_child(box)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	box.add_child(lbl)
+
+	var opt := OptionButton.new()
+	_configure_wrapping_option_button(opt, true)
+	var current_id: String = str(target.get(prop_name))
+	var ids: PackedStringArray = PackedStringArray([""])
+	opt.add_item(empty_label, 0)
+	var sel := 0
+	for i in range(entries.size()):
+		var eid: String = entries[i]["id"]
+		ids.push_back(eid)
+		opt.add_item("%s (%s)" % [entries[i]["name"], eid], i + 1)
+		if eid == current_id:
+			sel = i + 1
+	opt.select(sel)
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		if idx >= 0 and idx < ids.size():
+			target.set(prop_name, ids[idx])
+			_mark_dirty()
+	)
+	box.add_child(opt)
+
+
+func _get_slot_entries() -> Array:
+	var list: Array = []
+	if _equipment_slot_db != null:
+		for sl in _equipment_slot_db.slots:
+			if sl != null:
+				list.append({ "id": sl.slot_id, "name": sl.display_name })
+	return list
+
+
+func _get_condition_entries() -> Array:
+	var list: Array = []
+	if _condition_db != null:
+		for c in _condition_db.conditions:
+			if c != null:
+				list.append({ "id": c.condition_id, "name": c.display_name })
+	return list
+
+
+func _get_tag_condition_entries() -> Array:
+	var list: Array = []
+	if _tag_condition_db != null:
+		for tc in _tag_condition_db.tag_conditions:
+			if tc != null:
+				list.append({ "id": tc.tag_condition_id, "name": tc.display_name })
+	return list
+
+
+func _get_element_entries() -> Array:
+	var list: Array = []
+	for elem in _element_db.elements:
+		if elem != null:
+			list.append({ "id": elem.element_id, "name": elem.display_name })
+	return list
+
+
+func _get_status_entries() -> Array:
+	var list: Array = []
+	for st in _status_db.status_effects:
+		if st != null:
+			list.append({ "id": st.status_id, "name": st.display_name })
+	return list
+
+
+func _get_debuff_status_entries() -> Array:
+	var list: Array = []
+	for st in _status_db.status_effects:
+		if st != null and st.is_debuff:
+			list.append({ "id": st.status_id, "name": st.display_name })
+	return list
+
+
+func _get_skill_entries() -> Array:
+	var list: Array = []
+	for s in _skill_db.skills:
+		if s != null:
+			list.append({ "id": s.skill_id, "name": s.display_name })
+	return list
+
+
+func _get_passive_skill_entries() -> Array:
+	var list: Array = []
+	if _skill_db != null:
+		for s in _skill_db.skills:
+			if s != null and s.action_type == SkillData.ACTION_TYPE_PASSIVE:
+				list.append({ "id": s.skill_id, "name": s.display_name })
+	return list
+
+
+func _get_active_skill_entries() -> Array:
+	var list: Array = []
+	if _skill_db != null:
+		for s in _skill_db.skills:
+			if s != null and s.action_type != SkillData.ACTION_TYPE_PASSIVE:
+				list.append({ "id": s.skill_id, "name": s.display_name })
+	return list
+
+
+func _get_enemy_battler_entries() -> Array:
+	var list: Array = []
+	if _battler_db != null:
+		for bt in _battler_db.battlers:
+			if bt != null and not bt.is_ally:
+				list.append({ "id": bt.battler_id, "name": bt.display_name })
+	return list
+
+
+func _get_item_skill_entries() -> Array:
+	var list: Array = []
+	if _skill_db != null:
+		for s in _skill_db.skills:
+			if s != null and s.action_type == 7:
+				list.append({ "id": s.skill_id, "name": s.display_name })
+	return list
+
+
+func _get_flag_entries() -> Array:
+	var list: Array = []
+	if _flag_name_db != null:
+		for e in _flag_name_db.entries:
+			if e != null:
+				list.append({ "id": e.key_id, "name": e.display_name })
+	return list
+
+
+func _get_int_var_entries() -> Array:
+	var list: Array = []
+	if _int_var_name_db != null:
+		for e in _int_var_name_db.entries:
+			if e != null:
+				list.append({ "id": e.key_id, "name": e.display_name })
+	return list
+
+
+func _ensure_charachip_picker_dialog() -> CharachipPickerDialog:
+	if _charachip_picker_dialog == null:
+		_charachip_picker_dialog = CharachipPickerDialog.new()
+		add_child(_charachip_picker_dialog)
+	return _charachip_picker_dialog
+
+
+func _build_walk_graphic_field(parent_grid: GridContainer, b: BattlerData) -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 4)
+	parent_grid.add_child(box)
+
+	var lbl := Label.new()
+	lbl.text = "歩行画像（味方のみ・マップ用キャラチップ）"
+	lbl.modulate = Color(0.84, 0.90, 0.98)
+	box.add_child(lbl)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 6)
+	box.add_child(hbox)
+
+	var opt := OptionButton.new()
+	_configure_wrapping_option_button(opt, true)
+	opt.add_item("（未指定 / マップ既定を使用）", 0)
+	var paths := MapViewNode.list_charachip_paths()
+	var current_path := str(b.walk_graphic_path)
+	if not current_path.is_empty() and not paths.has(current_path):
+		paths.push_back(current_path)
+	var sel_idx := 0
+	for i in range(paths.size()):
+		var p: String = paths[i]
+		opt.add_item(MapViewNode.format_asset_display_name(p), i + 1)
+		opt.set_item_metadata(i + 1, p)
+		if p == current_path:
+			sel_idx = i + 1
+	opt.select(sel_idx)
+
+	var le := LineEdit.new()
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	le.placeholder_text = "res://...（直接入力可）"
+	le.text = current_path
+
+	var prev_box := CharachipPickerDialog.create_preview_box(Vector2(48, 48))
+	var preview_panel: PanelContainer = prev_box["panel"]
+	var preview_tex: TextureRect = prev_box["texture_rect"]
+	var preview_empty: Label = prev_box["empty_label"]
+	var update_preview := func(chip_path: String) -> void:
+		if not is_instance_valid(preview_tex) or not is_instance_valid(preview_empty):
+			return
+		var trimmed := chip_path.strip_edges()
+		if trimmed.is_empty():
+			preview_tex.texture = null
+			preview_tex.visible = false
+			preview_empty.text = "未指定"
+			preview_empty.visible = true
+			return
+		var frame_tex := CharachipPickerDialog.create_charachip_frame_texture(trimmed, MapEventData.Direction.DOWN, 1)
+		if frame_tex != null:
+			preview_tex.texture = frame_tex
+			preview_tex.visible = true
+			preview_empty.visible = false
+		else:
+			preview_tex.texture = null
+			preview_tex.visible = false
+			preview_empty.text = "読込不可"
+			preview_empty.visible = true
+
+	var open_picker := func() -> void:
+		var picker := _ensure_charachip_picker_dialog()
+		var latest_paths := MapViewNode.list_charachip_paths()
+		var cur_p := str(b.walk_graphic_path).strip_edges()
+		if not cur_p.is_empty() and not latest_paths.has(cur_p):
+			latest_paths.push_back(cur_p)
+		var on_picked := func(picked_path: String) -> void:
+			b.walk_graphic_path = picked_path
+			if is_instance_valid(le):
+				le.text = picked_path
+			if is_instance_valid(opt):
+				var matched := 0
+				if not picked_path.is_empty():
+					for idx_i in range(1, opt.item_count):
+						if str(opt.get_item_metadata(idx_i)) == picked_path:
+							matched = idx_i
+							break
+					if matched == 0:
+						matched = opt.item_count
+						opt.add_item(MapViewNode.format_asset_display_name(picked_path), matched)
+						opt.set_item_metadata(matched, picked_path)
+				opt.select(matched)
+			update_preview.call(picked_path)
+			_mark_dirty()
+		picker.open_picker(
+			latest_paths,
+			cur_p,
+			true,
+			MapEventData.Direction.DOWN,
+			"歩行画像 キャラチップ選択",
+			on_picked
+		)
+
+	CharachipPickerDialog.attach_preview_click(preview_panel, open_picker)
+	hbox.add_child(preview_panel)
+
+	var inputs_vb := VBoxContainer.new()
+	inputs_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inputs_vb.add_theme_constant_override("separation", 4)
+	hbox.add_child(inputs_vb)
+
+	var opt_row := HBoxContainer.new()
+	opt_row.add_theme_constant_override("separation", 6)
+	inputs_vb.add_child(opt_row)
+	opt_row.add_child(opt)
+
+	var pick_btn := Button.new()
+	pick_btn.text = "選択..."
+	pick_btn.tooltip_text = "プレビュー付きのキャラチップ選択ウィンドウを開きます"
+	pick_btn.pressed.connect(open_picker)
+	opt_row.add_child(pick_btn)
+
+	inputs_vb.add_child(le)
+
+	update_preview.call(current_path)
+
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		var picked := "" if idx == 0 else str(opt.get_item_metadata(idx))
+		b.walk_graphic_path = picked
+		le.text = picked
+		update_preview.call(picked)
+		_mark_dirty()
+	)
+	le.text_changed.connect(func(txt: String) -> void:
+		if _is_rebuilding:
+			return
+		var trimmed := txt.strip_edges()
+		b.walk_graphic_path = trimmed
+		update_preview.call(trimmed)
+		_mark_dirty()
+	)
+
+
+func _build_item_cost_list_section(
+		parent: VBoxContainer,
+		title: String,
+		obj: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	parent.add_child(header)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
+
+	var entries: Array = obj.get(prop_name)
+	var item_entries := _get_item_skill_entries()
+	if item_entries.is_empty():
+		item_entries = _get_skill_entries()
+
+	for i in range(entries.size()):
+		var entry: ItemCostEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		vb.add_child(row)
+
+		var opt := OptionButton.new()
+		_configure_wrapping_option_button(opt, true)
+		var sel_idx := 0
+		for j in range(item_entries.size()):
+			var it = item_entries[j]
+			opt.add_item("%s (%s)" % [it["name"], it["id"]], j)
+			opt.set_item_metadata(j, it["id"])
+			if str(it["id"]) == entry.item_id:
+				sel_idx = j
+		if not item_entries.is_empty():
+			opt.select(sel_idx)
+		opt.item_selected.connect(func(idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.item_id = str(opt.get_item_metadata(idx))
+			_mark_dirty()
+		)
+		row.add_child(opt)
+
+		var cnt_lbl := Label.new()
+		cnt_lbl.text = "消費数:"
+		row.add_child(cnt_lbl)
+
+		var spin := SpinBox.new()
+		spin.min_value = 1
+		spin.max_value = 999
+		spin.step = 1
+		spin.value = entry.count
+		spin.value_changed.connect(func(val: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.count = int(val)
+			_mark_dirty()
+		)
+		row.add_child(spin)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var row_idx := i
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = obj.get(prop_name).duplicate()
+			if row_idx >= 0 and row_idx < arr.size():
+				arr.remove_at(row_idx)
+				obj.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row.add_child(del_btn)
+
+	var add_btn := Button.new()
+	add_btn.text = "+ 消費アイテムを追加"
+	add_btn.pressed.connect(func() -> void:
+		var arr: Array = obj.get(prop_name).duplicate()
+		var e := ItemCostEntry.new()
+		if not item_entries.is_empty():
+			e.item_id = str(item_entries[0]["id"])
+		e.count = 1
+		arr.append(e)
+		obj.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	vb.add_child(add_btn)
+
+
+# ============================================================================
+# スタッフロールDB 編集
+# ============================================================================
+
+func _refresh_staff_roll_list() -> void:
+	if _staff_roll_list == null:
+		return
+	_staff_roll_list.clear()
+	if _staff_roll_db == null:
+		_selected_staff_roll_idx = -1
+		return
+	for sr: StaffRollData in _staff_roll_db.staff_rolls:
+		if sr == null:
+			continue
+		var label := "%s [%s] (%dセクション)" % [
+			sr.display_name if not sr.display_name.is_empty() else "(無題)",
+			sr.staff_roll_id,
+			sr.sections.size(),
+		]
+		_staff_roll_list.add_item(label)
+	if _staff_roll_db.staff_rolls.is_empty():
+		_selected_staff_roll_idx = -1
+	else:
+		_selected_staff_roll_idx = clampi(_selected_staff_roll_idx, 0, _staff_roll_db.staff_rolls.size() - 1)
+		_staff_roll_list.select(_selected_staff_roll_idx)
+
+
+func _on_add_staff_roll() -> void:
+	if _staff_roll_db == null:
+		return
+	var sr := StaffRollData.new()
+	var n := _staff_roll_db.staff_rolls.size() + 1
+	sr.staff_roll_id = "staff_roll_%d" % n
+	sr.display_name = "スタッフロール%d" % n
+	var sec := StaffRollSectionData.new()
+	sec.section_title = "制作"
+	var it := StaffRollItemData.new()
+	it.site_name = ""
+	it.person_name = ""
+	it.url = ""
+	it.notes = ""
+	sec.items.append(it)
+	sr.sections.append(sec)
+	_staff_roll_db.staff_rolls.append(sr)
+	_selected_staff_roll_idx = _staff_roll_db.staff_rolls.size() - 1
+	_mark_dirty()
+	_refresh_staff_roll_list()
+	_rebuild_staff_roll_detail()
+
+
+func _on_dup_staff_roll() -> void:
+	if _staff_roll_db == null or _selected_staff_roll_idx < 0 or _selected_staff_roll_idx >= _staff_roll_db.staff_rolls.size():
+		return
+	var src: StaffRollData = _staff_roll_db.staff_rolls[_selected_staff_roll_idx]
+	if src == null:
+		return
+	var copy := src.duplicate_data()
+	copy.staff_roll_id = "%s_copy_%d" % [src.staff_roll_id, _staff_roll_db.staff_rolls.size() + 1]
+	copy.display_name = src.display_name + " (複製)"
+	_staff_roll_db.staff_rolls.append(copy)
+	_selected_staff_roll_idx = _staff_roll_db.staff_rolls.size() - 1
+	_mark_dirty()
+	_refresh_staff_roll_list()
+	_rebuild_staff_roll_detail()
+
+
+func _on_del_staff_roll() -> void:
+	if _staff_roll_db == null or _selected_staff_roll_idx < 0 or _selected_staff_roll_idx >= _staff_roll_db.staff_rolls.size():
+		return
+	_staff_roll_db.staff_rolls.remove_at(_selected_staff_roll_idx)
+	_selected_staff_roll_idx = mini(_selected_staff_roll_idx, _staff_roll_db.staff_rolls.size() - 1)
+	_mark_dirty()
+	_refresh_staff_roll_list()
+	_rebuild_staff_roll_detail()
+
+
+func _rebuild_staff_roll_detail() -> void:
+	if _staff_roll_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_staff_roll_detail_box)
+
+	if _staff_roll_db == null or _selected_staff_roll_idx < 0 or _selected_staff_roll_idx >= _staff_roll_db.staff_rolls.size():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "左の一覧からスタッフロールを選択するか、「追加」ボタンで新規作成してください。"
+		_staff_roll_detail_box.add_child(empty_lbl)
+		_is_rebuilding = false
+		return
+
+	var sr: StaffRollData = _staff_roll_db.staff_rolls[_selected_staff_roll_idx]
+	var base_grid := _create_section_grid(_staff_roll_detail_box, "スタッフロール基本情報 (staff_roll_database.tres)", 2)
+	_add_text_field(base_grid, "スタッフロールID", sr, "staff_roll_id", _refresh_staff_roll_list, "例: staff_roll_true")
+	_add_text_field(base_grid, "表示名", sr, "display_name", _refresh_staff_roll_list, "例: 真エンド用スタッフロール")
+
+	var hint_lbl := Label.new()
+	hint_lbl.text = "※「制作」「画像素材」「音楽素材」「効果音素材」などのセクションを作成し、各セクションにクレジット項目を追加できます。\n※URLはゲーム内のスタッフロール再生時には純粋なテキストとして表示され、クリック・タップしても外部ブラウザは開きません。"
+	hint_lbl.modulate = Color(0.75, 0.88, 0.98)
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_staff_roll_detail_box.add_child(hint_lbl)
+
+	var sec_hdr_row := HBoxContainer.new()
+	sec_hdr_row.add_theme_constant_override("separation", 8)
+	_staff_roll_detail_box.add_child(sec_hdr_row)
+
+	var sec_hdr := Label.new()
+	sec_hdr.text = "■ セクション一覧（%d件）" % sr.sections.size()
+	sec_hdr.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	sec_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sec_hdr_row.add_child(sec_hdr)
+
+	var add_sec_btn := Button.new()
+	add_sec_btn.text = "+ セクションを追加"
+	add_sec_btn.pressed.connect(func() -> void:
+		var ns := StaffRollSectionData.new()
+		ns.section_title = "新規セクション"
+		sr.sections.append(ns)
+		_mark_dirty()
+		_refresh_staff_roll_list()
+		call_deferred("_rebuild_staff_roll_detail")
+	)
+	sec_hdr_row.add_child(add_sec_btn)
+
+	for s_idx in range(sr.sections.size()):
+		var sec: StaffRollSectionData = sr.sections[s_idx]
+		if sec == null:
+			continue
+		var sec_panel := PanelContainer.new()
+		sec_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_staff_roll_detail_box.add_child(sec_panel)
+
+		var sp := MarginContainer.new()
+		sp.add_theme_constant_override("margin_left", 10)
+		sp.add_theme_constant_override("margin_top", 8)
+		sp.add_theme_constant_override("margin_right", 10)
+		sp.add_theme_constant_override("margin_bottom", 8)
+		sec_panel.add_child(sp)
+
+		var svb := VBoxContainer.new()
+		svb.add_theme_constant_override("separation", 8)
+		sp.add_child(svb)
+
+		var top_row := HBoxContainer.new()
+		top_row.add_theme_constant_override("separation", 6)
+		svb.add_child(top_row)
+
+		var slbl := Label.new()
+		slbl.text = "セクション #%d:" % (s_idx + 1)
+		top_row.add_child(slbl)
+
+		var title_edit := LineEdit.new()
+		title_edit.text = sec.section_title
+		title_edit.placeholder_text = "例: 制作 / 画像素材 / 音楽素材 / 効果音素材"
+		title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_edit.text_changed.connect(func(v: String) -> void:
+			if _is_rebuilding:
+				return
+			sec.section_title = v
+			_mark_dirty()
+		)
+		top_row.add_child(title_edit)
+
+		var sec_i := s_idx
+		var sec_up_btn := Button.new()
+		sec_up_btn.text = "▲"
+		sec_up_btn.disabled = (sec_i == 0)
+		sec_up_btn.pressed.connect(func() -> void:
+			var tmp := sr.sections[sec_i - 1]
+			sr.sections[sec_i - 1] = sr.sections[sec_i]
+			sr.sections[sec_i] = tmp
+			_mark_dirty()
+			call_deferred("_rebuild_staff_roll_detail")
+		)
+		top_row.add_child(sec_up_btn)
+
+		var sec_dn_btn := Button.new()
+		sec_dn_btn.text = "▼"
+		sec_dn_btn.disabled = (sec_i >= sr.sections.size() - 1)
+		sec_dn_btn.pressed.connect(func() -> void:
+			var tmp := sr.sections[sec_i + 1]
+			sr.sections[sec_i + 1] = sr.sections[sec_i]
+			sr.sections[sec_i] = tmp
+			_mark_dirty()
+			call_deferred("_rebuild_staff_roll_detail")
+		)
+		top_row.add_child(sec_dn_btn)
+
+		var sec_del_btn := Button.new()
+		sec_del_btn.text = "セクション削除"
+		sec_del_btn.pressed.connect(func() -> void:
+			sr.sections.remove_at(sec_i)
+			_mark_dirty()
+			_refresh_staff_roll_list()
+			call_deferred("_rebuild_staff_roll_detail")
+		)
+		top_row.add_child(sec_del_btn)
+
+		for i_idx in range(sec.items.size()):
+			var it: StaffRollItemData = sec.items[i_idx]
+			if it == null:
+				continue
+			var it_panel := PanelContainer.new()
+			it_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			svb.add_child(it_panel)
+
+			var ip := MarginContainer.new()
+			ip.add_theme_constant_override("margin_left", 8)
+			ip.add_theme_constant_override("margin_top", 6)
+			ip.add_theme_constant_override("margin_right", 8)
+			ip.add_theme_constant_override("margin_bottom", 6)
+			it_panel.add_child(ip)
+
+			var ivb := VBoxContainer.new()
+			ivb.add_theme_constant_override("separation", 4)
+			ip.add_child(ivb)
+
+			var item_bar := HBoxContainer.new()
+			item_bar.add_theme_constant_override("separation", 6)
+			ivb.add_child(item_bar)
+
+			var item_lbl := Label.new()
+			item_lbl.text = "項目 #%d" % (i_idx + 1)
+			item_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			item_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.62))
+			item_bar.add_child(item_lbl)
+
+			var item_i := i_idx
+			var it_up := Button.new()
+			it_up.text = "▲"
+			it_up.disabled = (item_i == 0)
+			it_up.pressed.connect(func() -> void:
+				var tmp := sec.items[item_i - 1]
+				sec.items[item_i - 1] = sec.items[item_i]
+				sec.items[item_i] = tmp
+				_mark_dirty()
+				call_deferred("_rebuild_staff_roll_detail")
+			)
+			item_bar.add_child(it_up)
+
+			var it_dn := Button.new()
+			it_dn.text = "▼"
+			it_dn.disabled = (item_i >= sec.items.size() - 1)
+			it_dn.pressed.connect(func() -> void:
+				var tmp := sec.items[item_i + 1]
+				sec.items[item_i + 1] = sec.items[item_i]
+				sec.items[item_i] = tmp
+				_mark_dirty()
+				call_deferred("_rebuild_staff_roll_detail")
+			)
+			item_bar.add_child(it_dn)
+
+			var it_del := Button.new()
+			it_del.text = "削除"
+			it_del.pressed.connect(func() -> void:
+				sec.items.remove_at(item_i)
+				_mark_dirty()
+				call_deferred("_rebuild_staff_roll_detail")
+			)
+			item_bar.add_child(it_del)
+
+			var igrid := GridContainer.new()
+			igrid.columns = 2
+			igrid.add_theme_constant_override("h_separation", 8)
+			igrid.add_theme_constant_override("v_separation", 4)
+			ivb.add_child(igrid)
+
+			var add_item_line := func(lbl_text: String, val: String, placeholder: String, on_set: Callable) -> void:
+				var l := Label.new()
+				l.text = lbl_text
+				l.custom_minimum_size = Vector2(96, 0)
+				igrid.add_child(l)
+				var le := LineEdit.new()
+				le.text = val
+				le.placeholder_text = placeholder
+				le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				le.text_changed.connect(func(nv: String) -> void:
+					if _is_rebuilding:
+						return
+					on_set.call(nv)
+					_mark_dirty()
+				)
+				igrid.add_child(le)
+
+			add_item_line.call("サイト名", it.site_name, "例: 素材サイト名", func(v: String) -> void: it.site_name = v)
+			add_item_line.call("人物名", it.person_name, "例: 制作者・作者名", func(v: String) -> void: it.person_name = v)
+			add_item_line.call("URL (非リンク)", it.url, "例: https://example.com/", func(v: String) -> void: it.url = v)
+
+			var notes_lbl := Label.new()
+			notes_lbl.text = "備考（複数行改行可）:"
+			ivb.add_child(notes_lbl)
+
+			var notes_edit := TextEdit.new()
+			notes_edit.text = it.notes
+			notes_edit.custom_minimum_size = Vector2(0, 68)
+			notes_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+			notes_edit.text_changed.connect(func() -> void:
+				if _is_rebuilding:
+					return
+				it.notes = notes_edit.text
+				_mark_dirty()
+			)
+			ivb.add_child(notes_edit)
+
+		var add_item_btn := Button.new()
+		add_item_btn.text = "+ このセクションにクレジット項目を追加"
+		add_item_btn.pressed.connect(func() -> void:
+			sec.items.append(StaffRollItemData.new())
+			_mark_dirty()
+			call_deferred("_rebuild_staff_roll_detail")
+		)
+		svb.add_child(add_item_btn)
+
+	_is_rebuilding = false
+
+
+# ============================================================================
+# BGM / BGS / ME / SE オーディオDB 共通編集
+# ============================================================================
+
+func _get_audio_db_by_category(category: String) -> AudioDatabase:
+	match category:
+		DatabaseStorage.AUDIO_CATEGORY_BGM:
+			return _bgm_db
+		DatabaseStorage.AUDIO_CATEGORY_BGS:
+			return _bgs_db
+		DatabaseStorage.AUDIO_CATEGORY_ME:
+			return _me_db
+		DatabaseStorage.AUDIO_CATEGORY_SE:
+			return _se_db
+	return null
+
+
+func _get_audio_category_meta(category: String) -> Dictionary:
+	match category:
+		DatabaseStorage.AUDIO_CATEGORY_BGM:
+			return {
+				"tab": "BGM DB",
+				"title": "BGM データベース (bgm_database.tres)",
+				"prefix": "bgm",
+				"def_name": "新規BGM",
+				"exts": ".mid / .ogg",
+				"sources": "rtp/maoudamasii/audios/bgm または (プロジェクト)/audios/bgm",
+			}
+		DatabaseStorage.AUDIO_CATEGORY_BGS:
+			return {
+				"tab": "BGS DB",
+				"title": "BGS データベース (bgs_database.tres)",
+				"prefix": "bgs",
+				"def_name": "新規BGS",
+				"exts": ".ogg",
+				"sources": "(プロジェクト)/audios/bgs",
+			}
+		DatabaseStorage.AUDIO_CATEGORY_ME:
+			return {
+				"tab": "ME DB",
+				"title": "ME データベース (me_database.tres)",
+				"prefix": "me",
+				"def_name": "新規ME",
+				"exts": ".mid / .ogg",
+				"sources": "rtp/maoudamasii/audios/me または (プロジェクト)/audios/me",
+			}
+		DatabaseStorage.AUDIO_CATEGORY_SE:
+			return {
+				"tab": "SE DB",
+				"title": "SE データベース (se_database.tres)",
+				"prefix": "se",
+				"def_name": "新規SE",
+				"exts": ".ogg",
+				"sources": "rtp/maoudamasii/audios/se または (プロジェクト)/audios/se",
+			}
+	return {}
+
+
+func _collect_audio_options_for_system(category: String) -> Array:
+	var out: Array = []
+	var db := _get_audio_db_by_category(category)
+	if db == null:
+		return out
+	for entry: AudioEntryData in db.entries:
+		if entry != null and not entry.audio_id.strip_edges().is_empty():
+			var dname := entry.display_name.strip_edges()
+			out.append({
+				"id": entry.audio_id,
+				"name": dname if not dname.is_empty() else entry.audio_id,
+			})
+	return out
+
+
+func _build_audio_tabs() -> void:
+	for cat: String in [
+		DatabaseStorage.AUDIO_CATEGORY_BGM,
+		DatabaseStorage.AUDIO_CATEGORY_BGS,
+		DatabaseStorage.AUDIO_CATEGORY_ME,
+		DatabaseStorage.AUDIO_CATEGORY_SE,
+	]:
+		var meta := _get_audio_category_meta(cat)
+		var cat_copy := cat
+		var parts := _create_split_tab(
+			str(meta["tab"]),
+			func() -> void: _on_add_audio_entry(cat_copy),
+			func() -> void: _on_dup_audio_entry(cat_copy),
+			func() -> void: _on_del_audio_entry(cat_copy)
+		)
+		var list: ItemList = parts["list"]
+		list.item_selected.connect(func(idx: int) -> void:
+			_audio_tab_states[cat_copy]["selected_idx"] = idx
+			_rebuild_audio_detail(cat_copy)
+		)
+		var detail_box := _create_scroll_vbox(parts["right"])
+		_audio_tab_states[cat_copy] = {
+			"list": list,
+			"detail_box": detail_box,
+			"selected_idx": -1,
+		}
+		_attach_list_operations(parts, {
+			"kind": "audio_%s" % cat_copy,
+			"get_array": func() -> Array:
+				var db := _get_audio_db_by_category(cat_copy)
+				var arr: Array = []
+				if db != null:
+					for x: AudioEntryData in db.entries:
+						arr.append(x)
+				return arr,
+			"set_array": func(arr: Array) -> void:
+				var db := _get_audio_db_by_category(cat_copy)
+				if db != null:
+					var typed: Array[AudioEntryData] = []
+					for x in arr:
+						if x is AudioEntryData:
+							typed.append(x as AudioEntryData)
+					db.entries = Array(typed, TYPE_OBJECT, &"AudioEntryData", null),
+			"get_selected": func() -> int:
+				return int(_audio_tab_states.get(cat_copy, {}).get("selected_idx", -1)),
+			"set_selected": func(idx: int) -> void:
+				if _audio_tab_states.has(cat_copy):
+					_audio_tab_states[cat_copy]["selected_idx"] = idx,
+			"create_new": func() -> Variant:
+				var db := _get_audio_db_by_category(cat_copy)
+				var m := _get_audio_category_meta(cat_copy)
+				if db == null:
+					return null
+				var entry := AudioEntryData.new()
+				entry.audio_id = _generate_unique_audio_id(db, str(m["prefix"]))
+				entry.display_name = "%s %d" % [str(m["def_name"]), db.entries.size() + 1]
+				return entry,
+			"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+				var db := _get_audio_db_by_category(cat_copy)
+				var m := _get_audio_category_meta(cat_copy)
+				var copy := _clone_list_entry(src) as AudioEntryData
+				if copy != null and not is_cut and db != null:
+					copy.audio_id = _generate_unique_audio_id(db, str(m["prefix"]))
+					copy.display_name = copy.display_name + " (複製)"
+				return copy,
+			"refresh": func() -> void:
+				_refresh_audio_list(cat_copy)
+				_rebuild_audio_detail(cat_copy),
+			"on_select_changed": func() -> void: _rebuild_audio_detail(cat_copy),
+		})
+
+
+func _setup_audio_picker_dialog() -> void:
+	_audio_picker_dialog = AcceptDialog.new()
+	_audio_picker_dialog.title = "音声ファイルを選択"
+	_audio_picker_dialog.ok_button_text = "決定"
+	_audio_picker_dialog.add_cancel_button("キャンセル")
+
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(680, 440)
+	vb.add_theme_constant_override("separation", 8)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
+	vb.add_child(top_row)
+
+	var search_lbl := Label.new()
+	search_lbl.text = "絞込:"
+	top_row.add_child(search_lbl)
+
+	_audio_picker_search = LineEdit.new()
+	_audio_picker_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_audio_picker_search.placeholder_text = "ファイル名で検索..."
+	_audio_picker_search.text_changed.connect(func(_t: String) -> void:
+		_refresh_audio_picker_list()
+	)
+	top_row.add_child(_audio_picker_search)
+
+	var preview_btn := Button.new()
+	preview_btn.text = "▶ 試聴"
+	preview_btn.pressed.connect(func() -> void:
+		var sel := _audio_picker_list.get_selected_items()
+		if sel.is_empty():
+			return
+		var idx: int = sel[0]
+		if idx >= 0 and idx < _audio_picker_filtered_paths.size():
+			_preview_audio_raw_file(_audio_picker_category, _audio_picker_filtered_paths[idx])
+	)
+	top_row.add_child(preview_btn)
+
+	var stop_btn := Button.new()
+	stop_btn.text = "■ 停止"
+	stop_btn.pressed.connect(func() -> void:
+		AudioManager.stop_all_audio()
+	)
+	top_row.add_child(stop_btn)
+
+	_audio_picker_list = ItemList.new()
+	_audio_picker_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_audio_picker_list.item_activated.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < _audio_picker_filtered_paths.size():
+			var chosen := _audio_picker_filtered_paths[idx]
+			_audio_picker_dialog.hide()
+			AudioManager.stop_all_audio()
+			if _audio_picker_on_picked.is_valid():
+				_audio_picker_on_picked.call(chosen)
+	)
+	vb.add_child(_audio_picker_list)
+
+	_audio_picker_dialog.add_child(vb)
+	_audio_picker_dialog.confirmed.connect(func() -> void:
+		var sel := _audio_picker_list.get_selected_items()
+		AudioManager.stop_all_audio()
+		if sel.is_empty():
+			return
+		var idx: int = sel[0]
+		if idx >= 0 and idx < _audio_picker_filtered_paths.size() and _audio_picker_on_picked.is_valid():
+			_audio_picker_on_picked.call(_audio_picker_filtered_paths[idx])
+	)
+	_audio_picker_dialog.canceled.connect(func() -> void:
+		AudioManager.stop_all_audio()
+	)
+	add_child(_audio_picker_dialog)
+
+
+func _open_audio_file_picker(category: String, current_path: String, on_picked: Callable) -> void:
+	if _audio_picker_dialog == null:
+		return
+	var meta := _get_audio_category_meta(category)
+	_audio_picker_category = category
+	_audio_picker_on_picked = on_picked
+	_audio_picker_dialog.title = "%s 音声ファイル選択 (%s)" % [str(meta["tab"]), str(meta["exts"])]
+	_audio_picker_all_paths = DatabaseStorage.list_audio_file_paths(category)
+	if _audio_picker_search != null:
+		_audio_picker_search.text = ""
+	_refresh_audio_picker_list(current_path)
+	_audio_picker_dialog.popup_centered()
+
+
+func _refresh_audio_picker_list(select_path: String = "") -> void:
+	if _audio_picker_list == null:
+		return
+	_audio_picker_list.clear()
+	_audio_picker_filtered_paths.clear()
+	var query := _audio_picker_search.text.strip_edges().to_lower() if _audio_picker_search != null else ""
+	var sel_idx := -1
+	for p: String in _audio_picker_all_paths:
+		if not query.is_empty() and not p.to_lower().contains(query):
+			continue
+		var idx := _audio_picker_filtered_paths.size()
+		_audio_picker_filtered_paths.push_back(p)
+		_audio_picker_list.add_item("%s  (%s)" % [DatabaseStorage.format_audio_file_display_name(p), p])
+		if not select_path.is_empty() and p == select_path:
+			sel_idx = idx
+	if _audio_picker_filtered_paths.is_empty():
+		_audio_picker_list.add_item("（該当する音声ファイルがありません）")
+		_audio_picker_list.set_item_disabled(0, true)
+	elif sel_idx >= 0:
+		_audio_picker_list.select(sel_idx)
+		_audio_picker_list.ensure_current_is_visible()
+
+
+func _preview_audio_raw_file(category: String, file_path: String) -> void:
+	var temp := AudioEntryData.new()
+	temp.audio_id = "_preview"
+	temp.file_path = file_path
+	temp.volume = 100
+	temp.frequency = 100
+	temp.pitch_shift = 0
+	_preview_audio_entry(category, temp)
+
+
+func _preview_audio_entry(category: String, entry: AudioEntryData) -> void:
+	if entry == null:
+		return
+	AudioManager.stop_all_audio()
+	match category:
+		DatabaseStorage.AUDIO_CATEGORY_BGM:
+			AudioManager.play_bgm_entry(entry, 0.0)
+		DatabaseStorage.AUDIO_CATEGORY_BGS:
+			AudioManager.play_bgs_entry(entry)
+		DatabaseStorage.AUDIO_CATEGORY_ME:
+			AudioManager.play_me_entry(entry, false)
+		DatabaseStorage.AUDIO_CATEGORY_SE:
+			AudioManager.play_se_entry(entry)
+
+
+func _generate_unique_audio_id(db: AudioDatabase, prefix: String) -> String:
+	var used := {}
+	if db != null:
+		for e: AudioEntryData in db.entries:
+			if e != null:
+				used[e.audio_id] = true
+	var idx := (db.entries.size() + 1) if db != null else 1
+	var candidate := "%s_%02d" % [prefix, idx]
+	while used.has(candidate):
+		idx += 1
+		candidate = "%s_%02d" % [prefix, idx]
+	return candidate
+
+
+func _refresh_audio_list(category: String) -> void:
+	var state: Dictionary = _audio_tab_states.get(category, {})
+	if state.is_empty():
+		return
+	var list: ItemList = state["list"]
+	var db := _get_audio_db_by_category(category)
+	if list == null or db == null:
+		return
+
+	list.clear()
+	for e: AudioEntryData in db.entries:
+		if e == null:
+			continue
+		var fname := e.file_path.get_file() if not e.file_path.is_empty() else "未設定"
+		list.add_item("%s (%s) [%s]" % [e.display_name, e.audio_id, fname])
+
+	var sel_idx := int(state.get("selected_idx", -1))
+	if db.entries.is_empty():
+		sel_idx = -1
+	elif sel_idx < 0 or sel_idx >= db.entries.size():
+		sel_idx = 0
+	state["selected_idx"] = sel_idx
+	if sel_idx >= 0:
+		list.select(sel_idx)
+
+
+func _on_add_audio_entry(category: String) -> void:
+	var db := _get_audio_db_by_category(category)
+	var meta := _get_audio_category_meta(category)
+	if db == null:
+		return
+	var entry := AudioEntryData.new()
+	entry.audio_id = _generate_unique_audio_id(db, str(meta["prefix"]))
+	entry.display_name = "%s %d" % [str(meta["def_name"]), db.entries.size() + 1]
+	var arr: Array[AudioEntryData] = []
+	for x: AudioEntryData in db.entries:
+		arr.append(x)
+	arr.append(entry)
+	db.entries = Array(arr, TYPE_OBJECT, &"AudioEntryData", null)
+	_audio_tab_states[category]["selected_idx"] = arr.size() - 1
+	_mark_dirty()
+	_refresh_audio_list(category)
+	_rebuild_audio_detail(category)
+
+
+func _on_dup_audio_entry(category: String) -> void:
+	var db := _get_audio_db_by_category(category)
+	var meta := _get_audio_category_meta(category)
+	var state: Dictionary = _audio_tab_states.get(category, {})
+	var sel_idx := int(state.get("selected_idx", -1))
+	if db == null or sel_idx < 0 or sel_idx >= db.entries.size():
+		return
+	var src: AudioEntryData = db.entries[sel_idx]
+	if src == null:
+		return
+	var copy := src.duplicate(true) as AudioEntryData
+	copy.audio_id = _generate_unique_audio_id(db, str(meta["prefix"]))
+	copy.display_name = src.display_name + " (複製)"
+	var arr: Array[AudioEntryData] = []
+	for x: AudioEntryData in db.entries:
+		arr.append(x)
+	arr.insert(sel_idx + 1, copy)
+	db.entries = Array(arr, TYPE_OBJECT, &"AudioEntryData", null)
+	state["selected_idx"] = sel_idx + 1
+	_mark_dirty()
+	_refresh_audio_list(category)
+	_rebuild_audio_detail(category)
+
+
+func _on_del_audio_entry(category: String) -> void:
+	var db := _get_audio_db_by_category(category)
+	var state: Dictionary = _audio_tab_states.get(category, {})
+	var sel_idx := int(state.get("selected_idx", -1))
+	if db == null or sel_idx < 0 or sel_idx >= db.entries.size():
+		return
+	var arr: Array[AudioEntryData] = []
+	for i in range(db.entries.size()):
+		if i != sel_idx:
+			arr.append(db.entries[i])
+	db.entries = Array(arr, TYPE_OBJECT, &"AudioEntryData", null)
+	state["selected_idx"] = clampi(sel_idx, 0, arr.size() - 1) if not arr.is_empty() else -1
+	_mark_dirty()
+	_refresh_audio_list(category)
+	_rebuild_audio_detail(category)
+
+
+func _describe_audio_loop_info(category: String, file_path: String) -> String:
+	var resolved := DatabaseStorage.resolve_audio_file_path(file_path)
+	if resolved.is_empty():
+		return "音声ファイルが未設定です。"
+	if not DatabaseStorage.is_supported_audio_file(resolved, category):
+		return "警告: このカテゴリでは非対応の拡張子です。"
+	var lower := resolved.to_lower()
+	var is_loop_cat := (category == DatabaseStorage.AUDIO_CATEGORY_BGM or category == DatabaseStorage.AUDIO_CATEGORY_BGS)
+	if lower.ends_with(".mid"):
+		if not FileAccess.file_exists(resolved):
+			return "警告: .mid ファイルが見つかりません (%s)" % resolved
+		var ms := AudioStreamMidi.new()
+		if not ms.load_midi_and_soundfont(resolved, DatabaseStorage.resolve_soundfont_path()):
+			return "警告: MIDI または SoundFont (%s) の読み込みに失敗しました。" % DatabaseStorage.resolve_soundfont_path()
+		if not is_loop_cat:
+			return "形式: MIDI (.mid) / 単発再生（ループなし）"
+		if ms.has_cc111_loop():
+			return "形式: MIDI (.mid) / CC 111 ループ位置検出 (Tick=%d / 総Tick=%d)" % [ms.get_loop_start_tick(), ms.get_total_ticks()]
+		return "形式: MIDI (.mid) / CC 111 なし（先頭〜末尾で全体ループ / 総Tick=%d）" % ms.get_total_ticks()
+	if lower.ends_with(".ogg"):
+		if FileAccess.file_exists(resolved):
+			var info := OggLoopHelper.parse_vorbis_loop_tags(FileAccess.get_file_as_bytes(resolved))
+			var sr := int(info.get("sample_rate", 44100))
+			if not is_loop_cat:
+				return "形式: Ogg Vorbis (.ogg, %d Hz) / 単発再生（ループなし）" % sr
+			if bool(info.get("has_loop_start", false)) or bool(info.get("has_loop_length", false)):
+				var ls := int(info.get("loop_start", 0))
+				var ll := int(info.get("loop_length", 0))
+				return "形式: Ogg Vorbis (.ogg, %d Hz) / LOOPSTART=%d, LOOPLENGTH=%d (終端サンプル=%d)" % [sr, ls, ll, ls + ll]
+			return "形式: Ogg Vorbis (.ogg, %d Hz) / ループタグなし（曲全体でループ）" % sr
+		elif ResourceLoader.exists(resolved):
+			return "形式: Ogg Vorbis (.ogg インポートリソース)"
+		return "警告: .ogg ファイルが見つかりません (%s)" % resolved
+	return ""
+
+
+func _rebuild_audio_detail(category: String) -> void:
+	var state: Dictionary = _audio_tab_states.get(category, {})
+	if state.is_empty():
+		return
+	var detail_box: VBoxContainer = state["detail_box"]
+	var sel_idx := int(state.get("selected_idx", -1))
+	var db := _get_audio_db_by_category(category)
+	var meta := _get_audio_category_meta(category)
+	if detail_box == null or db == null:
+		return
+
+	_is_rebuilding = true
+	_clear_children(detail_box)
+
+	if sel_idx < 0 or sel_idx >= db.entries.size() or db.entries[sel_idx] == null:
+		var empty_lbl := Label.new()
+		empty_lbl.text = "左側の「追加」ボタンから %s 項目を作成してください。" % str(meta["tab"])
+		detail_box.add_child(empty_lbl)
+		_is_rebuilding = false
+		return
+
+	var entry: AudioEntryData = db.entries[sel_idx]
+	var cat_copy := category
+
+	var basic_grid := _create_section_grid(detail_box, str(meta["title"]), 2)
+	_add_text_field(basic_grid, "オーディオID", entry, "audio_id", func() -> void: _refresh_audio_list(cat_copy), "例: bgm_01")
+	_add_text_field(basic_grid, "表示名", entry, "display_name", func() -> void: _refresh_audio_list(cat_copy), "例: 通常戦闘曲")
+
+	var file_grid := _create_section_grid(detail_box, "音声ファイル・再生パラメータ", 1)
+	var path_row := HBoxContainer.new()
+	path_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	path_row.add_theme_constant_override("separation", 8)
+	file_grid.add_child(path_row)
+
+	var path_lbl := Label.new()
+	path_lbl.text = "ファイルパス:"
+	path_lbl.custom_minimum_size = Vector2(120, 0)
+	path_row.add_child(path_lbl)
+
+	var path_edit := LineEdit.new()
+	path_edit.name = "AudioFilePathEdit"
+	path_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	path_edit.custom_minimum_size = Vector2(360, 0)
+	path_edit.text = entry.file_path
+	path_edit.placeholder_text = "対応拡張子: %s" % str(meta["exts"])
+	path_edit.text_changed.connect(func(new_text: String) -> void:
+		if _is_rebuilding:
+			return
+		entry.file_path = new_text
+		_mark_dirty()
+		_refresh_audio_list(cat_copy)
+	)
+	path_row.add_child(path_edit)
+
+	var browse_btn := Button.new()
+	browse_btn.name = "AudioBrowseButton"
+	browse_btn.text = "参照..."
+	browse_btn.custom_minimum_size = Vector2(96, 0)
+	browse_btn.pressed.connect(func() -> void:
+		_open_audio_file_picker(cat_copy, entry.file_path, func(picked_path: String) -> void:
+			entry.file_path = picked_path
+			if entry.display_name.begins_with(str(meta["def_name"])):
+				entry.display_name = picked_path.get_file().get_basename()
+			_mark_dirty()
+			_refresh_audio_list(cat_copy)
+			_rebuild_audio_detail(cat_copy)
+		)
+	)
+	path_row.add_child(browse_btn)
+
+	var preview_row := HBoxContainer.new()
+	preview_row.name = "AudioPreviewRow"
+	preview_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_row.add_theme_constant_override("separation", 8)
+	file_grid.add_child(preview_row)
+
+	var preview_spacer := Control.new()
+	preview_spacer.custom_minimum_size = Vector2(120, 0)
+	preview_row.add_child(preview_spacer)
+
+	var play_btn := Button.new()
+	play_btn.name = "AudioTestPlayButton"
+	play_btn.text = "▶ テスト再生"
+	play_btn.custom_minimum_size = Vector2(130, 0)
+	play_btn.pressed.connect(func() -> void:
+		_preview_audio_entry(cat_copy, entry)
+	)
+	preview_row.add_child(play_btn)
+
+	var stop_btn := Button.new()
+	stop_btn.name = "AudioStopButton"
+	stop_btn.text = "■ 停止"
+	stop_btn.custom_minimum_size = Vector2(100, 0)
+	stop_btn.pressed.connect(func() -> void:
+		AudioManager.stop_all_audio()
+	)
+	preview_row.add_child(stop_btn)
+
+	var param_grid := _create_section_grid(detail_box, "音量・周波数・音程", 2)
+	_add_int_field(param_grid, "音量 (0〜100)", entry, "volume", 0, 100)
+	_add_int_field(param_grid, "周波数 (10〜200%)", entry, "frequency", 10, 200)
+
+	var is_bgm_or_me := (category == DatabaseStorage.AUDIO_CATEGORY_BGM or category == DatabaseStorage.AUDIO_CATEGORY_ME)
+	var is_midi_file := entry.file_path.strip_edges().to_lower().ends_with(".mid")
+	if is_bgm_or_me and is_midi_file:
+		_add_int_field(param_grid, "音程 / 移調 (-24〜+24半音)", entry, "pitch_shift", -24, 24)
+	else:
+		var pitch_note_lbl := Label.new()
+		pitch_note_lbl.text = "音程 / 移調: ※BGM・MEの .mid 形式のみ使用可能"
+		pitch_note_lbl.modulate = Color(0.68, 0.74, 0.82)
+		param_grid.add_child(pitch_note_lbl)
+
+	var info_lbl := Label.new()
+	info_lbl.text = _describe_audio_loop_info(category, entry.file_path)
+	info_lbl.modulate = Color(0.84, 0.94, 1.0)
+	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_box.add_child(info_lbl)
+
+	var note_lbl := Label.new()
+	note_lbl.text = (
+		"※ 参照元: %s（対応拡張子: %s）\n"
+		+ "※ 周波数: .mid 形式は音程を変えない再生速度倍率、.ogg 形式は再生速度と音程を連動して変化させます。\n"
+		+ "※ サウンドフォント: %s"
+	) % [str(meta["sources"]), str(meta["exts"]), DatabaseStorage.resolve_soundfont_path()]
+	note_lbl.modulate = Color(0.72, 0.84, 0.96)
+	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_box.add_child(note_lbl)
+
+	_is_rebuilding = false

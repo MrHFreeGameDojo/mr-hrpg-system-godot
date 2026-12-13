@@ -10,6 +10,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "enemy_action_pattern.h"
 #include "skill_data.h"
 #include "skill_learn_entry.h"
 #include "status_inflict_entry.h"
@@ -91,12 +92,12 @@ private:
 	double physical_damage_bonus_rate = 0.0;
 	double magic_damage_bonus_rate = 0.0;
 	double heal_bonus_rate = 0.0;
-	double item_effect_rate = 1.0;
+	double item_effect_rate = 0.0;
 	double hp_cost_reduction_rate = 0.0;
 	double mp_cost_reduction_rate = 0.0;
 	double tp_cost_reduction_rate = 0.0;
 	godot::PackedStringArray cost_reduction_tags; // HP/MP/TP減少率で共用（空欄=全スキル対象）
-	double tp_charge_rate = 1.0;
+	double tp_charge_rate = 0.0;
 
 	// スキル反射率（状態異常DBと同様の仕様）
 	double physical_skill_reflect_rate = 0.0;
@@ -128,6 +129,9 @@ private:
 	godot::TypedArray<SkillLearnEntry> learnable_skills;
 	godot::PackedStringArray skill_ids;
 	godot::TypedArray<SkillData> skills;
+
+	// 敵バトラー専用：行動パターンリスト
+	godot::TypedArray<EnemyActionPattern> action_patterns;
 
 protected:
 	static void _bind_methods();
@@ -316,6 +320,8 @@ public:
 	godot::PackedStringArray get_skill_ids() const;
 	void set_skills(const godot::TypedArray<SkillData> &p_skills);
 	godot::TypedArray<SkillData> get_skills() const;
+	void set_action_patterns(const godot::TypedArray<EnemyActionPattern> &p_patterns);
+	godot::TypedArray<EnemyActionPattern> get_action_patterns() const;
 };
 
 } // namespace hrpg

@@ -19,7 +19,7 @@ class ElementData : public godot::Resource {
 
 private:
 	godot::String element_id = "none";
-	godot::String display_name = "無属性";
+	godot::String display_name = godot::String::utf8("無属性");
 	bool is_hidden = false;
 	int32_t element_type = ELEMENT_TYPE_OTHER_MAX;
 

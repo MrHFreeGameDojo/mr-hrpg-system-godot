@@ -1,21 +1,5 @@
 [gd_resource type="TagConditionDatabase" format=3]
 
-[sub_resource type="TagConditionData" id="TagCond_not_silenced"]
-tag_condition_id = "tag_not_silenced"
-display_name = "沈黙していない（silenceタグなし）"
-fail_tags = PackedStringArray("silence")
-default_value = 1
-
-[sub_resource type="TagConditionData" id="TagCond_has_magic"]
-tag_condition_id = "tag_has_magic"
-display_name = "魔法タグあり"
-success_tags = PackedStringArray("magic")
-
-[sub_resource type="TagConditionData" id="TagCond_sword_master"]
-tag_condition_id = "tag_sword_master"
-display_name = "剣技タグあり"
-success_tags = PackedStringArray("sword")
-
 [sub_resource type="TagConditionData" id="TagConditionData_m2k4k"]
 tag_condition_id = "tag_sword_equipok"
 display_name = "剣装備可"
@@ -41,5 +25,21 @@ tag_condition_id = "tag_robe_equipok"
 display_name = "ローブ装備可"
 success_tags = PackedStringArray("robe")
 
+[sub_resource type="TagConditionData" id="TagCond_not_silenced"]
+tag_condition_id = "tag_not_silenced"
+display_name = "沈黙していない（silenceタグなし）"
+fail_tags = PackedStringArray("silence")
+default_value = 1
+
+[sub_resource type="TagConditionData" id="TagCond_has_magic"]
+tag_condition_id = "tag_has_magic"
+display_name = "魔法タグあり"
+success_tags = PackedStringArray("magic")
+
+[sub_resource type="TagConditionData" id="TagCond_sword_master"]
+tag_condition_id = "tag_sword_master"
+display_name = "剣技タグあり"
+success_tags = PackedStringArray("sword")
+
 [resource]
-tag_conditions = Array[TagConditionData]([SubResource("TagCond_not_silenced"), SubResource("TagCond_has_magic"), SubResource("TagCond_sword_master"), SubResource("TagConditionData_m2k4k"), SubResource("TagConditionData_ocor7"), SubResource("TagConditionData_yt2t5"), SubResource("TagConditionData_qu8n3"), SubResource("TagConditionData_d6ngd")])
+tag_conditions = Array[TagConditionData]([SubResource("TagConditionData_m2k4k"), SubResource("TagConditionData_ocor7"), SubResource("TagConditionData_yt2t5"), SubResource("TagConditionData_qu8n3"), SubResource("TagConditionData_d6ngd"), SubResource("TagCond_not_silenced"), SubResource("TagCond_has_magic"), SubResource("TagCond_sword_master")])

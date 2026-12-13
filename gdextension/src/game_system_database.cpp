@@ -55,12 +55,33 @@ void GameSystemDatabase::_bind_methods() {
 			"set_max_party_members",
 			"get_max_party_members");
 
+	ClassDB::bind_method(D_METHOD("set_max_possession_count", "count"), &GameSystemDatabase::set_max_possession_count);
+	ClassDB::bind_method(D_METHOD("get_max_possession_count"), &GameSystemDatabase::get_max_possession_count);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "max_possession_count", PROPERTY_HINT_RANGE, "1,999999,1"),
+			"set_max_possession_count",
+			"get_max_possession_count");
+
 	ClassDB::bind_method(D_METHOD("set_game_start_event_commands", "commands"), &GameSystemDatabase::set_game_start_event_commands);
 	ClassDB::bind_method(D_METHOD("get_game_start_event_commands"), &GameSystemDatabase::get_game_start_event_commands);
 	ADD_PROPERTY(
 			PropertyInfo(Variant::ARRAY, "game_start_event_commands"),
 			"set_game_start_event_commands",
 			"get_game_start_event_commands");
+
+	ADD_GROUP("Initial Position", "");
+
+	ClassDB::bind_method(D_METHOD("set_start_map_id", "id"), &GameSystemDatabase::set_start_map_id);
+	ClassDB::bind_method(D_METHOD("get_start_map_id"), &GameSystemDatabase::get_start_map_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "start_map_id"), "set_start_map_id", "get_start_map_id");
+
+	ClassDB::bind_method(D_METHOD("set_start_pos_x", "x"), &GameSystemDatabase::set_start_pos_x);
+	ClassDB::bind_method(D_METHOD("get_start_pos_x"), &GameSystemDatabase::get_start_pos_x);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "start_pos_x"), "set_start_pos_x", "get_start_pos_x");
+
+	ClassDB::bind_method(D_METHOD("set_start_pos_y", "y"), &GameSystemDatabase::set_start_pos_y);
+	ClassDB::bind_method(D_METHOD("get_start_pos_y"), &GameSystemDatabase::get_start_pos_y);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "start_pos_y"), "set_start_pos_y", "get_start_pos_y");
 
 	ADD_GROUP("Audio", "");
 
@@ -140,12 +161,44 @@ int32_t GameSystemDatabase::get_max_party_members() const {
 	return max_party_members;
 }
 
+void GameSystemDatabase::set_max_possession_count(int32_t p_count) {
+	max_possession_count = std::clamp(p_count, 1, 999999);
+}
+
+int32_t GameSystemDatabase::get_max_possession_count() const {
+	return max_possession_count;
+}
+
 void GameSystemDatabase::set_game_start_event_commands(const godot::Array &p_commands) {
 	game_start_event_commands = p_commands;
 }
 
 godot::Array GameSystemDatabase::get_game_start_event_commands() const {
 	return game_start_event_commands;
+}
+
+void GameSystemDatabase::set_start_map_id(const godot::String &p_id) {
+	start_map_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_start_map_id() const {
+	return start_map_id;
+}
+
+void GameSystemDatabase::set_start_pos_x(int32_t p_x) {
+	start_pos_x = p_x < 0 ? -1 : p_x;
+}
+
+int32_t GameSystemDatabase::get_start_pos_x() const {
+	return start_pos_x;
+}
+
+void GameSystemDatabase::set_start_pos_y(int32_t p_y) {
+	start_pos_y = p_y < 0 ? -1 : p_y;
+}
+
+int32_t GameSystemDatabase::get_start_pos_y() const {
+	return start_pos_y;
 }
 
 void GameSystemDatabase::set_title_bgm_id(const godot::String &p_id) {

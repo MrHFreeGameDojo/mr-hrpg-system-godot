@@ -4,6 +4,16 @@
 			"file_name": "prototype_map.tres",
 			"map_id": "prototype_map",
 			"map_name": "プロトタイプテストマップ"
+		},
+		{
+			"file_name": "map_2.tres",
+			"map_id": "map_2",
+			"map_name": "フィールド"
+		},
+		{
+			"file_name": "map_3.tres",
+			"map_id": "map_3",
+			"map_name": "ダンジョン"
 		}
 	],
 	"start_map_id": "prototype_map"

@@ -28,6 +28,7 @@ struct ActionExecuteContext {
 	int32_t *party_gold = nullptr;
 	godot::Dictionary *party_inventory = nullptr;
 	const godot::Dictionary *runtime_flags = nullptr;
+	godot::Dictionary *runtime_int_vars = nullptr;
 	std::function<godot::Ref<BattlerState>(const godot::Ref<BattlerState> &, int32_t &)> resolve_cover_fn;
 };
 
@@ -41,7 +42,10 @@ private:
 
 	double roll_variance();
 	double roll_variance(double p_ratio);
+
+public:
 	int32_t roll_int_range(int32_t p_min, int32_t p_max);
+	double roll_double_range(double p_min, double p_max);
 
 	void compute_element_multipliers(
 			const godot::Ref<BattlerState> &p_actor,
@@ -51,8 +55,8 @@ private:
 			const godot::Ref<ElementDatabase> &p_element_db,
 			bool p_ignore_element_resist,
 			bool p_ignore_element_weakness,
-			double &r_combined_multiplier,
-			double &r_resist_only_multiplier) const;
+			double &r_resist_multiplier,
+			double &r_power_multiplier) const;
 
 	double resolve_damage_rate_multiplier(
 			const godot::Ref<BattlerState> &p_actor,
@@ -64,7 +68,9 @@ private:
 			const godot::Ref<BattlerState> &p_target,
 			const godot::Ref<BattleAction> &p_action,
 			double p_element_resist_multiplier,
-			bool &r_was_evaded);
+			bool &r_was_evaded,
+			bool p_filter_by_weapon = false,
+			const godot::Ref<EquipmentData> &p_weapon = godot::Ref<EquipmentData>());
 
 	bool has_any_removable_status(
 			const godot::Ref<BattlerState> &p_target,
@@ -121,20 +127,24 @@ private:
 			const godot::Ref<BattlerState> &p_actor,
 			const godot::Ref<BattlerState> &p_target,
 			const godot::Ref<BattleAction> &p_action,
-			double p_element_multiplier,
+			double p_element_resist_multiplier,
+			double p_element_power_multiplier,
 			double p_effective_multiplier,
 			int32_t p_consumed_hp,
 			int32_t p_consumed_mp,
 			double p_consumed_tp,
 			bool &r_is_critical,
 			bool &r_is_guarded,
-			bool &r_is_passive_guard);
+			bool &r_is_passive_guard,
+			bool p_filter_by_weapon = false,
+			const godot::Ref<EquipmentData> &p_weapon = godot::Ref<EquipmentData>());
 
 	int32_t compute_mp_damage(
 			const godot::Ref<BattlerState> &p_actor,
 			const godot::Ref<BattlerState> &p_target,
 			const godot::Ref<BattleAction> &p_action,
-			double p_element_multiplier,
+			double p_element_resist_multiplier,
+			double p_element_power_multiplier,
 			double p_effective_multiplier,
 			int32_t p_consumed_hp,
 			int32_t p_consumed_mp,
@@ -147,7 +157,8 @@ private:
 			const godot::Ref<BattlerState> &p_actor,
 			const godot::Ref<BattlerState> &p_target,
 			const godot::Ref<BattleAction> &p_action,
-			double p_element_multiplier,
+			double p_element_resist_multiplier,
+			double p_element_power_multiplier,
 			double p_effective_multiplier,
 			int32_t p_consumed_hp,
 			int32_t p_consumed_mp,
@@ -180,6 +191,11 @@ public:
 	bool roll_chance(double p_chance);
 	int32_t roll_action_count(const godot::Ref<BattlerState> &p_actor);
 	int32_t roll_activation_count(const godot::Ref<BattlerState> &p_actor, const godot::Ref<BattleAction> &p_action);
+	int32_t roll_activation_count_for_weapon(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action,
+			bool p_filter_by_weapon,
+			const godot::Ref<EquipmentData> &p_weapon);
 
 	// 解除された状態異常に対するメッセージ出力と解除時付与状態（手動/自動）を実行
 	void handle_removed_statuses(

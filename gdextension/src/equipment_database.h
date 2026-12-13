@@ -26,7 +26,7 @@ class EquipmentSlotData : public godot::Resource {
 
 private:
 	godot::String slot_id = "slot_default";
-	godot::String display_name = "装備箇所";
+	godot::String display_name = godot::String::utf8("装備箇所");
 	godot::String description;
 
 protected:
@@ -73,12 +73,13 @@ class EquipmentData : public godot::Resource {
 
 private:
 	godot::String equipment_id = "equip_default";
-	godot::String display_name = "新規装備";
+	godot::String display_name = godot::String::utf8("新規装備");
 	godot::String description;
 
 	int32_t equipment_category = EQUIPMENT_CATEGORY_WEAPON; // 0: 武器, 1: 防具
 	int32_t required_ep = 1;                                // 装備に必要なEP
 	int32_t price = 100;                                    // ショップ標準価格 (G)
+	int32_t max_possession_count = 0;                       // 最大所持数（0以下=システムDB側を参照）
 
 	// 装備条件（汎用条件DBの condition_id を参照・空欄=条件なし）
 	godot::String equip_condition_id;
@@ -117,6 +118,9 @@ public:
 
 	void set_price(int32_t p_price);
 	int32_t get_price() const;
+
+	void set_max_possession_count(int32_t p_count);
+	int32_t get_max_possession_count() const;
 
 	void set_equip_condition_id(const godot::String &p_id);
 	godot::String get_equip_condition_id() const;

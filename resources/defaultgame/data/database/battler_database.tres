@@ -51,8 +51,8 @@ evasion_rate = 0.08
 critical_rate = 0.12
 guard_rate = 0.15
 physical_damage_bonus_rate = 0.1
-item_effect_rate = 1.1
-tp_charge_rate = 1.2
+item_effect_rate = 0.1
+tp_charge_rate = 0.2
 skill_tags = PackedStringArray("physical", "weapon")
 equipment_tags = PackedStringArray("sword", "shield", "heavy_armor")
 attack_element_ids = PackedStringArray("slash")
@@ -125,7 +125,7 @@ hit_rate = 0.9
 evasion_rate = 0.1
 magic_damage_bonus_rate = 0.15
 heal_bonus_rate = 0.2
-item_effect_rate = 1.25
+item_effect_rate = 0.25
 mp_cost_reduction_rate = 0.2
 skill_tags = PackedStringArray("magic", "spell", "heal")
 equipment_tags = PackedStringArray("staff", "robe", "accessory")
@@ -144,108 +144,8 @@ initial_equipment = {
 }
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h83ah"), SubResource("SkillLearnEntry_uf5fc"), SubResource("SkillLearnEntry_kkf1o"), SubResource("SkillLearnEntry_2umsx"), SubResource("SkillLearnEntry_558j1"), SubResource("SkillLearnEntry_ixqi7"), SubResource("SkillLearnEntry_vx0nr"), SubResource("SkillLearnEntry_nbvmv")])
 
-[sub_resource type="StatusInflictEntry" id="Inflict_goblin_poison"]
-status_id = "debuff_poison"
-chance = 0.25
-
-[sub_resource type="BattlerData" id="BattlerData_enemy_goblin"]
-battler_id = "enemy_goblin"
-display_name = "グリーンブロッカ"
-level = 2
-reward_exp = 8
-reward_exp_coeff_a = 0.5
-reward_exp_coeff_b = 0.75
-reward_gold = 6
-reward_gold_coeff_a = 0.3
-reward_gold_coeff_b = 0.45
-max_mp = 20
-attack = 18
-defense = 9
-magic_attack = 8
-magic_defense = 8
-agility = 15
-custom_stat_1 = 3
-max_hp_growth = 10.5
-max_mp_growth = 1.5
-attack_growth = 1.8
-defense_growth = 1.1
-agility_growth = 1.3
-hit_rate = 0.9
-evasion_rate = 0.15
-critical_rate = 0.1
-skill_tags = PackedStringArray("physical")
-attack_element_ids = PackedStringArray("slash")
-attack_status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_goblin_poison")])
-element_resistances = {
-"dark": 0.3,
-"fire": -0.5,
-"holy": -0.3
-}
-skill_ids = PackedStringArray("power_slash", "poison_blade")
-
-[sub_resource type="BattlerData" id="BattlerData_enemy_orc"]
-battler_id = "enemy_orc"
-display_name = "ソードブロッカ"
-level = 4
-reward_exp = 8
-reward_exp_coeff_a = 0.5
-reward_exp_coeff_b = 0.75
-reward_gold = 6
-reward_gold_coeff_a = 0.3
-reward_gold_coeff_b = 0.45
-max_hp = 180
-attack = 22
-defense = 14
-magic_attack = 9
-agility = 9
-custom_stat_1 = 15
-max_hp_growth = 16.5
-max_mp_growth = 2.0
-attack_growth = 2.2
-defense_growth = 1.6
-magic_defense_growth = 0.8
-agility_growth = 0.7
-hit_rate = 0.85
-evasion_rate = 0.03
-critical_rate = 0.08
-guard_rate = 0.2
-physical_damage_bonus_rate = 0.1
-tp_charge_rate = 1.1
-skill_tags = PackedStringArray("physical", "weapon")
-attack_element_ids = PackedStringArray("slash")
-element_resistances = {
-"fire": -0.25,
-"slash": 0.25,
-"thunder": -0.4
-}
-status_resistances = {
-"debuff_poison": 0.3
-}
-skill_ids = PackedStringArray("armor_break")
-
-[sub_resource type="BattlerData" id="BattlerData_vx0nr"]
-battler_id = "enemy_darkdevil"
-display_name = "ダークデビル総統"
-level = 50
-reward_exp = 0
-reward_gold = 0
-max_hp = 2000
-max_mp = 100
-attack = 25
-defense = 20
-magic_attack = 15
-magic_defense = 15
-agility = 20
-max_hp_growth = 200.0
-max_mp_growth = 10.0
-attack_growth = 2.5
-defense_growth = 2.0
-magic_attack_growth = 1.5
-magic_defense_growth = 1.5
-agility_growth = 2.0
-mp_cost_reduction_rate = 1.0
-extra_action_guaranteed = 1
-skill_ids = PackedStringArray("fireball")
+[sub_resource type="EnemyActionPattern" id="Pat_sandbag_wait"]
+action_kind = 2
 
 [sub_resource type="BattlerData" id="BattlerData_nbvmv"]
 battler_id = "enemy_sandbag"
@@ -264,6 +164,273 @@ hit_rate = 0.0
 evasion_rate = 0.0
 critical_rate = 0.0
 guard_rate = 0.0
+action_patterns = Array[EnemyActionPattern]([SubResource("Pat_sandbag_wait")])
+
+[sub_resource type="EnemyActionPattern" id="Pat_goblin_atk"]
+
+[sub_resource type="EnemyActionPattern" id="Pat_goblin_ps"]
+action_kind = 1
+skill_id = "power_slash"
+priority = 4
+
+[sub_resource type="EnemyActionPattern" id="Pat_goblin_pb"]
+action_kind = 1
+skill_id = "poison_blade"
+priority = 4
+
+[sub_resource type="EnemyActionCondition" id="EnemyActionCondition_vx0nr"]
+condition_type = 5
+max_rate = 0.5
+party_level_mode = 1
+level_diff_rate = 8.0
+
+[sub_resource type="EnemyActionPattern" id="EnemyActionPattern_nbvmv"]
+action_kind = 4
+conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_vx0nr")])
+priority = 8
+
+[sub_resource type="StatusInflictEntry" id="Inflict_goblin_poison"]
+status_id = "debuff_poison"
+chance = 0.25
+
+[sub_resource type="BattlerData" id="BattlerData_enemy_goblin"]
+battler_id = "enemy_goblin"
+display_name = "グリーンブロッカ"
+reward_exp = 20
+reward_exp_coeff_a = 1.25
+reward_exp_coeff_b = 7.5
+reward_gold = 60
+reward_gold_coeff_a = 3.0
+reward_gold_coeff_b = 4.5
+max_hp = 25
+max_mp = 20
+attack = 12
+defense = 4
+magic_attack = 8
+magic_defense = 8
+agility = 15
+custom_stat_1 = 3
+max_hp_growth = 2.5
+max_mp_growth = 2.0
+attack_growth = 1.2
+defense_growth = 0.4
+magic_attack_growth = 0.8
+magic_defense_growth = 0.8
+agility_growth = 1.5
+custom_stat_1_growth = 0.2999999999999545
+hit_rate = 0.9
+evasion_rate = 0.15
+critical_rate = 0.0
+skill_tags = PackedStringArray("physical")
+attack_element_ids = PackedStringArray("slash")
+attack_status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_goblin_poison")])
+element_resistances = {
+"dark": -0.30000000000000004,
+"fire": -0.5,
+"holy": -0.30000000000000004,
+"ice": -0.5,
+"thunder": -0.5
+}
+action_patterns = Array[EnemyActionPattern]([SubResource("Pat_goblin_atk"), SubResource("Pat_goblin_ps"), SubResource("Pat_goblin_pb"), SubResource("EnemyActionPattern_nbvmv")])
+
+[sub_resource type="EnemyActionPattern" id="Pat_metalslime_atk"]
+
+[sub_resource type="EnemyActionCondition" id="EnemyActionCondition_53xg5"]
+condition_type = 5
+max_rate = 0.5
+party_level_mode = 1
+level_diff_rate = 5.0
+
+[sub_resource type="EnemyActionPattern" id="EnemyActionPattern_vx0nr"]
+action_kind = 4
+conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_53xg5")])
+priority = 3
+
+[sub_resource type="BattlerData" id="BattlerData_h5450"]
+battler_id = "enemy_metalslime"
+display_name = "メタルブロッカ"
+is_metal_body = true
+reward_exp = 20
+reward_exp_coeff_a = 1.25
+reward_exp_coeff_b = 0.75
+reward_gold = 60
+reward_gold_coeff_a = 3.0
+reward_gold_coeff_b = 4.5
+max_hp = 4
+attack = 18
+defense = 9
+magic_attack = 8
+magic_defense = 8
+agility = 20
+max_hp_growth = 0.05
+max_mp_growth = 1.5
+attack_growth = 1.8
+defense_growth = 1.1
+agility_growth = 2.0
+evasion_rate = 0.1
+action_patterns = Array[EnemyActionPattern]([SubResource("Pat_metalslime_atk"), SubResource("EnemyActionPattern_vx0nr")])
+
+[sub_resource type="EnemyActionPattern" id="Pat_orc_atk"]
+
+[sub_resource type="EnemyActionPattern" id="Pat_orc_ab"]
+action_kind = 1
+skill_id = "armor_break"
+priority = 4
+
+[sub_resource type="EnemyActionCondition" id="EnemyActionCondition_nbvmv"]
+condition_type = 5
+max_rate = 0.5
+party_level_mode = 1
+level_diff_rate = 8.0
+
+[sub_resource type="EnemyActionPattern" id="EnemyActionPattern_h5450"]
+action_kind = 4
+conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_nbvmv")])
+priority = 7
+
+[sub_resource type="BattlerData" id="BattlerData_enemy_orc"]
+battler_id = "enemy_orc"
+display_name = "ソードブロッカ"
+level = 3
+reward_exp = 20
+reward_exp_coeff_a = 1.25
+reward_exp_coeff_b = 7.5
+reward_gold = 60
+reward_gold_coeff_a = 3.0
+reward_gold_coeff_b = 4.5
+max_hp = 45
+attack = 16
+defense = 12
+magic_attack = 10
+agility = 9
+custom_stat_1 = 15
+max_hp_growth = 4.5
+max_mp_growth = 3.0
+attack_growth = 1.6
+defense_growth = 1.2
+magic_attack_growth = 1.0
+magic_defense_growth = 1.0
+agility_growth = 0.9
+custom_stat_1_growth = 1.5
+hit_rate = 0.85
+evasion_rate = 0.03
+critical_rate = 0.1
+guard_rate = 0.2
+physical_damage_bonus_rate = 0.1
+tp_charge_rate = 0.1
+skill_tags = PackedStringArray("physical", "weapon")
+attack_element_ids = PackedStringArray("slash")
+element_resistances = {
+"fire": -0.25,
+"slash": 0.25,
+"thunder": -0.4
+}
+status_resistances = {
+"debuff_poison": 0.3
+}
+action_patterns = Array[EnemyActionPattern]([SubResource("Pat_orc_atk"), SubResource("Pat_orc_ab"), SubResource("EnemyActionPattern_h5450")])
+
+[sub_resource type="EnemyActionPattern" id="Pat_darkload_atk"]
+
+[sub_resource type="EnemyActionCondition" id="EnemyActionCondition_h5450"]
+max_rate = 0.5
+
+[sub_resource type="EnemyActionPattern" id="Pat_darkload_ps"]
+action_kind = 1
+skill_id = "power_slash"
+conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_h5450")])
+priority = 4
+
+[sub_resource type="EnemyActionCondition" id="EnemyActionCondition_rteud"]
+min_rate = 0.5
+
+[sub_resource type="EnemyActionPattern" id="Pat_darkload_pb"]
+action_kind = 1
+skill_id = "poison_blade"
+conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_rteud")])
+priority = 4
+
+[sub_resource type="EnemyActionCondition" id="EnemyActionCondition_h71b3"]
+min_rate = 0.5
+
+[sub_resource type="EnemyActionPattern" id="Pat_darkload_ab"]
+action_kind = 1
+skill_id = "armor_break"
+conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_h71b3")])
+priority = 4
+
+[sub_resource type="BattlerData" id="BattlerData_rteud"]
+battler_id = "enemy_darkload"
+display_name = "ダークデビル総統"
+level = 5
+reward_exp = 0
+reward_gold = 0
+max_hp = 500
+max_mp = 300
+attack = 20
+defense = 16
+magic_attack = 15
+magic_defense = 15
+agility = 15
+max_hp_growth = 50.0
+max_mp_growth = 10.0
+attack_growth = 2.0
+defense_growth = 1.6
+magic_attack_growth = 1.5
+magic_defense_growth = 1.5
+agility_growth = 1.5
+evasion_rate = 0.0
+critical_rate = 0.1
+mp_cost_reduction_rate = 1.0
+extra_action_guaranteed = 1
+element_resistances = {
+"dark": 0.2999999999999998,
+"fire": 0.10000000000000007,
+"holy": -0.30000000000000004,
+"ice": 0.10000000000000007,
+"thunder": 0.10000000000000007
+}
+action_patterns = Array[EnemyActionPattern]([SubResource("Pat_darkload_atk"), SubResource("Pat_darkload_ps"), SubResource("Pat_darkload_pb"), SubResource("Pat_darkload_ab")])
+
+[sub_resource type="EnemyActionPattern" id="Pat_darkdevil_atk"]
+
+[sub_resource type="EnemyActionPattern" id="Pat_darkdevil_fb"]
+action_kind = 1
+skill_id = "fireball"
+priority = 4
+
+[sub_resource type="BattlerData" id="BattlerData_vx0nr"]
+battler_id = "enemy_darkdevil"
+display_name = "ダークデビル総統"
+level = 50
+reward_exp = 0
+reward_gold = 0
+max_hp = 500
+max_mp = 100
+attack = 20
+defense = 16
+magic_attack = 15
+magic_defense = 15
+agility = 15
+max_hp_growth = 50.0
+max_mp_growth = 10.0
+attack_growth = 2.0
+defense_growth = 1.6
+magic_attack_growth = 1.5
+magic_defense_growth = 1.5
+agility_growth = 1.5
+evasion_rate = 0.0
+critical_rate = 0.1
+mp_cost_reduction_rate = 1.0
+extra_action_guaranteed = 1
+element_resistances = {
+"dark": 0.2999999999999998,
+"fire": 0.10000000000000007,
+"holy": -0.30000000000000004,
+"ice": 0.10000000000000007,
+"thunder": 0.10000000000000007
+}
+action_patterns = Array[EnemyActionPattern]([SubResource("Pat_darkdevil_atk"), SubResource("Pat_darkdevil_fb")])
 
 [resource]
-battlers = Array[BattlerData]([SubResource("BattlerData_hero_warrior"), SubResource("BattlerData_hero_mage"), SubResource("BattlerData_enemy_goblin"), SubResource("BattlerData_enemy_orc"), SubResource("BattlerData_vx0nr"), SubResource("BattlerData_nbvmv")])
+battlers = Array[BattlerData]([SubResource("BattlerData_hero_warrior"), SubResource("BattlerData_hero_mage"), SubResource("BattlerData_nbvmv"), SubResource("BattlerData_enemy_goblin"), SubResource("BattlerData_h5450"), SubResource("BattlerData_enemy_orc"), SubResource("BattlerData_rteud"), SubResource("BattlerData_vx0nr")])

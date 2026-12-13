@@ -1,0 +1,684 @@
+extends Control
+class_name MapEventRunner
+
+## マップイベントコマンドを順次・再帰的に実行するイベントインタプリタ兼オーバーレイUI。
+## 対応コマンド:
+##   文章の表示 / 選択肢 / 文章のスクロール表示 / バトルの実行 / ショップの実行 /
+##   メニューの呼び出し / タイトルへ / フラグ操作 / 通常変数操作 / 小数点変数操作 /
+##   文字列変数操作 / 条件分岐
+
+signal event_started()
+signal event_finished()
+signal message_requested(speaker: String, body: String, options: Dictionary)
+signal message_hidden()
+signal shop_requested(config: Dictionary)
+signal menu_requested()
+signal battle_requested(enemy_ids: PackedStringArray, can_escape: bool, continue_on_lose: bool)
+signal battle_with_audio_requested(enemy_ids: PackedStringArray, can_escape: bool, continue_on_lose: bool, audio_config: Dictionary)
+signal transfer_requested(config: Dictionary)
+signal return_to_game_title_requested()
+
+signal _sig_message_done()
+signal _sig_choice_picked(choice_idx: int)
+signal _sig_scroll_done()
+signal _sig_staff_roll_done()
+signal _sig_shop_done()
+signal _sig_menu_done()
+signal _sig_battle_done(outcome: String)
+signal _sig_transfer_done()
+signal _sig_gameover_done()
+
+var _running: bool = false
+var _abort_requested: bool = false
+var _waiting_message: bool = false
+var _waiting_choice: bool = false
+var _waiting_scroll: bool = false
+var _waiting_staff_roll: bool = false
+var _waiting_gameover: bool = false
+var _gameover_audio_seq_id: int = 0
+var _active_session: MapRuntimeSession = null
+
+var _choice_cancel_type: int = -1
+var _choice_count: int = 0
+
+# UI ノード（選択肢 / 文章スクロール / スタッフロール / 共通ゲームオーバー）
+var _choice_backdrop: ColorRect = null
+var _choice_panel: PanelContainer = null
+var _choice_prompt_label: Label = null
+var _choice_buttons_box: VBoxContainer = null
+
+var _scroll_overlay: Control = null
+var _scroll_clip: Control = null
+var _scroll_title_label: Label = null
+var _scroll_text_label: Label = null
+var _scroll_hint_label: Label = null
+var _scroll_speed: float = 48.0
+var _scroll_allow_ff: bool = true
+var _scroll_y: float = 0.0
+var _scroll_pointer_ff: bool = false
+
+var _staff_roll_overlay: StaffRollOverlay = null
+var _gameover_overlay: GameOverOverlay = null
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_overlays()
+
+
+func is_running() -> bool:
+	return _running
+
+
+func is_waiting_message() -> bool:
+	return _waiting_message
+
+
+func is_showing_choices() -> bool:
+	return _waiting_choice
+
+
+func is_scrolling_text() -> bool:
+	return _waiting_scroll or _waiting_staff_roll
+
+
+func is_showing_staff_roll() -> bool:
+	return _waiting_staff_roll
+
+
+func is_showing_game_over() -> bool:
+	return _waiting_gameover
+
+
+func notify_message_confirmed() -> void:
+	if _waiting_message:
+		_waiting_message = false
+		message_hidden.emit()
+		_sig_message_done.emit()
+
+
+func notify_shop_closed() -> void:
+	_sig_shop_done.emit()
+
+
+func notify_menu_closed() -> void:
+	_sig_menu_done.emit()
+
+
+func notify_battle_finished(outcome: String) -> void:
+	_sig_battle_done.emit(outcome)
+
+
+func notify_transfer_finished() -> void:
+	_sig_transfer_done.emit()
+
+
+## エンカウント戦闘敗北など、イベント実行外からも共通のゲームオーバー画面＆タイトル遷移を実行する
+func show_game_over_and_return_to_title(config: Dictionary = {}, session: MapRuntimeSession = null) -> void:
+	if _waiting_gameover:
+		return
+	var prev_session := _active_session
+	if session != null:
+		_active_session = session
+	var was_running := _running
+	_running = true
+	await _show_game_over_and_wait(config)
+	_running = was_running
+	_active_session = prev_session
+	return_to_game_title_requested.emit()
+
+
+func run_event(ev: MapEventData, session: MapRuntimeSession, map_id: String = "") -> void:
+	if ev == null:
+		return
+	ev.ensure_pages_initialized()
+	var scope_key := MapRuntimeSession.build_event_scope_key(map_id, ev.event_id)
+	var page := ev.resolve_active_page(session, scope_key)
+	if page == null and not ev.pages.is_empty():
+		page = ev.pages[0]
+	await run_event_page(ev, page, session, map_id)
+
+
+func run_event_page(ev: MapEventData, page: MapEventPageData, session: MapRuntimeSession, map_id: String = "") -> void:
+	if _running or ev == null:
+		return
+	_running = true
+	_abort_requested = false
+	_active_session = session
+	event_started.emit()
+
+	var cmd_list: Array = page.commands if page != null else ev.commands
+	if cmd_list.is_empty():
+		var raw_msg := page.message if page != null else ev.message
+		var body := raw_msg.strip_edges()
+		if body.is_empty():
+			body = "（%s はこちらを見ている）" % ev.event_name
+		cmd_list = [{
+			"type": MapEventCommand.TYPE_SHOW_TEXT,
+			"speaker": ev.event_name,
+			"text": body,
+			"position": 0,
+			"window_style": 0,
+		}]
+
+	var scope_key := MapRuntimeSession.build_event_scope_key(map_id, ev.event_id)
+	await _execute_command_list(cmd_list, ev.event_name, session, scope_key)
+
+	_running = false
+	_waiting_message = false
+	_waiting_choice = false
+	_waiting_scroll = false
+	_waiting_staff_roll = false
+	_waiting_gameover = false
+	event_finished.emit()
+
+
+## ゲーム開始時に自動実行されるイベント（セルフフラグ・セルフ通常変数は一切実行されない）
+func run_game_start_event(commands: Array, session: MapRuntimeSession) -> void:
+	if _running or commands.is_empty():
+		return
+	_running = true
+	_abort_requested = false
+	_active_session = session
+	event_started.emit()
+
+	# event_scope_key を空文字にすることで、セルフフラグ・セルフ通常変数の操作を完全無効化する
+	await _execute_command_list(commands, "システム", session, "")
+
+	_running = false
+	_waiting_message = false
+	_waiting_choice = false
+	_waiting_scroll = false
+	_waiting_staff_roll = false
+	_waiting_gameover = false
+	event_finished.emit()
+
+
+func _execute_command_list(commands: Array, default_speaker: String, session: MapRuntimeSession, event_scope_key: String = "") -> void:
+	for raw_cmd in commands:
+		if _abort_requested:
+			return
+		if typeof(raw_cmd) != TYPE_DICTIONARY:
+			continue
+		var cmd: Dictionary = raw_cmd
+		var t := str(cmd.get("type", ""))
+		match t:
+			MapEventCommand.TYPE_SHOW_TEXT:
+				var sp := str(cmd.get("speaker", "")).strip_edges()
+				if sp.is_empty():
+					sp = default_speaker
+				var raw_body := str(cmd.get("text", ""))
+				var body := session.expand_text_placeholders(raw_body, event_scope_key) if session != null else raw_body
+				var text_opts := {
+					"position": clampi(int(cmd.get("position", 0)), 0, 3),
+					"window_style": clampi(int(cmd.get("window_style", 0)), 0, 1),
+				}
+				_waiting_message = true
+				message_requested.emit(sp, body, text_opts)
+				await _sig_message_done
+
+			MapEventCommand.TYPE_TRANSFER_PLAYER:
+				transfer_requested.emit(cmd.duplicate(true))
+				await _sig_transfer_done
+
+			MapEventCommand.TYPE_STAFF_ROLL:
+				var srid := str(cmd.get("staff_roll_id", ""))
+				var sr_db: StaffRollDatabase = session.staff_roll_db if (session != null and session.staff_roll_db != null) else DatabaseStorage.load_staff_roll_database()
+				var sr_data: StaffRollData = sr_db.get_staff_roll_by_id(srid) if sr_db != null else null
+				var sr_speed := maxf(8.0, float(cmd.get("speed", 52.0)))
+				var sr_skip := clampi(int(cmd.get("skip_mode", StaffRollOverlay.SkipMode.FAST_FORWARD)), 0, 2)
+				var sr_ff_rate := maxf(1.0, float(cmd.get("fast_forward_rate", 2.5)))
+				var sr_bgm_id := str(cmd.get("bgm_id", "")).strip_edges()
+				if sr_bgm_id == AudioManager.NONE_AUDIO_ID:
+					AudioManager.stop_bgm()
+				elif not sr_bgm_id.is_empty():
+					AudioManager.play_bgm(sr_bgm_id, true, session.bgm_db if session != null else null)
+				await _show_staff_roll_and_wait(sr_data, sr_speed, sr_skip, sr_ff_rate)
+				if _abort_requested:
+					return
+				# 終了後〜タイトル遷移前に挿入された後続イベントコマンドを実行
+				var post_cmds: Array = cmd.get("post_commands", [])
+				if not post_cmds.is_empty():
+					await _execute_command_list(post_cmds, default_speaker, session, event_scope_key)
+				if _abort_requested:
+					return
+				if int(cmd.get("after_action", 0)) == 1:
+					_abort_requested = true
+					return_to_game_title_requested.emit()
+					return
+
+			MapEventCommand.TYPE_PLAY_BGM:
+				AudioManager.play_bgm(str(cmd.get("audio_id", "")), true, session.bgm_db if session != null else null)
+
+			MapEventCommand.TYPE_PLAY_BGS:
+				AudioManager.play_bgs(str(cmd.get("audio_id", "")), false, session.bgs_db if session != null else null)
+
+			MapEventCommand.TYPE_PLAY_ME:
+				AudioManager.play_me(str(cmd.get("audio_id", "")), session.me_db if session != null else null)
+
+			MapEventCommand.TYPE_PLAY_SE:
+				AudioManager.play_se(str(cmd.get("audio_id", "")), session.se_db if session != null else null)
+
+			MapEventCommand.TYPE_GAME_OVER:
+				await _show_game_over_and_wait({
+					"title_text": str(cmd.get("title_text", "GAMEOVER")),
+				})
+				_abort_requested = true
+				return_to_game_title_requested.emit()
+				return
+
+			MapEventCommand.TYPE_SHOW_CHOICES:
+				var raw_choices: Array = cmd.get("choices", [])
+				if raw_choices.is_empty():
+					continue
+				var prompt_raw := str(cmd.get("prompt", ""))
+				var prompt := session.expand_text_placeholders(prompt_raw, event_scope_key) if session != null else prompt_raw
+				var cancel_type := int(cmd.get("cancel_type", -1))
+				var picked_idx := await _show_choices_and_wait(prompt, raw_choices, cancel_type, session, event_scope_key)
+				if _abort_requested:
+					return
+				if picked_idx >= 0 and picked_idx < raw_choices.size():
+					var ch_dict = raw_choices[picked_idx]
+					if typeof(ch_dict) == TYPE_DICTIONARY:
+						var sub_cmds: Array = ch_dict.get("commands", [])
+						if not sub_cmds.is_empty():
+							await _execute_command_list(sub_cmds, default_speaker, session, event_scope_key)
+				elif picked_idx == -2:
+					var cancel_cmds: Array = cmd.get("cancel_commands", [])
+					if not cancel_cmds.is_empty():
+						await _execute_command_list(cancel_cmds, default_speaker, session, event_scope_key)
+
+			MapEventCommand.TYPE_SCROLL_TEXT:
+				var title_raw := str(cmd.get("title", ""))
+				var body_raw := str(cmd.get("text", ""))
+				var title_txt := session.expand_text_placeholders(title_raw, event_scope_key) if session != null else title_raw
+				var body_txt := session.expand_text_placeholders(body_raw, event_scope_key) if session != null else body_raw
+				var speed := maxf(12.0, float(cmd.get("speed", 48.0)))
+				var allow_ff := bool(cmd.get("allow_fast_forward", true))
+				await _show_scroll_text_and_wait(title_txt, body_txt, speed, allow_ff)
+
+			MapEventCommand.TYPE_BATTLE:
+				var eids := PackedStringArray()
+				var max_enemy_cnt := EnemyTroopData.MAX_TROOP_ENEMIES
+				var esc_rate := 1.0
+				var esc_lv_affected := false
+				var troop_id := str(cmd.get("enemy_troop_id", "")).strip_edges()
+				if not troop_id.is_empty() and session != null and session.enemy_troop_db != null:
+					var troop: EnemyTroopData = session.enemy_troop_db.get_troop_by_id(troop_id)
+					if troop != null:
+						eids = troop.roll_initial_spawn_enemy_ids()
+						max_enemy_cnt = troop.max_enemy_count
+						esc_rate = troop.escape_success_rate
+						esc_lv_affected = troop.escape_affected_by_enemy_level
+				if eids.is_empty():
+					var eids_raw: Array = cmd.get("enemy_ids", [])
+					for eid in eids_raw:
+						var s := str(eid).strip_edges()
+						if not s.is_empty():
+							eids.push_back(s)
+				var can_escape := bool(cmd.get("can_escape", true))
+				var continue_on_lose := bool(cmd.get("continue_on_lose", false))
+				var battle_audio := _resolve_battle_audio_config(cmd, session)
+				battle_audio["max_enemy_count"] = max_enemy_cnt
+				battle_audio["escape_success_rate"] = esc_rate
+				battle_audio["escape_affected_by_enemy_level"] = esc_lv_affected
+				if battle_with_audio_requested.get_connections().is_empty():
+					battle_requested.emit(eids, can_escape, continue_on_lose)
+				else:
+					battle_with_audio_requested.emit(eids, can_escape, continue_on_lose, battle_audio)
+				var outcome: String = await _sig_battle_done
+				if _abort_requested:
+					return
+				if outcome == "win":
+					var win_cmds: Array = cmd.get("win_commands", [])
+					if not win_cmds.is_empty():
+						await _execute_command_list(win_cmds, default_speaker, session, event_scope_key)
+				elif outcome == "escape":
+					var esc_cmds: Array = cmd.get("escape_commands", [])
+					if not esc_cmds.is_empty():
+						await _execute_command_list(esc_cmds, default_speaker, session, event_scope_key)
+				else:
+					# 戦闘敗北時: イベント続行 or ゲームオーバー
+					if continue_on_lose:
+						var lose_cmds: Array = cmd.get("lose_commands", [])
+						if not lose_cmds.is_empty():
+							await _execute_command_list(lose_cmds, default_speaker, session, event_scope_key)
+					else:
+						await _show_game_over_and_wait()
+						_abort_requested = true
+						return_to_game_title_requested.emit()
+						return
+
+			MapEventCommand.TYPE_SHOP:
+				shop_requested.emit(cmd.duplicate(true))
+				await _sig_shop_done
+
+			MapEventCommand.TYPE_OPEN_MENU:
+				menu_requested.emit()
+				await _sig_menu_done
+
+			MapEventCommand.TYPE_RETURN_TO_TITLE:
+				_abort_requested = true
+				return_to_game_title_requested.emit()
+				return
+
+			MapEventCommand.TYPE_CONDITIONAL_BRANCH:
+				var matched := MapEventCommand.evaluate_condition(cmd, session, event_scope_key)
+				var branch_cmds: Array = cmd.get("then_commands", []) if matched else cmd.get("else_commands", [])
+				if not branch_cmds.is_empty():
+					await _execute_command_list(branch_cmds, default_speaker, session, event_scope_key)
+
+			_:
+				if MapEventCommand.is_state_command_type(t):
+					MapEventCommand.apply_state_command(cmd, session, event_scope_key)
+
+
+# ============================================================================
+# UI 構築（選択肢 / スクロール文章 / ゲームオーバー）
+# ============================================================================
+
+func _build_overlays() -> void:
+	# 1. 選択肢オーバーレイ
+	_choice_backdrop = ColorRect.new()
+	_choice_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_choice_backdrop.color = Color(0.02, 0.04, 0.08, 0.55)
+	_choice_backdrop.visible = false
+	_choice_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_choice_backdrop)
+
+	var choice_center := CenterContainer.new()
+	choice_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_choice_backdrop.add_child(choice_center)
+
+	_choice_panel = PanelContainer.new()
+	_choice_panel.custom_minimum_size = Vector2(460, 0)
+	choice_center.add_child(_choice_panel)
+
+	var cpad := MarginContainer.new()
+	cpad.add_theme_constant_override("margin_left", 18)
+	cpad.add_theme_constant_override("margin_top", 16)
+	cpad.add_theme_constant_override("margin_right", 18)
+	cpad.add_theme_constant_override("margin_bottom", 16)
+	_choice_panel.add_child(cpad)
+
+	var cvb := VBoxContainer.new()
+	cvb.add_theme_constant_override("separation", 10)
+	cpad.add_child(cvb)
+
+	_choice_prompt_label = Label.new()
+	_choice_prompt_label.add_theme_font_size_override("font_size", 17)
+	_choice_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
+	_choice_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cvb.add_child(_choice_prompt_label)
+
+	_choice_buttons_box = VBoxContainer.new()
+	_choice_buttons_box.add_theme_constant_override("separation", 8)
+	cvb.add_child(_choice_buttons_box)
+
+	# 2. 文章のスクロール表示オーバーレイ
+	_scroll_overlay = Control.new()
+	_scroll_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scroll_overlay.visible = false
+	_scroll_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_scroll_overlay.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			_scroll_pointer_ff = ev.pressed
+	)
+	add_child(_scroll_overlay)
+
+	var scroll_bg := ColorRect.new()
+	scroll_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll_bg.color = Color(0.02, 0.03, 0.07, 0.92)
+	scroll_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll_overlay.add_child(scroll_bg)
+
+	_scroll_clip = Control.new()
+	_scroll_clip.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scroll_clip.offset_left = 120.0
+	_scroll_clip.offset_top = 48.0
+	_scroll_clip.offset_right = -120.0
+	_scroll_clip.offset_bottom = -72.0
+	_scroll_clip.clip_contents = true
+	_scroll_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll_overlay.add_child(_scroll_clip)
+
+	var scroll_content := VBoxContainer.new()
+	scroll_content.name = "ScrollContent"
+	scroll_content.anchor_left = 0.0
+	scroll_content.anchor_right = 1.0
+	scroll_content.offset_left = 0.0
+	scroll_content.offset_right = 0.0
+	scroll_content.add_theme_constant_override("separation", 16)
+	scroll_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll_clip.add_child(scroll_content)
+
+	_scroll_title_label = Label.new()
+	_scroll_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scroll_title_label.add_theme_font_size_override("font_size", 26)
+	_scroll_title_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
+	_scroll_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scroll_content.add_child(_scroll_title_label)
+
+	_scroll_text_label = Label.new()
+	_scroll_text_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scroll_text_label.add_theme_font_size_override("font_size", 20)
+	_scroll_text_label.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
+	_scroll_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scroll_content.add_child(_scroll_text_label)
+
+	var scroll_bar := HBoxContainer.new()
+	scroll_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	scroll_bar.offset_left = 24.0
+	scroll_bar.offset_top = -54.0
+	scroll_bar.offset_right = -24.0
+	scroll_bar.offset_bottom = -14.0
+	scroll_bar.add_theme_constant_override("separation", 12)
+	_scroll_overlay.add_child(scroll_bar)
+
+	_scroll_hint_label = Label.new()
+	_scroll_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll_hint_label.text = "決定キー / クリック長押しで早送り | Esc でスキップ"
+	_scroll_hint_label.modulate = Color(0.72, 0.82, 0.94)
+	scroll_bar.add_child(_scroll_hint_label)
+
+	var skip_btn := Button.new()
+	skip_btn.text = "スキップ (Esc)"
+	skip_btn.custom_minimum_size = Vector2(140, 36)
+	skip_btn.pressed.connect(_finish_scroll_text)
+	scroll_bar.add_child(skip_btn)
+
+	# 3. スタッフロールオーバーレイ
+	_staff_roll_overlay = StaffRollOverlay.new()
+	_staff_roll_overlay.staff_roll_finished.connect(func() -> void:
+		if _waiting_staff_roll:
+			_waiting_staff_roll = false
+			_sig_staff_roll_done.emit()
+	)
+	add_child(_staff_roll_overlay)
+	_staff_roll_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# 4. 共通ゲームオーバー画面オーバーレイ（拡張可能設計）
+	_gameover_overlay = GameOverOverlay.new()
+	_gameover_overlay.finished.connect(func(_action: String) -> void:
+		if _waiting_gameover:
+			_waiting_gameover = false
+			_sig_gameover_done.emit()
+	)
+	add_child(_gameover_overlay)
+	_gameover_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _show_choices_and_wait(prompt: String, choices: Array, cancel_type: int, session: MapRuntimeSession, event_scope_key: String = "") -> int:
+	_waiting_choice = true
+	_choice_cancel_type = cancel_type
+	_choice_count = choices.size()
+
+	_choice_prompt_label.text = prompt
+	_choice_prompt_label.visible = not prompt.strip_edges().is_empty()
+
+	for child in _choice_buttons_box.get_children():
+		child.queue_free()
+
+	var first_btn: Button = null
+	for i in range(choices.size()):
+		var ch = choices[i]
+		var lbl := str(ch.get("label", "選択肢%d" % (i + 1))) if typeof(ch) == TYPE_DICTIONARY else str(ch)
+		if session != null:
+			lbl = session.expand_text_placeholders(lbl, event_scope_key)
+		var btn := Button.new()
+		btn.text = "%d. %s" % [i + 1, lbl]
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.custom_minimum_size = Vector2(0, 42)
+		var idx := i
+		btn.pressed.connect(func() -> void:
+			_finish_choice(idx)
+		)
+		_choice_buttons_box.add_child(btn)
+		if first_btn == null:
+			first_btn = btn
+
+	_choice_backdrop.visible = true
+	if first_btn != null:
+		first_btn.grab_focus()
+
+	var picked: int = await _sig_choice_picked
+	return picked
+
+
+func _finish_choice(idx: int) -> void:
+	if not _waiting_choice:
+		return
+	_waiting_choice = false
+	_choice_backdrop.visible = false
+	_sig_choice_picked.emit(idx)
+
+
+func _show_scroll_text_and_wait(title_txt: String, body_txt: String, speed: float, allow_ff: bool) -> void:
+	_waiting_scroll = true
+	_scroll_speed = speed
+	_scroll_allow_ff = allow_ff
+	_scroll_pointer_ff = false
+
+	_scroll_title_label.text = title_txt
+	_scroll_title_label.visible = not title_txt.strip_edges().is_empty()
+	_scroll_text_label.text = body_txt
+	_scroll_hint_label.text = "決定キー / クリック長押しで早送り | Esc でスキップ" if allow_ff else "Esc でスキップ"
+
+	_scroll_overlay.visible = true
+	await get_tree().process_frame
+
+	var content := _scroll_clip.get_node("ScrollContent") as VBoxContainer
+	if content != null:
+		_scroll_y = _scroll_clip.size.y + 16.0
+		content.position = Vector2(0.0, _scroll_y)
+
+	await _sig_scroll_done
+
+
+func _finish_scroll_text() -> void:
+	if not _waiting_scroll:
+		return
+	_waiting_scroll = false
+	_scroll_pointer_ff = false
+	_scroll_overlay.visible = false
+	_sig_scroll_done.emit()
+
+
+func _show_staff_roll_and_wait(data: StaffRollData, speed: float, skip_mode: int, ff_rate: float) -> void:
+	if _staff_roll_overlay == null:
+		return
+	_waiting_staff_roll = true
+	_staff_roll_overlay.play_staff_roll(data, speed, skip_mode, ff_rate)
+	await _sig_staff_roll_done
+
+
+func _show_game_over_and_wait(config: Dictionary = {}) -> void:
+	if _gameover_overlay == null:
+		return
+	_waiting_gameover = true
+	_gameover_audio_seq_id += 1
+	var seq_id := _gameover_audio_seq_id
+	_start_gameover_audio_sequence(seq_id)
+	_gameover_overlay.show_game_over(config)
+	await _sig_gameover_done
+	_gameover_audio_seq_id += 1
+	AudioManager.stop_me(false)
+	AudioManager.stop_bgm()
+
+
+func _start_gameover_audio_sequence(seq_id: int) -> void:
+	AudioManager.stop_me(false)
+	AudioManager.stop_bgm()
+	var sys_db: GameSystemDatabase = _active_session.system_db if (_active_session != null and _active_session.system_db != null) else (DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase)
+	var go_me_id := sys_db.gameover_me_id.strip_edges() if sys_db != null else ""
+	var go_bgm_id := sys_db.gameover_bgm_id.strip_edges() if sys_db != null else ""
+	var me_db: AudioDatabase = _active_session.me_db if (_active_session != null and _active_session.me_db != null) else DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_ME)
+	var bgm_db: AudioDatabase = _active_session.bgm_db if (_active_session != null and _active_session.bgm_db != null) else DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGM)
+
+	if not go_me_id.is_empty() and go_me_id != AudioManager.NONE_AUDIO_ID:
+		await AudioManager.play_me_and_wait(go_me_id, false, me_db)
+	if not _waiting_gameover or seq_id != _gameover_audio_seq_id:
+		return
+	if not go_bgm_id.is_empty() and go_bgm_id != AudioManager.NONE_AUDIO_ID:
+		AudioManager.play_bgm(go_bgm_id, true, bgm_db)
+
+
+func _resolve_battle_audio_config(cmd: Dictionary, session: MapRuntimeSession) -> Dictionary:
+	var b_bgm := str(cmd.get("battle_bgm_id", "")).strip_edges()
+	var v_me := str(cmd.get("victory_me_id", "")).strip_edges()
+	var v_bgm := str(cmd.get("victory_bgm_id", "")).strip_edges()
+
+	var def_b_bgm := ""
+	var def_v_me := ""
+	var def_v_bgm := ""
+	if session != null:
+		def_b_bgm = session.current_battle_bgm_id
+		def_v_me = session.current_victory_me_id
+		def_v_bgm = session.current_victory_bgm_id
+	else:
+		var sys_db := DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
+		if sys_db != null:
+			def_b_bgm = sys_db.battle_bgm_id
+			def_v_me = sys_db.victory_me_id
+			def_v_bgm = sys_db.victory_bgm_id
+
+	return {
+		"battle_bgm_id": b_bgm if not b_bgm.is_empty() else def_b_bgm,
+		"victory_me_id": v_me if not v_me.is_empty() else def_v_me,
+		"victory_bgm_id": v_bgm if not v_bgm.is_empty() else def_v_bgm,
+	}
+
+
+func _process(delta: float) -> void:
+	if not _waiting_scroll or _scroll_clip == null:
+		return
+	var content := _scroll_clip.get_node_or_null("ScrollContent") as VBoxContainer
+	if content == null:
+		return
+
+	var mult := 1.0
+	if _scroll_allow_ff:
+		if _scroll_pointer_ff or Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_Z):
+			mult = 3.5
+
+	_scroll_y -= _scroll_speed * mult * delta
+	content.position = Vector2(0.0, _scroll_y)
+
+	var content_h := maxf(content.size.y, content.get_combined_minimum_size().y)
+	if _scroll_y + content_h < -24.0:
+		_finish_scroll_text()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if _waiting_scroll and (event.keycode == KEY_ESCAPE or event.keycode == KEY_X):
+			_finish_scroll_text()
+			get_viewport().set_input_as_handled()
+		elif _waiting_choice and (event.keycode == KEY_ESCAPE or event.keycode == KEY_X):
+			if _choice_cancel_type == -2:
+				_finish_choice(-2)
+				get_viewport().set_input_as_handled()
+			elif _choice_cancel_type >= 0 and _choice_cancel_type < _choice_count:
+				_finish_choice(_choice_cancel_type)
+				get_viewport().set_input_as_handled()

@@ -29,8 +29,9 @@ private:
 	godot::String skill_id = "skill_default";
 	godot::String display_name = "Skill";
 	godot::String description;
-	godot::String use_message = "%2 の %1！"; // %1=スキル名, %2=発動者
+	godot::String use_message = godot::String::utf8("%2 の %1！"); // %1=スキル名, %2=発動者
 	int32_t price = 50;                      // アイテム等のショップ標準価格 (G)
+	int32_t max_possession_count = 0;        // 最大所持数（アイテム種別のみ・0以下=システムDB側を参照）
 
 	int32_t action_type = ACTION_TYPE_SKILL_PHYSICAL;
 	int32_t damage_type = DAMAGE_TYPE_PHYSICAL;
@@ -43,6 +44,8 @@ private:
 	// HPダメージ（攻撃力倍率・防御力倍率へ統合 + 固定威力 + 現在/最大HP割合威力 + 特効/最大ダメージ）
 	double attack_power_multiplier = 1.0;
 	double defense_power_multiplier = 1.0;
+	bool has_explicit_attack_power_multiplier = false;
+	bool has_explicit_defense_power_multiplier = false;
 	int32_t base_power = 0;
 	double current_hp_power_rate = 0.0;
 	double max_hp_power_rate = 0.0;
@@ -102,11 +105,16 @@ private:
 	double mp_cost_max_rate = 0.0;
 	int32_t mp_cost_min = 0;
 	int32_t mp_cost_max = 0;
-	int32_t tp_cost = 0;
+	double tp_cost = 0.0;
 	double tp_cost_current_rate = 0.0;
 	double tp_cost_max_rate = 0.0;
 	double tp_cost_min = 0.0;
 	double tp_cost_max = 0.0;
+	godot::String var_cost_key;
+	int64_t var_cost = 0;
+	double var_cost_rate = 0.0;
+	int64_t var_cost_min = 0;
+	int64_t var_cost_max = 0;
 	double tp_gain = 10.0;
 
 	// 旧互換用（非表示）
@@ -143,6 +151,8 @@ private:
 	int32_t min_activations = 1;
 	int32_t max_activations = 1;
 	int32_t extra_activation_skill_type = 0; // 0=なし, 1..3
+	bool affected_by_weapon = false;       // 武器特性の影響を受けるか
+	bool repeat_by_weapon_count = false;   // 武器の数だけ連撃を行うか
 	int32_t action_priority = 0;
 	int32_t cover_type = COVER_TYPE_NONE;
 	int32_t cover_turns = 1;
@@ -231,6 +241,8 @@ public:
 	godot::String get_use_message() const;
 	void set_price(int32_t p_price);
 	int32_t get_price() const;
+	void set_max_possession_count(int32_t p_count);
+	int32_t get_max_possession_count() const;
 
 	void set_action_type(int32_t p_type);
 	int32_t get_action_type() const;
@@ -379,8 +391,8 @@ public:
 	void set_mp_cost_max(int32_t p_v);
 	int32_t get_mp_cost_max() const;
 
-	void set_tp_cost(int32_t p_cost);
-	int32_t get_tp_cost() const;
+	void set_tp_cost(double p_cost);
+	double get_tp_cost() const;
 	void set_tp_cost_current_rate(double p_v);
 	double get_tp_cost_current_rate() const;
 	void set_tp_cost_max_rate(double p_v);
@@ -389,6 +401,17 @@ public:
 	double get_tp_cost_min() const;
 	void set_tp_cost_max(double p_v);
 	double get_tp_cost_max() const;
+
+	void set_var_cost_key(const godot::String &p_key);
+	godot::String get_var_cost_key() const;
+	void set_var_cost(int64_t p_cost);
+	int64_t get_var_cost() const;
+	void set_var_cost_rate(double p_v);
+	double get_var_cost_rate() const;
+	void set_var_cost_min(int64_t p_v);
+	int64_t get_var_cost_min() const;
+	void set_var_cost_max(int64_t p_v);
+	int64_t get_var_cost_max() const;
 
 	void set_tp_gain(double p_gain);
 	double get_tp_gain() const;
@@ -449,6 +472,10 @@ public:
 	int32_t get_max_activations() const;
 	void set_extra_activation_skill_type(int32_t p_type);
 	int32_t get_extra_activation_skill_type() const;
+	void set_affected_by_weapon(bool p_v);
+	bool get_affected_by_weapon() const;
+	void set_repeat_by_weapon_count(bool p_v);
+	bool get_repeat_by_weapon_count() const;
 	void set_action_priority(int32_t p_priority);
 	int32_t get_action_priority() const;
 

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -52,6 +53,8 @@ public:
 private:
 	godot::Ref<BattlerData> source_data;
 	godot::TypedArray<SkillData> resolved_skills;
+	godot::PackedStringArray extra_learned_skill_ids;
+	godot::PackedStringArray forgotten_skill_ids;
 	int32_t instance_id = -1;
 	int32_t team = BATTLE_TEAM_PLAYER;
 
@@ -65,13 +68,16 @@ private:
 	double atb_gauge = 0.0;
 	bool is_guarding = false;
 	bool has_acted_this_turn = false;
+	bool escaped_from_battle = false;
+	double reward_multiplier = 1.0;
 
 	// 単体モディファイア（後方互換）
 	std::vector<StatusModifier> active_modifiers;
 	// 状態異常データベース由来の状態異常一覧
 	std::vector<ActiveStatusEffect> active_status_effects;
-	// 装備アイテム (slot_id -> EquipmentData) ＆ 補助プロファイル一覧
+	// 装備アイテム (slot_id -> EquipmentData) ＆ 装備順リスト ＆ 補助プロファイル一覧
 	std::unordered_map<std::string, godot::Ref<EquipmentData>> equipped_items;
+	std::vector<std::string> equipped_slot_order;
 	std::vector<godot::Ref<StatModifierProfile>> equipment_profiles;
 
 	// パッシブ発動条件評価・自動付与状態・属性耐性クランプ用のコンテキスト（無限再帰防止ガード付き）
@@ -79,11 +85,14 @@ private:
 	godot::Ref<TagConditionDatabase> tag_condition_db_ctx;
 	godot::Ref<StatusEffectDatabase> status_effect_db_ctx;
 	godot::Ref<ElementDatabase> element_db_ctx;
+	godot::Ref<EquipmentSlotDatabase> equipment_slot_db_ctx;
 	godot::Dictionary runtime_flags_ctx;
 	int32_t current_turn_ctx = 1;
 	mutable bool is_evaluating_passive_condition = false;
 	mutable bool is_evaluating_equip_condition = false;
 	mutable bool is_evaluating_auto_status = false;
+	mutable bool weapon_filter_active = false;
+	mutable godot::Ref<EquipmentData> active_weapon_filter;
 
 	// クールタイム管理（個別スキルID用・クールタイムタグ共有用）
 	struct CooldownEntry {
@@ -99,6 +108,10 @@ private:
 	};
 
 	std::vector<PrioritizedProfile> collect_sorted_profiles() const;
+	std::vector<PrioritizedProfile> collect_sorted_profiles_internal(
+			bool p_include_all_weapons,
+			const godot::Ref<EquipmentData> &p_only_weapon) const;
+	std::vector<std::pair<std::string, godot::Ref<EquipmentData>>> get_ordered_equipped_entries() const;
 	int32_t compute_leveled_value(int32_t p_base_value, double p_growth_per_level) const;
 	ElementResistanceResult compute_element_resistance_result(
 			const godot::String &p_element_id,
@@ -202,10 +215,77 @@ private:
 		}
 	}
 
+	template <typename Func>
+	void for_each_profile_for_weapon(
+			bool p_filter_by_weapon,
+			const godot::Ref<EquipmentData> &p_weapon,
+			Func &&p_func) const {
+		const std::vector<PrioritizedProfile> sorted = collect_sorted_profiles_internal(!p_filter_by_weapon, p_weapon);
+		for (const auto &entry : sorted) {
+			if (entry.profile.is_valid()) {
+				p_func(entry.profile);
+			}
+		}
+	}
+
 protected:
 	static void _bind_methods();
 
 public:
+	// 武器依存スキルの連撃時、当該武器1個＋武器以外の防具・パッシブ等のみを参照するためのRAIIスコープ
+	class ScopedWeaponFilter {
+	private:
+		const BattlerState *state = nullptr;
+		bool applied = false;
+		bool prev_active = false;
+		godot::Ref<EquipmentData> prev_weapon;
+
+	public:
+		ScopedWeaponFilter(const BattlerState *p_state, bool p_enable, const godot::Ref<EquipmentData> &p_weapon)
+				: state(p_state), applied(p_state != nullptr && p_enable) {
+			if (applied) {
+				prev_active = state->weapon_filter_active;
+				prev_weapon = state->active_weapon_filter;
+				state->weapon_filter_active = true;
+				state->active_weapon_filter = p_weapon;
+			}
+		}
+		~ScopedWeaponFilter() {
+			if (applied) {
+				state->weapon_filter_active = prev_active;
+				state->active_weapon_filter = prev_weapon;
+			}
+		}
+		ScopedWeaponFilter(const ScopedWeaponFilter &) = delete;
+		ScopedWeaponFilter &operator=(const ScopedWeaponFilter &) = delete;
+	};
+
+	// 防御側・対象側ステータス参照時に一時的に武器フィルタを退避解除するRAIIスコープ
+	class ScopedWeaponFilterPause {
+	private:
+		const BattlerState *state = nullptr;
+		bool was_active = false;
+		godot::Ref<EquipmentData> prev_weapon;
+
+	public:
+		explicit ScopedWeaponFilterPause(const BattlerState *p_state)
+				: state(p_state), was_active(p_state != nullptr && p_state->weapon_filter_active) {
+			if (was_active) {
+				prev_weapon = state->active_weapon_filter;
+				state->weapon_filter_active = false;
+				state->active_weapon_filter.unref();
+			}
+		}
+		~ScopedWeaponFilterPause() {
+			if (was_active) {
+				state->weapon_filter_active = true;
+				state->active_weapon_filter = prev_weapon;
+			}
+		}
+		ScopedWeaponFilterPause(const ScopedWeaponFilterPause &) = delete;
+		ScopedWeaponFilterPause &operator=(const ScopedWeaponFilterPause &) = delete;
+	};
+
 	BattlerState() = default;
 	~BattlerState() override = default;
 
@@ -219,6 +299,8 @@ public:
 	void set_database_context(
 			const godot::Ref<StatusEffectDatabase> &p_status_db,
 			const godot::Ref<ElementDatabase> &p_element_db);
+	void set_equipment_slot_database(const godot::Ref<EquipmentSlotDatabase> &p_slot_db);
+	godot::Ref<EquipmentSlotDatabase> get_equipment_slot_database() const;
 	void set_runtime_flags(const godot::Dictionary &p_flags);
 	godot::Dictionary get_runtime_flags() const;
 	void set_current_turn_context(int32_t p_current_turn);
@@ -227,6 +309,12 @@ public:
 	void prepare_for_battle_start(int32_t p_instance_id);
 	void set_resolved_skills(const godot::TypedArray<SkillData> &p_skills, bool p_refill_resources = true);
 	godot::TypedArray<SkillData> get_skills() const;
+	void set_extra_learned_skill_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_extra_learned_skill_ids() const;
+	void set_forgotten_skill_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_forgotten_skill_ids() const;
+	bool learn_skill_by_id(const godot::String &p_skill_id);
+	bool forget_skill_by_id(const godot::String &p_skill_id);
 	int32_t get_instance_id() const;
 	int32_t get_team() const;
 	godot::String get_display_name() const;
@@ -238,6 +326,8 @@ public:
 	int64_t get_required_exp_for_next_level() const;
 	bool is_ally_character() const;
 	int32_t gain_experience(int32_t p_amount);
+	int32_t change_level(int32_t p_delta, bool p_reset_exp_on_change = true);
+	int32_t set_level_direct(int32_t p_level, bool p_reset_exp_on_change = true);
 	void restore_runtime_state(int32_t p_level, int32_t p_experience, int32_t p_hp, int32_t p_mp, double p_tp);
 
 	// 現在のリソース値・実効最大値
@@ -290,7 +380,7 @@ public:
 			const godot::PackedStringArray &p_skill_tags,
 			bool p_ignore_cost_rate = false) const;
 	double calculate_effective_tp_cost(
-			int32_t p_flat,
+			double p_flat,
 			double p_current_rate,
 			double p_max_rate,
 			double p_min,
@@ -311,8 +401,15 @@ public:
 			int32_t p_min,
 			int32_t p_max,
 			int32_t p_current_gold) const;
+	int64_t calculate_effective_var_cost(
+			int64_t p_flat,
+			double p_rate,
+			int64_t p_min,
+			int64_t p_max,
+			int64_t p_current_var) const;
 	int32_t get_effective_skill_hp_cost(const godot::Ref<SkillData> &p_skill) const;
 	int32_t get_effective_skill_gold_cost(const godot::Ref<SkillData> &p_skill, int32_t p_current_gold) const;
+	int64_t get_effective_skill_var_cost(const godot::Ref<SkillData> &p_skill, int64_t p_current_var) const;
 	int32_t get_effective_skill_mp_cost(const godot::Ref<SkillData> &p_skill) const;
 	double get_effective_skill_tp_cost(const godot::Ref<SkillData> &p_skill) const;
 	double get_stat_value_by_type(int32_t p_stat_type) const;
@@ -320,7 +417,9 @@ public:
 
 	// 武器依存HP/MP吸収・攻撃時異常無解除率・自動行動キャンセル率・メタル系・自動付与状態
 	double get_effective_weapon_hp_drain_rate() const;
+	double get_effective_weapon_hp_drain_rate_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
 	double get_effective_weapon_mp_drain_rate() const;
+	double get_effective_weapon_mp_drain_rate_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
 	double get_effective_no_status_remove_on_attack_rate() const;
 	double get_effective_auto_action_cancel_rate() const;
 	bool is_metal_body() const;
@@ -339,6 +438,8 @@ public:
 	void unequip_slot(const godot::String &p_slot_id);
 	void clear_equipped_items();
 	godot::Dictionary get_equipped_items() const;
+	std::vector<godot::Ref<EquipmentData>> get_equipped_weapons() const;
+	int32_t get_equipped_weapon_count() const;
 	godot::PackedStringArray get_equipment_granted_skill_ids() const;
 
 	// 行動優先度・連続行動・スキル種別発動回数増加
@@ -358,7 +459,9 @@ public:
 	double get_effective_physical_damage_reflect_rate() const;
 	double get_effective_magic_damage_reflect_rate() const;
 	bool get_ignore_weapon_evasion() const;
+	bool get_ignore_weapon_evasion_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
 	bool get_ignore_weapon_guard() const;
+	bool get_ignore_weapon_guard_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
 	double get_effective_physical_skill_reflect_rate() const;
 	double get_effective_magic_skill_reflect_rate() const;
 
@@ -379,7 +482,9 @@ public:
 	godot::PackedStringArray get_attack_element_ids() const;
 	godot::TypedArray<StatusInflictEntry> get_attack_status_inflicts() const;
 	godot::PackedStringArray get_profile_attack_element_ids() const;
+	godot::PackedStringArray get_profile_attack_element_ids_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
 	godot::TypedArray<StatusInflictEntry> get_profile_attack_status_inflicts() const;
+	godot::TypedArray<StatusInflictEntry> get_profile_attack_status_inflicts_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
 	int32_t get_effective_reward_exp() const;
 	int32_t get_effective_reward_gold() const;
 	double get_effective_exp_gain_bonus_rate() const;
@@ -435,23 +540,35 @@ public:
 	godot::PackedStringArray remove_statuses_on_map_move();
 	godot::PackedStringArray remove_statuses_on_battle_end();
 
-	// ターン終了時の HP / MP 自動回復（マイナス指定時はダメージ/減少）
+	// ターン終了時の HP / MP / TP 自動回復（マイナス指定時はダメージ/減少）
 	void apply_turn_end_regeneration(int32_t &r_hp_delta, int32_t &r_mp_delta);
 	void apply_turn_end_regeneration_detailed(
 			int32_t &r_hp_delta,
 			int32_t &r_mp_delta,
+			double &r_tp_delta,
 			bool &r_auto_revived,
 			std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses);
 
-	// 被弾時 HP / MP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
+	// 被弾時 HP / MP / TP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
 	void apply_on_hit_recovery(
+			int32_t p_hp_damage_taken,
 			int32_t &r_hp_delta,
 			int32_t &r_mp_delta,
+			double &r_tp_delta,
 			bool &r_auto_revived,
 			std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses);
 
 	// 状態フラグ
 	bool is_alive() const;
+	bool is_escaped() const;
+	void set_escaped_from_battle(bool p_escaped);
+	bool is_knocked_out() const;
+	void set_reward_multiplier(double p_mult);
+	double get_reward_multiplier() const;
+	void transform_to(
+			const godot::Ref<BattlerData> &p_new_data,
+			int32_t p_hp_mp_mode,
+			const godot::TypedArray<SkillData> &p_resolved_skills);
 	bool get_is_guarding() const;
 	void set_is_guarding(bool p_guarding);
 	bool get_has_acted_this_turn() const;

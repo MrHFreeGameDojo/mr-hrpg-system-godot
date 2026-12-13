@@ -40,6 +40,7 @@ void SkillData::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "use_message"), "set_use_message", "get_use_message");
 
 	BIND_INT_RANGE(price, "0,999999999,1");
+	BIND_INT_RANGE(max_possession_count, "0,999999,1");
 
 	ADD_GROUP("Behavior & Scope", "");
 	ClassDB::bind_method(D_METHOD("set_action_type", "type"), &SkillData::set_action_type);
@@ -145,29 +146,36 @@ void SkillData::_bind_methods() {
 	BIND_FLOAT_RANGE(mp_cost_max_rate, "0.0,1.0,0.01");
 	BIND_INT_RANGE(mp_cost_min, "0,9999,1");
 	BIND_INT_RANGE(mp_cost_max, "0,9999,1");
-	BIND_INT_RANGE(tp_cost, "0,9999,1");
+	BIND_FLOAT_RANGE(tp_cost, "0.0,9999.0,0.1");
 	BIND_FLOAT_RANGE(tp_cost_current_rate, "0.0,1.0,0.01");
 	BIND_FLOAT_RANGE(tp_cost_max_rate, "0.0,1.0,0.01");
 	BIND_FLOAT_RANGE(tp_cost_min, "0.0,9999.0,0.1");
 	BIND_FLOAT_RANGE(tp_cost_max, "0.0,9999.0,0.1");
+	ClassDB::bind_method(D_METHOD("set_var_cost_key", "key"), &SkillData::set_var_cost_key);
+	ClassDB::bind_method(D_METHOD("get_var_cost_key"), &SkillData::get_var_cost_key);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "var_cost_key"), "set_var_cost_key", "get_var_cost_key");
+	BIND_INT_RANGE(var_cost, "0,999999999999,1");
+	BIND_FLOAT_RANGE(var_cost_rate, "0.0,1.0,0.01");
+	BIND_INT_RANGE(var_cost_min, "0,999999999999,1");
+	BIND_INT_RANGE(var_cost_max, "0,999999999999,1");
 	BIND_FLOAT_RANGE(tp_gain, "0.0,999.0,0.1");
 
-	// 旧互換プロパティ（既存 .tres のデシリアライズ互換のみ維持）
+	// 旧互換プロパティ（既存 .tres の読み込み互換のみ維持・再保存時は出力しない）
 	ClassDB::bind_method(D_METHOD("set_power_multiplier", "multiplier"), &SkillData::set_power_multiplier);
 	ClassDB::bind_method(D_METHOD("get_power_multiplier"), &SkillData::get_power_multiplier);
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "power_multiplier", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_power_multiplier", "get_power_multiplier");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "power_multiplier", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_power_multiplier", "get_power_multiplier");
 	ClassDB::bind_method(D_METHOD("set_physical_power_multiplier", "multiplier"), &SkillData::set_physical_power_multiplier);
 	ClassDB::bind_method(D_METHOD("get_physical_power_multiplier"), &SkillData::get_physical_power_multiplier);
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "physical_power_multiplier", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_physical_power_multiplier", "get_physical_power_multiplier");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "physical_power_multiplier", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_physical_power_multiplier", "get_physical_power_multiplier");
 	ClassDB::bind_method(D_METHOD("set_magic_power_multiplier", "multiplier"), &SkillData::set_magic_power_multiplier);
 	ClassDB::bind_method(D_METHOD("get_magic_power_multiplier"), &SkillData::get_magic_power_multiplier);
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "magic_power_multiplier", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_magic_power_multiplier", "get_magic_power_multiplier");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "magic_power_multiplier", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_magic_power_multiplier", "get_magic_power_multiplier");
 	ClassDB::bind_method(D_METHOD("set_defense_ignore_rate", "rate"), &SkillData::set_defense_ignore_rate);
 	ClassDB::bind_method(D_METHOD("get_defense_ignore_rate"), &SkillData::get_defense_ignore_rate);
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "defense_ignore_rate", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_defense_ignore_rate", "get_defense_ignore_rate");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "defense_ignore_rate", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_defense_ignore_rate", "get_defense_ignore_rate");
 	ClassDB::bind_method(D_METHOD("set_magic_defense_ignore_rate", "rate"), &SkillData::set_magic_defense_ignore_rate);
 	ClassDB::bind_method(D_METHOD("get_magic_defense_ignore_rate"), &SkillData::get_magic_defense_ignore_rate);
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "magic_defense_ignore_rate", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_magic_defense_ignore_rate", "get_magic_defense_ignore_rate");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "magic_defense_ignore_rate", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_magic_defense_ignore_rate", "get_magic_defense_ignore_rate");
 
 	ADD_GROUP("HP / Item / Gold Cost & Overheal / Drain / Metal", "");
 	BIND_INT_RANGE(hp_cost, "0,999999,1");
@@ -242,6 +250,8 @@ void SkillData::_bind_methods() {
 			PropertyInfo(Variant::INT, "extra_activation_skill_type", PROPERTY_HINT_ENUM, "None:0,SkillType1:1,SkillType2:2,SkillType3:3"),
 			"set_extra_activation_skill_type",
 			"get_extra_activation_skill_type");
+	BIND_BOOL(affected_by_weapon);
+	BIND_BOOL(repeat_by_weapon_count);
 	BIND_INT_RANGE(action_priority, "-999,999,1");
 
 	ADD_GROUP("Cooldown", "");
@@ -445,6 +455,8 @@ void SkillData::set_use_message(const godot::String &p_msg) { use_message = p_ms
 godot::String SkillData::get_use_message() const { return use_message; }
 void SkillData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t SkillData::get_price() const { return price; }
+void SkillData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
+int32_t SkillData::get_max_possession_count() const { return max_possession_count; }
 
 void SkillData::set_action_type(int32_t p_type) { action_type = p_type; }
 int32_t SkillData::get_action_type() const { return action_type; }
@@ -458,9 +470,19 @@ godot::TypedArray<StatReferenceEntry> SkillData::get_attack_stat_refs() const { 
 void SkillData::set_defense_stat_refs(const godot::TypedArray<StatReferenceEntry> &p_entries) { defense_stat_refs = p_entries; }
 godot::TypedArray<StatReferenceEntry> SkillData::get_defense_stat_refs() const { return defense_stat_refs; }
 
-void SkillData::set_attack_power_multiplier(double p_v) { attack_power_multiplier = std::max(0.0, p_v); }
+void SkillData::set_attack_power_multiplier(double p_v) {
+	attack_power_multiplier = std::max(0.0, p_v);
+	has_explicit_attack_power_multiplier = true;
+	physical_power_multiplier = 0.0;
+	magic_power_multiplier = 0.0;
+}
 double SkillData::get_attack_power_multiplier() const { return attack_power_multiplier; }
-void SkillData::set_defense_power_multiplier(double p_v) { defense_power_multiplier = std::max(0.0, p_v); }
+void SkillData::set_defense_power_multiplier(double p_v) {
+	defense_power_multiplier = std::max(0.0, p_v);
+	has_explicit_defense_power_multiplier = true;
+	defense_ignore_rate = 0.0;
+	magic_defense_ignore_rate = 0.0;
+}
 double SkillData::get_defense_power_multiplier() const { return defense_power_multiplier; }
 void SkillData::set_base_power(int32_t p_power) { base_power = std::max(0, p_power); }
 int32_t SkillData::get_base_power() const { return base_power; }
@@ -552,8 +574,8 @@ int32_t SkillData::get_mp_cost_min() const { return mp_cost_min; }
 void SkillData::set_mp_cost_max(int32_t p_v) { mp_cost_max = std::max(0, p_v); }
 int32_t SkillData::get_mp_cost_max() const { return mp_cost_max; }
 
-void SkillData::set_tp_cost(int32_t p_cost) { tp_cost = std::max(0, p_cost); }
-int32_t SkillData::get_tp_cost() const { return tp_cost; }
+void SkillData::set_tp_cost(double p_cost) { tp_cost = std::max(0.0, p_cost); }
+double SkillData::get_tp_cost() const { return tp_cost; }
 void SkillData::set_tp_cost_current_rate(double p_v) { tp_cost_current_rate = std::clamp(p_v, 0.0, 1.0); }
 double SkillData::get_tp_cost_current_rate() const { return tp_cost_current_rate; }
 void SkillData::set_tp_cost_max_rate(double p_v) { tp_cost_max_rate = std::clamp(p_v, 0.0, 1.0); }
@@ -563,34 +585,51 @@ double SkillData::get_tp_cost_min() const { return tp_cost_min; }
 void SkillData::set_tp_cost_max(double p_v) { tp_cost_max = std::max(0.0, p_v); }
 double SkillData::get_tp_cost_max() const { return tp_cost_max; }
 
+void SkillData::set_var_cost_key(const godot::String &p_key) { var_cost_key = p_key; }
+godot::String SkillData::get_var_cost_key() const { return var_cost_key; }
+void SkillData::set_var_cost(int64_t p_cost) { var_cost = std::max<int64_t>(0, p_cost); }
+int64_t SkillData::get_var_cost() const { return var_cost; }
+void SkillData::set_var_cost_rate(double p_v) { var_cost_rate = std::clamp(p_v, 0.0, 1.0); }
+double SkillData::get_var_cost_rate() const { return var_cost_rate; }
+void SkillData::set_var_cost_min(int64_t p_v) { var_cost_min = std::max<int64_t>(0, p_v); }
+int64_t SkillData::get_var_cost_min() const { return var_cost_min; }
+void SkillData::set_var_cost_max(int64_t p_v) { var_cost_max = std::max<int64_t>(0, p_v); }
+int64_t SkillData::get_var_cost_max() const { return var_cost_max; }
+
 void SkillData::set_tp_gain(double p_gain) { tp_gain = std::max(0.0, p_gain); }
 double SkillData::get_tp_gain() const { return tp_gain; }
 
 // 旧互換アクセサ
-void SkillData::set_power_multiplier(double p_multiplier) { attack_power_multiplier = std::max(0.0, p_multiplier); }
+void SkillData::set_power_multiplier(double p_multiplier) {
+	if (!has_explicit_attack_power_multiplier) {
+		attack_power_multiplier = std::max(0.0, p_multiplier);
+	}
+}
 double SkillData::get_power_multiplier() const { return attack_power_multiplier; }
 void SkillData::set_physical_power_multiplier(double p_multiplier) {
 	physical_power_multiplier = std::max(0.0, p_multiplier);
-	if (physical_power_multiplier > 0.0) {
+	if (!has_explicit_attack_power_multiplier && physical_power_multiplier > 0.0) {
 		attack_power_multiplier = physical_power_multiplier;
 	}
 }
 double SkillData::get_physical_power_multiplier() const { return physical_power_multiplier; }
 void SkillData::set_magic_power_multiplier(double p_multiplier) {
 	magic_power_multiplier = std::max(0.0, p_multiplier);
-	if (magic_power_multiplier > 0.0 && physical_power_multiplier <= 0.0) {
+	if (!has_explicit_attack_power_multiplier && magic_power_multiplier > 0.0 && physical_power_multiplier <= 0.0) {
 		attack_power_multiplier = magic_power_multiplier;
 	}
 }
 double SkillData::get_magic_power_multiplier() const { return magic_power_multiplier; }
 void SkillData::set_defense_ignore_rate(double p_rate) {
 	defense_ignore_rate = std::clamp(p_rate, 0.0, 1.0);
-	defense_power_multiplier = std::clamp(1.0 - defense_ignore_rate, 0.0, 1.0);
+	if (!has_explicit_defense_power_multiplier) {
+		defense_power_multiplier = std::clamp(1.0 - defense_ignore_rate, 0.0, 1.0);
+	}
 }
 double SkillData::get_defense_ignore_rate() const { return defense_ignore_rate; }
 void SkillData::set_magic_defense_ignore_rate(double p_rate) {
 	magic_defense_ignore_rate = std::clamp(p_rate, 0.0, 1.0);
-	if (defense_ignore_rate <= 0.0) {
+	if (!has_explicit_defense_power_multiplier && defense_ignore_rate <= 0.0) {
 		defense_power_multiplier = std::clamp(1.0 - magic_defense_ignore_rate, 0.0, 1.0);
 	}
 }
@@ -680,6 +719,10 @@ void SkillData::set_max_activations(int32_t p_count) { max_activations = std::ma
 int32_t SkillData::get_max_activations() const { return max_activations; }
 void SkillData::set_extra_activation_skill_type(int32_t p_type) { extra_activation_skill_type = std::clamp(p_type, 0, 3); }
 int32_t SkillData::get_extra_activation_skill_type() const { return extra_activation_skill_type; }
+void SkillData::set_affected_by_weapon(bool p_v) { affected_by_weapon = p_v; }
+bool SkillData::get_affected_by_weapon() const { return affected_by_weapon; }
+void SkillData::set_repeat_by_weapon_count(bool p_v) { repeat_by_weapon_count = p_v; }
+bool SkillData::get_repeat_by_weapon_count() const { return repeat_by_weapon_count; }
 void SkillData::set_action_priority(int32_t p_priority) { action_priority = p_priority; }
 int32_t SkillData::get_action_priority() const { return action_priority; }
 
@@ -880,6 +923,11 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_tp_cost_max_rate(tp_cost_max_rate);
 	action->set_tp_cost_min(tp_cost_min);
 	action->set_tp_cost_max(tp_cost_max);
+	action->set_var_cost_key(var_cost_key);
+	action->set_var_cost(var_cost);
+	action->set_var_cost_rate(var_cost_rate);
+	action->set_var_cost_min(var_cost_min);
+	action->set_var_cost_max(var_cost_max);
 	action->set_tp_gain(tp_gain);
 
 	action->set_success_rate(success_rate);
@@ -900,6 +948,8 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_min_activations(min_activations);
 	action->set_max_activations(max_activations);
 	action->set_extra_activation_skill_type(extra_activation_skill_type);
+	action->set_affected_by_weapon(affected_by_weapon);
+	action->set_repeat_by_weapon_count(repeat_by_weapon_count);
 	action->set_action_priority(action_priority);
 
 	action->set_element_ids(element_ids);

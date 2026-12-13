@@ -106,5 +106,169 @@ required_ep = 0
 equipable_slot_ids = PackedStringArray("accessory")
 stat_changes = SubResource("StatModifierProfile_08afb")
 
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_08afb"]
+status_id = "debuff_poison"
+chance = 0.25
+duration_override = 2
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_4pc77"]
+attack_rate = 0.15
+attack_flat = 35
+hit_rate_flat = 0.05
+critical_rate_flat = 0.15
+tp_charge_bonus_rate = 0.3
+skill_type_1_extra_activations = 1
+ignore_weapon_evasion = true
+ignore_weapon_guard = true
+element_power_bonuses = {
+"fire": 1.0,
+"slash": 0.5
+}
+attack_element_ids = PackedStringArray("fire")
+attack_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_08afb")])
+weapon_hp_drain_rate = 0.15
+weapon_mp_drain_rate = 0.05
+metal_bonus_damage = 3
+
+[sub_resource type="EquipmentData" id="EquipmentData_prdu3"]
+equipment_id = "test_equip_sword_power_cap3"
+display_name = "テスト_炎威力強化剣(最大3個)"
+description = "最大所持数=3。炎属性威力+100%（属性耐性との計算分離検証用）、武器吸収、攻撃時付与、回避/ガード無視。"
+required_ep = 2
+price = 1200
+max_possession_count = 3
+equip_condition_id = "cond_sword_equipok"
+equipable_slot_ids = PackedStringArray("right_hand", "left_hand")
+granted_skill_ids = PackedStringArray("test_skill_decimal_tp_var_cost")
+stat_changes = SubResource("StatModifierProfile_4pc77")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_11oqx"]
+max_hp_rate = 0.1
+max_hp_flat = 150
+defense_flat = 30
+magic_defense_flat = 20
+guard_rate_flat = 0.15
+physical_damage_reduction_rate = 0.2
+magic_damage_reduction_rate = 0.15
+critical_nullify_rate = 0.4
+physical_skill_reflect_rate = 0.2
+magic_skill_reflect_rate = 0.2
+element_resistances = {
+"fire": 1.5,
+"holy": -0.3,
+"ice": 1.5,
+"thunder": 0.5
+}
+status_resistances = {
+"debuff_confuse": 0.5,
+"debuff_petrify": -0.5,
+"debuff_poison": 1.0
+}
+auto_status_ids = PackedStringArray("test_status_regen_absorb_invert")
+
+[sub_resource type="EquipmentData" id="EquipmentData_f2b1t"]
+equipment_id = "test_equip_armor_absorb_fallback"
+display_name = "テスト_耐性150%鎧(最大0=システムDB)"
+description = "最大所持数=0(システムDB参照)。炎/氷耐性150%で属性吸収・0止め/±反転の検証用。スキル反射・自動状態付与も設定。"
+equipment_category = 1
+required_ep = 3
+price = 1800
+equip_condition_id = "cond_heavy_armor_equipok"
+equipable_slot_ids = PackedStringArray("body")
+granted_skill_ids = PackedStringArray("test_skill_cover_and_status_combo")
+stat_changes = SubResource("StatModifierProfile_11oqx")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_x5d5y"]
+max_mp_flat = 40
+agility_flat = 20
+custom_stat_1_flat = 15
+custom_stat_2_flat = 10
+item_effect_bonus_rate = 0.5
+hp_cost_reduction_rate = 0.3
+mp_cost_reduction_rate = 0.3
+tp_cost_reduction_rate = 0.3
+cost_reduction_tags = PackedStringArray("sword", "magic")
+exp_gain_bonus_rate = 0.25
+gold_gain_bonus_rate = 0.25
+tp_regen_flat = 5.5
+tp_regen_max_tp_rate = 0.05
+tp_regen_level_rate = 0.1
+on_hit_mp_damage_rate = 0.25
+on_hit_tp_flat = 4.5
+encounter_reduction_rate = 0.5
+weapon_equipable_slot_ids = PackedStringArray("left_hand")
+
+[sub_resource type="EquipmentData" id="EquipmentData_0nyqj"]
+equipment_id = "test_equip_accessory_tp_cost_mp"
+display_name = "テスト_TP再生・MP還元護符(最大1個)"
+description = "最大所持数=1。TP自動回復・被弾TP回復・被弾MP回復率(0.25)・消費軽減・与アイテム増加・二刀枠解放を検証。"
+equipment_category = 1
+price = 950
+max_possession_count = 1
+equipable_slot_ids = PackedStringArray("accessory")
+granted_skill_ids = PackedStringArray("test_passive_full_spec", "test_skill_heal_revive_map")
+stat_changes = SubResource("StatModifierProfile_x5d5y")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_uhgj5"]
+magic_attack_rate = 0.2
+magic_attack_flat = 40
+magic_damage_bonus_rate = 0.25
+heal_bonus_rate = 0.3
+skill_type_2_extra_activations = 1
+skill_type_3_extra_activations = 1
+inflict_status_turn_bonus = 2
+receive_status_turn_reduction = 1
+element_power_bonuses = {
+"holy": 0.5,
+"ice": 0.5,
+"thunder": 0.5
+}
+element_weakness_reduction_rate = 0.5
+mp_regen_flat = 8
+mp_regen_max_mp_rate = 0.05
+
+[sub_resource type="EquipmentData" id="EquipmentData_j1u0f"]
+equipment_id = "test_equip_twohand_staff"
+display_name = "テスト_両手魔導杖(最大0=システムDB)"
+description = "最大所持数=0(システムDB参照)。左手同時装備禁止、魔法/回復強化、弱点軽減、追加発動、ターン増減を検証。"
+required_ep = 2
+price = 1500
+equip_condition_id = "cond_staff_equipok"
+equipable_slot_ids = PackedStringArray("right_hand")
+blocked_slot_ids = PackedStringArray("left_hand")
+granted_skill_ids = PackedStringArray("test_skill_all_costs_and_element_opts")
+stat_changes = SubResource("StatModifierProfile_uhgj5")
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_4pc77"]
+status_id = "debuff_poison"
+chance = 0.25
+duration_override = 2
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_prdu3"]
+attack_rate = 0.15
+attack_flat = 35
+hit_rate_flat = 0.05
+tp_charge_bonus_rate = 0.3
+skill_type_1_extra_activations = 1
+ignore_weapon_evasion = true
+ignore_weapon_guard = true
+attack_element_ids = PackedStringArray("ice")
+attack_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_4pc77")])
+weapon_hp_drain_rate = 0.15
+weapon_mp_drain_rate = 0.05
+metal_bonus_damage = 3
+
+[sub_resource type="EquipmentData" id="EquipmentData_11oqx"]
+equipment_id = "test_equip_sword_power_cap3_copy"
+display_name = "テスト_炎威力強化剣(最大3個) (コピー)"
+description = "最大所持数=3。炎属性威力+100%（属性耐性との計算分離検証用）、武器吸収、攻撃時付与、回避/ガード無視。"
+required_ep = 2
+price = 1200
+max_possession_count = 3
+equip_condition_id = "cond_sword_equipok"
+equipable_slot_ids = PackedStringArray("right_hand", "left_hand")
+granted_skill_ids = PackedStringArray("test_skill_decimal_tp_var_cost", "power_slash")
+stat_changes = SubResource("StatModifierProfile_prdu3")
+
 [resource]
-equipments = Array[EquipmentData]([SubResource("Equip_iron_sword"), SubResource("Equip_greatsword"), SubResource("Equip_magic_staff"), SubResource("Equip_iron_shield"), SubResource("Equip_knight_mail"), SubResource("Equip_mage_robe"), SubResource("EquipmentData_4pc77")])
+equipments = Array[EquipmentData]([SubResource("Equip_iron_sword"), SubResource("Equip_greatsword"), SubResource("Equip_magic_staff"), SubResource("Equip_iron_shield"), SubResource("Equip_knight_mail"), SubResource("Equip_mage_robe"), SubResource("EquipmentData_4pc77"), SubResource("EquipmentData_prdu3"), SubResource("EquipmentData_f2b1t"), SubResource("EquipmentData_0nyqj"), SubResource("EquipmentData_j1u0f"), SubResource("EquipmentData_11oqx")])

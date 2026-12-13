@@ -1,0 +1,172 @@
+[gd_resource type="Resource" script_class="MapData" format=3]
+
+[ext_resource type="Script" path="res://core/scripts/map/map_event_data.gd" id="1_1xedc"]
+[ext_resource type="Script" path="res://core/scripts/map/map_data.gd" id="2_b1jfj"]
+[ext_resource type="Script" path="res://core/scripts/map/map_event_page_data.gd" id="2_ym7oe"]
+
+[sub_resource type="Resource" id="Resource_b1jfj"]
+script = ExtResource("2_ym7oe")
+graphic_type = 2
+through = true
+trigger = 1
+hit_expand_right = 1
+commands = [{
+"direction": 0,
+"fade_type": 0,
+"map_id": "map_2",
+"target_x": 15,
+"target_y": 7,
+"type": "transfer_player"
+}]
+
+[sub_resource type="Resource" id="Resource_ym7oe"]
+script = ExtResource("1_1xedc")
+event_name = "外へ"
+grid_pos = Vector2i(1, 14)
+charachip_path = ""
+through = true
+commands = [{
+"direction": 0,
+"fade_type": 0,
+"map_id": "map_2",
+"target_x": 15,
+"target_y": 7,
+"type": "transfer_player"
+}]
+pages = Array[ExtResource("2_ym7oe")]([SubResource("Resource_b1jfj")])
+
+[sub_resource type="Resource" id="Resource_afosq"]
+script = ExtResource("2_ym7oe")
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_DarkDevil.png"
+hit_expand_left = 1
+hit_expand_right = 1
+commands = [{
+"position": 0,
+"speaker": "ダークデビル総統",
+"text": "「我はダークデビル総統だ！",
+"type": "show_text",
+"window_style": 0
+}, {
+"battle_bgm_id": "bgm_boss001",
+"can_escape": false,
+"continue_on_lose": false,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_darkload",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"victory_bgm_id": "",
+"victory_me_id": "",
+"win_commands": [{
+"position": 0,
+"speaker": "ダークデビル総統",
+"text": "「くそー！覚えてろよ！",
+"type": "show_text",
+"window_style": 0
+}, {
+"position": 0,
+"speaker": "　",
+"text": "こうして、ダークデビル総統を懲らしめたヤスロたちであった。
+
+おしまい",
+"type": "show_text",
+"window_style": 0
+}, {
+"after_action": 1,
+"bgm_id": "bgm_ending001",
+"fast_forward_rate": 2.5,
+"post_commands": [{
+"position": 0,
+"speaker": "　",
+"text": "以上で、MrHRPGSystemのサンプルゲームを終わります。
+今度はあなたが作る番です。
+では、いいゲーム制作ライフを！",
+"type": "show_text",
+"window_style": 0
+}],
+"skip_mode": 1,
+"speed": 52.0,
+"staff_roll_id": "staff_roll_true",
+"type": "staff_roll"
+}]
+}]
+
+[sub_resource type="Resource" id="Resource_3o48a"]
+script = ExtResource("1_1xedc")
+event_id = "event_2"
+event_name = "ダークデビル総統"
+grid_pos = Vector2i(17, 2)
+charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_DarkDevil.png"
+commands = [{
+"position": 0,
+"speaker": "ダークデビル総統",
+"text": "「我はダークデビル総統だ！",
+"type": "show_text",
+"window_style": 0
+}, {
+"battle_bgm_id": "bgm_boss001",
+"can_escape": false,
+"continue_on_lose": false,
+"enemy_ids": ["enemy_goblin"],
+"enemy_troop_id": "troop_darkload",
+"escape_commands": [],
+"lose_commands": [],
+"type": "battle",
+"victory_bgm_id": "",
+"victory_me_id": "",
+"win_commands": [{
+"position": 0,
+"speaker": "ダークデビル総統",
+"text": "「くそー！覚えてろよ！",
+"type": "show_text",
+"window_style": 0
+}, {
+"position": 0,
+"speaker": "　",
+"text": "こうして、ダークデビル総統を懲らしめたヤスロたちであった。
+
+おしまい",
+"type": "show_text",
+"window_style": 0
+}, {
+"after_action": 1,
+"bgm_id": "bgm_ending001",
+"fast_forward_rate": 2.5,
+"post_commands": [{
+"position": 0,
+"speaker": "　",
+"text": "以上で、MrHRPGSystemのサンプルゲームを終わります。
+今度はあなたが作る番です。
+では、いいゲーム制作ライフを！",
+"type": "show_text",
+"window_style": 0
+}],
+"skip_mode": 1,
+"speed": 52.0,
+"staff_roll_id": "staff_roll_true",
+"type": "staff_roll"
+}]
+}]
+pages = Array[ExtResource("2_ym7oe")]([SubResource("Resource_afosq")])
+
+[resource]
+script = ExtResource("2_b1jfj")
+map_id = "map_3"
+map_name = "ダンジョン"
+layer1 = PackedInt32Array(87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 15, 15, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 15, 15, 87, 87, 87, 15, 15, 15, 15, 15, 15, 15, 15, 87, 87, 15, 15, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87, 87)
+layer2 = PackedInt32Array(-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1)
+layer3 = PackedInt32Array(-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 224, 225, 226, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 232, 233, 234, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1)
+player_start_pos = Vector2i(1, 13)
+events = Array[ExtResource("1_1xedc")]([SubResource("Resource_ym7oe"), SubResource("Resource_3o48a")])
+encounter_steps = 25
+encounter_entries = [{
+"troop_id": "troop_goblin_4man",
+"weight": 6
+}, {
+"troop_id": "troop_goblin_orc",
+"weight": 6
+}, {
+"troop_id": "troop_metalslime",
+"weight": 4
+}]
+bgm_id = "bgm_Dungeon001"

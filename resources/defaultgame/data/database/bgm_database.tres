@@ -25,6 +25,17 @@ audio_id = "bgm_town001"
 display_name = "街"
 file_path = "res://resources/rtp/maoudamasii/audios/bgm/Town01.mid"
 
+[sub_resource type="AudioEntryData" id="AudioEntryData_8v0ej"]
+audio_id = "bgm_field001"
+display_name = "フィールド"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Field01.mid"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_eiqf0"]
+audio_id = "bgm_Dungeon001"
+display_name = "ダンジョン"
+file_path = "res://resources/rtp/maoudamasii/audios/bgm/Dungeon08.mid"
+pitch_shift = -6
+
 [sub_resource type="AudioEntryData" id="AudioEntryData_nqf1t"]
 audio_id = "bgm_boss001"
 display_name = "ボス戦"
@@ -36,4 +47,4 @@ display_name = "ED"
 file_path = "res://resources/rtp/maoudamasii/audios/bgm/Event28.mid"
 
 [resource]
-entries = Array[AudioEntryData]([SubResource("AudioEntryData_b2pm0"), SubResource("AudioEntryData_r00tv"), SubResource("AudioEntryData_73pif"), SubResource("AudioEntryData_kbi04"), SubResource("AudioEntryData_cs876"), SubResource("AudioEntryData_nqf1t"), SubResource("AudioEntryData_giat6")])
+entries = Array[AudioEntryData]([SubResource("AudioEntryData_b2pm0"), SubResource("AudioEntryData_r00tv"), SubResource("AudioEntryData_73pif"), SubResource("AudioEntryData_kbi04"), SubResource("AudioEntryData_cs876"), SubResource("AudioEntryData_8v0ej"), SubResource("AudioEntryData_eiqf0"), SubResource("AudioEntryData_nqf1t"), SubResource("AudioEntryData_giat6")])

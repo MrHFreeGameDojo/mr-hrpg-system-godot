@@ -1,15 +1,13 @@
 [gd_resource type="Resource" script_class="StaffRollDatabase" format=3]
 
-[ext_resource type="Script" path="res://scripts/map/staff_roll_database.gd" id="1_srdb"]
-[ext_resource type="Script" path="res://scripts/map/staff_roll_data.gd" id="2_srdata"]
-[ext_resource type="Script" path="res://scripts/map/staff_roll_section_data.gd" id="3_srsec"]
-[ext_resource type="Script" path="res://scripts/map/staff_roll_item_data.gd" id="4_sritem"]
+[ext_resource type="Script" path="res://core/scripts/map/staff_roll_database.gd" id="1_srdb"]
+[ext_resource type="Script" path="res://core/scripts/map/staff_roll_data.gd" id="2_srdata"]
+[ext_resource type="Script" path="res://core/scripts/map/staff_roll_section_data.gd" id="3_srsec"]
+[ext_resource type="Script" path="res://core/scripts/map/staff_roll_item_data.gd" id="4_sritem"]
 
 [sub_resource type="Resource" id="Item_prod_1"]
 script = ExtResource("4_sritem")
-site_name = "Mr.HRPGSystem Project"
-person_name = "開発チーム"
-url = "https://example.invalid/mr-hrpg"
+person_name = "（ここに作者名を入れる）"
 notes = "企画・プログラム・システム設計
 プレイしていただきありがとうございます。"
 
@@ -20,8 +18,7 @@ items = Array[ExtResource("4_sritem")]([SubResource("Item_prod_1")])
 
 [sub_resource type="Resource" id="Item_gfx_1"]
 script = ExtResource("4_sritem")
-site_name = "サンプル素材集"
-person_name = "ドット絵担当"
+site_name = "サンプル素材"
 notes = "マップチップ・キャラクターチップ"
 
 [sub_resource type="Resource" id="Sec_gfx"]
@@ -31,8 +28,7 @@ items = Array[ExtResource("4_sritem")]([SubResource("Item_gfx_1")])
 
 [sub_resource type="Resource" id="Item_bgm_1"]
 script = ExtResource("4_sritem")
-site_name = "サンプル音楽工房"
-person_name = "サウンド担当"
+site_name = "サンプル素材"
 notes = "BGM・効果音"
 
 [sub_resource type="Resource" id="Sec_bgm"]
@@ -40,11 +36,20 @@ script = ExtResource("3_srsec")
 section_title = "音楽素材"
 items = Array[ExtResource("4_sritem")]([SubResource("Item_bgm_1")])
 
+[sub_resource type="Resource" id="Resource_fpsso"]
+script = ExtResource("4_sritem")
+site_name = "サンプル素材"
+
+[sub_resource type="Resource" id="Resource_6xxup"]
+script = ExtResource("3_srsec")
+section_title = "効果音素材"
+items = Array[ExtResource("4_sritem")]([SubResource("Resource_fpsso")])
+
 [sub_resource type="Resource" id="SR_true"]
 script = ExtResource("2_srdata")
 staff_roll_id = "staff_roll_true"
-display_name = "本番スタッフロール"
-sections = Array[ExtResource("3_srsec")]([SubResource("Sec_prod"), SubResource("Sec_gfx"), SubResource("Sec_bgm")])
+display_name = "スタッフロール"
+sections = Array[ExtResource("3_srsec")]([SubResource("Sec_prod"), SubResource("Sec_gfx"), SubResource("Sec_bgm"), SubResource("Resource_6xxup")])
 
 [sub_resource type="Resource" id="Item_fake_1"]
 script = ExtResource("4_sritem")

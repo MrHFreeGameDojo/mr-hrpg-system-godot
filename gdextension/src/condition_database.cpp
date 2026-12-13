@@ -180,8 +180,8 @@ bool TagConditionDatabase::evaluate_tag_condition(
 		if (eval_count >= MAX_CHAIN_DEPTH) {
 			if (!next_id.is_empty()) {
 				godot::UtilityFunctions::push_error(
-						"[TagConditionDatabase] 汎用タグ判定が100回連続で実行されたため無限ループ防止により判定を強制終了しました (開始ID: "
-						+ p_id + ", 最終ID: " + current_id + ")");
+						godot::String::utf8("[TagConditionDatabase] 汎用タグ判定が100回連続で実行されたため無限ループ防止により判定を強制終了しました (開始ID: ")
+						+ p_id + godot::String::utf8(", 最終ID: ") + current_id + ")");
 			}
 			return last_result;
 		}

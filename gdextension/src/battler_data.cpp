@@ -52,11 +52,11 @@ void BattlerData::_bind_methods() {
 	BIND_FLOAT_PROP(exp_coeff_b, "0.0,10000.0,0.1");
 	BIND_FLOAT_PROP(exp_coeff_c, "0.0,100000.0,0.1");
 	BIND_INT_PROP(reward_exp, "0,999999,1");
-	BIND_FLOAT_PROP(reward_exp_coeff_a, "0.0,10000.0,0.01");
-	BIND_FLOAT_PROP(reward_exp_coeff_b, "0.0,10000.0,0.01");
+	BIND_FLOAT_PROP(reward_exp_coeff_a, "0.0,10000.0,0.001");
+	BIND_FLOAT_PROP(reward_exp_coeff_b, "0.0,10000.0,0.001");
 	BIND_INT_PROP(reward_gold, "0,999999,1");
-	BIND_FLOAT_PROP(reward_gold_coeff_a, "0.0,10000.0,0.01");
-	BIND_FLOAT_PROP(reward_gold_coeff_b, "0.0,10000.0,0.01");
+	BIND_FLOAT_PROP(reward_gold_coeff_a, "0.0,10000.0,0.001");
+	BIND_FLOAT_PROP(reward_gold_coeff_b, "0.0,10000.0,0.001");
 	ClassDB::bind_method(D_METHOD("calculate_required_exp", "level"), &BattlerData::calculate_required_exp);
 	ClassDB::bind_method(D_METHOD("calculate_cumulative_exp", "target_level"), &BattlerData::calculate_cumulative_exp);
 	ClassDB::bind_method(D_METHOD("calculate_reward_exp", "level"), &BattlerData::calculate_reward_exp);
@@ -106,14 +106,14 @@ void BattlerData::_bind_methods() {
 	BIND_FLOAT_PROP(physical_damage_bonus_rate, "-0.9,10.0,0.01");
 	BIND_FLOAT_PROP(magic_damage_bonus_rate, "-0.9,10.0,0.01");
 	BIND_FLOAT_PROP(heal_bonus_rate, "-0.9,10.0,0.01");
-	BIND_FLOAT_PROP(item_effect_rate, "0.0,10.0,0.01");
+	BIND_FLOAT_PROP(item_effect_rate, "-1.0,10.0,0.01");
 	BIND_FLOAT_PROP(hp_cost_reduction_rate, "0.0,1.0,0.01");
 	BIND_FLOAT_PROP(mp_cost_reduction_rate, "0.0,1.0,0.01");
 	BIND_FLOAT_PROP(tp_cost_reduction_rate, "0.0,1.0,0.01");
 	ClassDB::bind_method(D_METHOD("set_cost_reduction_tags", "tags"), &BattlerData::set_cost_reduction_tags);
 	ClassDB::bind_method(D_METHOD("get_cost_reduction_tags"), &BattlerData::get_cost_reduction_tags);
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "cost_reduction_tags"), "set_cost_reduction_tags", "get_cost_reduction_tags");
-	BIND_FLOAT_PROP(tp_charge_rate, "0.0,10.0,0.01");
+	BIND_FLOAT_PROP(tp_charge_rate, "-1.0,10.0,0.01");
 
 	ADD_GROUP("Reflection & Multi-Action", "");
 	BIND_FLOAT_PROP(physical_skill_reflect_rate, "0.0,1.0,0.01");
@@ -177,6 +177,12 @@ void BattlerData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_skills"), &BattlerData::get_skills);
 	const String skill_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":SkillData";
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "skills", PROPERTY_HINT_ARRAY_TYPE, skill_array_hint), "set_skills", "get_skills");
+
+	ADD_GROUP("Enemy Action Patterns", "");
+	ClassDB::bind_method(D_METHOD("set_action_patterns", "patterns"), &BattlerData::set_action_patterns);
+	ClassDB::bind_method(D_METHOD("get_action_patterns"), &BattlerData::get_action_patterns);
+	const String pattern_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":EnemyActionPattern";
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "action_patterns", PROPERTY_HINT_ARRAY_TYPE, pattern_array_hint), "set_action_patterns", "get_action_patterns");
 
 #undef BIND_INT_PROP
 #undef BIND_FLOAT_PROP
@@ -326,7 +332,7 @@ void BattlerData::set_magic_damage_bonus_rate(double p_rate) { magic_damage_bonu
 double BattlerData::get_magic_damage_bonus_rate() const { return magic_damage_bonus_rate; }
 void BattlerData::set_heal_bonus_rate(double p_rate) { heal_bonus_rate = std::clamp(p_rate, -0.9, 10.0); }
 double BattlerData::get_heal_bonus_rate() const { return heal_bonus_rate; }
-void BattlerData::set_item_effect_rate(double p_rate) { item_effect_rate = std::clamp(p_rate, 0.0, 10.0); }
+void BattlerData::set_item_effect_rate(double p_rate) { item_effect_rate = std::clamp(p_rate, -1.0, 10.0); }
 double BattlerData::get_item_effect_rate() const { return item_effect_rate; }
 void BattlerData::set_hp_cost_reduction_rate(double p_rate) { hp_cost_reduction_rate = std::clamp(p_rate, 0.0, 1.0); }
 double BattlerData::get_hp_cost_reduction_rate() const { return hp_cost_reduction_rate; }
@@ -336,7 +342,7 @@ void BattlerData::set_tp_cost_reduction_rate(double p_rate) { tp_cost_reduction_
 double BattlerData::get_tp_cost_reduction_rate() const { return tp_cost_reduction_rate; }
 void BattlerData::set_cost_reduction_tags(const godot::PackedStringArray &p_tags) { cost_reduction_tags = p_tags; }
 godot::PackedStringArray BattlerData::get_cost_reduction_tags() const { return cost_reduction_tags; }
-void BattlerData::set_tp_charge_rate(double p_rate) { tp_charge_rate = std::clamp(p_rate, 0.0, 10.0); }
+void BattlerData::set_tp_charge_rate(double p_rate) { tp_charge_rate = std::clamp(p_rate, -1.0, 10.0); }
 double BattlerData::get_tp_charge_rate() const { return tp_charge_rate; }
 
 void BattlerData::set_physical_skill_reflect_rate(double p_rate) { physical_skill_reflect_rate = std::clamp(p_rate, 0.0, 1.0); }
@@ -376,5 +382,7 @@ void BattlerData::set_skill_ids(const godot::PackedStringArray &p_skill_ids) { s
 godot::PackedStringArray BattlerData::get_skill_ids() const { return skill_ids; }
 void BattlerData::set_skills(const godot::TypedArray<SkillData> &p_skills) { skills = p_skills; }
 godot::TypedArray<SkillData> BattlerData::get_skills() const { return skills; }
+void BattlerData::set_action_patterns(const godot::TypedArray<EnemyActionPattern> &p_patterns) { action_patterns = p_patterns; }
+godot::TypedArray<EnemyActionPattern> BattlerData::get_action_patterns() const { return action_patterns; }
 
 } // namespace hrpg

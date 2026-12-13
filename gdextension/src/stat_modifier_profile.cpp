@@ -124,7 +124,7 @@ void StatModifierProfile::_bind_methods() {
 	BIND_FLOAT_PROP(exp_gain_bonus_rate, "-0.9,10.0,0.01");
 	BIND_FLOAT_PROP(gold_gain_bonus_rate, "-0.9,10.0,0.01");
 
-	// 9. HP / MP 自動回復率（プラス=回復、マイナス=ダメージ/減少、属性耐性連動）
+	// 9. HP / MP / TP 自動回復率（プラス=回復、マイナス=ダメージ/減少、属性耐性連動）
 	ADD_GROUP("Auto Regeneration / Slip", "");
 	BIND_INT_PROP(hp_regen_flat, "-99999,99999,1");
 	BIND_FLOAT_PROP(hp_regen_max_hp_rate, "-1.0,1.0,0.01");
@@ -132,6 +132,9 @@ void StatModifierProfile::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_hp_regen_element_id", "id"), &StatModifierProfile::set_hp_regen_element_id);
 	ClassDB::bind_method(D_METHOD("get_hp_regen_element_id"), &StatModifierProfile::get_hp_regen_element_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "hp_regen_element_id"), "set_hp_regen_element_id", "get_hp_regen_element_id");
+	ClassDB::bind_method(D_METHOD("set_hp_regen_absorb_mode", "mode"), &StatModifierProfile::set_hp_regen_absorb_mode);
+	ClassDB::bind_method(D_METHOD("get_hp_regen_absorb_mode"), &StatModifierProfile::get_hp_regen_absorb_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "hp_regen_absorb_mode", PROPERTY_HINT_ENUM, "ClampZero:0,Invert:1"), "set_hp_regen_absorb_mode", "get_hp_regen_absorb_mode");
 
 	BIND_INT_PROP(mp_regen_flat, "-9999,9999,1");
 	BIND_FLOAT_PROP(mp_regen_max_mp_rate, "-1.0,1.0,0.01");
@@ -139,22 +142,52 @@ void StatModifierProfile::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_mp_regen_element_id", "id"), &StatModifierProfile::set_mp_regen_element_id);
 	ClassDB::bind_method(D_METHOD("get_mp_regen_element_id"), &StatModifierProfile::get_mp_regen_element_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "mp_regen_element_id"), "set_mp_regen_element_id", "get_mp_regen_element_id");
+	ClassDB::bind_method(D_METHOD("set_mp_regen_absorb_mode", "mode"), &StatModifierProfile::set_mp_regen_absorb_mode);
+	ClassDB::bind_method(D_METHOD("get_mp_regen_absorb_mode"), &StatModifierProfile::get_mp_regen_absorb_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "mp_regen_absorb_mode", PROPERTY_HINT_ENUM, "ClampZero:0,Invert:1"), "set_mp_regen_absorb_mode", "get_mp_regen_absorb_mode");
 
-	// 10. 被弾時 HP / MP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
-	ADD_GROUP("On-Hit HP/MP Recovery", "");
+	BIND_FLOAT_PROP(tp_regen_flat, "-9999.0,9999.0,0.1");
+	BIND_FLOAT_PROP(tp_regen_max_tp_rate, "-1.0,1.0,0.01");
+	BIND_FLOAT_PROP(tp_regen_level_rate, "-100.0,100.0,0.1");
+	ClassDB::bind_method(D_METHOD("set_tp_regen_element_id", "id"), &StatModifierProfile::set_tp_regen_element_id);
+	ClassDB::bind_method(D_METHOD("get_tp_regen_element_id"), &StatModifierProfile::get_tp_regen_element_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "tp_regen_element_id"), "set_tp_regen_element_id", "get_tp_regen_element_id");
+	ClassDB::bind_method(D_METHOD("set_tp_regen_absorb_mode", "mode"), &StatModifierProfile::set_tp_regen_absorb_mode);
+	ClassDB::bind_method(D_METHOD("get_tp_regen_absorb_mode"), &StatModifierProfile::get_tp_regen_absorb_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "tp_regen_absorb_mode", PROPERTY_HINT_ENUM, "ClampZero:0,Invert:1"), "set_tp_regen_absorb_mode", "get_tp_regen_absorb_mode");
+
+	// 10. 被弾時 HP / MP / TP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
+	ADD_GROUP("On-Hit HP/MP/TP Recovery", "");
 	BIND_INT_PROP(on_hit_hp_flat, "-99999,99999,1");
 	BIND_FLOAT_PROP(on_hit_hp_max_hp_rate, "-1.0,1.0,0.01");
 	BIND_FLOAT_PROP(on_hit_hp_level_rate, "-100.0,100.0,0.1");
 	ClassDB::bind_method(D_METHOD("set_on_hit_hp_element_id", "id"), &StatModifierProfile::set_on_hit_hp_element_id);
 	ClassDB::bind_method(D_METHOD("get_on_hit_hp_element_id"), &StatModifierProfile::get_on_hit_hp_element_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "on_hit_hp_element_id"), "set_on_hit_hp_element_id", "get_on_hit_hp_element_id");
+	ClassDB::bind_method(D_METHOD("set_on_hit_hp_absorb_mode", "mode"), &StatModifierProfile::set_on_hit_hp_absorb_mode);
+	ClassDB::bind_method(D_METHOD("get_on_hit_hp_absorb_mode"), &StatModifierProfile::get_on_hit_hp_absorb_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "on_hit_hp_absorb_mode", PROPERTY_HINT_ENUM, "ClampZero:0,Invert:1"), "set_on_hit_hp_absorb_mode", "get_on_hit_hp_absorb_mode");
 
 	BIND_INT_PROP(on_hit_mp_flat, "-9999,9999,1");
 	BIND_FLOAT_PROP(on_hit_mp_max_mp_rate, "-1.0,1.0,0.01");
 	BIND_FLOAT_PROP(on_hit_mp_level_rate, "-100.0,100.0,0.1");
+	BIND_FLOAT_PROP(on_hit_mp_damage_rate, "-10.0,10.0,0.01");
 	ClassDB::bind_method(D_METHOD("set_on_hit_mp_element_id", "id"), &StatModifierProfile::set_on_hit_mp_element_id);
 	ClassDB::bind_method(D_METHOD("get_on_hit_mp_element_id"), &StatModifierProfile::get_on_hit_mp_element_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "on_hit_mp_element_id"), "set_on_hit_mp_element_id", "get_on_hit_mp_element_id");
+	ClassDB::bind_method(D_METHOD("set_on_hit_mp_absorb_mode", "mode"), &StatModifierProfile::set_on_hit_mp_absorb_mode);
+	ClassDB::bind_method(D_METHOD("get_on_hit_mp_absorb_mode"), &StatModifierProfile::get_on_hit_mp_absorb_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "on_hit_mp_absorb_mode", PROPERTY_HINT_ENUM, "ClampZero:0,Invert:1"), "set_on_hit_mp_absorb_mode", "get_on_hit_mp_absorb_mode");
+
+	BIND_FLOAT_PROP(on_hit_tp_flat, "-9999.0,9999.0,0.1");
+	BIND_FLOAT_PROP(on_hit_tp_max_tp_rate, "-1.0,1.0,0.01");
+	BIND_FLOAT_PROP(on_hit_tp_level_rate, "-100.0,100.0,0.1");
+	ClassDB::bind_method(D_METHOD("set_on_hit_tp_element_id", "id"), &StatModifierProfile::set_on_hit_tp_element_id);
+	ClassDB::bind_method(D_METHOD("get_on_hit_tp_element_id"), &StatModifierProfile::get_on_hit_tp_element_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "on_hit_tp_element_id"), "set_on_hit_tp_element_id", "get_on_hit_tp_element_id");
+	ClassDB::bind_method(D_METHOD("set_on_hit_tp_absorb_mode", "mode"), &StatModifierProfile::set_on_hit_tp_absorb_mode);
+	ClassDB::bind_method(D_METHOD("get_on_hit_tp_absorb_mode"), &StatModifierProfile::get_on_hit_tp_absorb_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "on_hit_tp_absorb_mode", PROPERTY_HINT_ENUM, "ClampZero:0,Invert:1"), "set_on_hit_tp_absorb_mode", "get_on_hit_tp_absorb_mode");
 
 	// 11. 防御フラグ・回避係数・無敵・攻撃時属性/状態付与
 	ADD_GROUP("Guard, Evasion Coefficient, Invincibility & Attack Imbue", "");
@@ -340,7 +373,7 @@ double StatModifierProfile::get_exp_gain_bonus_rate() const { return exp_gain_bo
 void StatModifierProfile::set_gold_gain_bonus_rate(double p_v) { gold_gain_bonus_rate = std::clamp(p_v, -0.9, 10.0); }
 double StatModifierProfile::get_gold_gain_bonus_rate() const { return gold_gain_bonus_rate; }
 
-// HP / MP 自動回復率
+// HP / MP / TP 自動回復率
 void StatModifierProfile::set_hp_regen_flat(int32_t p_v) { hp_regen_flat = p_v; }
 int32_t StatModifierProfile::get_hp_regen_flat() const { return hp_regen_flat; }
 void StatModifierProfile::set_hp_regen_max_hp_rate(double p_v) { hp_regen_max_hp_rate = p_v; }
@@ -349,6 +382,8 @@ void StatModifierProfile::set_hp_regen_level_rate(double p_v) { hp_regen_level_r
 double StatModifierProfile::get_hp_regen_level_rate() const { return hp_regen_level_rate; }
 void StatModifierProfile::set_hp_regen_element_id(const godot::String &p_id) { hp_regen_element_id = p_id; }
 godot::String StatModifierProfile::get_hp_regen_element_id() const { return hp_regen_element_id; }
+void StatModifierProfile::set_hp_regen_absorb_mode(int32_t p_mode) { hp_regen_absorb_mode = std::clamp(p_mode, 0, 1); }
+int32_t StatModifierProfile::get_hp_regen_absorb_mode() const { return hp_regen_absorb_mode; }
 void StatModifierProfile::set_mp_regen_flat(int32_t p_v) { mp_regen_flat = p_v; }
 int32_t StatModifierProfile::get_mp_regen_flat() const { return mp_regen_flat; }
 void StatModifierProfile::set_mp_regen_max_mp_rate(double p_v) { mp_regen_max_mp_rate = p_v; }
@@ -357,8 +392,20 @@ void StatModifierProfile::set_mp_regen_level_rate(double p_v) { mp_regen_level_r
 double StatModifierProfile::get_mp_regen_level_rate() const { return mp_regen_level_rate; }
 void StatModifierProfile::set_mp_regen_element_id(const godot::String &p_id) { mp_regen_element_id = p_id; }
 godot::String StatModifierProfile::get_mp_regen_element_id() const { return mp_regen_element_id; }
+void StatModifierProfile::set_mp_regen_absorb_mode(int32_t p_mode) { mp_regen_absorb_mode = std::clamp(p_mode, 0, 1); }
+int32_t StatModifierProfile::get_mp_regen_absorb_mode() const { return mp_regen_absorb_mode; }
+void StatModifierProfile::set_tp_regen_flat(double p_v) { tp_regen_flat = p_v; }
+double StatModifierProfile::get_tp_regen_flat() const { return tp_regen_flat; }
+void StatModifierProfile::set_tp_regen_max_tp_rate(double p_v) { tp_regen_max_tp_rate = p_v; }
+double StatModifierProfile::get_tp_regen_max_tp_rate() const { return tp_regen_max_tp_rate; }
+void StatModifierProfile::set_tp_regen_level_rate(double p_v) { tp_regen_level_rate = p_v; }
+double StatModifierProfile::get_tp_regen_level_rate() const { return tp_regen_level_rate; }
+void StatModifierProfile::set_tp_regen_element_id(const godot::String &p_id) { tp_regen_element_id = p_id; }
+godot::String StatModifierProfile::get_tp_regen_element_id() const { return tp_regen_element_id; }
+void StatModifierProfile::set_tp_regen_absorb_mode(int32_t p_mode) { tp_regen_absorb_mode = std::clamp(p_mode, 0, 1); }
+int32_t StatModifierProfile::get_tp_regen_absorb_mode() const { return tp_regen_absorb_mode; }
 
-// 被弾時 HP / MP 回復
+// 被弾時 HP / MP / TP 回復
 void StatModifierProfile::set_on_hit_hp_flat(int32_t p_v) { on_hit_hp_flat = p_v; }
 int32_t StatModifierProfile::get_on_hit_hp_flat() const { return on_hit_hp_flat; }
 void StatModifierProfile::set_on_hit_hp_max_hp_rate(double p_v) { on_hit_hp_max_hp_rate = p_v; }
@@ -367,14 +414,30 @@ void StatModifierProfile::set_on_hit_hp_level_rate(double p_v) { on_hit_hp_level
 double StatModifierProfile::get_on_hit_hp_level_rate() const { return on_hit_hp_level_rate; }
 void StatModifierProfile::set_on_hit_hp_element_id(const godot::String &p_id) { on_hit_hp_element_id = p_id; }
 godot::String StatModifierProfile::get_on_hit_hp_element_id() const { return on_hit_hp_element_id; }
+void StatModifierProfile::set_on_hit_hp_absorb_mode(int32_t p_mode) { on_hit_hp_absorb_mode = std::clamp(p_mode, 0, 1); }
+int32_t StatModifierProfile::get_on_hit_hp_absorb_mode() const { return on_hit_hp_absorb_mode; }
 void StatModifierProfile::set_on_hit_mp_flat(int32_t p_v) { on_hit_mp_flat = p_v; }
 int32_t StatModifierProfile::get_on_hit_mp_flat() const { return on_hit_mp_flat; }
 void StatModifierProfile::set_on_hit_mp_max_mp_rate(double p_v) { on_hit_mp_max_mp_rate = p_v; }
 double StatModifierProfile::get_on_hit_mp_max_mp_rate() const { return on_hit_mp_max_mp_rate; }
 void StatModifierProfile::set_on_hit_mp_level_rate(double p_v) { on_hit_mp_level_rate = p_v; }
 double StatModifierProfile::get_on_hit_mp_level_rate() const { return on_hit_mp_level_rate; }
+void StatModifierProfile::set_on_hit_mp_damage_rate(double p_v) { on_hit_mp_damage_rate = p_v; }
+double StatModifierProfile::get_on_hit_mp_damage_rate() const { return on_hit_mp_damage_rate; }
 void StatModifierProfile::set_on_hit_mp_element_id(const godot::String &p_id) { on_hit_mp_element_id = p_id; }
 godot::String StatModifierProfile::get_on_hit_mp_element_id() const { return on_hit_mp_element_id; }
+void StatModifierProfile::set_on_hit_mp_absorb_mode(int32_t p_mode) { on_hit_mp_absorb_mode = std::clamp(p_mode, 0, 1); }
+int32_t StatModifierProfile::get_on_hit_mp_absorb_mode() const { return on_hit_mp_absorb_mode; }
+void StatModifierProfile::set_on_hit_tp_flat(double p_v) { on_hit_tp_flat = p_v; }
+double StatModifierProfile::get_on_hit_tp_flat() const { return on_hit_tp_flat; }
+void StatModifierProfile::set_on_hit_tp_max_tp_rate(double p_v) { on_hit_tp_max_tp_rate = p_v; }
+double StatModifierProfile::get_on_hit_tp_max_tp_rate() const { return on_hit_tp_max_tp_rate; }
+void StatModifierProfile::set_on_hit_tp_level_rate(double p_v) { on_hit_tp_level_rate = p_v; }
+double StatModifierProfile::get_on_hit_tp_level_rate() const { return on_hit_tp_level_rate; }
+void StatModifierProfile::set_on_hit_tp_element_id(const godot::String &p_id) { on_hit_tp_element_id = p_id; }
+godot::String StatModifierProfile::get_on_hit_tp_element_id() const { return on_hit_tp_element_id; }
+void StatModifierProfile::set_on_hit_tp_absorb_mode(int32_t p_mode) { on_hit_tp_absorb_mode = std::clamp(p_mode, 0, 1); }
+int32_t StatModifierProfile::get_on_hit_tp_absorb_mode() const { return on_hit_tp_absorb_mode; }
 
 // 防御フラグ・ダメージ減少率
 void StatModifierProfile::set_is_guard_state(bool p_v) { is_guard_state = p_v; }

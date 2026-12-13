@@ -47,7 +47,10 @@ enum ActionType : int32_t {
 	ACTION_TYPE_WAIT = 5,           // 待機
 	ACTION_TYPE_BUFF_DEBUFF = 6,    // 状態異常・バフ/デバフ専用スキル
 	ACTION_TYPE_ITEM = 7,           // アイテム使用
-	ACTION_TYPE_PASSIVE = 8         // パッシブスキル（使用不可・常時効果発動）
+	ACTION_TYPE_PASSIVE = 8,        // パッシブスキル（使用不可・常時効果発動）
+	ACTION_TYPE_ENEMY_ESCAPE = 9,   // 敵専用：逃げる
+	ACTION_TYPE_ENEMY_SUMMON = 10,  // 敵専用：仲間を呼ぶ
+	ACTION_TYPE_ENEMY_TRANSFORM = 11// 敵専用：変身
 };
 
 // ダメージタイプ（物理・魔法・その他）
@@ -86,6 +89,12 @@ enum ElementType : int32_t {
 	ELEMENT_TYPE_MAGIC_MAX = 1,      // 魔法（最大値）
 	ELEMENT_TYPE_OTHER_MAX = 2,      // その他（最大値）
 	ELEMENT_TYPE_OTHER_MULTIPLY = 3  // その他（乗算）
+};
+
+// 属性耐性100%超（属性吸収）時の挙動モード（自動回復・被弾時回復用）
+enum ElementAbsorbMode : int32_t {
+	ELEMENT_ABSORB_CLAMP_ZERO = 0, // 0で止める
+	ELEMENT_ABSORB_INVERT = 1      // ±を反転させる
 };
 
 // 汎用条件の比較モード
@@ -222,6 +231,7 @@ struct TargetEffectResult {
 	bool defeated = false;
 	int32_t on_hit_hp_delta = 0;
 	int32_t on_hit_mp_delta = 0;
+	double on_hit_tp_delta = 0.0;
 	bool modifier_applied = false;
 	godot::String applied_modifier_name;
 	int32_t applied_modifier_turns = 0;
@@ -260,6 +270,7 @@ struct TargetEffectResult {
 		dict["defeated"] = defeated;
 		dict["on_hit_hp_delta"] = on_hit_hp_delta;
 		dict["on_hit_mp_delta"] = on_hit_mp_delta;
+		dict["on_hit_tp_delta"] = on_hit_tp_delta;
 		dict["modifier_applied"] = modifier_applied;
 		dict["applied_modifier_name"] = applied_modifier_name;
 		dict["applied_modifier_turns"] = applied_modifier_turns;
@@ -299,9 +310,12 @@ struct ActionExecutionResult {
 	int32_t actor_mp_delta = 0;
 	double actor_tp_delta = 0.0;
 	int32_t actor_gold_delta = 0;
+	godot::String actor_var_cost_key;
+	int64_t actor_var_cost_delta = 0;
 	godot::Dictionary consumed_items;
 	int32_t actor_regen_hp_delta = 0;
 	int32_t actor_regen_mp_delta = 0;
+	double actor_regen_tp_delta = 0.0;
 	int32_t remaining_actions = 0;
 	bool succeeded = false;
 	godot::String failure_reason;
@@ -314,6 +328,7 @@ struct ActionExecutionResult {
 	bool aoe_expanded = false;
 	int32_t restricted_action_mode = ACTION_RESTRICTION_NONE;
 	godot::String applied_cover_summary;
+	bool escape_failed = false;
 };
 
 } // namespace hrpg

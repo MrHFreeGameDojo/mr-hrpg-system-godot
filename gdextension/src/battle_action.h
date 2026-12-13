@@ -98,11 +98,16 @@ private:
 	double mp_cost_max_rate = 0.0;
 	int32_t mp_cost_min = 0;
 	int32_t mp_cost_max = 0;
-	int32_t tp_cost = 0;
+	double tp_cost = 0.0;
 	double tp_cost_current_rate = 0.0;
 	double tp_cost_max_rate = 0.0;
 	double tp_cost_min = 0.0;
 	double tp_cost_max = 0.0;
+	godot::String var_cost_key;
+	int64_t var_cost = 0;
+	double var_cost_rate = 0.0;
+	int64_t var_cost_min = 0;
+	int64_t var_cost_max = 0;
 	double tp_gain = 10.0;
 
 	// 旧互換用（非表示）
@@ -135,6 +140,8 @@ private:
 	int32_t min_activations = 1;
 	int32_t max_activations = 1;
 	int32_t extra_activation_skill_type = 0; // 0=なし, 1..3=スキル種別1..3
+	bool affected_by_weapon = false;
+	bool repeat_by_weapon_count = false;
 	int32_t action_priority = 0;
 	int32_t cover_type = COVER_TYPE_NONE;
 	int32_t cover_turns = 1;
@@ -198,6 +205,12 @@ private:
 	double modifier_flat_rate_bonus = 0.0;
 	int32_t modifier_duration = 3;
 	double modifier_chance = 1.0;
+
+	// 敵特殊行動用パラメータ（仲間を呼ぶ / 変身）
+	godot::String summon_battler_id;
+	double summon_reward_reduction_rate = 0.0;
+	godot::String transform_battler_id;
+	int32_t transform_hp_mp_mode = 0;
 
 protected:
 	static void _bind_methods();
@@ -372,8 +385,8 @@ public:
 	void set_mp_cost_max(int32_t p_v);
 	int32_t get_mp_cost_max() const;
 
-	void set_tp_cost(int32_t p_cost);
-	int32_t get_tp_cost() const;
+	void set_tp_cost(double p_cost);
+	double get_tp_cost() const;
 	void set_tp_cost_current_rate(double p_v);
 	double get_tp_cost_current_rate() const;
 	void set_tp_cost_max_rate(double p_v);
@@ -382,6 +395,17 @@ public:
 	double get_tp_cost_min() const;
 	void set_tp_cost_max(double p_v);
 	double get_tp_cost_max() const;
+
+	void set_var_cost_key(const godot::String &p_key);
+	godot::String get_var_cost_key() const;
+	void set_var_cost(int64_t p_cost);
+	int64_t get_var_cost() const;
+	void set_var_cost_rate(double p_v);
+	double get_var_cost_rate() const;
+	void set_var_cost_min(int64_t p_v);
+	int64_t get_var_cost_min() const;
+	void set_var_cost_max(int64_t p_v);
+	int64_t get_var_cost_max() const;
 
 	void set_tp_gain(double p_gain);
 	double get_tp_gain() const;
@@ -451,6 +475,12 @@ public:
 
 	void set_extra_activation_skill_type(int32_t p_type);
 	int32_t get_extra_activation_skill_type() const;
+
+	void set_affected_by_weapon(bool p_v);
+	bool get_affected_by_weapon() const;
+
+	void set_repeat_by_weapon_count(bool p_v);
+	bool get_repeat_by_weapon_count() const;
 
 	void set_action_priority(int32_t p_priority);
 	int32_t get_action_priority() const;
@@ -556,6 +586,15 @@ public:
 	void set_modifier_chance(double p_chance);
 	double get_modifier_chance() const;
 	bool has_modifier() const;
+
+	void set_summon_battler_id(const godot::String &p_id);
+	godot::String get_summon_battler_id() const;
+	void set_summon_reward_reduction_rate(double p_rate);
+	double get_summon_reward_reduction_rate() const;
+	void set_transform_battler_id(const godot::String &p_id);
+	godot::String get_transform_battler_id() const;
+	void set_transform_hp_mp_mode(int32_t p_mode);
+	int32_t get_transform_hp_mp_mode() const;
 };
 
 } // namespace hrpg

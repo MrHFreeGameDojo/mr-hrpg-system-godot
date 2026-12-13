@@ -1,0 +1,1202 @@
+extends RefCounted
+class_name MapEventCommand
+
+## マップイベントコマンドの定義・生成・評価・要約表示を担うユーティリティクラス。
+## 全20種のイベントコマンドを Dictionary ベースで扱い、.tres リソースへの保存・ネスト分岐に完全対応する。
+
+const TYPE_SHOW_TEXT := "show_text"
+const TYPE_SHOW_CHOICES := "show_choices"
+const TYPE_SCROLL_TEXT := "scroll_text"
+const TYPE_BATTLE := "battle"
+const TYPE_SHOP := "shop"
+const TYPE_OPEN_MENU := "open_menu"
+const TYPE_RETURN_TO_TITLE := "return_to_title"
+const TYPE_FULL_RECOVER := "full_recover"
+const TYPE_CHANGE_HP := "change_hp"
+const TYPE_CHANGE_MP := "change_mp"
+const TYPE_CHANGE_TP := "change_tp"
+const TYPE_CHANGE_STATUS := "change_status"
+const TYPE_CHANGE_LEVEL := "change_level"
+const TYPE_CHANGE_EXP := "change_exp"
+const TYPE_CHANGE_ITEM := "change_item"
+const TYPE_CHANGE_EQUIPMENT := "change_equipment"
+const TYPE_CHANGE_SKILL := "change_skill"
+const TYPE_CHANGE_PARTY := "change_party"
+const TYPE_SET_FLAG := "set_flag"
+const TYPE_SET_INT_VAR := "set_int_var"
+const TYPE_SET_FLOAT_VAR := "set_float_var"
+const TYPE_SET_STRING_VAR := "set_string_var"
+const TYPE_SET_SELF_FLAG := "set_self_flag"
+const TYPE_SET_SELF_INT_VAR := "set_self_int_var"
+const TYPE_CONDITIONAL_BRANCH := "conditional_branch"
+const TYPE_TRANSFER_PLAYER := "transfer_player"
+const TYPE_STAFF_ROLL := "staff_roll"
+const TYPE_SYSTEM_RESTRICT := "system_restrict"
+const TYPE_GAME_OVER := "game_over"
+const TYPE_PLAY_BGM := "play_bgm"
+const TYPE_PLAY_BGS := "play_bgs"
+const TYPE_PLAY_ME := "play_me"
+const TYPE_PLAY_SE := "play_se"
+const TYPE_CHANGE_BATTLE_BGM := "change_battle_bgm"
+const TYPE_CHANGE_VICTORY_ME := "change_victory_me"
+const TYPE_CHANGE_VICTORY_BGM := "change_victory_bgm"
+
+const TEXT_POSITION_OPTIONS: Array[Dictionary] = [
+	{ "id": 0, "label": "下" },
+	{ "id": 1, "label": "中" },
+	{ "id": 2, "label": "上" },
+	{ "id": 3, "label": "全画面（ノベルゲーム風）" },
+]
+
+const TEXT_WINDOW_STYLE_OPTIONS: Array[Dictionary] = [
+	{ "id": 0, "label": "デフォルト" },
+	{ "id": 1, "label": "透明" },
+]
+
+const TRANSFER_DIRECTION_OPTIONS: Array[Dictionary] = [
+	{ "id": -1, "label": "そのまま（維持）" },
+	{ "id": 0, "label": "下" },
+	{ "id": 1, "label": "左" },
+	{ "id": 2, "label": "右" },
+	{ "id": 3, "label": "上" },
+]
+
+const TRANSFER_FADE_OPTIONS: Array[Dictionary] = [
+	{ "id": 0, "label": "1. 黒フェード（暗転→移動→明転）" },
+	{ "id": 1, "label": "2. 白フェード（白転→移動→明転）" },
+	{ "id": 2, "label": "3. フェード切り替え（クロスフェード）" },
+	{ "id": 3, "label": "4. 瞬間切り替え（演出なし）" },
+]
+
+const STAFF_ROLL_SKIP_OPTIONS: Array[Dictionary] = [
+	{ "id": 0, "label": "スキップ禁止" },
+	{ "id": 1, "label": "早送り（決定/クリック長押し）" },
+	{ "id": 2, "label": "ゆっくり消えてスキップ" },
+]
+
+const STAFF_ROLL_AFTER_OPTIONS: Array[Dictionary] = [
+	{ "id": 0, "label": "終了後続行（通常イベントへ戻る）" },
+	{ "id": 1, "label": "終了後ゲーム側タイトルへ" },
+]
+
+const SYSTEM_RESTRICT_OPTIONS: Array[Dictionary] = [
+	{ "id": "save", "label": "セーブ禁止フラグ" },
+	{ "id": "menu", "label": "メニュー禁止フラグ" },
+	{ "id": "encounter", "label": "エンカウント禁止フラグ" },
+]
+
+const COMMAND_TYPE_LIST: Array[Dictionary] = [
+	{ "type": TYPE_SHOW_TEXT, "label": "文章の表示" },
+	{ "type": TYPE_SHOW_CHOICES, "label": "選択肢" },
+	{ "type": TYPE_SCROLL_TEXT, "label": "文章のスクロール表示" },
+	{ "type": TYPE_TRANSFER_PLAYER, "label": "場所移動" },
+	{ "type": TYPE_STAFF_ROLL, "label": "スタッフロール" },
+	{ "type": TYPE_BATTLE, "label": "バトルの実行" },
+	{ "type": TYPE_SHOP, "label": "ショップの実行" },
+	{ "type": TYPE_OPEN_MENU, "label": "メニューの呼び出し" },
+	{ "type": TYPE_SYSTEM_RESTRICT, "label": "システム禁止フラグ操作" },
+	{ "type": TYPE_PLAY_BGM, "label": "BGMの再生" },
+	{ "type": TYPE_PLAY_BGS, "label": "BGSの再生" },
+	{ "type": TYPE_PLAY_ME, "label": "MEの再生" },
+	{ "type": TYPE_PLAY_SE, "label": "SEの再生" },
+	{ "type": TYPE_CHANGE_BATTLE_BGM, "label": "戦闘BGMの変更" },
+	{ "type": TYPE_CHANGE_VICTORY_ME, "label": "勝利MEの変更" },
+	{ "type": TYPE_CHANGE_VICTORY_BGM, "label": "勝利BGMの変更" },
+	{ "type": TYPE_GAME_OVER, "label": "ゲームオーバー" },
+	{ "type": TYPE_RETURN_TO_TITLE, "label": "タイトルへ" },
+	{ "type": TYPE_FULL_RECOVER, "label": "全回復 (HP/MP/TP/状態異常)" },
+	{ "type": TYPE_CHANGE_HP, "label": "HPの操作" },
+	{ "type": TYPE_CHANGE_MP, "label": "MPの操作" },
+	{ "type": TYPE_CHANGE_TP, "label": "TPの操作" },
+	{ "type": TYPE_CHANGE_STATUS, "label": "状態異常の操作" },
+	{ "type": TYPE_CHANGE_LEVEL, "label": "レベルの増減" },
+	{ "type": TYPE_CHANGE_EXP, "label": "経験値の増減" },
+	{ "type": TYPE_CHANGE_ITEM, "label": "アイテムの増減" },
+	{ "type": TYPE_CHANGE_EQUIPMENT, "label": "装備の増減" },
+	{ "type": TYPE_CHANGE_SKILL, "label": "スキルの増減" },
+	{ "type": TYPE_CHANGE_PARTY, "label": "パーティメンバーの増減" },
+	{ "type": TYPE_SET_FLAG, "label": "フラグの操作 (ON/OFF)" },
+	{ "type": TYPE_SET_INT_VAR, "label": "通常変数の操作 (整数)" },
+	{ "type": TYPE_SET_FLOAT_VAR, "label": "小数点変数の操作 (小数)" },
+	{ "type": TYPE_SET_STRING_VAR, "label": "文字列変数の操作" },
+	{ "type": TYPE_SET_SELF_FLAG, "label": "セルフフラグの操作 (1〜5)" },
+	{ "type": TYPE_SET_SELF_INT_VAR, "label": "セルフ通常変数の操作 (1〜5)" },
+	{ "type": TYPE_CONDITIONAL_BRANCH, "label": "条件分岐" },
+]
+
+const SELF_SLOT_OPTIONS: Array[Dictionary] = [
+	{ "id": "1", "label": "スロット 1" },
+	{ "id": "2", "label": "スロット 2" },
+	{ "id": "3", "label": "スロット 3" },
+	{ "id": "4", "label": "スロット 4" },
+	{ "id": "5", "label": "スロット 5" },
+]
+
+const COMPARE_OPS: Array[Dictionary] = [
+	{ "id": "==", "label": "等しい (==)" },
+	{ "id": "!=", "label": "等しくない (!=)" },
+	{ "id": ">=", "label": "以上 (>=)" },
+	{ "id": "<=", "label": "以下 (<=)" },
+	{ "id": ">", "label": "より大きい (>)" },
+	{ "id": "<", "label": "より小さい (<)" },
+]
+
+const STRING_COMPARE_OPS: Array[Dictionary] = [
+	{ "id": "==", "label": "完全一致 (==)" },
+	{ "id": "!=", "label": "不一致 (!=)" },
+	{ "id": "contains", "label": "含む (contains)" },
+	{ "id": "starts_with", "label": "前方一致 (starts_with)" },
+	{ "id": "ends_with", "label": "後方一致 (ends_with)" },
+]
+
+const ACTOR_STAT_OPTIONS: Array[Dictionary] = [
+	{ "id": "level", "label": "レベル" },
+	{ "id": "experience", "label": "経験値" },
+	{ "id": "current_hp", "label": "現在HP" },
+	{ "id": "current_mp", "label": "現在MP" },
+	{ "id": "current_tp", "label": "現在TP" },
+	{ "id": "max_hp", "label": "最大HP" },
+	{ "id": "max_mp", "label": "最大MP" },
+	{ "id": "max_tp", "label": "最大TP" },
+	{ "id": "attack", "label": "攻撃力" },
+	{ "id": "defense", "label": "防御力" },
+	{ "id": "magic_attack", "label": "魔法力" },
+	{ "id": "magic_defense", "label": "抵抗力" },
+	{ "id": "agility", "label": "素早さ" },
+	{ "id": "custom_1", "label": "カスタム1" },
+	{ "id": "custom_2", "label": "カスタム2" },
+	{ "id": "custom_3", "label": "カスタム3" },
+	{ "id": "custom_4", "label": "カスタム4" },
+	{ "id": "custom_5", "label": "カスタム5" },
+]
+
+const CONDITION_TYPES: Array[Dictionary] = [
+	{ "id": "flag", "label": "フラグ (ON/OFF)" },
+	{ "id": "int_var", "label": "通常変数 (整数)" },
+	{ "id": "float_var", "label": "小数点変数 (小数)" },
+	{ "id": "string_var", "label": "文字列変数" },
+	{ "id": "self_flag", "label": "セルフフラグ (1〜5)" },
+	{ "id": "self_int_var", "label": "セルフ通常変数 (1〜5)" },
+	{ "id": "item_count", "label": "アイテム/装備の所持個数" },
+	{ "id": "gold", "label": "現在の所持金" },
+	{ "id": "actor_stat", "label": "対象主人公の能力値" },
+]
+
+
+static func create_default(cmd_type: String) -> Dictionary:
+	match cmd_type:
+		TYPE_SHOW_TEXT:
+			return {
+				"type": TYPE_SHOW_TEXT,
+				"speaker": "",
+				"text": "こんにちは！",
+				"position": 0,     # 0:下, 1:中, 2:上, 3:全画面
+				"window_style": 0, # 0:デフォルト, 1:透明
+			}
+		TYPE_TRANSFER_PLAYER:
+			return {
+				"type": TYPE_TRANSFER_PLAYER,
+				"map_id": "",      # 空 = 同一マップ内移動
+				"target_x": 4,
+				"target_y": 7,
+				"direction": -1,   # -1:そのまま, 0:下, 1:左, 2:右, 3:上
+				"fade_type": 0,    # 0:黒フェード, 1:白フェード, 2:クロスフェード, 3:瞬間
+			}
+		TYPE_STAFF_ROLL:
+			return {
+				"type": TYPE_STAFF_ROLL,
+				"staff_roll_id": "staff_roll_true",
+				"bgm_id": "",             # 空=維持, "__none__"=停止, その他=BGM ID
+				"speed": 52.0,
+				"skip_mode": 1,           # 0:禁止, 1:早送り, 2:ゆっくり消えてスキップ
+				"fast_forward_rate": 2.5, # 早送り倍率（小数点）
+				"after_action": 0,        # 0:終了後続行, 1:終了後ゲーム側タイトルへ
+				"post_commands": [],      # 終了後〜タイトル遷移前に挿入実行するイベントコマンド列
+			}
+		TYPE_SYSTEM_RESTRICT:
+			return {
+				"type": TYPE_SYSTEM_RESTRICT,
+				"flag_target": "save", # "save" | "menu" | "encounter"
+				"disabled": true,      # true=禁止ON / false=禁止OFF(許可)
+			}
+		TYPE_PLAY_BGM:
+			return {
+				"type": TYPE_PLAY_BGM,
+				"audio_id": "",
+			}
+		TYPE_PLAY_BGS:
+			return {
+				"type": TYPE_PLAY_BGS,
+				"audio_id": "",
+			}
+		TYPE_PLAY_ME:
+			return {
+				"type": TYPE_PLAY_ME,
+				"audio_id": "",
+			}
+		TYPE_PLAY_SE:
+			return {
+				"type": TYPE_PLAY_SE,
+				"audio_id": "",
+			}
+		TYPE_CHANGE_BATTLE_BGM:
+			return {
+				"type": TYPE_CHANGE_BATTLE_BGM,
+				"audio_id": "",
+			}
+		TYPE_CHANGE_VICTORY_ME:
+			return {
+				"type": TYPE_CHANGE_VICTORY_ME,
+				"audio_id": "",
+			}
+		TYPE_CHANGE_VICTORY_BGM:
+			return {
+				"type": TYPE_CHANGE_VICTORY_BGM,
+				"audio_id": "",
+			}
+		TYPE_GAME_OVER:
+			return {
+				"type": TYPE_GAME_OVER,
+				"title_text": "GAMEOVER",
+			}
+		TYPE_SHOW_CHOICES:
+			return {
+				"type": TYPE_SHOW_CHOICES,
+				"prompt": "どうしますか？",
+				"cancel_type": -1,
+				"choices": [
+					{ "label": "はい", "commands": [] },
+					{ "label": "いいえ", "commands": [] },
+				],
+			}
+		TYPE_SCROLL_TEXT:
+			return {
+				"type": TYPE_SCROLL_TEXT,
+				"title": "",
+				"text": "むかしむかし、あるところに……",
+				"speed": 48.0,
+				"allow_fast_forward": true,
+			}
+		TYPE_BATTLE:
+			return {
+				"type": TYPE_BATTLE,
+				"enemy_troop_id": "",
+				"enemy_ids": ["enemy_goblin"],
+				"can_escape": true,
+				"continue_on_lose": false,
+				"battle_bgm_id": "",   # 空=デフォルト, "__none__"=なし
+				"victory_me_id": "",   # 空=デフォルト, "__none__"=なし
+				"victory_bgm_id": "",  # 空=デフォルト, "__none__"=なし
+				"win_commands": [],
+				"escape_commands": [],
+				"lose_commands": [],
+			}
+		TYPE_SHOP:
+			return {
+				"type": TYPE_SHOP,
+				"shop_name": "道具・武具屋",
+				"purchase_only": false,
+				"goods": [],
+			}
+		TYPE_OPEN_MENU:
+			return {
+				"type": TYPE_OPEN_MENU,
+			}
+		TYPE_RETURN_TO_TITLE:
+			return {
+				"type": TYPE_RETURN_TO_TITLE,
+			}
+		TYPE_FULL_RECOVER:
+			return {
+				"type": TYPE_FULL_RECOVER,
+				"target_scope": "all", # "all" | "actor"
+				"actor_id": "",
+			}
+		TYPE_CHANGE_HP:
+			return {
+				"type": TYPE_CHANGE_HP,
+				"target_scope": "all", # "all" | "actor"
+				"actor_id": "",
+				"operation": "sub",    # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 20,
+				"var_key": "1",
+				"allow_knockout": false,
+			}
+		TYPE_CHANGE_MP:
+			return {
+				"type": TYPE_CHANGE_MP,
+				"target_scope": "all", # "all" | "actor"
+				"actor_id": "",
+				"operation": "add",    # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 10,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_TP:
+			return {
+				"type": TYPE_CHANGE_TP,
+				"target_scope": "all", # "all" | "actor"
+				"actor_id": "",
+				"operation": "add",    # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var" | "float_var"
+				"amount": 25.0,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_STATUS:
+			return {
+				"type": TYPE_CHANGE_STATUS,
+				"target_scope": "all", # "all" | "actor"
+				"actor_id": "",
+				"operation": "add",    # "add" | "remove"
+				"status_id": "",
+			}
+		TYPE_CHANGE_LEVEL:
+			return {
+				"type": TYPE_CHANGE_LEVEL,
+				"target_scope": "all",   # "all" | "actor"
+				"actor_id": "",
+				"operation": "add",      # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 1,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_EXP:
+			return {
+				"type": TYPE_CHANGE_EXP,
+				"target_scope": "all",   # "all" | "actor"
+				"actor_id": "",
+				"operation": "add",      # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 50,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_ITEM:
+			return {
+				"type": TYPE_CHANGE_ITEM,
+				"item_id": "",
+				"operation": "add",      # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 1,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_EQUIPMENT:
+			return {
+				"type": TYPE_CHANGE_EQUIPMENT,
+				"equipment_id": "",
+				"operation": "add",      # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 1,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_SKILL:
+			return {
+				"type": TYPE_CHANGE_SKILL,
+				"target_scope": "actor", # "all" | "actor"
+				"actor_id": "",
+				"operation": "add",      # "add" | "remove"
+				"skill_id": "",
+			}
+		TYPE_CHANGE_PARTY:
+			return {
+				"type": TYPE_CHANGE_PARTY,
+				"actor_id": "",
+				"operation": "add",    # "add" | "remove"
+				"initialize": false,
+			}
+		TYPE_SET_FLAG:
+			return {
+				"type": TYPE_SET_FLAG,
+				"flag_key": "1",
+				"operation": "on", # "on" | "off" | "toggle"
+			}
+		TYPE_SET_INT_VAR:
+			return {
+				"type": TYPE_SET_INT_VAR,
+				"var_key": "1",
+				"operation": "set", # "set" | "add" | "sub" | "mul" | "div" | "mod"
+				"operand_type": "const", # "const" | "int_var" | "random"
+				"const_value": 1,
+				"other_var_key": "1",
+				"rand_min": 1,
+				"rand_max": 10,
+			}
+		TYPE_SET_FLOAT_VAR:
+			return {
+				"type": TYPE_SET_FLOAT_VAR,
+				"var_key": "1",
+				"operation": "set", # "set" | "add" | "sub" | "mul" | "div"
+				"operand_type": "const", # "const" | "float_var" | "int_var"
+				"const_value": 1.5,
+				"other_var_key": "1",
+			}
+		TYPE_SET_STRING_VAR:
+			return {
+				"type": TYPE_SET_STRING_VAR,
+				"var_key": "1",
+				"operation": "set", # "set" | "append" | "clear"
+				"operand_type": "const", # "const" | "string_var" | "int_var" | "float_var"
+				"const_value": "テキスト",
+				"other_var_key": "1",
+			}
+		TYPE_SET_SELF_FLAG:
+			return {
+				"type": TYPE_SET_SELF_FLAG,
+				"slot": 1,         # 1..5
+				"operation": "on", # "on" | "off" | "toggle"
+			}
+		TYPE_SET_SELF_INT_VAR:
+			return {
+				"type": TYPE_SET_SELF_INT_VAR,
+				"slot": 1,               # 1..5
+				"operation": "set",      # "set" | "add" | "sub" | "mul" | "div" | "mod"
+				"operand_type": "const", # "const" | "int_var" | "self_int_var" | "random"
+				"const_value": 1,
+				"other_var_key": "1",
+				"other_self_slot": 1,
+				"rand_min": 1,
+				"rand_max": 10,
+			}
+		TYPE_CONDITIONAL_BRANCH:
+			return {
+				"type": TYPE_CONDITIONAL_BRANCH,
+				"condition_type": "flag",
+				"flag_key": "1",
+				"expected_flag": true,
+				"self_slot": 1,
+				"var_key": "1",
+				"op": ">=",
+				"rhs_type": "const",
+				"int_value": 1,
+				"float_value": 1.0,
+				"string_value": "",
+				"rhs_var_key": "2",
+				"rhs_self_slot": 2,
+				"item_kind": "item", # "item" | "equipment"
+				"item_id": "",
+				"count_value": 1,
+				"gold_value": 100,
+				"actor_id": "",
+				"stat_key": "level",
+				"stat_value": 1.0,
+				"then_commands": [],
+				"else_commands": [],
+			}
+	return { "type": TYPE_SHOW_TEXT, "speaker": "", "text": "" }
+
+
+static func get_type_label(cmd_type: String) -> String:
+	for entry in COMMAND_TYPE_LIST:
+		if str(entry["type"]) == cmd_type:
+			return str(entry["label"])
+	return cmd_type
+
+
+static func get_stat_label(stat_key: String) -> String:
+	for entry in ACTOR_STAT_OPTIONS:
+		if str(entry["id"]) == stat_key:
+			return str(entry["label"])
+	return stat_key
+
+
+static func _format_db_key(key: String, db_obj: Object) -> String:
+	var k := key.strip_edges()
+	if db_obj != null and db_obj.has_method("get_display_name_by_id"):
+		var disp := str(db_obj.call("get_display_name_by_id", k))
+		if not disp.is_empty() and disp != k:
+			return "%s:%s" % [k, disp]
+	return k
+
+
+static func _format_target_scope(target_scope: String, actor_id: String, battler_db: BattlerDatabase = null) -> String:
+	if target_scope == "all":
+		return "パーティ全員"
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return "先頭味方"
+	if battler_db != null:
+		var b: BattlerData = battler_db.get_battler_by_id(aid)
+		if b != null and not b.display_name.is_empty():
+			return b.display_name
+	return aid
+
+
+static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> String:
+	var t := str(cmd.get("type", ""))
+	var flag_db: Object = db_context.get("flag_name_db", null)
+	var int_db: Object = db_context.get("int_var_name_db", null)
+	var float_db: Object = db_context.get("float_var_name_db", null)
+	var str_db: Object = db_context.get("string_var_name_db", null)
+	var battler_db: BattlerDatabase = db_context.get("battler_db", null) as BattlerDatabase
+	var skill_db: SkillDatabase = db_context.get("skill_db", null) as SkillDatabase
+	var equipment_db: EquipmentDatabase = db_context.get("equipment_db", null) as EquipmentDatabase
+	var status_db: StatusEffectDatabase = db_context.get("status_db", null) as StatusEffectDatabase
+	var troop_db: EnemyTroopDatabase = db_context.get("enemy_troop_db", null) as EnemyTroopDatabase
+	var staff_roll_db: StaffRollDatabase = db_context.get("staff_roll_db", null) as StaffRollDatabase
+	var bgm_db: AudioDatabase = db_context.get("bgm_db", null) as AudioDatabase
+	var bgs_db: AudioDatabase = db_context.get("bgs_db", null) as AudioDatabase
+	var me_db: AudioDatabase = db_context.get("me_db", null) as AudioDatabase
+	var se_db: AudioDatabase = db_context.get("se_db", null) as AudioDatabase
+
+	match t:
+		TYPE_SHOW_TEXT:
+			var sp := str(cmd.get("speaker", "")).strip_edges()
+			var body := str(cmd.get("text", "")).replace("\n", " ")
+			if body.length() > 30:
+				body = body.substr(0, 30) + "…"
+			var pos_idx := clampi(int(cmd.get("position", 0)), 0, 3)
+			var pos_labels: PackedStringArray = ["下", "中", "上", "全画面"]
+			var pos_lbl: String = pos_labels[pos_idx]
+			var win_lbl := "透明" if int(cmd.get("window_style", 0)) == 1 else "標準"
+			return "◆文章(%s/%s): %s%s" % [pos_lbl, win_lbl, ("[" + sp + "] ") if not sp.is_empty() else "", body]
+		TYPE_TRANSFER_PLAYER:
+			var mid := str(cmd.get("map_id", "")).strip_edges()
+			var mlbl := mid if not mid.is_empty() else "同一マップ"
+			var fade_idx := clampi(int(cmd.get("fade_type", 0)), 0, 3)
+			var fade_labels: PackedStringArray = ["黒フェード", "白フェード", "フェード切替", "瞬間"]
+			var fade_lbl: String = fade_labels[fade_idx]
+			return "◆場所移動: %s (%d, %d) [%s]" % [mlbl, int(cmd.get("target_x", 0)), int(cmd.get("target_y", 0)), fade_lbl]
+		TYPE_STAFF_ROLL:
+			var srid := str(cmd.get("staff_roll_id", ""))
+			var sr_name := srid
+			if staff_roll_db != null and not srid.is_empty():
+				var sr := staff_roll_db.get_staff_roll_by_id(srid)
+				if sr != null and not sr.display_name.is_empty():
+					sr_name = sr.display_name
+			var aft := "→タイトル" if int(cmd.get("after_action", 0)) == 1 else "→続行"
+			var post_cnt: int = (cmd.get("post_commands", []) as Array).size()
+			var post_s := " (後続%d件)" % post_cnt if post_cnt > 0 else ""
+			var bgm_id := str(cmd.get("bgm_id", "")).strip_edges()
+			var bgm_s := ""
+			if bgm_id == "__none__":
+				bgm_s = " [BGM停止]"
+			elif not bgm_id.is_empty():
+				bgm_s = " [BGM:%s]" % _format_db_key(bgm_id, bgm_db)
+			return "◆スタッフロール: [%s] 速度%.0f %s%s%s" % [sr_name, float(cmd.get("speed", 52.0)), aft, post_s, bgm_s]
+		TYPE_SYSTEM_RESTRICT:
+			var tgt := str(cmd.get("flag_target", "save"))
+			var tgt_lbl := "セーブ禁止" if tgt == "save" else ("メニュー禁止" if tgt == "menu" else "エンカウント禁止")
+			var st_lbl := "ON(禁止)" if bool(cmd.get("disabled", true)) else "OFF(許可)"
+			return "◆システム禁止: %s = %s" % [tgt_lbl, st_lbl]
+		TYPE_PLAY_BGM:
+			var aid := str(cmd.get("audio_id", "")).strip_edges()
+			var lbl := "なし（停止）" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, bgm_db)
+			return "◆BGMの再生: %s" % lbl
+		TYPE_PLAY_BGS:
+			var aid := str(cmd.get("audio_id", "")).strip_edges()
+			var lbl := "なし（停止）" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, bgs_db)
+			return "◆BGSの再生: %s" % lbl
+		TYPE_PLAY_ME:
+			var aid := str(cmd.get("audio_id", "")).strip_edges()
+			var lbl := "(未選択)" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, me_db)
+			return "◆MEの再生: %s" % lbl
+		TYPE_PLAY_SE:
+			var aid := str(cmd.get("audio_id", "")).strip_edges()
+			var lbl := "(未選択)" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, se_db)
+			return "◆SEの再生: %s" % lbl
+		TYPE_CHANGE_BATTLE_BGM:
+			var aid := str(cmd.get("audio_id", "")).strip_edges()
+			var lbl := "なし（無音）" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, bgm_db)
+			return "◆戦闘BGMの変更: %s" % lbl
+		TYPE_CHANGE_VICTORY_ME:
+			var aid := str(cmd.get("audio_id", "")).strip_edges()
+			var lbl := "なし（無音）" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, me_db)
+			return "◆勝利MEの変更: %s" % lbl
+		TYPE_CHANGE_VICTORY_BGM:
+			var aid := str(cmd.get("audio_id", "")).strip_edges()
+			var lbl := "なし（無音）" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, bgm_db)
+			return "◆勝利BGMの変更: %s" % lbl
+		TYPE_GAME_OVER:
+			return "◆ゲームオーバー（%s）" % str(cmd.get("title_text", "GAMEOVER"))
+		TYPE_SHOW_CHOICES:
+			var labels := PackedStringArray()
+			for ch in cmd.get("choices", []):
+				if typeof(ch) == TYPE_DICTIONARY:
+					labels.push_back(str(ch.get("label", "")))
+			return "◆選択肢: [%s]" % " / ".join(labels)
+		TYPE_SCROLL_TEXT:
+			var title := str(cmd.get("title", "")).strip_edges()
+			var body := str(cmd.get("text", "")).replace("\n", " ")
+			if body.length() > 28:
+				body = body.substr(0, 28) + "…"
+			return "◆スクロール文章(速度%.0f): %s%s" % [float(cmd.get("speed", 48.0)), ("[" + title + "] ") if not title.is_empty() else "", body]
+		TYPE_BATTLE:
+			var troop_id := str(cmd.get("enemy_troop_id", "")).strip_edges()
+			var enemy_desc := ""
+			if not troop_id.is_empty():
+				var tname := troop_db.get_troop_display_name(troop_id) if troop_db != null else troop_id
+				enemy_desc = "敵グループ[%s]" % tname
+			else:
+				var eids: Array = cmd.get("enemy_ids", [])
+				enemy_desc = "敵=%s" % (", ".join(PackedStringArray(eids)) if not eids.is_empty() else "既定敵")
+			var esc := "逃走可" if bool(cmd.get("can_escape", true)) else "逃走不可"
+			var lose := "敗北続行" if bool(cmd.get("continue_on_lose", false)) else "敗北時GO"
+			return "◆バトル: %s (%s / %s)" % [enemy_desc, esc, lose]
+		TYPE_SHOP:
+			var goods: Array = cmd.get("goods", [])
+			var mode := "購入のみ" if bool(cmd.get("purchase_only", false)) else "売買可"
+			return "◆ショップ: %s (%s / 商品%s)" % [
+				str(cmd.get("shop_name", "ショップ")),
+				mode,
+				("%d品" % goods.size()) if not goods.is_empty() else "DB全品",
+			]
+		TYPE_OPEN_MENU:
+			return "◆メニューの呼び出し"
+		TYPE_RETURN_TO_TITLE:
+			return "◆タイトルへ（ゲーム側タイトル画面へ戻る）"
+		TYPE_FULL_RECOVER:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			return "◆全回復: %s (HP/MP/TP/状態異常)" % tgt
+		TYPE_CHANGE_HP:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			var sign_lbl := "+" if str(cmd.get("operation", "sub")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 0)))
+			var ko_lbl := ""
+			if str(cmd.get("operation", "sub")) == "sub":
+				ko_lbl = " (戦闘不能可)" if bool(cmd.get("allow_knockout", false)) else " (HP1残し)"
+			return "◆HP操作: %s %s%s%s" % [tgt, sign_lbl, val_str, ko_lbl]
+		TYPE_CHANGE_MP:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 0)))
+			return "◆MP操作: %s %s%s" % [tgt, sign_lbl, val_str]
+		TYPE_CHANGE_TP:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var otype := str(cmd.get("operand_type", "const"))
+			var val_str := "%.1f" % float(cmd.get("amount", 0.0))
+			if otype == "int_var":
+				val_str = "IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)
+			elif otype == "float_var":
+				val_str = "FloatVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), float_db)
+			return "◆TP操作: %s %s%s" % [tgt, sign_lbl, val_str]
+		TYPE_CHANGE_STATUS:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			var sid := str(cmd.get("status_id", ""))
+			var st_name := sid
+			if status_db != null and not sid.is_empty():
+				var st: StatusEffectData = status_db.get_status_effect_by_id(sid)
+				if st != null and not st.display_name.is_empty():
+					st_name = st.display_name
+			var op_lbl := "解除" if str(cmd.get("operation", "add")) == "remove" else "付与"
+			return "◆状態異常操作: %s に [%s] を%s" % [tgt, st_name if not st_name.is_empty() else "(未選択)", op_lbl]
+		TYPE_CHANGE_LEVEL:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 1)))
+			return "◆レベル増減: %s %s%s" % [tgt, sign_lbl, val_str]
+		TYPE_CHANGE_EXP:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 0)))
+			return "◆経験値増減: %s %s%s" % [tgt, sign_lbl, val_str]
+		TYPE_CHANGE_ITEM:
+			var iid := str(cmd.get("item_id", ""))
+			var iname := iid
+			if skill_db != null and not iid.is_empty():
+				var sk: SkillData = skill_db.get_skill_by_id(iid)
+				if sk != null and not sk.display_name.is_empty():
+					iname = sk.display_name
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 1)))
+			return "◆アイテム増減: [%s] %s%s" % [iname if not iname.is_empty() else "(未選択)", sign_lbl, val_str]
+		TYPE_CHANGE_EQUIPMENT:
+			var eq_id := str(cmd.get("equipment_id", ""))
+			var eq_name := eq_id
+			if equipment_db != null and not eq_id.is_empty():
+				var eq: EquipmentData = equipment_db.get_equipment_by_id(eq_id)
+				if eq != null and not eq.display_name.is_empty():
+					eq_name = eq.display_name
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 1)))
+			return "◆装備増減: [%s] %s%s" % [eq_name if not eq_name.is_empty() else "(未選択)", sign_lbl, val_str]
+		TYPE_CHANGE_SKILL:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "actor")), str(cmd.get("actor_id", "")), battler_db)
+			var skid := str(cmd.get("skill_id", ""))
+			var sk_name := skid
+			if skill_db != null and not skid.is_empty():
+				var sk: SkillData = skill_db.get_skill_by_id(skid)
+				if sk != null and not sk.display_name.is_empty():
+					sk_name = sk.display_name
+			var op_lbl := "忘れる" if str(cmd.get("operation", "add")) == "remove" else "覚える"
+			return "◆スキル増減: %s に [%s] を%s" % [tgt, sk_name if not sk_name.is_empty() else "(未選択)", op_lbl]
+		TYPE_CHANGE_PARTY:
+			var aid := str(cmd.get("actor_id", ""))
+			var aname := _format_target_scope("actor", aid, battler_db)
+			var op_lbl := "離脱" if str(cmd.get("operation", "add")) == "remove" else ("加入(初期化)" if bool(cmd.get("initialize", false)) else "加入")
+			return "◆パーティ増減: %s を%s" % [aname if not aid.is_empty() else "(未選択)", op_lbl]
+		TYPE_SET_FLAG:
+			var op := str(cmd.get("operation", "on"))
+			var op_lbl := "ON" if op == "on" else ("OFF" if op == "off" else "反転")
+			return "◆フラグ操作: Flag[%s] = %s" % [_format_db_key(str(cmd.get("flag_key", "1")), flag_db), op_lbl]
+		TYPE_SET_INT_VAR:
+			var otype := str(cmd.get("operand_type", "const"))
+			var rhs_str := str(int(cmd.get("const_value", 0)))
+			if otype == "int_var":
+				rhs_str = "IntVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), int_db)
+			elif otype == "random":
+				rhs_str = "乱数(%d..%d)" % [int(cmd.get("rand_min", 1)), int(cmd.get("rand_max", 10))]
+			return "◆通常変数: IntVar[%s] %s %s" % [_format_db_key(str(cmd.get("var_key", "1")), int_db), str(cmd.get("operation", "set")), rhs_str]
+		TYPE_SET_FLOAT_VAR:
+			var otype := str(cmd.get("operand_type", "const"))
+			var rhs_str := str(float(cmd.get("const_value", 0.0)))
+			if otype == "float_var":
+				rhs_str = "FloatVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), float_db)
+			elif otype == "int_var":
+				rhs_str = "IntVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), int_db)
+			return "◆小数点変数: FloatVar[%s] %s %s" % [_format_db_key(str(cmd.get("var_key", "1")), float_db), str(cmd.get("operation", "set")), rhs_str]
+		TYPE_SET_STRING_VAR:
+			var op := str(cmd.get("operation", "set"))
+			var vlabel := _format_db_key(str(cmd.get("var_key", "1")), str_db)
+			if op == "clear":
+				return "◆文字列変数: StrVar[%s] をクリア" % vlabel
+			var otype := str(cmd.get("operand_type", "const"))
+			var rhs_str := "\"%s\"" % str(cmd.get("const_value", ""))
+			if otype == "string_var":
+				rhs_str = "StrVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), str_db)
+			elif otype == "int_var":
+				rhs_str = "IntVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), int_db)
+			elif otype == "float_var":
+				rhs_str = "FloatVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), float_db)
+			return "◆文字列変数: StrVar[%s] %s %s" % [vlabel, op, rhs_str]
+		TYPE_SET_SELF_FLAG:
+			var op := str(cmd.get("operation", "on"))
+			var op_lbl := "ON" if op == "on" else ("OFF" if op == "off" else "反転")
+			return "◆セルフフラグ: SelfFlag[%d] = %s" % [clampi(int(cmd.get("slot", 1)), 1, 5), op_lbl]
+		TYPE_SET_SELF_INT_VAR:
+			var slot := clampi(int(cmd.get("slot", 1)), 1, 5)
+			var otype := str(cmd.get("operand_type", "const"))
+			var rhs_str := str(int(cmd.get("const_value", 0)))
+			if otype == "int_var":
+				rhs_str = "IntVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), int_db)
+			elif otype == "self_int_var":
+				rhs_str = "SelfIntVar[%d]" % clampi(int(cmd.get("other_self_slot", 1)), 1, 5)
+			elif otype == "random":
+				rhs_str = "乱数(%d..%d)" % [int(cmd.get("rand_min", 1)), int(cmd.get("rand_max", 10))]
+			return "◆セルフ通常変数: SelfIntVar[%d] %s %s" % [slot, str(cmd.get("operation", "set")), rhs_str]
+		TYPE_CONDITIONAL_BRANCH:
+			return "◆条件分岐: " + format_condition_summary(cmd, db_context)
+	return "◆不明コマンド(%s)" % t
+
+
+static func format_condition_summary(cmd: Dictionary, db_context: Dictionary = {}) -> String:
+	var ctype := str(cmd.get("condition_type", "flag"))
+	var op := str(cmd.get("op", ">="))
+	var flag_db: Object = db_context.get("flag_name_db", null)
+	var int_db: Object = db_context.get("int_var_name_db", null)
+	var float_db: Object = db_context.get("float_var_name_db", null)
+	var str_db: Object = db_context.get("string_var_name_db", null)
+
+	match ctype:
+		"flag":
+			return "Flag[%s] == %s" % [_format_db_key(str(cmd.get("flag_key", "1")), flag_db), "ON" if bool(cmd.get("expected_flag", true)) else "OFF"]
+		"int_var":
+			var rhs := ("IntVar[%s]" % _format_db_key(str(cmd.get("rhs_var_key", "2")), int_db)) if str(cmd.get("rhs_type", "const")) == "int_var" else str(int(cmd.get("int_value", 0)))
+			return "IntVar[%s] %s %s" % [_format_db_key(str(cmd.get("var_key", "1")), int_db), op, rhs]
+		"float_var":
+			var rhs := ("FloatVar[%s]" % _format_db_key(str(cmd.get("rhs_var_key", "2")), float_db)) if str(cmd.get("rhs_type", "const")) == "float_var" else str(float(cmd.get("float_value", 0.0)))
+			return "FloatVar[%s] %s %s" % [_format_db_key(str(cmd.get("var_key", "1")), float_db), op, rhs]
+		"string_var":
+			var rhs := ("StrVar[%s]" % _format_db_key(str(cmd.get("rhs_var_key", "2")), str_db)) if str(cmd.get("rhs_type", "const")) == "string_var" else ("\"%s\"" % str(cmd.get("string_value", "")))
+			return "StrVar[%s] %s %s" % [_format_db_key(str(cmd.get("var_key", "1")), str_db), op, rhs]
+		"self_flag":
+			return "SelfFlag[%d] == %s" % [clampi(int(cmd.get("self_slot", 1)), 1, 5), "ON" if bool(cmd.get("expected_flag", true)) else "OFF"]
+		"self_int_var":
+			var rtype := str(cmd.get("rhs_type", "const"))
+			var rhs := str(int(cmd.get("int_value", 0)))
+			if rtype == "int_var":
+				rhs = "IntVar[%s]" % _format_db_key(str(cmd.get("rhs_var_key", "2")), int_db)
+			elif rtype == "self_int_var":
+				rhs = "SelfIntVar[%d]" % clampi(int(cmd.get("rhs_self_slot", 2)), 1, 5)
+			return "SelfIntVar[%d] %s %s" % [clampi(int(cmd.get("self_slot", 1)), 1, 5), op, rhs]
+		"item_count":
+			var kind_lbl := "装備" if str(cmd.get("item_kind", "item")) == "equipment" else "アイテム"
+			return "%s[%s]所持数 %s %d" % [kind_lbl, str(cmd.get("item_id", "")), op, int(cmd.get("count_value", 1))]
+		"gold":
+			return "所持金 %s %d G" % [op, int(cmd.get("gold_value", 0))]
+		"actor_stat":
+			var actor_lbl := str(cmd.get("actor_id", "")).strip_edges()
+			if actor_lbl.is_empty():
+				actor_lbl = "先頭主人公"
+			return "%s の %s %s %s" % [actor_lbl, get_stat_label(str(cmd.get("stat_key", "level"))), op, str(cmd.get("stat_value", 1))]
+	return ctype
+
+
+static func is_state_command_type(cmd_type: String) -> bool:
+	return cmd_type in [
+		TYPE_FULL_RECOVER,
+		TYPE_CHANGE_HP,
+		TYPE_CHANGE_MP,
+		TYPE_CHANGE_TP,
+		TYPE_CHANGE_STATUS,
+		TYPE_CHANGE_LEVEL,
+		TYPE_CHANGE_EXP,
+		TYPE_CHANGE_ITEM,
+		TYPE_CHANGE_EQUIPMENT,
+		TYPE_CHANGE_SKILL,
+		TYPE_CHANGE_PARTY,
+		TYPE_SET_FLAG,
+		TYPE_SET_INT_VAR,
+		TYPE_SET_FLOAT_VAR,
+		TYPE_SET_STRING_VAR,
+		TYPE_SET_SELF_FLAG,
+		TYPE_SET_SELF_INT_VAR,
+		TYPE_SYSTEM_RESTRICT,
+		TYPE_CHANGE_BATTLE_BGM,
+		TYPE_CHANGE_VICTORY_ME,
+		TYPE_CHANGE_VICTORY_BGM,
+	]
+
+
+## 状態・変数・パーティ・セルフ変数操作コマンドをセッションへ即時適用する（UI不要・単体テスト共用）
+## event_scope_key が空（＝ゲーム開始時自動実行イベント等）の場合、セルフフラグおよびセルフ通常変数は一切実行しない。
+static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, event_scope_key: String = "") -> void:
+	if session == null:
+		return
+	var t := str(cmd.get("type", ""))
+	match t:
+		TYPE_FULL_RECOVER:
+			session.full_recover_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", ""))
+			)
+
+		TYPE_CHANGE_HP:
+			var amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				amount = abs(int(cmd.get("amount", 0)))
+			var delta := amount if str(cmd.get("operation", "sub")) == "add" else -amount
+			session.change_hp_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", "")),
+				delta,
+				bool(cmd.get("allow_knockout", false))
+			)
+
+		TYPE_CHANGE_MP:
+			var amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				amount = abs(int(cmd.get("amount", 0)))
+			var delta := amount if str(cmd.get("operation", "add")) == "add" else -amount
+			session.change_mp_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", "")),
+				delta
+			)
+
+		TYPE_CHANGE_TP:
+			var otype := str(cmd.get("operand_type", "const"))
+			var amount: float = 0.0
+			if otype == "int_var":
+				amount = absf(float(session.get_int_var(str(cmd.get("var_key", "1")))))
+			elif otype == "float_var":
+				amount = absf(session.get_float_var(str(cmd.get("var_key", "1"))))
+			else:
+				amount = absf(float(cmd.get("amount", 0.0)))
+			var delta := amount if str(cmd.get("operation", "add")) == "add" else -amount
+			session.change_tp_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", "")),
+				delta
+			)
+
+		TYPE_CHANGE_STATUS:
+			session.change_status_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("status_id", "")),
+				str(cmd.get("operation", "add"))
+			)
+
+		TYPE_CHANGE_LEVEL:
+			var lv_amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				lv_amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				lv_amount = abs(int(cmd.get("amount", 0)))
+			var lv_delta := lv_amount if str(cmd.get("operation", "add")) == "add" else -lv_amount
+			session.change_level_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", "")),
+				lv_delta
+			)
+
+		TYPE_CHANGE_EXP:
+			var exp_amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				exp_amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				exp_amount = abs(int(cmd.get("amount", 0)))
+			var exp_delta := exp_amount if str(cmd.get("operation", "add")) == "add" else -exp_amount
+			session.change_exp_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", "")),
+				exp_delta
+			)
+
+		TYPE_CHANGE_ITEM:
+			var item_amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				item_amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				item_amount = abs(int(cmd.get("amount", 0)))
+			var item_delta := item_amount if str(cmd.get("operation", "add")) == "add" else -item_amount
+			session.add_item(str(cmd.get("item_id", "")), item_delta)
+
+		TYPE_CHANGE_EQUIPMENT:
+			var eq_amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				eq_amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				eq_amount = abs(int(cmd.get("amount", 0)))
+			var eq_delta := eq_amount if str(cmd.get("operation", "add")) == "add" else -eq_amount
+			session.add_equipment(str(cmd.get("equipment_id", "")), eq_delta)
+
+		TYPE_CHANGE_SKILL:
+			session.change_skill_targets(
+				str(cmd.get("target_scope", "actor")),
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("skill_id", "")),
+				str(cmd.get("operation", "add"))
+			)
+
+		TYPE_CHANGE_PARTY:
+			var aid := str(cmd.get("actor_id", ""))
+			if str(cmd.get("operation", "add")) == "remove":
+				session.remove_party_member(aid)
+			else:
+				session.add_party_member(aid, bool(cmd.get("initialize", false)))
+
+		TYPE_SET_FLAG:
+			var fkey := str(cmd.get("flag_key", "1"))
+			var fop := str(cmd.get("operation", "on"))
+			if fop == "on":
+				session.set_flag(fkey, true)
+			elif fop == "off":
+				session.set_flag(fkey, false)
+			elif fop == "toggle":
+				session.toggle_flag(fkey)
+
+		TYPE_SET_INT_VAR:
+			var vkey := str(cmd.get("var_key", "1"))
+			var vop := str(cmd.get("operation", "set"))
+			var otype := str(cmd.get("operand_type", "const"))
+			var operand: int = 0
+			match otype:
+				"int_var":
+					operand = session.get_int_var(str(cmd.get("other_var_key", "1")))
+				"random":
+					var rmin := int(cmd.get("rand_min", 1))
+					var rmax := int(cmd.get("rand_max", 10))
+					if rmax < rmin:
+						var tmp := rmin
+						rmin = rmax
+						rmax = tmp
+					operand = randi_range(rmin, rmax)
+				_:
+					operand = int(cmd.get("const_value", 0))
+			session.operate_int_var(vkey, vop, operand)
+
+		TYPE_SET_FLOAT_VAR:
+			var vkey := str(cmd.get("var_key", "1"))
+			var vop := str(cmd.get("operation", "set"))
+			var otype := str(cmd.get("operand_type", "const"))
+			var operand: float = 0.0
+			match otype:
+				"float_var":
+					operand = session.get_float_var(str(cmd.get("other_var_key", "1")))
+				"int_var":
+					operand = float(session.get_int_var(str(cmd.get("other_var_key", "1"))))
+				_:
+					operand = float(cmd.get("const_value", 0.0))
+			session.operate_float_var(vkey, vop, operand)
+
+		TYPE_SET_STRING_VAR:
+			var vkey := str(cmd.get("var_key", "1"))
+			var vop := str(cmd.get("operation", "set"))
+			var otype := str(cmd.get("operand_type", "const"))
+			var operand: String = ""
+			match otype:
+				"string_var":
+					operand = session.get_string_var(str(cmd.get("other_var_key", "1")))
+				"int_var":
+					operand = str(session.get_int_var(str(cmd.get("other_var_key", "1"))))
+				"float_var":
+					operand = str(session.get_float_var(str(cmd.get("other_var_key", "1"))))
+				_:
+					operand = str(cmd.get("const_value", ""))
+			session.operate_string_var(vkey, vop, operand)
+
+		TYPE_SET_SELF_FLAG:
+			# ゲーム開始時自動実行イベント（event_scope_key 空）では何も実行しない
+			if event_scope_key.strip_edges().is_empty():
+				return
+			var slot := int(cmd.get("slot", 1))
+			var sop := str(cmd.get("operation", "on"))
+			if sop == "on":
+				session.set_self_flag(event_scope_key, slot, true)
+			elif sop == "off":
+				session.set_self_flag(event_scope_key, slot, false)
+			elif sop == "toggle":
+				session.toggle_self_flag(event_scope_key, slot)
+
+		TYPE_SET_SELF_INT_VAR:
+			# ゲーム開始時自動実行イベント（event_scope_key 空）では何も実行しない
+			if event_scope_key.strip_edges().is_empty():
+				return
+			var slot := int(cmd.get("slot", 1))
+			var vop := str(cmd.get("operation", "set"))
+			var otype := str(cmd.get("operand_type", "const"))
+			var operand: int = 0
+			match otype:
+				"int_var":
+					operand = session.get_int_var(str(cmd.get("other_var_key", "1")))
+				"self_int_var":
+					operand = session.get_self_int_var(event_scope_key, int(cmd.get("other_self_slot", 1)))
+				"random":
+					var rmin := int(cmd.get("rand_min", 1))
+					var rmax := int(cmd.get("rand_max", 10))
+					if rmax < rmin:
+						var tmp := rmin
+						rmin = rmax
+						rmax = tmp
+					operand = randi_range(rmin, rmax)
+				_:
+					operand = int(cmd.get("const_value", 0))
+			session.operate_self_int_var(event_scope_key, slot, vop, operand)
+
+		TYPE_SYSTEM_RESTRICT:
+			var tgt := str(cmd.get("flag_target", "save"))
+			var is_dis := bool(cmd.get("disabled", true))
+			session.set_system_restriction(tgt, is_dis)
+
+		TYPE_CHANGE_BATTLE_BGM:
+			session.current_battle_bgm_id = str(cmd.get("audio_id", ""))
+
+		TYPE_CHANGE_VICTORY_ME:
+			session.current_victory_me_id = str(cmd.get("audio_id", ""))
+
+		TYPE_CHANGE_VICTORY_BGM:
+			session.current_victory_bgm_id = str(cmd.get("audio_id", ""))
+
+
+## 条件分岐コマンドの条件式を評価して真偽を返す（UI不要・単体テスト共用）
+static func evaluate_condition(cmd: Dictionary, session: MapRuntimeSession, event_scope_key: String = "") -> bool:
+	if session == null:
+		return false
+	var ctype := str(cmd.get("condition_type", "flag"))
+	var op := str(cmd.get("op", "=="))
+	match ctype:
+		"flag":
+			var actual := session.get_flag(str(cmd.get("flag_key", "1")))
+			var expected := bool(cmd.get("expected_flag", true))
+			return actual == expected
+
+		"int_var":
+			var lhs: int = session.get_int_var(str(cmd.get("var_key", "1")))
+			var rhs: int = session.get_int_var(str(cmd.get("rhs_var_key", "2"))) if str(cmd.get("rhs_type", "const")) == "int_var" else int(cmd.get("int_value", 0))
+			return _compare_int(lhs, op, rhs)
+
+		"float_var":
+			var lhs: float = session.get_float_var(str(cmd.get("var_key", "1")))
+			var rhs: float = session.get_float_var(str(cmd.get("rhs_var_key", "2"))) if str(cmd.get("rhs_type", "const")) == "float_var" else float(cmd.get("float_value", 0.0))
+			return _compare_float(lhs, op, rhs)
+
+		"string_var":
+			var lhs: String = session.get_string_var(str(cmd.get("var_key", "1")))
+			var rhs: String = session.get_string_var(str(cmd.get("rhs_var_key", "2"))) if str(cmd.get("rhs_type", "const")) == "string_var" else str(cmd.get("string_value", ""))
+			return _compare_string(lhs, op, rhs)
+
+		"self_flag":
+			if event_scope_key.strip_edges().is_empty():
+				return false
+			var actual := session.get_self_flag(event_scope_key, int(cmd.get("self_slot", 1)))
+			var expected := bool(cmd.get("expected_flag", true))
+			return actual == expected
+
+		"self_int_var":
+			if event_scope_key.strip_edges().is_empty():
+				return false
+			var lhs: int = session.get_self_int_var(event_scope_key, int(cmd.get("self_slot", 1)))
+			var rtype := str(cmd.get("rhs_type", "const"))
+			var rhs: int = int(cmd.get("int_value", 0))
+			if rtype == "int_var":
+				rhs = session.get_int_var(str(cmd.get("rhs_var_key", "2")))
+			elif rtype == "self_int_var":
+				rhs = session.get_self_int_var(event_scope_key, int(cmd.get("rhs_self_slot", 2)))
+			return _compare_int(lhs, op, rhs)
+
+		"item_count":
+			var kind := str(cmd.get("item_kind", "item"))
+			var iid := str(cmd.get("item_id", ""))
+			var owned: int = session.get_equipment_count(iid) if kind == "equipment" else session.get_item_count(iid)
+			var target_count: int = int(cmd.get("count_value", 1))
+			return _compare_int(owned, op, target_count)
+
+		"gold":
+			return _compare_int(session.gold, op, int(cmd.get("gold_value", 0)))
+
+		"actor_stat":
+			var member := session.find_party_member(str(cmd.get("actor_id", "")))
+			if member == null:
+				return false
+			var stat_key := str(cmd.get("stat_key", "level"))
+			var actual_val := session.get_member_stat_value(member, stat_key)
+			var target_val := float(cmd.get("stat_value", 1.0))
+			return _compare_float(actual_val, op, target_val)
+
+	return false
+
+
+static func _compare_int(lhs: int, op: String, rhs: int) -> bool:
+	match op:
+		"==":
+			return lhs == rhs
+		"!=":
+			return lhs != rhs
+		">=":
+			return lhs >= rhs
+		"<=":
+			return lhs <= rhs
+		">":
+			return lhs > rhs
+		"<":
+			return lhs < rhs
+	return false
+
+
+static func _compare_float(lhs: float, op: String, rhs: float) -> bool:
+	const EPS := 1e-6
+	match op:
+		"==":
+			return absf(lhs - rhs) <= EPS
+		"!=":
+			return absf(lhs - rhs) > EPS
+		">=":
+			return lhs + EPS >= rhs
+		"<=":
+			return lhs - EPS <= rhs
+		">":
+			return lhs - EPS > rhs
+		"<":
+			return lhs + EPS < rhs
+	return false
+
+
+static func _compare_string(lhs: String, op: String, rhs: String) -> bool:
+	match op:
+		"==":
+			return lhs == rhs
+		"!=":
+			return lhs != rhs
+		"contains":
+			return lhs.contains(rhs)
+		"starts_with":
+			return lhs.begins_with(rhs)
+		"ends_with":
+			return lhs.ends_with(rhs)
+	return false

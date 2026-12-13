@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="TilesetDatabase" format=3]
 
-[ext_resource type="Script" path="res://scripts/map/tileset_database.gd" id="1_7d1sl"]
-[ext_resource type="Script" path="res://scripts/map/map_tileset_data.gd" id="2_iac0j"]
+[ext_resource type="Script" path="res://core/scripts/map/tileset_database.gd" id="1_7d1sl"]
+[ext_resource type="Script" path="res://core/scripts/map/map_tileset_data.gd" id="2_iac0j"]
 
 [sub_resource type="Resource" id="Resource_7d1sl"]
 script = ExtResource("2_iac0j")

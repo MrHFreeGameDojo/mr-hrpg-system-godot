@@ -15,6 +15,17 @@ double read_dictionary_rate(const godot::Dictionary &p_dict, const godot::String
 	return static_cast<double>(p_dict[p_key]);
 }
 
+godot::PackedStringArray erase_string_from_packed(const godot::PackedStringArray &p_arr, const godot::String &p_target) {
+	godot::PackedStringArray out;
+	for (int64_t i = 0; i < p_arr.size(); ++i) {
+		const godot::String val = p_arr[i];
+		if (!val.is_empty() && val != p_target) {
+			out.push_back(val);
+		}
+	}
+	return out;
+}
+
 } // namespace
 
 void BattlerState::_bind_methods() {
@@ -24,12 +35,20 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_source_data"), &BattlerState::get_source_data);
 	ClassDB::bind_method(D_METHOD("set_condition_context", "condition_db", "tag_condition_db", "current_turn"), &BattlerState::set_condition_context, DEFVAL(1));
 	ClassDB::bind_method(D_METHOD("set_database_context", "status_db", "element_db"), &BattlerState::set_database_context);
+	ClassDB::bind_method(D_METHOD("set_equipment_slot_database", "slot_db"), &BattlerState::set_equipment_slot_database);
+	ClassDB::bind_method(D_METHOD("get_equipment_slot_database"), &BattlerState::get_equipment_slot_database);
 	ClassDB::bind_method(D_METHOD("set_runtime_flags", "flags"), &BattlerState::set_runtime_flags);
 	ClassDB::bind_method(D_METHOD("get_runtime_flags"), &BattlerState::get_runtime_flags);
 	ClassDB::bind_method(D_METHOD("set_current_turn_context", "current_turn"), &BattlerState::set_current_turn_context);
 	ClassDB::bind_method(D_METHOD("prepare_for_battle_start", "instance_id"), &BattlerState::prepare_for_battle_start);
 	ClassDB::bind_method(D_METHOD("set_resolved_skills", "skills", "refill_resources"), &BattlerState::set_resolved_skills, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("get_skills"), &BattlerState::get_skills);
+	ClassDB::bind_method(D_METHOD("set_extra_learned_skill_ids", "ids"), &BattlerState::set_extra_learned_skill_ids);
+	ClassDB::bind_method(D_METHOD("get_extra_learned_skill_ids"), &BattlerState::get_extra_learned_skill_ids);
+	ClassDB::bind_method(D_METHOD("set_forgotten_skill_ids", "ids"), &BattlerState::set_forgotten_skill_ids);
+	ClassDB::bind_method(D_METHOD("get_forgotten_skill_ids"), &BattlerState::get_forgotten_skill_ids);
+	ClassDB::bind_method(D_METHOD("learn_skill_by_id", "skill_id"), &BattlerState::learn_skill_by_id);
+	ClassDB::bind_method(D_METHOD("forget_skill_by_id", "skill_id"), &BattlerState::forget_skill_by_id);
 	ClassDB::bind_method(D_METHOD("get_instance_id"), &BattlerState::get_instance_id);
 	ClassDB::bind_method(D_METHOD("get_team"), &BattlerState::get_team);
 	ClassDB::bind_method(D_METHOD("get_display_name"), &BattlerState::get_display_name);
@@ -40,6 +59,8 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_required_exp_for_next_level"), &BattlerState::get_required_exp_for_next_level);
 	ClassDB::bind_method(D_METHOD("is_ally_character"), &BattlerState::is_ally_character);
 	ClassDB::bind_method(D_METHOD("gain_experience", "amount"), &BattlerState::gain_experience);
+	ClassDB::bind_method(D_METHOD("change_level", "delta", "reset_exp_on_change"), &BattlerState::change_level, DEFVAL(true));
+	ClassDB::bind_method(D_METHOD("set_level_direct", "level", "reset_exp_on_change"), &BattlerState::set_level_direct, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("restore_runtime_state", "level", "experience", "hp", "mp", "tp"), &BattlerState::restore_runtime_state);
 
 	ClassDB::bind_method(D_METHOD("get_current_hp"), &BattlerState::get_current_hp);
@@ -119,6 +140,7 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("can_use_skill", "skill"), &BattlerState::can_use_skill);
 	ClassDB::bind_method(D_METHOD("get_effective_skill_hp_cost", "skill"), &BattlerState::get_effective_skill_hp_cost);
 	ClassDB::bind_method(D_METHOD("get_effective_skill_gold_cost", "skill", "current_gold"), &BattlerState::get_effective_skill_gold_cost);
+	ClassDB::bind_method(D_METHOD("get_effective_skill_var_cost", "skill", "current_var"), &BattlerState::get_effective_skill_var_cost);
 	ClassDB::bind_method(D_METHOD("get_effective_skill_mp_cost", "skill"), &BattlerState::get_effective_skill_mp_cost);
 	ClassDB::bind_method(D_METHOD("get_effective_skill_tp_cost", "skill"), &BattlerState::get_effective_skill_tp_cost);
 	ClassDB::bind_method(D_METHOD("get_effective_auto_action_cancel_rate"), &BattlerState::get_effective_auto_action_cancel_rate);
@@ -136,6 +158,7 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("unequip_slot", "slot_id"), &BattlerState::unequip_slot);
 	ClassDB::bind_method(D_METHOD("clear_equipped_items"), &BattlerState::clear_equipped_items);
 	ClassDB::bind_method(D_METHOD("get_equipped_items"), &BattlerState::get_equipped_items);
+	ClassDB::bind_method(D_METHOD("get_equipped_weapon_count"), &BattlerState::get_equipped_weapon_count);
 	ClassDB::bind_method(D_METHOD("get_equipment_granted_skill_ids"), &BattlerState::get_equipment_granted_skill_ids);
 
 	ClassDB::bind_method(
@@ -150,6 +173,9 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("remove_statuses_on_battle_end"), &BattlerState::remove_statuses_on_battle_end);
 
 	ClassDB::bind_method(D_METHOD("is_alive"), &BattlerState::is_alive);
+	ClassDB::bind_method(D_METHOD("is_escaped"), &BattlerState::is_escaped);
+	ClassDB::bind_method(D_METHOD("is_knocked_out"), &BattlerState::is_knocked_out);
+	ClassDB::bind_method(D_METHOD("get_reward_multiplier"), &BattlerState::get_reward_multiplier);
 	ClassDB::bind_method(D_METHOD("is_invincible"), &BattlerState::is_invincible);
 	ClassDB::bind_method(D_METHOD("is_in_wipe_state"), &BattlerState::is_in_wipe_state);
 	ClassDB::bind_method(D_METHOD("is_defeated_or_wiped"), &BattlerState::is_defeated_or_wiped);
@@ -246,6 +272,15 @@ double BattlerState::apply_rate_modifiers(
 }
 
 std::vector<BattlerState::PrioritizedProfile> BattlerState::collect_sorted_profiles() const {
+	if (weapon_filter_active) {
+		return collect_sorted_profiles_internal(false, active_weapon_filter);
+	}
+	return collect_sorted_profiles_internal(true, godot::Ref<EquipmentData>());
+}
+
+std::vector<BattlerState::PrioritizedProfile> BattlerState::collect_sorted_profiles_internal(
+		bool p_include_all_weapons,
+		const godot::Ref<EquipmentData> &p_only_weapon) const {
 	std::vector<PrioritizedProfile> result;
 
 	// 1. 通常付与中の状態異常（効果優先度付き）
@@ -281,13 +316,25 @@ std::vector<BattlerState::PrioritizedProfile> BattlerState::collect_sorted_profi
 		}
 	}
 
-	// 3. 装備アイテム・補助装備プロファイル（優先度0）
-	for (const auto &kv : equipped_items) {
-		if (kv.second.is_valid()) {
-			const godot::Ref<StatModifierProfile> profile = kv.second->get_stat_changes();
-			if (profile.is_valid()) {
-				result.push_back({ 0, profile });
-			}
+	// 3. 装備アイテム・補助装備プロファイル（優先度0・スロット定義順）
+	// 武器連撃フィルタ時は、防具のみを装備から収集し、現在連撃対象の武器1個のみを加算する
+	const auto ordered_equips = get_ordered_equipped_entries();
+	for (const auto &kv : ordered_equips) {
+		if (!kv.second.is_valid()) {
+			continue;
+		}
+		if (!p_include_all_weapons && kv.second->get_equipment_category() == EQUIPMENT_CATEGORY_WEAPON) {
+			continue;
+		}
+		const godot::Ref<StatModifierProfile> profile = kv.second->get_stat_changes();
+		if (profile.is_valid()) {
+			result.push_back({ 0, profile });
+		}
+	}
+	if (!p_include_all_weapons && p_only_weapon.is_valid()) {
+		const godot::Ref<StatModifierProfile> profile = p_only_weapon->get_stat_changes();
+		if (profile.is_valid()) {
+			result.push_back({ 0, profile });
 		}
 	}
 	for (const auto &profile : equipment_profiles) {
@@ -336,11 +383,14 @@ void BattlerState::clamp_resources_to_max(bool p_preserve_overheal) {
 void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, int32_t p_instance_id, int32_t p_team) {
 	source_data = p_data;
 	resolved_skills.clear();
+	extra_learned_skill_ids.clear();
+	forgotten_skill_ids.clear();
 	instance_id = p_instance_id;
 	team = p_team;
 	active_modifiers.clear();
 	active_status_effects.clear();
 	equipped_items.clear();
+	equipped_slot_order.clear();
 	equipment_profiles.clear();
 	skill_cooldowns.clear();
 	tag_cooldowns.clear();
@@ -371,6 +421,8 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 	atb_gauge = 0.0;
 	is_guarding = false;
 	has_acted_this_turn = false;
+	escaped_from_battle = false;
+	reward_multiplier = 1.0;
 }
 
 godot::Ref<BattlerData> BattlerState::get_source_data() const { return source_data; }
@@ -389,6 +441,65 @@ void BattlerState::set_database_context(
 		const godot::Ref<ElementDatabase> &p_element_db) {
 	status_effect_db_ctx = p_status_db;
 	element_db_ctx = p_element_db;
+}
+
+void BattlerState::set_equipment_slot_database(const godot::Ref<EquipmentSlotDatabase> &p_slot_db) {
+	equipment_slot_db_ctx = p_slot_db;
+}
+
+godot::Ref<EquipmentSlotDatabase> BattlerState::get_equipment_slot_database() const {
+	return equipment_slot_db_ctx;
+}
+
+std::vector<std::pair<std::string, godot::Ref<EquipmentData>>> BattlerState::get_ordered_equipped_entries() const {
+	std::vector<std::pair<std::string, godot::Ref<EquipmentData>>> ordered;
+	ordered.reserve(equipped_items.size());
+	std::unordered_set<std::string> added_keys;
+
+	auto try_push_slot = [&](const godot::String &p_slot_id) {
+		if (p_slot_id.is_empty()) {
+			return;
+		}
+		const std::string key(p_slot_id.utf8().get_data());
+		if (added_keys.find(key) != added_keys.end()) {
+			return;
+		}
+		const auto it = equipped_items.find(key);
+		if (it != equipped_items.end() && it->second.is_valid()) {
+			ordered.emplace_back(key, it->second);
+			added_keys.insert(key);
+		}
+	};
+
+	// 1. 装備箇所DB (EquipmentSlotDatabase) のスロット定義順を最優先
+	if (equipment_slot_db_ctx.is_valid()) {
+		const godot::TypedArray<EquipmentSlotData> slots = equipment_slot_db_ctx->get_slots();
+		for (int64_t i = 0; i < slots.size(); ++i) {
+			const godot::Ref<EquipmentSlotData> slot = slots[i];
+			if (slot.is_valid()) {
+				try_push_slot(slot->get_slot_id());
+			}
+		}
+	}
+
+	// 2. DB未設定時・DB未登録スロットのフォールバック（バトラー武器スロット定義順 -> 装着順）
+	if (source_data.is_valid()) {
+		const godot::PackedStringArray weapon_slots = source_data->get_weapon_equipable_slot_ids();
+		for (int64_t i = 0; i < weapon_slots.size(); ++i) {
+			try_push_slot(weapon_slots[i]);
+		}
+	}
+	for (const std::string &slot_key : equipped_slot_order) {
+		if (added_keys.find(slot_key) != added_keys.end()) {
+			continue;
+		}
+		const auto it = equipped_items.find(slot_key);
+		if (it != equipped_items.end() && it->second.is_valid()) {
+			ordered.emplace_back(slot_key, it->second);
+			added_keys.insert(slot_key);
+		}
+	}
+	return ordered;
 }
 
 void BattlerState::set_runtime_flags(const godot::Dictionary &p_flags) {
@@ -466,6 +577,8 @@ void BattlerState::prepare_for_battle_start(int32_t p_instance_id) {
 	atb_gauge = 0.0;
 	is_guarding = false;
 	has_acted_this_turn = false;
+	escaped_from_battle = false;
+	reward_multiplier = 1.0;
 	active_modifiers.clear();
 	skill_cooldowns.clear();
 	tag_cooldowns.clear();
@@ -505,6 +618,46 @@ godot::TypedArray<SkillData> BattlerState::get_skills() const {
 	return godot::TypedArray<SkillData>();
 }
 
+void BattlerState::set_extra_learned_skill_ids(const godot::PackedStringArray &p_ids) {
+	extra_learned_skill_ids = p_ids;
+}
+
+godot::PackedStringArray BattlerState::get_extra_learned_skill_ids() const {
+	return extra_learned_skill_ids;
+}
+
+void BattlerState::set_forgotten_skill_ids(const godot::PackedStringArray &p_ids) {
+	forgotten_skill_ids = p_ids;
+}
+
+godot::PackedStringArray BattlerState::get_forgotten_skill_ids() const {
+	return forgotten_skill_ids;
+}
+
+bool BattlerState::learn_skill_by_id(const godot::String &p_skill_id) {
+	const godot::String sid = p_skill_id.strip_edges();
+	if (sid.is_empty()) {
+		return false;
+	}
+	forgotten_skill_ids = erase_string_from_packed(forgotten_skill_ids, sid);
+	if (!extra_learned_skill_ids.has(sid)) {
+		extra_learned_skill_ids.push_back(sid);
+	}
+	return true;
+}
+
+bool BattlerState::forget_skill_by_id(const godot::String &p_skill_id) {
+	const godot::String sid = p_skill_id.strip_edges();
+	if (sid.is_empty()) {
+		return false;
+	}
+	extra_learned_skill_ids = erase_string_from_packed(extra_learned_skill_ids, sid);
+	if (!forgotten_skill_ids.has(sid)) {
+		forgotten_skill_ids.push_back(sid);
+	}
+	return true;
+}
+
 int32_t BattlerState::get_instance_id() const { return instance_id; }
 int32_t BattlerState::get_team() const { return team; }
 godot::String BattlerState::get_display_name() const { return source_data.is_valid() ? source_data->get_display_name() : "Unknown"; }
@@ -526,29 +679,63 @@ bool BattlerState::is_ally_character() const {
 
 int32_t BattlerState::gain_experience(int32_t p_amount) {
 	// 経験値は味方側のみ有効
-	if (!is_ally_character() || !source_data.is_valid() || p_amount <= 0) {
+	if (!is_ally_character() || !source_data.is_valid() || p_amount == 0) {
 		return 0;
 	}
 	const int32_t max_lv = get_max_level();
 	int64_t exp_acc = static_cast<int64_t>(current_experience) + static_cast<int64_t>(p_amount);
 
 	int32_t levels_gained = 0;
-	while (current_level < max_lv) {
-		const int64_t req = source_data->calculate_required_exp(current_level);
-		if (exp_acc < req) {
-			break;
+	if (p_amount > 0) {
+		while (current_level < max_lv) {
+			const int64_t req = source_data->calculate_required_exp(current_level);
+			if (exp_acc < req) {
+				break;
+			}
+			exp_acc -= req;
+			++current_level;
+			++levels_gained;
 		}
-		exp_acc -= req;
-		++current_level;
-		++levels_gained;
+		if (current_level >= max_lv) {
+			exp_acc = 0;
+		}
+	} else {
+		while (exp_acc < 0 && current_level > 1) {
+			--current_level;
+			exp_acc += source_data->calculate_required_exp(current_level);
+			--levels_gained;
+		}
+		if (exp_acc < 0) {
+			exp_acc = 0;
+		}
 	}
 	current_experience = static_cast<int32_t>(std::clamp<int64_t>(exp_acc, 0, std::numeric_limits<int32_t>::max()));
 
-	if (levels_gained > 0 && is_alive()) {
-		// レベルアップ時は新しい最大値に合わせて上限クランプ
+	if (levels_gained != 0) {
+		// レベル変動時は新しい最大値に合わせて上限クランプ
 		clamp_resources_to_max();
 	}
 	return levels_gained;
+}
+
+int32_t BattlerState::change_level(int32_t p_delta, bool p_reset_exp_on_change) {
+	return set_level_direct(current_level + p_delta, p_reset_exp_on_change);
+}
+
+int32_t BattlerState::set_level_direct(int32_t p_level, bool p_reset_exp_on_change) {
+	if (!source_data.is_valid()) {
+		return 0;
+	}
+	const int32_t prev_level = current_level;
+	const int32_t next_level = std::clamp(p_level, 1, get_max_level());
+	current_level = next_level;
+	if (next_level != prev_level) {
+		if (p_reset_exp_on_change || next_level >= get_max_level()) {
+			current_experience = 0;
+		}
+		clamp_resources_to_max();
+	}
+	return next_level - prev_level;
 }
 
 void BattlerState::restore_runtime_state(int32_t p_level, int32_t p_experience, int32_t p_hp, int32_t p_mp, double p_tp) {
@@ -832,9 +1019,9 @@ double BattlerState::get_effective_heal_bonus_rate() const {
 double BattlerState::get_effective_item_effect_rate() const {
 	std::vector<StatModifierEntry> modifiers;
 	if (source_data.is_valid()) {
-		const double base = source_data->get_item_effect_rate();
-		if (base != 1.0) {
-			modifiers.push_back(StatModifierEntry::from_multiplier(base));
+		const double base_rate = source_data->get_item_effect_rate();
+		if (base_rate != 0.0) {
+			modifiers.push_back(StatModifierEntry::from_rate(base_rate));
 		}
 	}
 	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
@@ -868,9 +1055,9 @@ double BattlerState::get_effective_mp_cost_reduction_rate() const {
 double BattlerState::get_effective_tp_charge_rate() const {
 	std::vector<StatModifierEntry> modifiers;
 	if (source_data.is_valid()) {
-		const double base = source_data->get_tp_charge_rate();
-		if (base != 1.0) {
-			modifiers.push_back(StatModifierEntry::from_multiplier(base));
+		const double base_rate = source_data->get_tp_charge_rate();
+		if (base_rate != 0.0) {
+			modifiers.push_back(StatModifierEntry::from_rate(base_rate));
 		}
 	}
 	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
@@ -996,14 +1183,14 @@ int32_t BattlerState::calculate_effective_mp_cost(
 }
 
 double BattlerState::calculate_effective_tp_cost(
-		int32_t p_flat,
+		double p_flat,
 		double p_current_rate,
 		double p_max_rate,
 		double p_min,
 		double p_max,
 		const godot::PackedStringArray &p_skill_tags,
 		bool p_ignore_cost_rate) const {
-	const double raw = static_cast<double>(std::max(0, p_flat))
+	const double raw = std::max(0.0, p_flat)
 			+ current_tp * std::max(0.0, p_current_rate)
 			+ static_cast<double>(get_max_tp()) * std::max(0.0, p_max_rate);
 	if (raw <= 0.0 && p_min <= 0.0) {
@@ -1097,6 +1284,39 @@ int32_t BattlerState::get_effective_skill_gold_cost(const godot::Ref<SkillData> 
 			p_current_gold);
 }
 
+int64_t BattlerState::calculate_effective_var_cost(
+		int64_t p_flat,
+		double p_rate,
+		int64_t p_min,
+		int64_t p_max,
+		int64_t p_current_var) const {
+	const double raw = static_cast<double>(std::max<int64_t>(0, p_flat))
+			+ static_cast<double>(std::max<int64_t>(0, p_current_var)) * std::max(0.0, p_rate);
+	if (raw <= 0.0 && p_min <= 0) {
+		return 0;
+	}
+	int64_t val = std::max<int64_t>(0, static_cast<int64_t>(std::llround(raw)));
+	if (p_min > 0) {
+		val = std::max(val, p_min);
+	}
+	if (p_max > 0) {
+		val = std::min(val, p_max);
+	}
+	return val;
+}
+
+int64_t BattlerState::get_effective_skill_var_cost(const godot::Ref<SkillData> &p_skill, int64_t p_current_var) const {
+	if (!p_skill.is_valid() || p_skill->get_var_cost_key().is_empty()) {
+		return 0;
+	}
+	return calculate_effective_var_cost(
+			p_skill->get_var_cost(),
+			p_skill->get_var_cost_rate(),
+			p_skill->get_var_cost_min(),
+			p_skill->get_var_cost_max(),
+			p_current_var);
+}
+
 int32_t BattlerState::get_effective_skill_mp_cost(const godot::Ref<SkillData> &p_skill) const {
 	if (!p_skill.is_valid()) {
 		return 0;
@@ -1164,16 +1384,28 @@ double BattlerState::evaluate_stat_references(const godot::TypedArray<StatRefere
 }
 
 double BattlerState::get_effective_weapon_hp_drain_rate() const {
+	return get_effective_weapon_hp_drain_rate_for_weapon(false, godot::Ref<EquipmentData>());
+}
+
+double BattlerState::get_effective_weapon_hp_drain_rate_for_weapon(
+		bool p_filter_by_weapon,
+		const godot::Ref<EquipmentData> &p_weapon) const {
 	double sum = 0.0;
-	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+	for_each_profile_for_weapon(p_filter_by_weapon, p_weapon, [&](const godot::Ref<StatModifierProfile> &p) {
 		sum += p->get_weapon_hp_drain_rate();
 	});
 	return std::max(0.0, sum);
 }
 
 double BattlerState::get_effective_weapon_mp_drain_rate() const {
+	return get_effective_weapon_mp_drain_rate_for_weapon(false, godot::Ref<EquipmentData>());
+}
+
+double BattlerState::get_effective_weapon_mp_drain_rate_for_weapon(
+		bool p_filter_by_weapon,
+		const godot::Ref<EquipmentData> &p_weapon) const {
 	double sum = 0.0;
-	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+	for_each_profile_for_weapon(p_filter_by_weapon, p_weapon, [&](const godot::Ref<StatModifierProfile> &p) {
 		sum += p->get_weapon_mp_drain_rate();
 	});
 	return std::max(0.0, sum);
@@ -1234,10 +1466,17 @@ godot::PackedStringArray BattlerState::get_auto_status_ids_from_passives_and_equ
 			collect(sk->get_stat_changes());
 		}
 	}
-	for (const auto &kv : equipped_items) {
-		if (kv.second.is_valid()) {
-			collect(kv.second->get_stat_changes());
+	for (const auto &kv : get_ordered_equipped_entries()) {
+		if (!kv.second.is_valid()) {
+			continue;
 		}
+		if (weapon_filter_active && kv.second->get_equipment_category() == EQUIPMENT_CATEGORY_WEAPON) {
+			continue;
+		}
+		collect(kv.second->get_stat_changes());
+	}
+	if (weapon_filter_active && active_weapon_filter.is_valid()) {
+		collect(active_weapon_filter->get_stat_changes());
 	}
 	for (const auto &profile : equipment_profiles) {
 		collect(profile);
@@ -1365,6 +1604,9 @@ bool BattlerState::equip_item(const godot::String &p_slot_id, const godot::Ref<E
 		return false;
 	}
 	const std::string key(p_slot_id.utf8().get_data());
+	if (equipped_items.find(key) == equipped_items.end()) {
+		equipped_slot_order.push_back(key);
+	}
 	equipped_items[key] = p_equip;
 	clamp_resources_to_max();
 	return true;
@@ -1373,11 +1615,15 @@ bool BattlerState::equip_item(const godot::String &p_slot_id, const godot::Ref<E
 void BattlerState::unequip_slot(const godot::String &p_slot_id) {
 	const std::string key(p_slot_id.utf8().get_data());
 	equipped_items.erase(key);
+	equipped_slot_order.erase(
+			std::remove(equipped_slot_order.begin(), equipped_slot_order.end(), key),
+			equipped_slot_order.end());
 	clamp_resources_to_max();
 }
 
 void BattlerState::clear_equipped_items() {
 	equipped_items.clear();
+	equipped_slot_order.clear();
 	clamp_resources_to_max();
 }
 
@@ -1391,9 +1637,23 @@ godot::Dictionary BattlerState::get_equipped_items() const {
 	return dict;
 }
 
+std::vector<godot::Ref<EquipmentData>> BattlerState::get_equipped_weapons() const {
+	std::vector<godot::Ref<EquipmentData>> weapons;
+	for (const auto &kv : get_ordered_equipped_entries()) {
+		if (kv.second.is_valid() && kv.second->get_equipment_category() == EQUIPMENT_CATEGORY_WEAPON) {
+			weapons.push_back(kv.second);
+		}
+	}
+	return weapons;
+}
+
+int32_t BattlerState::get_equipped_weapon_count() const {
+	return static_cast<int32_t>(get_equipped_weapons().size());
+}
+
 godot::PackedStringArray BattlerState::get_equipment_granted_skill_ids() const {
 	godot::PackedStringArray merged;
-	for (const auto &kv : equipped_items) {
+	for (const auto &kv : get_ordered_equipped_entries()) {
 		if (kv.second.is_valid()) {
 			const godot::PackedStringArray ids = kv.second->get_granted_skill_ids();
 			for (int64_t i = 0; i < ids.size(); ++i) {
@@ -1525,8 +1785,14 @@ double BattlerState::get_effective_magic_damage_reflect_rate() const {
 }
 
 bool BattlerState::get_ignore_weapon_evasion() const {
+	return get_ignore_weapon_evasion_for_weapon(false, godot::Ref<EquipmentData>());
+}
+
+bool BattlerState::get_ignore_weapon_evasion_for_weapon(
+		bool p_filter_by_weapon,
+		const godot::Ref<EquipmentData> &p_weapon) const {
 	bool ignored = false;
-	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+	for_each_profile_for_weapon(p_filter_by_weapon, p_weapon, [&](const godot::Ref<StatModifierProfile> &p) {
 		if (p->get_ignore_weapon_evasion()) {
 			ignored = true;
 		}
@@ -1535,8 +1801,14 @@ bool BattlerState::get_ignore_weapon_evasion() const {
 }
 
 bool BattlerState::get_ignore_weapon_guard() const {
+	return get_ignore_weapon_guard_for_weapon(false, godot::Ref<EquipmentData>());
+}
+
+bool BattlerState::get_ignore_weapon_guard_for_weapon(
+		bool p_filter_by_weapon,
+		const godot::Ref<EquipmentData> &p_weapon) const {
 	bool ignored = false;
-	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+	for_each_profile_for_weapon(p_filter_by_weapon, p_weapon, [&](const godot::Ref<StatModifierProfile> &p) {
 		if (p->get_ignore_weapon_guard()) {
 			ignored = true;
 		}
@@ -1579,7 +1851,7 @@ ElementResistanceResult BattlerState::compute_element_resistance_result(
 	if (source_data.is_valid()) {
 		append_int_resistance(stage1_values, source_data->get_element_resistances());
 	}
-	for (const auto &kv : equipped_items) {
+	for (const auto &kv : get_ordered_equipped_entries()) {
 		if (kv.second.is_valid()) {
 			const godot::Ref<StatModifierProfile> p = kv.second->get_stat_changes();
 			if (p.is_valid()) {
@@ -1766,11 +2038,19 @@ godot::TypedArray<StatusInflictEntry> BattlerState::get_attack_status_inflicts()
 }
 
 int32_t BattlerState::get_effective_reward_exp() const {
-	return source_data.is_valid() ? source_data->calculate_reward_exp(current_level) : 0;
+	if (escaped_from_battle || !source_data.is_valid()) {
+		return 0;
+	}
+	const int32_t base_exp = source_data->calculate_reward_exp(current_level);
+	return std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * reward_multiplier)));
 }
 
 int32_t BattlerState::get_effective_reward_gold() const {
-	return source_data.is_valid() ? source_data->calculate_reward_gold(current_level) : 0;
+	if (escaped_from_battle || !source_data.is_valid()) {
+		return 0;
+	}
+	const int32_t base_gold = source_data->calculate_reward_gold(current_level);
+	return std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * reward_multiplier)));
 }
 
 double BattlerState::get_effective_exp_gain_bonus_rate() const {
@@ -1896,8 +2176,14 @@ bool BattlerState::remove_status_effect_with_data(
 }
 
 godot::PackedStringArray BattlerState::get_profile_attack_element_ids() const {
+	return get_profile_attack_element_ids_for_weapon(false, godot::Ref<EquipmentData>());
+}
+
+godot::PackedStringArray BattlerState::get_profile_attack_element_ids_for_weapon(
+		bool p_filter_by_weapon,
+		const godot::Ref<EquipmentData> &p_weapon) const {
 	godot::PackedStringArray merged;
-	for_each_profile([&merged](const godot::Ref<StatModifierProfile> &p) {
+	for_each_profile_for_weapon(p_filter_by_weapon, p_weapon, [&merged](const godot::Ref<StatModifierProfile> &p) {
 		const godot::PackedStringArray elems = p->get_attack_element_ids();
 		for (int64_t i = 0; i < elems.size(); ++i) {
 			if (!elems[i].is_empty() && !merged.has(elems[i])) {
@@ -1909,8 +2195,14 @@ godot::PackedStringArray BattlerState::get_profile_attack_element_ids() const {
 }
 
 godot::TypedArray<StatusInflictEntry> BattlerState::get_profile_attack_status_inflicts() const {
+	return get_profile_attack_status_inflicts_for_weapon(false, godot::Ref<EquipmentData>());
+}
+
+godot::TypedArray<StatusInflictEntry> BattlerState::get_profile_attack_status_inflicts_for_weapon(
+		bool p_filter_by_weapon,
+		const godot::Ref<EquipmentData> &p_weapon) const {
 	godot::TypedArray<StatusInflictEntry> merged;
-	for_each_profile([&merged](const godot::Ref<StatModifierProfile> &p) {
+	for_each_profile_for_weapon(p_filter_by_weapon, p_weapon, [&merged](const godot::Ref<StatModifierProfile> &p) {
 		const godot::TypedArray<StatusInflictEntry> list = p->get_attack_status_inflicts();
 		for (int64_t i = 0; i < list.size(); ++i) {
 			merged.push_back(list[i]);
@@ -2348,18 +2640,21 @@ godot::PackedStringArray BattlerState::remove_statuses_on_battle_end() {
 }
 
 void BattlerState::apply_turn_end_regeneration(int32_t &r_hp_delta, int32_t &r_mp_delta) {
+	double tp_delta = 0.0;
 	bool auto_revived = false;
 	std::vector<godot::Ref<StatusEffectData>> auto_removed;
-	apply_turn_end_regeneration_detailed(r_hp_delta, r_mp_delta, auto_revived, auto_removed);
+	apply_turn_end_regeneration_detailed(r_hp_delta, r_mp_delta, tp_delta, auto_revived, auto_removed);
 }
 
 void BattlerState::apply_turn_end_regeneration_detailed(
 		int32_t &r_hp_delta,
 		int32_t &r_mp_delta,
+		double &r_tp_delta,
 		bool &r_auto_revived,
 		std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses) {
 	r_hp_delta = 0;
 	r_mp_delta = 0;
+	r_tp_delta = 0.0;
 	r_auto_revived = false;
 	if (!is_alive()) {
 		return;
@@ -2367,10 +2662,20 @@ void BattlerState::apply_turn_end_regeneration_detailed(
 
 	const double max_hp_d = static_cast<double>(get_max_hp());
 	const double max_mp_d = static_cast<double>(get_max_mp());
+	const double max_tp_d = static_cast<double>(get_max_tp());
 	const double lv_d = static_cast<double>(current_level);
 
 	double total_hp_raw = 0.0;
 	double total_mp_raw = 0.0;
+	double total_tp_raw = 0.0;
+
+	auto calc_elem_scale = [&](const godot::String &p_elem, int32_t p_absorb_mode) -> double {
+		if (p_elem.is_empty()) {
+			return 1.0;
+		}
+		const double s = 1.0 - get_element_resistance(p_elem);
+		return (p_absorb_mode == ELEMENT_ABSORB_INVERT) ? s : std::max(0.0, s);
+	};
 
 	// 各プロファイルごとに設定された属性耐性を反映して自動回復・自動ダメージを合算
 	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
@@ -2378,18 +2683,21 @@ void BattlerState::apply_turn_end_regeneration_detailed(
 				+ max_hp_d * p->get_hp_regen_max_hp_rate()
 				+ lv_d * p->get_hp_regen_level_rate();
 		if (hp_val != 0.0) {
-			const godot::String hp_elem = p->get_hp_regen_element_id();
-			const double hp_scale = hp_elem.is_empty() ? 1.0 : std::max(0.0, 1.0 - get_element_resistance(hp_elem));
-			total_hp_raw += hp_val * hp_scale;
+			total_hp_raw += hp_val * calc_elem_scale(p->get_hp_regen_element_id(), p->get_hp_regen_absorb_mode());
 		}
 
 		const double mp_val = static_cast<double>(p->get_mp_regen_flat())
 				+ max_mp_d * p->get_mp_regen_max_mp_rate()
 				+ lv_d * p->get_mp_regen_level_rate();
 		if (mp_val != 0.0) {
-			const godot::String mp_elem = p->get_mp_regen_element_id();
-			const double mp_scale = mp_elem.is_empty() ? 1.0 : std::max(0.0, 1.0 - get_element_resistance(mp_elem));
-			total_mp_raw += mp_val * mp_scale;
+			total_mp_raw += mp_val * calc_elem_scale(p->get_mp_regen_element_id(), p->get_mp_regen_absorb_mode());
+		}
+
+		const double tp_val = p->get_tp_regen_flat()
+				+ max_tp_d * p->get_tp_regen_max_tp_rate()
+				+ lv_d * p->get_tp_regen_level_rate();
+		if (tp_val != 0.0) {
+			total_tp_raw += tp_val * calc_elem_scale(p->get_tp_regen_element_id(), p->get_tp_regen_absorb_mode());
 		}
 	});
 
@@ -2412,44 +2720,69 @@ void BattlerState::apply_turn_end_regeneration_detailed(
 			r_mp_delta = apply_mp_change(raw_mp);
 		}
 	}
+
+	const double raw_tp = std::round(total_tp_raw * 10.0) / 10.0;
+	if (raw_tp != 0.0) {
+		if (raw_tp > 0.0 || !is_invincible()) {
+			r_tp_delta = apply_tp_change(raw_tp);
+		}
+	}
 }
 
 void BattlerState::apply_on_hit_recovery(
+		int32_t p_hp_damage_taken,
 		int32_t &r_hp_delta,
 		int32_t &r_mp_delta,
+		double &r_tp_delta,
 		bool &r_auto_revived,
 		std::vector<godot::Ref<StatusEffectData>> &r_auto_removed_statuses) {
 	r_hp_delta = 0;
 	r_mp_delta = 0;
+	r_tp_delta = 0.0;
 	if (!is_alive()) {
 		return;
 	}
 
 	const double max_hp_d = static_cast<double>(get_max_hp());
 	const double max_mp_d = static_cast<double>(get_max_mp());
+	const double max_tp_d = static_cast<double>(get_max_tp());
 	const double lv_d = static_cast<double>(current_level);
+	const double dmg_d = static_cast<double>(std::max(0, p_hp_damage_taken));
 
 	double total_hp_raw = 0.0;
 	double total_mp_raw = 0.0;
+	double total_tp_raw = 0.0;
 
-	// 被弾時HP/MP回復（プラス=回復、マイナス=ダメージ、属性耐性高いほど減少・低いほど増加）
+	auto calc_elem_scale = [&](const godot::String &p_elem, int32_t p_absorb_mode) -> double {
+		if (p_elem.is_empty()) {
+			return 1.0;
+		}
+		const double s = 1.0 - get_element_resistance(p_elem);
+		return (p_absorb_mode == ELEMENT_ABSORB_INVERT) ? s : std::max(0.0, s);
+	};
+
+	// 被弾時HP/MP/TP回復（プラス=回復、マイナス=ダメージ、属性耐性高いほど減少・低いほど増加）
 	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
 		const double hp_val = static_cast<double>(p->get_on_hit_hp_flat())
 				+ max_hp_d * p->get_on_hit_hp_max_hp_rate()
 				+ lv_d * p->get_on_hit_hp_level_rate();
 		if (hp_val != 0.0) {
-			const godot::String hp_elem = p->get_on_hit_hp_element_id();
-			const double hp_scale = hp_elem.is_empty() ? 1.0 : std::max(0.0, 1.0 - get_element_resistance(hp_elem));
-			total_hp_raw += hp_val * hp_scale;
+			total_hp_raw += hp_val * calc_elem_scale(p->get_on_hit_hp_element_id(), p->get_on_hit_hp_absorb_mode());
 		}
 
 		const double mp_val = static_cast<double>(p->get_on_hit_mp_flat())
 				+ max_mp_d * p->get_on_hit_mp_max_mp_rate()
-				+ lv_d * p->get_on_hit_mp_level_rate();
+				+ lv_d * p->get_on_hit_mp_level_rate()
+				+ dmg_d * p->get_on_hit_mp_damage_rate();
 		if (mp_val != 0.0) {
-			const godot::String mp_elem = p->get_on_hit_mp_element_id();
-			const double mp_scale = mp_elem.is_empty() ? 1.0 : std::max(0.0, 1.0 - get_element_resistance(mp_elem));
-			total_mp_raw += mp_val * mp_scale;
+			total_mp_raw += mp_val * calc_elem_scale(p->get_on_hit_mp_element_id(), p->get_on_hit_mp_absorb_mode());
+		}
+
+		const double tp_val = p->get_on_hit_tp_flat()
+				+ max_tp_d * p->get_on_hit_tp_max_tp_rate()
+				+ lv_d * p->get_on_hit_tp_level_rate();
+		if (tp_val != 0.0) {
+			total_tp_raw += tp_val * calc_elem_scale(p->get_on_hit_tp_element_id(), p->get_on_hit_tp_absorb_mode());
 		}
 	});
 
@@ -2476,9 +2809,73 @@ void BattlerState::apply_on_hit_recovery(
 			r_mp_delta = apply_mp_change(raw_mp);
 		}
 	}
+
+	const double raw_tp = std::round(total_tp_raw * 10.0) / 10.0;
+	if (raw_tp != 0.0) {
+		if (raw_tp > 0.0 || !is_invincible()) {
+			r_tp_delta = apply_tp_change(raw_tp);
+		}
+	}
 }
 
-bool BattlerState::is_alive() const { return current_hp > 0; }
+bool BattlerState::is_alive() const { return current_hp > 0 && !escaped_from_battle; }
+bool BattlerState::is_escaped() const { return escaped_from_battle; }
+void BattlerState::set_escaped_from_battle(bool p_escaped) {
+	escaped_from_battle = p_escaped;
+	if (escaped_from_battle) {
+		is_guarding = false;
+		atb_gauge = 0.0;
+	}
+}
+bool BattlerState::is_knocked_out() const { return current_hp <= 0 && !escaped_from_battle; }
+void BattlerState::set_reward_multiplier(double p_mult) { reward_multiplier = std::clamp(p_mult, 0.0, 1.0); }
+double BattlerState::get_reward_multiplier() const { return reward_multiplier; }
+void BattlerState::transform_to(
+		const godot::Ref<BattlerData> &p_new_data,
+		int32_t p_hp_mp_mode,
+		const godot::TypedArray<SkillData> &p_resolved_skills) {
+	if (!p_new_data.is_valid()) {
+		return;
+	}
+	const int32_t old_hp = current_hp;
+	const int32_t old_max_hp = std::max(1, get_max_hp());
+	const int32_t old_mp = current_mp;
+	const int32_t old_max_mp = get_max_mp();
+
+	source_data = p_new_data;
+	current_level = std::max(1, p_new_data->get_level());
+	resolved_skills = p_resolved_skills;
+
+	const int32_t new_max_hp = std::max(1, get_max_hp());
+	const int32_t new_max_mp = get_max_mp();
+
+	switch (p_hp_mp_mode) {
+		case EnemyActionPattern::TRANSFORM_FULL_RECOVER:
+			current_hp = new_max_hp;
+			current_mp = new_max_mp;
+			break;
+		case EnemyActionPattern::TRANSFORM_KEEP_RATIO: {
+			const double hp_ratio = static_cast<double>(old_hp) / static_cast<double>(old_max_hp);
+			current_hp = std::clamp(static_cast<int32_t>(std::lround(hp_ratio * static_cast<double>(new_max_hp))), 1, new_max_hp);
+			if (new_max_mp <= 0) {
+				current_mp = 0;
+			} else if (old_max_mp <= 0) {
+				current_mp = 0;
+			} else {
+				const double mp_ratio = static_cast<double>(old_mp) / static_cast<double>(old_max_mp);
+				current_mp = std::clamp(static_cast<int32_t>(std::lround(mp_ratio * static_cast<double>(new_max_mp))), 0, new_max_mp);
+			}
+			break;
+		}
+		case EnemyActionPattern::TRANSFORM_KEEP_VALUE:
+		default:
+			current_hp = std::clamp(old_hp, 1, new_max_hp);
+			current_mp = std::clamp(old_mp, 0, new_max_mp);
+			break;
+	}
+
+	clamp_resources_to_max(false);
+}
 bool BattlerState::get_is_guarding() const { return is_guarding; }
 void BattlerState::set_is_guarding(bool p_guarding) { is_guarding = p_guarding; }
 bool BattlerState::get_has_acted_this_turn() const { return has_acted_this_turn; }
@@ -2637,7 +3034,7 @@ int32_t BattlerState::apply_heal_ex(int32_t p_amount, bool p_allow_overheal) {
 }
 
 int32_t BattlerState::revive(int32_t p_hp_amount) {
-	if (is_alive()) {
+	if (is_alive() || escaped_from_battle) {
 		return 0;
 	}
 	current_hp = std::clamp(std::max(1, p_hp_amount), 1, get_max_hp());
@@ -2808,6 +3205,8 @@ godot::Dictionary BattlerState::to_snapshot_dictionary() const {
 	dict["atb_ratio"] = get_atb_ratio();
 	dict["is_guarding"] = is_guarding;
 	dict["is_alive"] = is_alive();
+	dict["is_escaped"] = escaped_from_battle;
+	dict["reward_multiplier"] = reward_multiplier;
 	dict["is_metal_body"] = is_metal_body();
 	dict["modifiers"] = get_active_modifiers();
 	return dict;

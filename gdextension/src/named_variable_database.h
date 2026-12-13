@@ -15,7 +15,7 @@ class NamedKeyData : public godot::Resource {
 
 private:
 	godot::String key_id = "1";
-	godot::String display_name = "新規項目";
+	godot::String display_name = godot::String::utf8("新規項目");
 	godot::String description;
 
 protected:

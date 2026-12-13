@@ -24,7 +24,7 @@ class StatusEffectData : public godot::Resource {
 
 private:
 	godot::String status_id = "status_default";
-	godot::String display_name = "状態異常";
+	godot::String display_name = godot::String::utf8("状態異常");
 	godot::String description;
 	bool is_debuff = false;
 	bool is_hidden = false;

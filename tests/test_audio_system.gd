@@ -334,11 +334,11 @@ func _run_all() -> void:
 
 	# 9. スモークテスト: 主要シーンの実インスタンス化＆_ready()確認
 	for scene_path: String in [
-		"res://scenes/editor/database_editor_scene.tscn",
-		"res://scenes/map/map_editor_scene.tscn",
-		"res://scenes/title/game_title_scene.tscn",
-		"res://scenes/map/map_prototype_scene.tscn",
-		"res://scenes/battle/battle_test_scene.tscn",
+		"res://editor/scenes/database_editor_scene.tscn",
+		"res://editor/scenes/map_editor_scene.tscn",
+		"res://core/scenes/title/game_title_scene.tscn",
+		"res://core/scenes/map/map_prototype_scene.tscn",
+		"res://core/scenes/battle/battle_test_scene.tscn",
 	]:
 		var packed := ResourceLoader.load(scene_path) as PackedScene
 		_assert_true(packed != null, "PackedScene loads cleanly: %s" % scene_path)
@@ -461,7 +461,7 @@ func _run_all() -> void:
 	_assert_true(loaded_map_a != null and loaded_map_a.bgm_id == "m1", "MapData saves and loads bgm_id cleanly")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_map_res_path))
 
-	var map_proto_packed := ResourceLoader.load("res://scenes/map/map_prototype_scene.tscn") as PackedScene
+	var map_proto_packed := ResourceLoader.load("res://core/scenes/map/map_prototype_scene.tscn") as PackedScene
 	var map_proto := map_proto_packed.instantiate()
 	root.add_child(map_proto)
 	await process_frame
@@ -528,7 +528,7 @@ func _run_all() -> void:
 	AudioManager.stop_all_audio()
 
 	# Victory ME 終了 -> Victory BGM 遷移
-	var bt_packed := ResourceLoader.load("res://scenes/battle/battle_test_scene.tscn") as PackedScene
+	var bt_packed := ResourceLoader.load("res://core/scenes/battle/battle_test_scene.tscn") as PackedScene
 	var bt_inst := bt_packed.instantiate()
 	root.add_child(bt_inst)
 	await process_frame

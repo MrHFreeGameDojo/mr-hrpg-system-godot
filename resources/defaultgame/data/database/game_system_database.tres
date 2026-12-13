@@ -13,7 +13,45 @@ game_start_event_commands = [{
 "initialize": true,
 "operation": "add",
 "type": "change_party"
+}, {
+"position": 0,
+"speaker": "　",
+"text": "MrHRPGSystemのサンプルゲームへようこそ！",
+"type": "show_text",
+"window_style": 0
+}, {
+"position": 0,
+"speaker": "　",
+"text": "ここでは、MrHRPGSystemでできる事を紹介しています！",
+"type": "show_text",
+"window_style": 0
+}, {
+"position": 0,
+"speaker": "　",
+"text": "今はまだシンプルなゲームしか作れませんが
+最終的にウディタコモン素材版無料高機能RPGシステムMrH
+の機能の移植をめざす予定です。",
+"type": "show_text",
+"window_style": 0
+}, {
+"position": 0,
+"speaker": "　",
+"text": "あなたの目的は、ダンジョンにいるダークデビル総統を倒す事です！
+それでは、お楽しみください！",
+"type": "show_text",
+"window_style": 0
+}, {
+"position": 0,
+"speaker": "　",
+"text": "画面左下の矢印ボタンをタッチ：移動
+画面右下の調べるボタンをタッチ：話す、調べる、決定
+このゲームは基本的にマウス、タッチ操作です！",
+"type": "show_text",
+"window_style": 0
 }]
+start_map_id = "prototype_map"
+start_pos_x = 4
+start_pos_y = 8
 title_bgm_id = "bgm_title001"
 battle_bgm_id = "bgm_battle001"
 victory_me_id = "me_victory001"

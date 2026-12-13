@@ -80,11 +80,16 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::FLOAT, mp_cost_max_rate);
 	BIND_PROP(Variant::INT, mp_cost_min);
 	BIND_PROP(Variant::INT, mp_cost_max);
-	BIND_PROP(Variant::INT, tp_cost);
+	BIND_PROP(Variant::FLOAT, tp_cost);
 	BIND_PROP(Variant::FLOAT, tp_cost_current_rate);
 	BIND_PROP(Variant::FLOAT, tp_cost_max_rate);
 	BIND_PROP(Variant::FLOAT, tp_cost_min);
 	BIND_PROP(Variant::FLOAT, tp_cost_max);
+	BIND_PROP(Variant::STRING, var_cost_key);
+	BIND_PROP(Variant::INT, var_cost);
+	BIND_PROP(Variant::FLOAT, var_cost_rate);
+	BIND_PROP(Variant::INT, var_cost_min);
+	BIND_PROP(Variant::INT, var_cost_max);
 	BIND_PROP(Variant::FLOAT, tp_gain);
 
 	// 旧互換
@@ -135,6 +140,8 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::INT, min_activations);
 	BIND_PROP(Variant::INT, max_activations);
 	BIND_PROP(Variant::INT, extra_activation_skill_type);
+	BIND_PROP(Variant::BOOL, affected_by_weapon);
+	BIND_PROP(Variant::BOOL, repeat_by_weapon_count);
 	BIND_PROP(Variant::INT, action_priority);
 
 	BIND_PROP(Variant::PACKED_STRING_ARRAY, element_ids);
@@ -205,6 +212,11 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::FLOAT, modifier_chance);
 	ClassDB::bind_method(D_METHOD("has_modifier"), &BattleAction::has_modifier);
 
+	BIND_PROP(Variant::STRING, summon_battler_id);
+	BIND_PROP(Variant::FLOAT, summon_reward_reduction_rate);
+	BIND_PROP(Variant::STRING, transform_battler_id);
+	BIND_PROP(Variant::INT, transform_hp_mp_mode);
+
 	BIND_CONSTANT(ACTION_TYPE_ATTACK);
 	BIND_CONSTANT(ACTION_TYPE_SKILL_PHYSICAL);
 	BIND_CONSTANT(ACTION_TYPE_SKILL_MAGIC);
@@ -214,6 +226,9 @@ void BattleAction::_bind_methods() {
 	BIND_CONSTANT(ACTION_TYPE_BUFF_DEBUFF);
 	BIND_CONSTANT(ACTION_TYPE_ITEM);
 	BIND_CONSTANT(ACTION_TYPE_PASSIVE);
+	BIND_CONSTANT(ACTION_TYPE_ENEMY_ESCAPE);
+	BIND_CONSTANT(ACTION_TYPE_ENEMY_SUMMON);
+	BIND_CONSTANT(ACTION_TYPE_ENEMY_TRANSFORM);
 
 	BIND_CONSTANT(DAMAGE_TYPE_OTHER);
 	BIND_CONSTANT(DAMAGE_TYPE_PHYSICAL);
@@ -394,8 +409,8 @@ int32_t BattleAction::get_mp_cost_min() const { return mp_cost_min; }
 void BattleAction::set_mp_cost_max(int32_t p_v) { mp_cost_max = std::max(0, p_v); }
 int32_t BattleAction::get_mp_cost_max() const { return mp_cost_max; }
 
-void BattleAction::set_tp_cost(int32_t p_cost) { tp_cost = std::max(0, p_cost); }
-int32_t BattleAction::get_tp_cost() const { return tp_cost; }
+void BattleAction::set_tp_cost(double p_cost) { tp_cost = std::max(0.0, p_cost); }
+double BattleAction::get_tp_cost() const { return tp_cost; }
 void BattleAction::set_tp_cost_current_rate(double p_v) { tp_cost_current_rate = std::clamp(p_v, 0.0, 1.0); }
 double BattleAction::get_tp_cost_current_rate() const { return tp_cost_current_rate; }
 void BattleAction::set_tp_cost_max_rate(double p_v) { tp_cost_max_rate = std::clamp(p_v, 0.0, 1.0); }
@@ -404,6 +419,17 @@ void BattleAction::set_tp_cost_min(double p_v) { tp_cost_min = std::max(0.0, p_v
 double BattleAction::get_tp_cost_min() const { return tp_cost_min; }
 void BattleAction::set_tp_cost_max(double p_v) { tp_cost_max = std::max(0.0, p_v); }
 double BattleAction::get_tp_cost_max() const { return tp_cost_max; }
+
+void BattleAction::set_var_cost_key(const godot::String &p_key) { var_cost_key = p_key; }
+godot::String BattleAction::get_var_cost_key() const { return var_cost_key; }
+void BattleAction::set_var_cost(int64_t p_cost) { var_cost = std::max<int64_t>(0, p_cost); }
+int64_t BattleAction::get_var_cost() const { return var_cost; }
+void BattleAction::set_var_cost_rate(double p_v) { var_cost_rate = std::clamp(p_v, 0.0, 1.0); }
+double BattleAction::get_var_cost_rate() const { return var_cost_rate; }
+void BattleAction::set_var_cost_min(int64_t p_v) { var_cost_min = std::max<int64_t>(0, p_v); }
+int64_t BattleAction::get_var_cost_min() const { return var_cost_min; }
+void BattleAction::set_var_cost_max(int64_t p_v) { var_cost_max = std::max<int64_t>(0, p_v); }
+int64_t BattleAction::get_var_cost_max() const { return var_cost_max; }
 
 void BattleAction::set_tp_gain(double p_gain) { tp_gain = std::max(0.0, p_gain); }
 double BattleAction::get_tp_gain() const { return tp_gain; }
@@ -474,6 +500,10 @@ void BattleAction::set_max_activations(int32_t p_count) { max_activations = std:
 int32_t BattleAction::get_max_activations() const { return max_activations; }
 void BattleAction::set_extra_activation_skill_type(int32_t p_type) { extra_activation_skill_type = std::clamp(p_type, 0, 3); }
 int32_t BattleAction::get_extra_activation_skill_type() const { return extra_activation_skill_type; }
+void BattleAction::set_affected_by_weapon(bool p_v) { affected_by_weapon = p_v; }
+bool BattleAction::get_affected_by_weapon() const { return affected_by_weapon; }
+void BattleAction::set_repeat_by_weapon_count(bool p_v) { repeat_by_weapon_count = p_v; }
+bool BattleAction::get_repeat_by_weapon_count() const { return repeat_by_weapon_count; }
 void BattleAction::set_action_priority(int32_t p_priority) { action_priority = p_priority; }
 int32_t BattleAction::get_action_priority() const { return action_priority; }
 
@@ -572,5 +602,16 @@ double BattleAction::get_modifier_chance() const { return modifier_chance; }
 bool BattleAction::has_modifier() const {
 	return !modifier_id.is_empty() && modifier_stat != STAT_TYPE_NONE && modifier_duration > 0;
 }
+
+void BattleAction::set_summon_battler_id(const godot::String &p_id) { summon_battler_id = p_id; }
+godot::String BattleAction::get_summon_battler_id() const { return summon_battler_id; }
+void BattleAction::set_summon_reward_reduction_rate(double p_rate) {
+	summon_reward_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+}
+double BattleAction::get_summon_reward_reduction_rate() const { return summon_reward_reduction_rate; }
+void BattleAction::set_transform_battler_id(const godot::String &p_id) { transform_battler_id = p_id; }
+godot::String BattleAction::get_transform_battler_id() const { return transform_battler_id; }
+void BattleAction::set_transform_hp_mp_mode(int32_t p_mode) { transform_hp_mp_mode = std::clamp(p_mode, 0, 2); }
+int32_t BattleAction::get_transform_hp_mp_mode() const { return transform_hp_mp_mode; }
 
 } // namespace hrpg
