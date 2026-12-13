@@ -19,5 +19,4 @@ release/
 *.lib
 Thumbs.db
 .DS_Store
-resources/editor/output/Game.exe
-resources/editor/output/Game.apk
+resources/editor/output/
