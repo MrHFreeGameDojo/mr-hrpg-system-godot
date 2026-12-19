@@ -26,6 +26,14 @@ void ElementData::_bind_methods() {
 			"set_element_type",
 			"get_element_type");
 
+	ClassDB::bind_method(D_METHOD("set_icon_set_id", "id"), &ElementData::set_icon_set_id);
+	ClassDB::bind_method(D_METHOD("get_icon_set_id"), &ElementData::get_icon_set_id);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "icon_set_id", PROPERTY_HINT_RANGE, "-1,999999,1"), "set_icon_set_id", "get_icon_set_id");
+
+	ClassDB::bind_method(D_METHOD("set_icon_pattern_index", "index"), &ElementData::set_icon_pattern_index);
+	ClassDB::bind_method(D_METHOD("get_icon_pattern_index"), &ElementData::get_icon_pattern_index);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "icon_pattern_index", PROPERTY_HINT_RANGE, "0,999999,1"), "set_icon_pattern_index", "get_icon_pattern_index");
+
 	BIND_CONSTANT(ELEMENT_TYPE_PHYSICAL_MAX);
 	BIND_CONSTANT(ELEMENT_TYPE_MAGIC_MAX);
 	BIND_CONSTANT(ELEMENT_TYPE_OTHER_MAX);
@@ -62,6 +70,22 @@ void ElementData::set_element_type(int32_t p_type) {
 
 int32_t ElementData::get_element_type() const {
 	return element_type;
+}
+
+void ElementData::set_icon_set_id(int32_t p_id) {
+	icon_set_id = (p_id < 0) ? -1 : p_id;
+}
+
+int32_t ElementData::get_icon_set_id() const {
+	return icon_set_id;
+}
+
+void ElementData::set_icon_pattern_index(int32_t p_index) {
+	icon_pattern_index = std::max<int32_t>(0, p_index);
+}
+
+int32_t ElementData::get_icon_pattern_index() const {
+	return icon_pattern_index;
 }
 
 void ElementDatabase::_bind_methods() {

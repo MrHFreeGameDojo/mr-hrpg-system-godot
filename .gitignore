@@ -4,8 +4,11 @@
 .tmp.driveupload/
 /android/
 docs/
+gdextension/b/
 project_rules/
 release/
+resources/editor/output/Game.apk
+resources/editor/output/Game.exe
 *.TMP
 *.tmp
 .sconsign.dblite
@@ -19,4 +22,3 @@ release/
 *.lib
 Thumbs.db
 .DS_Store
-resources/editor/output/

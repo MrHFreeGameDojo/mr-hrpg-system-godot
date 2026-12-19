@@ -313,7 +313,7 @@ commands = [{
 "commands": [{
 "after_action": 1,
 "bgm_id": "bgm_ending001",
-"fast_forward_rate": 2.5,
+"fast_forward_rate": 20.0,
 "post_commands": [{
 "position": 0,
 "speaker": "ジジトレント",
@@ -440,7 +440,7 @@ commands = [{
 "commands": [{
 "after_action": 1,
 "bgm_id": "bgm_ending001",
-"fast_forward_rate": 2.5,
+"fast_forward_rate": 20.0,
 "post_commands": [{
 "position": 0,
 "speaker": "ジジトレント",

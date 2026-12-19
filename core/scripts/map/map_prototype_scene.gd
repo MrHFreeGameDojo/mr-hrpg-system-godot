@@ -11,6 +11,7 @@ const MAP_ZOOM := Vector2(1.5, 1.5) # 150% ズーム仕様
 @onready var ui_layer: CanvasLayer = $UILayer
 @onready var map_view: MapViewNode = $MapViewNode
 @onready var camera: Camera2D = $Camera2D
+@onready var top_bar_panel: PanelContainer = $UILayer/TopBar/PanelContainer
 @onready var status_label: Label = $UILayer/TopBar/PanelContainer/HBox/StatusLabel
 @onready var chip_label: Label = $UILayer/TopBar/PanelContainer/HBox/ChipLabel
 @onready var chip_select_opt: OptionButton = $UILayer/TopBar/PanelContainer/HBox/ChipSelectOption
@@ -47,22 +48,45 @@ var _is_encounter_battle: bool = false
 var _event_battle_continue_on_lose: bool = false
 var _pre_battle_bgm_snapshot: Dictionary = {}
 var _is_transferring: bool = false
+var _is_returning_to_title: bool = false
 var _runtime_session: MapRuntimeSession = null
 
 # 場所移動トランジション用ノード
 var _fade_rect: ColorRect = null
 var _crossfade_rect: TextureRect = null
 var _default_message_panel_style: StyleBox = null
+var _message_pause_sign: Control = null
 
 
 func _ready() -> void:
+	GameOptionsManager.ensure_initialized(true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	camera.zoom = MAP_ZOOM
 	camera.position_smoothing_enabled = false
 
 	_setup_transition_overlays()
+	if top_bar_panel != null:
+		WindowSkinHelper.apply_window_style(top_bar_panel, 10.0, 6.0, 10.0, 6.0)
 	if message_panel != null:
-		_default_message_panel_style = message_panel.get_theme_stylebox("panel")
+		_default_message_panel_style = WindowSkinHelper.create_window_stylebox(16.0, 12.0, 16.0, 12.0)
+		message_panel.add_theme_stylebox_override("panel", _default_message_panel_style)
+		var pause_overlay := Control.new()
+		pause_overlay.name = "MessagePauseOverlay"
+		pause_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pause_overlay.z_index = 10
+		message_panel.add_child(pause_overlay)
+		_message_pause_sign = WindowSkinHelper.create_pause_sign()
+		if _message_pause_sign != null:
+			_message_pause_sign.name = "MessagePauseSign"
+			_message_pause_sign.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+			_message_pause_sign.offset_left = -12.0
+			_message_pause_sign.offset_right = 12.0
+			_message_pause_sign.offset_top = -20.0
+			_message_pause_sign.offset_bottom = 4.0
+			_message_pause_sign.visible = false
+			pause_overlay.add_child(_message_pause_sign)
+	if message_close_btn != null:
+		WindowSkinHelper.apply_runtime_button_style(message_close_btn, false, false, 10.0, 4.0, 10.0, 4.0)
 
 	menu_btn.pressed.connect(_open_map_menu)
 	btn_touch_menu.pressed.connect(_open_map_menu)
@@ -70,6 +94,7 @@ func _ready() -> void:
 		if not BuildMode.is_editor_available():
 			return
 		AudioManager.stop_all_audio()
+		GameOptionsManager.set_runtime_input_enabled(false)
 		get_tree().change_scene_to_file(BuildMode.MAP_EDITOR_SCENE_PATH)
 	)
 	if GameSessionManager.launched_from_game_title or BuildMode.is_player_runtime_build():
@@ -266,11 +291,14 @@ func _is_map_input_locked() -> bool:
 		or _is_shop_open
 		or _is_battle_open
 		or _is_transferring
+		or _is_returning_to_title
 		or (event_runner != null and event_runner.is_running())
 	)
 
 
 func _refresh_after_state_change() -> void:
+	if _is_returning_to_title or not is_inside_tree():
+		return
 	if map_view != null and _map_data != null:
 		map_view.refresh_event_pages(_runtime_session, _map_data.map_id)
 	_sync_player_walk_graphic_from_party()
@@ -288,23 +316,32 @@ func _sync_menu_restriction_ui() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_returning_to_title or not is_inside_tree():
+		return
 	if _is_menu_open or _is_shop_open or _is_battle_open or _is_transferring:
 		return
 	if event_runner != null and (event_runner.is_showing_choices() or event_runner.is_scrolling_text() or event_runner.is_showing_staff_roll() or event_runner.is_showing_game_over()):
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE or event.keycode == KEY_Z:
-			_on_interact_pressed()
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE or event.keycode == KEY_X or event.keycode == KEY_M:
-			if _is_message_open:
-				_on_message_confirm_pressed()
-			elif not _is_map_input_locked():
-				_open_map_menu()
-			get_viewport().set_input_as_handled()
+	if GameOptionsManager.is_accept_pressed_event(event, false):
+		_on_interact_pressed()
+		if is_inside_tree():
+			var accept_vp := get_viewport()
+			if accept_vp != null:
+				accept_vp.set_input_as_handled()
+	elif GameOptionsManager.is_cancel_pressed_event(event, false):
+		if _is_message_open:
+			_on_message_confirm_pressed()
+		elif not _is_map_input_locked():
+			_open_map_menu()
+		if is_inside_tree():
+			var cancel_vp := get_viewport()
+			if cancel_vp != null:
+				cancel_vp.set_input_as_handled()
 
 
 func _process(delta: float) -> void:
+	if _is_returning_to_title or not is_inside_tree():
+		return
 	if _runtime_session != null:
 		_runtime_session.play_time_seconds += delta
 
@@ -489,13 +526,13 @@ func _try_trigger_step_encounter() -> bool:
 func _read_input_direction() -> int:
 	if _held_pad_dir >= 0:
 		return _held_pad_dir
-	if Input.is_action_pressed(&"ui_down") or Input.is_key_pressed(KEY_S):
+	if Input.is_action_pressed(&"ui_down"):
 		return MapEventData.Direction.DOWN
-	if Input.is_action_pressed(&"ui_left") or Input.is_key_pressed(KEY_A):
+	if Input.is_action_pressed(&"ui_left"):
 		return MapEventData.Direction.LEFT
-	if Input.is_action_pressed(&"ui_right") or Input.is_key_pressed(KEY_D):
+	if Input.is_action_pressed(&"ui_right"):
 		return MapEventData.Direction.RIGHT
-	if Input.is_action_pressed(&"ui_up") or Input.is_key_pressed(KEY_W):
+	if Input.is_action_pressed(&"ui_up"):
 		return MapEventData.Direction.UP
 	return -1
 
@@ -531,6 +568,9 @@ func _open_message(speaker: String, body: String, options: Dictionary = {}) -> v
 	var pos_mode := clampi(int(options.get("position", 0)), 0, 3)
 	var win_style := clampi(int(options.get("window_style", 0)), 0, 1)
 	_apply_message_panel_layout(pos_mode, win_style)
+	if _message_pause_sign != null:
+		_message_pause_sign.visible = true
+		_message_pause_sign.call("reset_animation")
 	message_panel.visible = true
 
 
@@ -587,16 +627,16 @@ func _apply_message_panel_layout(pos_mode: int, win_style: int) -> void:
 		message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
 		message_body_label.add_theme_constant_override("shadow_outline_size", 3)
 	else:
-		if _default_message_panel_style != null:
-			message_panel.add_theme_stylebox_override("panel", _default_message_panel_style)
-		else:
-			message_panel.remove_theme_stylebox_override("panel")
-		message_body_label.remove_theme_color_override("font_shadow_color")
-		message_body_label.remove_theme_constant_override("shadow_outline_size")
+		_default_message_panel_style = WindowSkinHelper.create_window_stylebox(16.0, 12.0, 16.0, 12.0)
+		message_panel.add_theme_stylebox_override("panel", _default_message_panel_style)
+		message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
+		message_body_label.add_theme_constant_override("shadow_outline_size", 2)
 
 
 func _close_message() -> void:
 	_is_message_open = false
+	if _message_pause_sign != null:
+		_message_pause_sign.visible = false
 	message_panel.visible = false
 
 
@@ -812,7 +852,13 @@ func _on_event_battle_finished(outcome: String) -> void:
 
 
 func _return_to_game_title() -> void:
-	get_tree().change_scene_to_file(GAME_TITLE_SCENE_PATH)
+	if _is_returning_to_title:
+		return
+	_is_returning_to_title = true
+	_held_pad_dir = -1
+	var tree := get_tree()
+	if tree != null:
+		tree.change_scene_to_file.call_deferred(GAME_TITLE_SCENE_PATH)
 
 
 func _on_save_loaded(map_ctx: Dictionary) -> void:

@@ -43,6 +43,18 @@ void BattlerData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_walk_graphic_path"), &BattlerData::get_walk_graphic_path);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "walk_graphic_path"), "set_walk_graphic_path", "get_walk_graphic_path");
 
+	ClassDB::bind_method(D_METHOD("set_enemy_graphic_path", "path"), &BattlerData::set_enemy_graphic_path);
+	ClassDB::bind_method(D_METHOD("get_enemy_graphic_path"), &BattlerData::get_enemy_graphic_path);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "enemy_graphic_path"), "set_enemy_graphic_path", "get_enemy_graphic_path");
+
+	BIND_FLOAT_PROP(enemy_hue, "-180.0,180.0,1.0");
+	BIND_FLOAT_PROP(enemy_saturation, "-100.0,100.0,1.0");
+	BIND_FLOAT_PROP(enemy_brightness, "-100.0,100.0,1.0");
+	BIND_FLOAT_PROP(enemy_red, "-100.0,100.0,1.0");
+	BIND_FLOAT_PROP(enemy_green, "-100.0,100.0,1.0");
+	BIND_FLOAT_PROP(enemy_blue, "-100.0,100.0,1.0");
+	BIND_FLOAT_PROP(enemy_scale, "0.1,10.0,0.05");
+
 	ADD_GROUP("Level & Experience", "");
 	BIND_INT_PROP(level, "1,999,1");
 	BIND_INT_PROP(initial_level, "1,999,1");
@@ -200,6 +212,22 @@ void BattlerData::set_battle_start_status_ids(const godot::PackedStringArray &p_
 godot::PackedStringArray BattlerData::get_battle_start_status_ids() const { return battle_start_status_ids; }
 void BattlerData::set_walk_graphic_path(const godot::String &p_path) { walk_graphic_path = p_path; }
 godot::String BattlerData::get_walk_graphic_path() const { return walk_graphic_path; }
+void BattlerData::set_enemy_graphic_path(const godot::String &p_path) { enemy_graphic_path = p_path; }
+godot::String BattlerData::get_enemy_graphic_path() const { return enemy_graphic_path; }
+void BattlerData::set_enemy_hue(double p_v) { enemy_hue = std::clamp(p_v, -180.0, 180.0); }
+double BattlerData::get_enemy_hue() const { return enemy_hue; }
+void BattlerData::set_enemy_saturation(double p_v) { enemy_saturation = std::clamp(p_v, -100.0, 100.0); }
+double BattlerData::get_enemy_saturation() const { return enemy_saturation; }
+void BattlerData::set_enemy_brightness(double p_v) { enemy_brightness = std::clamp(p_v, -100.0, 100.0); }
+double BattlerData::get_enemy_brightness() const { return enemy_brightness; }
+void BattlerData::set_enemy_red(double p_v) { enemy_red = std::clamp(p_v, -100.0, 100.0); }
+double BattlerData::get_enemy_red() const { return enemy_red; }
+void BattlerData::set_enemy_green(double p_v) { enemy_green = std::clamp(p_v, -100.0, 100.0); }
+double BattlerData::get_enemy_green() const { return enemy_green; }
+void BattlerData::set_enemy_blue(double p_v) { enemy_blue = std::clamp(p_v, -100.0, 100.0); }
+double BattlerData::get_enemy_blue() const { return enemy_blue; }
+void BattlerData::set_enemy_scale(double p_v) { enemy_scale = std::clamp(p_v, 0.1, 10.0); }
+double BattlerData::get_enemy_scale() const { return enemy_scale; }
 
 void BattlerData::set_level(int32_t p_level) { level = std::max(1, p_level); }
 int32_t BattlerData::get_level() const { return level; }

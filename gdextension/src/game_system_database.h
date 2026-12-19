@@ -41,6 +41,8 @@ private:
 	godot::String victory_bgm_id;             // 勝利BGM デフォルト（BGM DBの audio_id）
 	godot::String gameover_me_id;             // ゲームオーバーME（ME DBの audio_id）
 	godot::String gameover_bgm_id;            // ゲームオーバーBGM（BGM DBの audio_id）
+	godot::String window_skin_path;           // ゲーム本編で使用するウィンドウスキン画像パス（128x128）
+	godot::String credits_staff_roll_id;      // タイトル画面「クレジット」で表示するスタッフロールID（空欄=表示なし）
 
 protected:
 	static void _bind_methods();
@@ -99,6 +101,12 @@ public:
 
 	void set_gameover_bgm_id(const godot::String &p_id);
 	godot::String get_gameover_bgm_id() const;
+
+	void set_window_skin_path(const godot::String &p_path);
+	godot::String get_window_skin_path() const;
+
+	void set_credits_staff_roll_id(const godot::String &p_id);
+	godot::String get_credits_staff_roll_id() const;
 };
 
 } // namespace hrpg

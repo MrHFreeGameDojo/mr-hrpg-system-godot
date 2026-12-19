@@ -11,6 +11,8 @@ status_id = "debuff_poison"
 display_name = "猛毒"
 description = "行動終了ごとに闇属性の継続ダメージを受ける（闇耐性で軽減）。"
 is_debuff = true
+icon_set_id = 0
+icon_pattern_index = 1
 min_duration = 4
 max_duration = 4
 default_duration = 4
@@ -23,6 +25,8 @@ status_id = "debuff_confuse"
 display_name = "混乱"
 description = "2～4ターン行動制限（70%で敵味方ランダム攻撃）。物理ダメージ被弾時に50%で解除。"
 is_debuff = true
+icon_set_id = 0
+icon_pattern_index = 11
 min_duration = 2
 max_duration = 2
 default_duration = 2
@@ -43,6 +47,8 @@ status_id = "debuff_petrify"
 display_name = "石化"
 description = "永久持続の全滅状態。全員が戦闘不能か石化になると全滅扱いになる。"
 is_debuff = true
+icon_set_id = 0
+icon_pattern_index = 18
 min_duration = 1
 max_duration = 1
 is_permanent = true
@@ -65,6 +71,8 @@ element_power_bonuses = {
 status_id = "buff_atk_up"
 display_name = "攻撃UP"
 description = "攻撃力が30%上昇し、炎属性の威力が20%上昇する。"
+icon_set_id = 0
+icon_pattern_index = 34
 stat_changes = SubResource("Profile_atk_up")
 
 [sub_resource type="StatModifierProfile" id="Profile_def_down"]
@@ -76,6 +84,8 @@ status_id = "debuff_def_down"
 display_name = "防御DOWN"
 description = "防御力が30%低下し、受ける物理ダメージが10%増加する。"
 is_debuff = true
+icon_set_id = 0
+icon_pattern_index = 51
 stat_changes = SubResource("Profile_def_down")
 
 [sub_resource type="StatModifierProfile" id="Profile_haste_combo"]
@@ -90,6 +100,8 @@ skill_type_1_extra_activations = 1
 status_id = "buff_haste_combo"
 display_name = "神速連撃"
 description = "素早さ+50%、行動優先度+10、2～4回連続行動、さらにスキル種別1の発動回数+1。"
+icon_set_id = 0
+icon_pattern_index = 38
 stat_changes = SubResource("Profile_haste_combo")
 
 [sub_resource type="StatModifierProfile" id="Profile_regen"]
@@ -103,6 +115,8 @@ mp_regen_element_id = "holy"
 status_id = "buff_regen"
 display_name = "リジェネ"
 description = "行動終了ごとに光属性でHP・MPが自動回復する。"
+icon_set_id = 0
+icon_pattern_index = 80
 stat_changes = SubResource("Profile_regen")
 
 [sub_resource type="StatModifierProfile" id="Profile_auto_revive"]
@@ -111,6 +125,8 @@ stat_changes = SubResource("Profile_regen")
 status_id = "buff_auto_revive"
 display_name = "リレイズ"
 description = "永久持続。戦闘不能時に最大HP50%で自動蘇生し、発動時に解除される。"
+icon_set_id = 0
+icon_pattern_index = 123
 min_duration = 1
 max_duration = 1
 is_permanent = true
@@ -134,6 +150,8 @@ target_rate_bonus = 3.0
 status_id = "buff_provoke"
 display_name = "挑発"
 description = "狙われ度が大幅に上昇し、防御力+20%、ガード率+25%を得る。"
+icon_set_id = 0
+icon_pattern_index = 139
 stat_changes = SubResource("Profile_provoke")
 
 [sub_resource type="StatModifierProfile" id="Profile_reflect_barrier"]
@@ -150,6 +168,8 @@ element_weakness_reduction_rate = 0.5
 status_id = "buff_reflect_barrier"
 display_name = "反射障壁"
 description = "物理ダメージ30%反射、魔法スキル50%反射、クリティカル50%無効、炎・氷耐性、弱点影響50%軽減。"
+icon_set_id = 0
+icon_pattern_index = 132
 stat_changes = SubResource("Profile_reflect_barrier")
 
 [sub_resource type="StatModifierProfile" id="Profile_invincible"]
@@ -159,6 +179,8 @@ is_invincible = true
 status_id = "buff_invincible"
 display_name = "無敵"
 description = "1ターンの間、ダメージ・不利な状態異常・即死状態を完全に無効化する（回復は有効）。"
+icon_set_id = 0
+icon_pattern_index = 127
 min_duration = 1
 max_duration = 1
 default_duration = 1
@@ -188,6 +210,8 @@ status_id = "test_status_regen_absorb_clamp"
 display_name = "テスト_自動回復(0止め)"
 description = "HP(炎属性/0止め)・MP・TPの自動回復/スリップと100%超時の0止め挙動を確認するための状態。"
 effect_priority = 2
+icon_set_id = 0
+icon_pattern_index = 80
 min_duration = 4
 max_duration = 4
 default_duration = 4
@@ -219,6 +243,8 @@ status_id = "test_status_regen_absorb_invert"
 display_name = "テスト_自動回復(±反転)"
 description = "HP(炎)・MP(雷)・TP(光)の自動スリップが耐性100%超時に回復へ反転するか確認するための状態。"
 effect_priority = 3
+icon_set_id = 0
+icon_pattern_index = 80
 stat_changes = SubResource("StatModifierProfile_yij33")
 
 [sub_resource type="StatModifierProfile" id="StatModifierProfile_nkhhb"]
@@ -245,6 +271,8 @@ status_id = "test_status_on_hit_recovery"
 display_name = "テスト_被弾時回復・MP還元"
 description = "被弾時のHP/MP/TP回復、被弾MP回復率(HPダメ25%)、防御フラグ、狙われ度、反射を確認する状態。"
 effect_priority = 4
+icon_set_id = 0
+icon_pattern_index = 128
 min_duration = 5
 max_duration = 5
 default_duration = 5
@@ -288,6 +316,8 @@ display_name = "テスト_被弾時属性反転・解除連動"
 description = "氷属性被弾時回復(±反転)、永続フラグ、全種解除条件、重複変化、手動/自動解除時付与を確認する状態。"
 is_debuff = true
 effect_priority = 5
+icon_set_id = 0
+icon_pattern_index = 80
 is_permanent = true
 resist_element_ids = PackedStringArray("ice")
 power_bonus_element_ids = PackedStringArray("ice")
@@ -342,6 +372,8 @@ status_id = "test_status_restrict_and_revive"
 display_name = "テスト_行動制約・自動蘇生・特殊"
 description = "確率行動制限、自動蘇生、同時付与、固定/割合能力増減、回避係数、攻撃時付与を確認する状態。"
 effect_priority = 6
+icon_set_id = 0
+icon_pattern_index = 16
 min_duration = 2
 max_duration = 2
 default_duration = 2

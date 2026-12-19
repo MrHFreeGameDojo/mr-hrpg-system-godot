@@ -2567,6 +2567,7 @@ godot::Array BattlerState::get_active_modifiers(bool p_include_hidden) const {
 				continue;
 			}
 			godot::Dictionary dict;
+			dict["status_id"] = status.data->get_status_id();
 			dict["modifier_id"] = status.data->get_status_id();
 			dict["display_name"] = status.data->get_display_name();
 			dict["remaining_turns"] = status.remaining_turns;
@@ -2588,6 +2589,7 @@ godot::Array BattlerState::get_active_modifiers(bool p_include_hidden) const {
 			continue;
 		}
 		godot::Dictionary dict;
+		dict["status_id"] = st->get_status_id();
 		dict["modifier_id"] = st->get_status_id();
 		dict["display_name"] = st->get_display_name();
 		dict["remaining_turns"] = -1;

@@ -27,6 +27,7 @@
 #include "enemy_troop_database.h"
 #include "equipment_database.h"
 #include "game_system_database.h"
+#include "icon_set_database.h"
 #include "skill_database.h"
 #include "status_effect_database.h"
 
@@ -81,6 +82,7 @@ private:
 	godot::Ref<EquipmentDatabase> equipment_database;
 	godot::Ref<EquipmentSlotDatabase> equipment_slot_database;
 	godot::Ref<EnemyTroopDatabase> enemy_troop_database;
+	godot::Ref<IconSetDatabase> icon_set_database;
 
 	std::vector<godot::Ref<BattlerState>> battlers;
 	std::unique_ptr<IBattleTimeline> timeline;
@@ -225,6 +227,8 @@ public:
 	godot::Ref<EquipmentSlotDatabase> get_equipment_slot_database() const;
 	void set_enemy_troop_database(const godot::Ref<EnemyTroopDatabase> &p_db);
 	godot::Ref<EnemyTroopDatabase> get_enemy_troop_database() const;
+	void set_icon_set_database(const godot::Ref<IconSetDatabase> &p_db);
+	godot::Ref<IconSetDatabase> get_icon_set_database() const;
 	void apply_game_system_settings();
 	bool is_skill_visible_for_battler(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const;
 	bool can_battler_use_skill(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const;

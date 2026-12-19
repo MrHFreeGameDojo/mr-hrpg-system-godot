@@ -38,6 +38,8 @@ void StatusEffectData::_bind_methods() {
 	BIND_BOOL(is_debuff);
 	BIND_BOOL(is_hidden);
 	BIND_INT(effect_priority, "-9999,9999,1");
+	BIND_INT(icon_set_id, "-1,999999,1");
+	BIND_INT(icon_pattern_index, "0,999999,1");
 	BIND_INT(min_duration, "1,99,1");
 	BIND_INT(max_duration, "1,99,1");
 	BIND_BOOL(is_permanent);
@@ -169,6 +171,10 @@ void StatusEffectData::set_is_hidden(bool p_v) { is_hidden = p_v; }
 bool StatusEffectData::get_is_hidden() const { return is_hidden; }
 void StatusEffectData::set_effect_priority(int32_t p_priority) { effect_priority = p_priority; }
 int32_t StatusEffectData::get_effect_priority() const { return effect_priority; }
+void StatusEffectData::set_icon_set_id(int32_t p_id) { icon_set_id = (p_id < 0) ? -1 : p_id; }
+int32_t StatusEffectData::get_icon_set_id() const { return icon_set_id; }
+void StatusEffectData::set_icon_pattern_index(int32_t p_index) { icon_pattern_index = std::max<int32_t>(0, p_index); }
+int32_t StatusEffectData::get_icon_pattern_index() const { return icon_pattern_index; }
 
 void StatusEffectData::set_apply_message_ally(const godot::String &p_msg) { apply_message_ally = p_msg; }
 godot::String StatusEffectData::get_apply_message_ally() const { return apply_message_ally; }

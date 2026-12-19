@@ -289,6 +289,9 @@ func _test_game_exporter_windows_and_android() -> void:
 		var real_apk_path := str(real_apk_res.get("path", ""))
 		_assert(FileAccess.file_exists(real_apk_path), "生成された実 APK が存在する")
 
+	var migrated_sys_bytes := GameExporter._read_file_bytes_with_tres_migration("res://resources/defaultgame/data/database/game_system_database.tres")
+	_assert(not migrated_sys_bytes.is_empty() and migrated_sys_bytes.get_string_from_utf8().contains("GameSystemDatabase"), "GameExporter が標準DB(.tres)のバイト列を正常に取得できる")
+
 	_remove_dir_recursive(tmp_root)
 
 
@@ -330,6 +333,29 @@ func _test_title_scenes_and_credits() -> void:
 		_assert(export_dlg.find_child("CreateKeystoreButton", true, false) is Button, "ゲーム出力ダイアログにキーストア新規作成ボタンがある")
 		export_dlg.hide()
 
+	var ed_credits_text: String = ed_scene.call("build_editor_credits_text")
+	var ed_sections := [
+		"license_MrH/MrHRPGSystem_License.txt",
+		"license_MrH/MrHRPGSystem_Credit.txt",
+		"license_MrH/Effekseer_LICENSE.txt",
+		"license_MrH/Mplus_OFL.txt",
+		"license/MIT_License.txt",
+		"license/COPYRIGHT.txt",
+	]
+	var ed_prev_pos := -1
+	for sec_name: String in ed_sections:
+		var pos := ed_credits_text.find(sec_name)
+		_assert(pos > ed_prev_pos, "エディター側クレジットに指定順で含まれる: %s" % sec_name)
+		ed_prev_pos = pos
+
+	ed_scene.call("_on_credits_pressed")
+	await process_frame
+	var ed_credits_view := ed_scene.get("_credits_text_view") as RichTextLabel
+	_assert(ed_credits_view != null and ed_credits_view.text == ed_credits_text, "エディタータイトルでクレジットを開くと同じ6ファイル順テキストが表示される")
+	var ed_credits_dlg := ed_scene.get("_credits_dialog") as AcceptDialog
+	if ed_credits_dlg != null:
+		ed_credits_dlg.hide()
+
 	ed_scene.queue_free()
 	await process_frame
 
@@ -348,21 +374,45 @@ func _test_title_scenes_and_credits() -> void:
 	_assert(gm_export_btn == null, "ゲーム側タイトルに「ゲーム出力」ボタンが存在しない")
 
 	var credits_text: String = gm_scene.call("build_game_credits_text")
-	_assert(credits_text.contains("license_MrH/MrHRPGSystem_License.txt"), "ゲーム側クレジットに MrHRPGSystem ライセンスが含まれる")
-	_assert(credits_text.contains("license_MrH/Mplus_OFL.txt"), "ゲーム側クレジットに Mplus_OFL ライセンスが含まれる")
-	_assert(credits_text.contains("license/MIT_License.txt"), "ゲーム側クレジットに MIT_License が含まれる")
-	_assert(credits_text.contains("license/COPYRIGHT.txt"), "ゲーム側クレジットに COPYRIGHT が含まれる")
-	_assert(credits_text.contains("スタッフロール / ゲーム権利表記"), "ゲーム側クレジットにスタッフロールDB由来の見出しが含まれる")
+	_assert(not credits_text.contains("license_MrH/MrHRPGSystem_License.txt"), "ゲーム側クレジットに MrHRPGSystem_License.txt は含まれない")
+	var gm_sections := [
+		"スタッフロール / ゲーム権利表記",
+		"license_MrH/MrHRPGSystem_Credit.txt",
+		"license_MrH/Effekseer_LICENSE.txt",
+		"license_MrH/Mplus_OFL.txt",
+		"license/MIT_License.txt",
+		"license/COPYRIGHT.txt",
+	]
+	var gm_prev_pos := -1
+	for sec_name: String in gm_sections:
+		var pos := credits_text.find(sec_name)
+		_assert(pos > gm_prev_pos, "ゲーム側クレジットに指定順で含まれる: %s" % sec_name)
+		gm_prev_pos = pos
 
+	var sys_db := DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
 	var sr_db := DatabaseStorage.load_staff_roll_database()
-	if sr_db != null and not sr_db.staff_rolls.is_empty():
-		var first_sr: StaffRollData = sr_db.staff_rolls[0]
-		if first_sr != null and not first_sr.display_name.strip_edges().is_empty():
-			_assert(credits_text.contains(first_sr.display_name.strip_edges()), "ゲーム側クレジットにスタッフロールDBの先頭タイトルが含まれる")
-		if first_sr != null and not first_sr.sections.is_empty():
-			var first_sec: StaffRollSectionData = first_sr.sections[0]
+	_assert(sys_db != null and not sys_db.credits_staff_roll_id.strip_edges().is_empty(), "システムDBにクレジット用スタッフロールIDが設定されている")
+	if sys_db != null and sr_db != null:
+		var target_sr := sr_db.get_staff_roll_by_id(sys_db.credits_staff_roll_id)
+		_assert(target_sr != null, "システムDB指定のスタッフロールIDがスタッフロールDBに存在する")
+		if target_sr != null and not target_sr.display_name.strip_edges().is_empty():
+			_assert(credits_text.contains(target_sr.display_name.strip_edges()), "ゲーム側クレジットにシステムDB指定スタッフロールのタイトルが含まれる")
+		if target_sr != null and not target_sr.sections.is_empty():
+			var first_sec: StaffRollSectionData = target_sr.sections[0]
 			if first_sec != null and not first_sec.section_title.strip_edges().is_empty():
-				_assert(credits_text.contains(first_sec.section_title.strip_edges()), "ゲーム側クレジットにスタッフロールDBのセクション名が含まれる")
+				_assert(credits_text.contains(first_sec.section_title.strip_edges()), "ゲーム側クレジットにシステムDB指定スタッフロールのセクション名が含まれる")
+		var non_selected_sr := sr_db.get_staff_roll_by_id("staff_roll_fake")
+		if non_selected_sr != null and sys_db.credits_staff_roll_id != "staff_roll_fake":
+			_assert(not credits_text.contains(non_selected_sr.display_name.strip_edges()), "システムDB未指定のスタッフロール（仮エンド用等）は含まれない")
+
+	var fake_sr_text: String = gm_scene.call("_format_staff_roll_by_id", "staff_roll_fake")
+	_assert(fake_sr_text.contains("仮エンド用スタッフロール"), "システムDBで別スタッフロールIDを指定した場合は対象スタッフロールが出力される")
+	var empty_sr_text: String = gm_scene.call("_format_staff_roll_by_id", "")
+	_assert(empty_sr_text.is_empty(), "スタッフロールIDが空の場合はスタッフロール出力が空になる")
+	var missing_sr_text: String = gm_scene.call("_format_staff_roll_by_id", "non_existent_staff_roll")
+	_assert(missing_sr_text.contains("見つかりません"), "存在しないスタッフロールID指定時にエラーメッセージが返る")
+	var missing_file_text: String = gm_scene.call("_load_license_text", "res://resources/license_MrH/NON_EXISTENT_LICENSE.txt")
+	_assert(missing_file_text.contains("見つかりません"), "存在しないライセンスファイルに対して安全なエラーハンドリングを行う")
 
 	gm_scene.queue_free()
 	await process_frame

@@ -393,6 +393,7 @@ func _build_overlays() -> void:
 
 	_choice_panel = PanelContainer.new()
 	_choice_panel.custom_minimum_size = Vector2(460, 0)
+	WindowSkinHelper.apply_window_style(_choice_panel, 8.0, 8.0, 8.0, 8.0)
 	choice_center.add_child(_choice_panel)
 
 	var cpad := MarginContainer.new()
@@ -530,6 +531,7 @@ func _show_choices_and_wait(prompt: String, choices: Array, cancel_type: int, se
 		btn.text = "%d. %s" % [i + 1, lbl]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.custom_minimum_size = Vector2(0, 42)
+		WindowSkinHelper.apply_runtime_button_style(btn, false, false, 10.0, 6.0, 10.0, 6.0)
 		var idx := i
 		btn.pressed.connect(func() -> void:
 			_finish_choice(idx)
@@ -659,7 +661,7 @@ func _process(delta: float) -> void:
 
 	var mult := 1.0
 	if _scroll_allow_ff:
-		if _scroll_pointer_ff or Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_Z):
+		if _scroll_pointer_ff or Input.is_action_pressed(&"ui_accept"):
 			mult = 3.5
 
 	_scroll_y -= _scroll_speed * mult * delta
@@ -671,11 +673,11 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if _waiting_scroll and (event.keycode == KEY_ESCAPE or event.keycode == KEY_X):
+	if GameOptionsManager.is_cancel_pressed_event(event, false):
+		if _waiting_scroll:
 			_finish_scroll_text()
 			get_viewport().set_input_as_handled()
-		elif _waiting_choice and (event.keycode == KEY_ESCAPE or event.keycode == KEY_X):
+		elif _waiting_choice:
 			if _choice_cancel_type == -2:
 				_finish_choice(-2)
 				get_viewport().set_input_as_handled()

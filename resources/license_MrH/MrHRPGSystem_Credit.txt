@@ -1,0 +1,56 @@
+-----------------------------------------------------------
+MrHRPGSystem CREDIT
+-----------------------------------------------------------
+
+
+
+
+
+外部ライブラリ:
+
+Effekseer
+https://effekseer.github.io/jp/
+https://github.com/effekseer/Effekseer/releases
+https://github.com/effekseer/EffekseerForGodot4/releases
+MIT License
+Copyright (c) 2020 Effekseer
+
+
+
+サウンドフォント(sf2):
+
+Public Domain(SynthFont Viena製サウンドフォント)
+
+
+
+フォント素材:
+
+M+ FONTS
+https://github.com/coz-m/MPLUS_FONTS
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+
+
+
+画像素材(rtp/notprodact):
+
+Mr.H
+
+
+
+画像素材(rtp/system):
+
+Mr.H
+
+
+
+音楽素材(rtp/maoudamasii):
+
+魔王魂
+https://maou.audio/
+
+
+
+効果音素材(rtp/maoudamasii):
+
+魔王魂
+https://maou.audio/

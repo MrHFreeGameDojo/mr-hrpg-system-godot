@@ -1,7 +1,7 @@
 extends Control
 
 ## 戦闘シーン (battle_test_scene.tscn) の UI 構築・操作を制御するスクリプト。
-## ターン制 / ATB モード、スキル発動、バフ/デバフの適用と残りターン表示を管理する。
+## 行動順バー・敵表示エリア・味方ステータスグリッド（最大10人）・ポップアップコマンドウィンドウを管理する。
 
 ## イベントバトル完了時にマップ側へ結果を返すシグナル ("win" | "escape" | "lose")
 signal event_battle_finished(outcome: String)
@@ -9,27 +9,82 @@ signal event_battle_finished(outcome: String)
 ## 単体テスト起動時は自動でテスト戦闘を開始（マップ内オーバーレイ時は false にする）
 @export var auto_start_test_battle: bool = true
 
+const _EnemyGraphicHelper := preload("res://core/scripts/common/enemy_graphic_helper.gd")
+const _IconGraphicHelper := preload("res://core/scripts/common/icon_graphic_helper.gd")
+const _PagedSkillItemListView := preload("res://core/scripts/common/paged_skill_item_list_view.gd")
+const _TwoStepButtonList := preload("res://core/scripts/common/two_step_button_list.gd")
+
+const CHARACHIP_COLS := 3
+const CHARACHIP_ROWS := 4
+const STATUS_ROTATE_INTERVAL_SEC := 1.0
+const STATUS_ICON_BASE_SIZE := 24
+const STATUS_ICON_DISPLAY_SCALE := 1.5
+const STATUS_ICON_DISPLAY_SIZE := 36
+const STATUS_BADGE_BORDER := 1
+const TURN_ICON_SIZE := 48
+const TURN_ICON_SEPARATION := 6
+const ALLY_CARD_MIN_SIZE := Vector2(204, 136)
+const COMMAND_POPUP_WIDTH := 380.0
+const COMMAND_POPUP_MAX_HEIGHT := 260.0
+const TARGET_POPUP_WIDTH := 420.0
+const TARGET_POPUP_MAX_HEIGHT := 340.0
+const SKILL_ITEM_POPUP_WIDTH := 620.0
+const SKILL_ITEM_POPUP_MAX_HEIGHT := 460.0
+const SKILL_ITEM_GRID_COLS := 2
+const SKILL_ITEM_GRID_ROWS := 5
+const SKILL_ITEM_PER_PAGE := 10
+const SKILL_ITEM_ICON_SIZE := 36
+const SKILL_ITEM_SLOT_HEIGHT := 44
+
 @onready var controller: BattleSceneController = $BattleSceneController
 @onready var mode_label: Label = $MarginContainer/RootVBox/HeaderBar/ModeLabel
 @onready var restart_button: Button = $MarginContainer/RootVBox/HeaderBar/RestartButton
 @onready var back_to_title_button: Button = $MarginContainer/RootVBox/HeaderBar/BackToTitleButton
-@onready var timeline_label: Label = $MarginContainer/RootVBox/TimelineBar/TimelineLabel
-
-@onready var party_list: VBoxContainer = $MarginContainer/RootVBox/BattleArea/PartyColumn/PartyScroll/PartyList
-@onready var enemy_list: VBoxContainer = $MarginContainer/RootVBox/BattleArea/EnemyColumn/EnemyScroll/EnemyList
+@onready var turn_order_bar: PanelContainer = $MarginContainer/RootVBox/TurnOrderBar
+@onready var turn_order_hbox: HBoxContainer = $MarginContainer/RootVBox/TurnOrderBar/TurnOrderClip/TurnOrderHBox
+@onready var enemy_field_area: Control = $MarginContainer/RootVBox/EnemyFieldArea
 
 @onready var bottom_area: HBoxContainer = $MarginContainer/RootVBox/BottomArea
-@onready var command_panel: PanelContainer = $MarginContainer/RootVBox/BottomArea/CommandPanel
-@onready var actor_prompt_label: Label = $MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox/ActorPromptLabel
-@onready var command_scroll: ScrollContainer = $MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox/CommandScroll
-@onready var command_buttons_box: HFlowContainer = $MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox/CommandScroll/CommandButtons
-@onready var battle_log: RichTextLabel = $MarginContainer/RootVBox/BottomArea/LogPanel/BattleLog
+@onready var party_grid: GridContainer = $MarginContainer/RootVBox/BottomArea/PartyGrid
+@onready var log_panel: PanelContainer = $MarginContainer/RootVBox/BottomArea/LogPanel
+@onready var target_detail_label: Label = $MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox/TargetDetailLabel
+@onready var battle_log: RichTextLabel = $MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox/BattleLog
+
+@onready var command_panel: PanelContainer = $CommandPanel
+@onready var command_vbox: VBoxContainer = $CommandPanel/CommandVBox
+@onready var actor_prompt_label: Label = $CommandPanel/CommandVBox/ActorPromptLabel
+@onready var command_scroll: ScrollContainer = $CommandPanel/CommandVBox/CommandScroll
+@onready var command_buttons_box: GridContainer = $CommandPanel/CommandVBox/CommandScroll/CommandButtons
 
 var _active_player_id: int = -1
 var _active_player_state: BattlerState = null
 var _selected_enemy_id: int = -1
 var _selected_ally_id: int = -1
-var _command_menu_mode: String = "main" # "main" | "skill" | "item"
+var _hovered_battler_id: int = -1
+var _command_menu_mode: String = "main" # "main" | "skill" | "item" | "target"
+var _main_command_cursor_idx: int = 0
+var _pending_action_kind: String = "" # "" | "attack" | "skill"
+var _pending_skill: SkillData = null
+var _target_return_mode: String = "main"
+var _target_select_box: VBoxContainer = null
+var _target_list_scroll: ScrollContainer = null
+var _target_list: _TwoStepButtonList = null
+var _target_back_btn: Button = null
+
+# スキル・アイテム選択（2×5グリッド・ページ切替・説明文・2段階決定）用UIと状態
+var _skill_item_view: _PagedSkillItemListView = null
+var _skill_item_box: VBoxContainer = null
+var _skill_item_grid: GridContainer = null
+var _skill_item_slot_buttons: Array[Button] = []
+var _skill_item_prev_btn: Button = null
+var _skill_item_next_btn: Button = null
+var _skill_item_page_label: Label = null
+var _skill_item_back_btn: Button = null
+var _skill_item_desc_panel: PanelContainer = null
+var _skill_item_desc_label: Label = null
+var _skill_item_entries: Array[Dictionary] = []
+var _skill_item_page: int = 0
+var _skill_item_cursor_slot: int = -1
 
 # テスト戦闘条件設定 UI 用状態
 var _test_setup_button: Button = null
@@ -50,12 +105,24 @@ var _event_continue_on_lose: bool = false
 var _pending_event_outcome: String = ""
 var _battle_audio_config: Dictionary = {}
 var _battle_audio_seq_id: int = 0
+var _current_troop_id: String = ""
 
-# バトラーID -> カード内 UI 参照の辞書（ATB 毎フレーム更新を軽量化するためキャッシュ）
+# バトラーID -> UI 参照キャッシュ
 var _battler_cards: Dictionary = {}
+var _enemy_nodes: Dictionary = {}
+var _turn_order_nodes: Dictionary = {}
+var _enemy_suffix_map: Dictionary = {} # battler_id -> String ("A", "B", ... or "")
+var _texture_cache: Dictionary = {}
+var _status_rotate_timer: float = 0.0
+var _status_rotate_step: int = 0
+var _battler_status_loop_indices: Dictionary = {} # battler_id -> int
+var _fallback_icon_set_db: IconSetDatabase = null
+var _timeline_resize_queued: bool = false
+var _enemy_field_resize_queued: bool = false
 
 
 func _ready() -> void:
+	GameOptionsManager.ensure_initialized(true)
 	restart_button.pressed.connect(_on_restart_pressed)
 	if back_to_title_button != null:
 		back_to_title_button.pressed.connect(_on_back_to_title_pressed)
@@ -69,10 +136,42 @@ func _ready() -> void:
 	controller.party_resources_changed.connect(_on_party_resources_changed)
 	controller.runtime_int_vars_changed.connect(_on_runtime_int_vars_changed)
 
+	_apply_panel_styles()
+	if turn_order_bar != null:
+		turn_order_bar.resized.connect(_on_turn_order_bar_resized)
+	if enemy_field_area != null:
+		enemy_field_area.resized.connect(_on_enemy_field_resized)
+
 	if auto_start_test_battle:
 		controller.battle_manager.can_escape = true
 		_setup_test_config_header_button()
 		_open_test_setup_overlay(false)
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_status_rotate_timer += delta
+	if _status_rotate_timer >= STATUS_ROTATE_INTERVAL_SEC:
+		_status_rotate_timer = fmod(_status_rotate_timer, STATUS_ROTATE_INTERVAL_SEC)
+		_advance_status_icon_rotations()
+
+	# ターン進行中・ATB進行中にコマンドが閉じている場合はパネル非表示を維持
+	if command_panel != null and command_panel.visible and _active_player_id >= 0:
+		_reposition_command_panel_near_active_actor()
+
+
+func _apply_panel_styles() -> void:
+	if turn_order_bar != null:
+		WindowSkinHelper.apply_window_style(turn_order_bar, 8.0, 4.0, 8.0, 4.0)
+
+	if log_panel != null:
+		WindowSkinHelper.apply_window_style(log_panel, 8.0, 6.0, 8.0, 6.0)
+
+	if command_panel != null:
+		WindowSkinHelper.apply_window_style(command_panel, 10.0, 8.0, 10.0, 8.0)
+		if command_scroll != null:
+			WindowSkinHelper.attach_scroll_arrows(command_scroll, command_panel)
 
 
 ## マップのイベントコマンド「バトルの実行」から呼び出されるエントリポイント
@@ -88,13 +187,20 @@ func start_event_battle(
 	_event_continue_on_lose = continue_on_lose
 	_pending_event_outcome = ""
 	_battle_audio_config = audio_config.duplicate(true)
+	_current_troop_id = str(audio_config.get("troop_id", ""))
 	_battle_audio_seq_id += 1
 	_active_player_id = -1
 	_active_player_state = null
 	_selected_enemy_id = -1
 	_selected_ally_id = -1
+	_hovered_battler_id = -1
 	_command_menu_mode = "main"
+	_battler_status_loop_indices.clear()
+	_status_rotate_timer = 0.0
+	_status_rotate_step = 0
 	_clear_command_buttons()
+	if command_panel != null:
+		command_panel.visible = false
 	actor_prompt_label.text = "待機中..."
 	battle_log.clear()
 
@@ -155,15 +261,24 @@ func _on_player_command_opened(actor_id: int, actor_state: BattlerState) -> void
 	_active_player_id = actor_id
 	_active_player_state = actor_state
 	_command_menu_mode = "main"
+	_main_command_cursor_idx = 0
+	_pending_action_kind = ""
+	_pending_skill = null
+	_target_return_mode = "main"
+	_reset_skill_item_navigation()
 	_ensure_valid_targets()
-	_rebuild_command_buttons()
 	_refresh_all_ui()
+	_rebuild_command_buttons()
 
 
 func _on_battle_finished(result_state: int) -> void:
 	_active_player_id = -1
 	_active_player_state = null
 	_command_menu_mode = "main"
+	_pending_action_kind = ""
+	_pending_skill = null
+	_target_return_mode = "main"
+	_reset_skill_item_navigation()
 	_clear_command_buttons()
 
 	if _is_event_battle:
@@ -196,7 +311,11 @@ func _on_battle_finished(result_state: int) -> void:
 		cont_btn.custom_minimum_size = Vector2(220, 44)
 		cont_btn.text = "ゲームオーバーへ" if (_pending_event_outcome == "lose" and not _event_continue_on_lose) else "続ける（マップへ戻る）"
 		cont_btn.pressed.connect(_finish_event_battle_overlay)
+		command_buttons_box.columns = 1
 		command_buttons_box.add_child(cont_btn)
+		if command_panel != null:
+			command_panel.visible = true
+			_position_command_panel_centered()
 		cont_btn.grab_focus()
 		return
 
@@ -207,6 +326,9 @@ func _on_battle_finished(result_state: int) -> void:
 		_battle_audio_seq_id += 1
 		AudioManager.stop_bgm()
 	actor_prompt_label.text = "戦闘終了（右上の「再戦」ボタンで再テストできます）"
+	if command_panel != null:
+		command_panel.visible = true
+		_position_command_panel_centered()
 
 
 func _finish_event_battle_overlay() -> void:
@@ -220,7 +342,13 @@ func _finish_event_battle_overlay() -> void:
 	_active_player_id = -1
 	_active_player_state = null
 	_command_menu_mode = "main"
+	_pending_action_kind = ""
+	_pending_skill = null
+	_target_return_mode = "main"
+	_reset_skill_item_navigation()
 	_clear_command_buttons()
+	if command_panel != null:
+		command_panel.visible = false
 	actor_prompt_label.text = "待機中..."
 	visible = false
 	if controller != null and controller.battle_manager != null:
@@ -290,7 +418,6 @@ func _refresh_all_ui() -> void:
 
 	var is_atb := (bm.battle_mode == BattleManager.BATTLE_MODE_ATB)
 	if BuildMode.is_player_runtime_build():
-		# プレイヤー用ランタイムビルド時は現在モード（ATB/ターン）および「ゲームシステムDB設定」表示を削除
 		mode_label.text = "ターン: %d" % bm.get_turn_number()
 	else:
 		mode_label.text = "現在モード: %s（ゲームシステムDB設定） | ターン: %d" % [
@@ -299,14 +426,685 @@ func _refresh_all_ui() -> void:
 		]
 
 	_ensure_valid_targets()
-	_rebuild_battler_cards()
+	_compute_enemy_suffixes()
+	_rebuild_party_grid()
+	_rebuild_enemy_field()
+	_refresh_timeline_preview()
+	_refresh_target_detail_label()
+	if _active_player_id >= 0:
+		call_deferred("_reposition_command_panel_near_active_actor")
+
+
+func _compute_enemy_suffixes() -> void:
+	_enemy_suffix_map.clear()
+	var bm: BattleManager = controller.battle_manager
+	if bm == null:
+		return
+	var states: Array[BattlerState] = bm.get_all_battler_states()
+	var name_counts: Dictionary = {}
+	for st in states:
+		if st == null or st.get_team() != BattleManager.BATTLE_TEAM_ENEMY:
+			continue
+		var key := _get_enemy_group_key(st)
+		name_counts[key] = int(name_counts.get(key, 0)) + 1
+
+	var seen_counts: Dictionary = {}
+	for st in states:
+		if st == null or st.get_team() != BattleManager.BATTLE_TEAM_ENEMY:
+			continue
+		var id := st.get_instance_id()
+		var key := _get_enemy_group_key(st)
+		if int(name_counts.get(key, 0)) >= 2:
+			var idx := int(seen_counts.get(key, 0))
+			seen_counts[key] = idx + 1
+			_enemy_suffix_map[id] = _index_to_alpha_suffix(idx)
+		else:
+			_enemy_suffix_map[id] = ""
+
+
+func _get_enemy_group_key(state: BattlerState) -> String:
+	var src: BattlerData = state.get_source_data()
+	if src != null and not src.battler_id.is_empty():
+		return src.battler_id
+	return state.get_display_name()
+
+
+func _index_to_alpha_suffix(idx: int) -> String:
+	if idx < 26:
+		return char(65 + idx) # 'A' .. 'Z'
+	return str(idx + 1)
+
+
+func _get_battler_display_with_suffix(state: BattlerState) -> String:
+	if state == null:
+		return "-"
+	var base := state.get_display_name()
+	var suffix := str(_enemy_suffix_map.get(state.get_instance_id(), ""))
+	if suffix.is_empty():
+		return base
+	return "%s %s" % [base, suffix]
+
+
+# ============================================================================
+# テクスチャ・グラフィック解決ヘルパー
+# ============================================================================
+
+func _load_cached_texture(path: String) -> Texture2D:
+	var clean := path.strip_edges()
+	if clean.is_empty():
+		return null
+	if _texture_cache.has(clean):
+		return _texture_cache[clean] as Texture2D
+	if not ResourceLoader.exists(clean):
+		_texture_cache[clean] = null
+		return null
+	var res := ResourceLoader.load(clean)
+	if res is Texture2D:
+		_texture_cache[clean] = res
+		return res as Texture2D
+	_texture_cache[clean] = null
+	return null
+
+
+func _extract_charachip_front_texture(chip_path: String) -> Texture2D:
+	var cache_key := "__charachip_front__:" + chip_path.strip_edges()
+	if _texture_cache.has(cache_key):
+		return _texture_cache[cache_key] as Texture2D
+	var sheet := _load_cached_texture(chip_path)
+	if sheet == null:
+		_texture_cache[cache_key] = null
+		return null
+	var tex_w := sheet.get_width()
+	var tex_h := sheet.get_height()
+	if tex_w < CHARACHIP_COLS or tex_h < CHARACHIP_ROWS:
+		_texture_cache[cache_key] = sheet
+		return sheet
+	var cell_w := int(tex_w / CHARACHIP_COLS)
+	var cell_h := int(tex_h / CHARACHIP_ROWS)
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sheet
+	atlas.region = Rect2(cell_w, 0, cell_w, cell_h) # 中央列・下向き正面
+	_texture_cache[cache_key] = atlas
+	return atlas
+
+
+func _get_safe_object_string(obj: Object, prop_names: PackedStringArray) -> String:
+	if obj == null:
+		return ""
+	for pname in prop_names:
+		var val: Variant = obj.get(pname)
+		if val is String and not str(val).strip_edges().is_empty():
+			return str(val).strip_edges()
+	return ""
+
+
+func _get_battler_face_texture(state: BattlerState, prefer_battle_face: bool = true) -> Texture2D:
+	if state == null:
+		return null
+	var src: BattlerData = state.get_source_data()
+	if src == null:
+		return null
+
+	if state.get_team() == BattleManager.BATTLE_TEAM_ENEMY:
+		var enemy_path := _get_safe_object_string(src, PackedStringArray([
+			"enemy_graphic_path", "battle_graphic_path", "graphic_path", "face_graphic_path"
+		]))
+		var e_tex := _EnemyGraphicHelper.load_enemy_texture(enemy_path)
+		if e_tex != null:
+			return e_tex
+		if not src.walk_graphic_path.strip_edges().is_empty():
+			return _extract_charachip_front_texture(src.walk_graphic_path)
+		return null
+
+	var face_candidates := PackedStringArray([
+		"battle_face_graphic_path", "face_battle_graphic_path", "face_graphic_path"
+	]) if prefer_battle_face else PackedStringArray([
+		"face_graphic_path", "battle_face_graphic_path", "face_battle_graphic_path"
+	])
+	var face_path := _get_safe_object_string(src, face_candidates)
+	var f_tex := _load_cached_texture(face_path)
+	if f_tex != null:
+		return f_tex
+	if not src.walk_graphic_path.strip_edges().is_empty():
+		return _extract_charachip_front_texture(src.walk_graphic_path)
+	return null
+
+
+func _get_enemy_sprite_texture(state: BattlerState) -> Texture2D:
+	return _get_battler_face_texture(state, false)
+
+
+func _get_battler_shield_value(state: BattlerState) -> int:
+	if state == null:
+		return 0
+	for pname in ["current_shield", "shield", "shield_value", "guard_shield"]:
+		var val: Variant = state.get(pname)
+		if val is int or val is float:
+			return int(val)
+	return 0
+
+
+func _get_icon_set_database() -> IconSetDatabase:
+	var bm: BattleManager = controller.battle_manager if controller != null else null
+	if bm != null and bm.icon_set_database != null:
+		return bm.icon_set_database
+	if _event_session != null and _event_session.icon_set_db != null:
+		return _event_session.icon_set_db
+	if _fallback_icon_set_db == null:
+		_fallback_icon_set_db = DatabaseStorage.load_database(DatabaseStorage.ICON_SET_DB_FILE) as IconSetDatabase
+	return _fallback_icon_set_db
+
+
+func _get_displayable_status_entries(state: BattlerState) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if state == null:
+		return entries
+
+	var mods: Array = state.get_active_modifiers(false)
+	var bm: BattleManager = controller.battle_manager
+	var status_db: StatusEffectDatabase = bm.status_effect_database if bm != null else null
+	var icon_set_db: IconSetDatabase = _get_icon_set_database()
+	if status_db == null or icon_set_db == null:
+		return entries
+
+	for mod in mods:
+		if typeof(mod) != TYPE_DICTIONARY:
+			continue
+		var sid := str(mod.get("status_id", mod.get("modifier_id", mod.get("id", ""))))
+		if sid.is_empty():
+			continue
+		var sdata: StatusEffectData = status_db.get_status_effect_by_id(sid)
+		if sdata == null:
+			continue
+		var icon_atlas: AtlasTexture = _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, sdata)
+		if icon_atlas == null:
+			continue
+		var disp := str(mod.get("display_name", sdata.display_name))
+		var is_buff := bool(mod.get("is_buff", not sdata.is_debuff))
+		var rem_t := int(mod.get("remaining_turns", -1))
+		var turn_txt := "永続" if rem_t < 0 else ("%dT" % rem_t)
+		entries.append({
+			"status_id": sid,
+			"name": disp,
+			"is_buff": is_buff,
+			"icon": icon_atlas,
+			"tooltip": "%s (%s)" % [disp, turn_txt],
+		})
+	return entries
+
+
+# ============================================================================
+# 1. 最上部：行動順バー
+# ============================================================================
+
+func _on_turn_order_bar_resized() -> void:
+	if _timeline_resize_queued:
+		return
+	_timeline_resize_queued = true
+	call_deferred("_flush_timeline_resize")
+
+
+func _flush_timeline_resize() -> void:
+	_timeline_resize_queued = false
 	_refresh_timeline_preview()
 
 
-func _rebuild_battler_cards() -> void:
-	for child in party_list.get_children():
+func _on_enemy_field_resized() -> void:
+	if _enemy_field_resize_queued:
+		return
+	_enemy_field_resize_queued = true
+	call_deferred("_flush_enemy_field_resize")
+
+
+func _flush_enemy_field_resize() -> void:
+	_enemy_field_resize_queued = false
+	_rebuild_enemy_field()
+
+
+func _refresh_timeline_preview() -> void:
+	if turn_order_hbox == null:
+		return
+	for child in turn_order_hbox.get_children():
+		turn_order_hbox.remove_child(child)
 		child.queue_free()
-	for child in enemy_list.get_children():
+	_turn_order_nodes.clear()
+
+	var bm: BattleManager = controller.battle_manager
+	if bm == null:
+		return
+
+	var bar_w := 0.0
+	if turn_order_bar != null and turn_order_bar.size.x > 20.0:
+		bar_w = turn_order_bar.size.x - 16.0
+	else:
+		var vp_w := get_viewport_rect().size.x
+		bar_w = (vp_w - 40.0) if vp_w > 0.0 else 1240.0
+	var slot_step := TURN_ICON_SIZE + TURN_ICON_SEPARATION
+	var max_visible_icons := maxi(1, int(floor((bar_w + TURN_ICON_SEPARATION) / float(slot_step))))
+
+	var order: PackedInt32Array = bm.get_timeline_preview()
+	var shown := 0
+	for id in order:
+		if shown >= max_visible_icons:
+			break
+		var state: BattlerState = bm.get_battler_state(id)
+		if state == null or not state.is_alive():
+			continue
+		var icon_card := _create_turn_order_icon(state, shown == 0)
+		turn_order_hbox.add_child(icon_card)
+		_turn_order_nodes[id] = icon_card
+		shown += 1
+
+	_refresh_highlight_states()
+
+
+func _create_turn_order_icon(state: BattlerState, is_next_actor: bool) -> PanelContainer:
+	var id := state.get_instance_id()
+	var is_ally := (state.get_team() == BattleManager.BATTLE_TEAM_PLAYER)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(TURN_ICON_SIZE, TURN_ICON_SIZE)
+	panel.pivot_offset = Vector2(TURN_ICON_SIZE * 0.5, TURN_ICON_SIZE * 0.5)
+	panel.tooltip_text = _get_battler_display_with_suffix(state)
+	panel.mouse_entered.connect(_on_battler_hover_entered.bind(id))
+	panel.mouse_exited.connect(_on_battler_hover_exited.bind(id))
+	panel.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_on_select_target(id, state.get_team())
+	)
+
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.12, 0.20, 0.36, 0.95) if is_ally else Color(0.32, 0.12, 0.14, 0.95)
+	style.border_color = Color(0.35, 0.68, 1.0) if is_ally else Color(0.95, 0.35, 0.35)
+	style.border_width_left = 3 if is_next_actor else 2
+	style.border_width_top = 3 if is_next_actor else 2
+	style.border_width_right = 3 if is_next_actor else 2
+	style.border_width_bottom = 3 if is_next_actor else 2
+	style.corner_radius_top_left = 6
+	style.corner_radius_top_right = 6
+	style.corner_radius_bottom_left = 6
+	style.corner_radius_bottom_right = 6
+	style.content_margin_left = 2
+	style.content_margin_right = 2
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	panel.add_theme_stylebox_override("panel", style)
+	panel.set_meta("base_style", style)
+	panel.set_meta("is_ally", is_ally)
+	panel.set_meta("is_next", is_next_actor)
+
+	var inner := Control.new()
+	inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(inner)
+
+	var tex := _get_battler_face_texture(state, true)
+	if tex != null:
+		var trect := TextureRect.new()
+		trect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		trect.texture = tex
+		trect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		trect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		trect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not is_ally:
+			_EnemyGraphicHelper.apply_color_material(trect, state.get_source_data())
+		inner.add_child(trect)
+	else:
+		var init_lbl := Label.new()
+		init_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		init_lbl.text = state.get_display_name().left(2)
+		init_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		init_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		init_lbl.add_theme_font_size_override("font_size", 14)
+		init_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(init_lbl)
+
+	var suffix := str(_enemy_suffix_map.get(id, ""))
+	if not suffix.is_empty():
+		var badge := Label.new()
+		badge.text = suffix
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		badge.set_anchors_preset(Control.PRESET_FULL_RECT)
+		badge.add_theme_font_size_override("font_size", 11)
+		badge.add_theme_color_override("font_color", Color(1.0, 0.95, 0.65))
+		badge.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
+		badge.add_theme_constant_override("outline_size", 3)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(badge)
+
+	return panel
+
+
+# ============================================================================
+# 2. 中央部：敵表示エリア
+# ============================================================================
+
+func _rebuild_enemy_field() -> void:
+	if enemy_field_area == null:
+		return
+	for child in enemy_field_area.get_children():
+		enemy_field_area.remove_child(child)
+		child.queue_free()
+	_enemy_nodes.clear()
+
+	var bm: BattleManager = controller.battle_manager
+	if bm == null:
+		return
+
+	var enemies: Array[BattlerState] = []
+	for st: BattlerState in bm.get_all_battler_states():
+		if st != null and st.get_team() == BattleManager.BATTLE_TEAM_ENEMY:
+			enemies.append(st)
+
+	if enemies.is_empty():
+		return
+
+	var field_size := enemy_field_area.size
+	if field_size.x < 100.0 or field_size.y < 100.0:
+		var vp := get_viewport_rect().size
+		field_size = Vector2(vp.x - 24.0 if vp.x > 0.0 else 1256.0, 320.0)
+
+	var db_positions := _resolve_troop_enemy_positions(enemies.size())
+	var sprite_sizes: Array[Vector2] = []
+	var node_sizes: Array[Vector2] = []
+	for st in enemies:
+		var s_sz := _compute_enemy_sprite_size(st, field_size)
+		sprite_sizes.append(s_sz)
+		var w := maxf(s_sz.x, 108.0)
+		var h := s_sz.y + 48.0 # 頭上名 + 足元HPバー・数値の領域
+		node_sizes.append(Vector2(w, h))
+
+	var positions := _compute_all_enemy_positions(enemies.size(), field_size, db_positions, node_sizes)
+	for i in range(enemies.size()):
+		var st := enemies[i]
+		var enemy_node := _create_enemy_field_node(st, sprite_sizes[i], node_sizes[i])
+		enemy_node.position = positions[i]
+		enemy_field_area.add_child(enemy_node)
+		_enemy_nodes[st.get_instance_id()] = enemy_node
+
+	_refresh_highlight_states()
+
+
+func _compute_enemy_sprite_size(state: BattlerState, field_size: Vector2) -> Vector2:
+	var tex := _get_enemy_sprite_texture(state)
+	if tex == null:
+		return Vector2(64.0, 64.0)
+	var sc := _EnemyGraphicHelper.get_enemy_scale(state.get_source_data())
+	var raw_w := maxf(16.0, float(tex.get_width()) * sc)
+	var raw_h := maxf(16.0, float(tex.get_height()) * sc)
+	var max_w := maxf(80.0, field_size.x - 32.0)
+	var max_h := maxf(80.0, field_size.y - 56.0)
+	var fit_ratio := minf(1.0, minf(max_w / raw_w, max_h / raw_h))
+	return Vector2(raw_w * fit_ratio, raw_h * fit_ratio)
+
+
+func _compute_all_enemy_positions(
+		total: int,
+		field_size: Vector2,
+		db_positions: Array[Vector2],
+		node_sizes: Array[Vector2]) -> Array[Vector2]:
+	var positions: Array[Vector2] = []
+	positions.resize(total)
+
+	# まず自動整列位置を計算（前衛/後衛の最大2段、各敵の実際の横幅・高さに応じて配置）
+	var rows := 2 if total > 5 else 1
+	var row_heights: Array[float] = []
+	var row_start_idx := 0
+	for r in range(rows):
+		var count_in_row := mini(5, total - r * 5)
+		var max_h := 0.0
+		for c in range(count_in_row):
+			max_h = maxf(max_h, node_sizes[r * 5 + c].y)
+		row_heights.append(max_h)
+
+	var total_rows_h := 0.0
+	for h in row_heights:
+		total_rows_h += h
+	if rows > 1:
+		total_rows_h += 10.0
+
+	var cur_y := maxf(4.0, (field_size.y - total_rows_h) * 0.5)
+	for r in range(rows):
+		var count_in_row := mini(5, total - r * 5)
+		var sum_w := 0.0
+		for c in range(count_in_row):
+			sum_w += node_sizes[r * 5 + c].x
+		var usable_w := maxf(120.0, field_size.x - 32.0)
+		var gap_x := clampf((usable_w - sum_w) / float(count_in_row + 1), 6.0, 56.0)
+		if sum_w + gap_x * float(maxi(0, count_in_row - 1)) > usable_w and count_in_row > 1:
+			gap_x = (usable_w - sum_w) / float(count_in_row - 1)
+		var row_w := sum_w + gap_x * float(maxi(0, count_in_row - 1))
+		var cur_x := (field_size.x - row_w) * 0.5
+		var row_h := row_heights[r]
+
+		for c in range(count_in_row):
+			var idx := r * 5 + c
+			var nsz := node_sizes[idx]
+			# 同行内では足元基準で揃える（背の高い敵・低い敵が並んでも地面が揃う）
+			var y := cur_y + (row_h - nsz.y)
+			y = clampf(y, 2.0, maxf(2.0, field_size.y - nsz.y - 2.0))
+			var x := clampf(cur_x, 4.0, maxf(4.0, field_size.x - nsz.x - 4.0))
+			positions[idx] = Vector2(x, y)
+			cur_x += nsz.x + gap_x
+		cur_y += row_h + 10.0
+		row_start_idx += count_in_row
+
+	# DB座標が設定されているスロットはDB座標優先
+	for i in range(mini(total, db_positions.size())):
+		var p := db_positions[i]
+		if p != Vector2.ZERO:
+			var nsz := node_sizes[i]
+			var cx := clampf(p.x - nsz.x * 0.5, 4.0, maxf(4.0, field_size.x - nsz.x - 4.0))
+			var cy := clampf(p.y - nsz.y * 0.5, 2.0, maxf(2.0, field_size.y - nsz.y - 2.0))
+			positions[i] = Vector2(cx, cy)
+
+	return positions
+
+
+func _resolve_troop_enemy_positions(enemy_count: int) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	var bm: BattleManager = controller.battle_manager
+	if bm == null or bm.enemy_troop_database == null or _current_troop_id.is_empty():
+		return result
+	var troop: EnemyTroopData = bm.enemy_troop_database.get_troop_by_id(_current_troop_id)
+	if troop == null:
+		return result
+
+	var raw_positions: Variant = troop.get("enemy_positions")
+	if raw_positions is Array or raw_positions is PackedVector2Array:
+		for p in raw_positions:
+			if p is Vector2:
+				result.append(p)
+	if not result.is_empty():
+		return result
+
+	var xs: Variant = troop.get("enemy_x_positions")
+	var ys: Variant = troop.get("enemy_y_positions")
+	if (xs is Array or xs is PackedFloat32Array or xs is PackedFloat64Array or xs is PackedInt32Array) \
+			and (ys is Array or ys is PackedFloat32Array or ys is PackedFloat64Array or ys is PackedInt32Array):
+		var n := mini(enemy_count, mini(xs.size(), ys.size()))
+		for i in range(n):
+			result.append(Vector2(float(xs[i]), float(ys[i])))
+	return result
+
+
+func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_size: Vector2) -> Control:
+	var id := state.get_instance_id()
+	var alive := state.is_alive()
+
+	# 敵画像の周りに外枠を持たない透明ルートコンテナ
+	var root_ctrl := Control.new()
+	root_ctrl.custom_minimum_size = node_size
+	root_ctrl.size = node_size
+	root_ctrl.modulate = Color(1, 1, 1, 1) if alive else Color(0.55, 0.55, 0.60, 0.45)
+	root_ctrl.mouse_entered.connect(_on_battler_hover_entered.bind(id))
+	root_ctrl.mouse_exited.connect(_on_battler_hover_exited.bind(id))
+	root_ctrl.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			if state.is_alive():
+				_on_select_target(id, BattleManager.BATTLE_TEAM_ENEMY)
+	)
+
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 2)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_ctrl.add_child(vb)
+
+	# 頭上情報：名前 + 識別記号（背景ピルのみ、画像周りの枠なし）
+	var head_center := CenterContainer.new()
+	head_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(head_center)
+
+	var name_pill := PanelContainer.new()
+	name_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill_style := StyleBoxFlat.new()
+	pill_style.bg_color = Color(0.05, 0.07, 0.12, 0.72)
+	pill_style.border_color = Color(0.35, 0.40, 0.52, 0.0)
+	pill_style.set_border_width_all(1)
+	pill_style.set_corner_radius_all(4)
+	pill_style.content_margin_left = 6
+	pill_style.content_margin_right = 6
+	pill_style.content_margin_top = 1
+	pill_style.content_margin_bottom = 1
+	name_pill.add_theme_stylebox_override("panel", pill_style)
+	head_center.add_child(name_pill)
+
+	var name_lbl := Label.new()
+	var base_name := _get_battler_display_with_suffix(state)
+	name_lbl.text = base_name
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
+	name_lbl.add_theme_constant_override("outline_size", 3)
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_pill.add_child(name_lbl)
+
+	# 中央：一枚絵（枠なし・実寸×拡大率、ドット絵くっきり表示）
+	var sprite_center := CenterContainer.new()
+	sprite_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(sprite_center)
+
+	var sprite_box := Control.new()
+	sprite_box.custom_minimum_size = sprite_size
+	sprite_box.size = sprite_size
+	sprite_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sprite_center.add_child(sprite_box)
+
+	var visual_node: CanvasItem = null
+	var enemy_tex := _get_enemy_sprite_texture(state)
+	if enemy_tex != null:
+		var trect := TextureRect.new()
+		trect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		trect.texture = enemy_tex
+		trect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		trect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		trect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_EnemyGraphicHelper.apply_color_material(trect, state.get_source_data())
+		sprite_box.add_child(trect)
+		visual_node = trect
+	else:
+		var placeholder := PanelContainer.new()
+		placeholder.set_anchors_preset(Control.PRESET_CENTER)
+		placeholder.custom_minimum_size = Vector2(64, 64)
+		placeholder.offset_left = -32
+		placeholder.offset_top = -32
+		placeholder.offset_right = 32
+		placeholder.offset_bottom = 32
+		placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ph_style := StyleBoxFlat.new()
+		ph_style.bg_color = Color(0.28, 0.14, 0.18, 0.85)
+		ph_style.border_color = Color(0.75, 0.35, 0.38, 0.9)
+		ph_style.set_border_width_all(1)
+		ph_style.set_corner_radius_all(10)
+		placeholder.add_theme_stylebox_override("panel", ph_style)
+		sprite_box.add_child(placeholder)
+
+		var ph_lbl := Label.new()
+		ph_lbl.text = state.get_display_name().left(3)
+		ph_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ph_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ph_lbl.add_theme_font_size_override("font_size", 14)
+		ph_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		placeholder.add_child(ph_lbl)
+		visual_node = placeholder
+
+	# 状態アイコン（敵スプライト左下）
+	var badge_sz := STATUS_ICON_DISPLAY_SIZE + STATUS_BADGE_BORDER * 2
+	var status_badge := _create_status_badge_widget(state)
+	status_badge.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	status_badge.offset_left = 0
+	status_badge.offset_bottom = 0
+	status_badge.offset_top = -badge_sz
+	status_badge.offset_right = badge_sz
+	sprite_box.add_child(status_badge)
+
+	# 足元情報：HPゲージ + HP/シールド値
+	var foot_center := CenterContainer.new()
+	foot_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(foot_center)
+
+	var foot_vb := VBoxContainer.new()
+	foot_vb.custom_minimum_size = Vector2(clampf(sprite_size.x, 88.0, 160.0), 0.0)
+	foot_vb.add_theme_constant_override("separation", 1)
+	foot_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot_center.add_child(foot_vb)
+
+	var hp_bar := ProgressBar.new()
+	hp_bar.min_value = 0
+	hp_bar.max_value = max(1, state.get_max_hp())
+	hp_bar.value = state.get_current_hp()
+	hp_bar.show_percentage = false
+	hp_bar.custom_minimum_size = Vector2(0, 6)
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hp_bg := StyleBoxFlat.new()
+	hp_bg.bg_color = Color(0.06, 0.08, 0.12, 0.85)
+	hp_bg.set_corner_radius_all(2)
+	hp_bar.add_theme_stylebox_override("background", hp_bg)
+	var hp_fill := StyleBoxFlat.new()
+	hp_fill.bg_color = Color(0.86, 0.28, 0.28)
+	hp_fill.set_corner_radius_all(2)
+	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	foot_vb.add_child(hp_bar)
+
+	var foot_lbl := Label.new()
+	var shield_val := _get_battler_shield_value(state)
+	var hp_text := "HP %d" % state.get_current_hp()
+	if shield_val > 0:
+		hp_text += " | 盾:%d" % shield_val
+	if not alive:
+		hp_text = "[撃破]"
+	foot_lbl.text = hp_text
+	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot_lbl.add_theme_font_size_override("font_size", 11)
+	foot_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
+	foot_lbl.add_theme_constant_override("outline_size", 3)
+	foot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot_vb.add_child(foot_lbl)
+
+	root_ctrl.set_meta("status_badge", status_badge)
+	root_ctrl.set_meta("status_entries", _get_displayable_status_entries(state))
+	root_ctrl.set_meta("foot_lbl", foot_lbl)
+	root_ctrl.set_meta("name_pill_style", pill_style)
+	root_ctrl.set_meta("name_lbl", name_lbl)
+	root_ctrl.set_meta("base_name", base_name)
+	root_ctrl.set_meta("visual_node", visual_node)
+	return root_ctrl
+
+
+# ============================================================================
+# 3. 下部：味方ステータスウィンドウ（5列×2段、左右2ペイン）
+# ============================================================================
+
+func _rebuild_party_grid() -> void:
+	if party_grid == null:
+		return
+	for child in party_grid.get_children():
+		party_grid.remove_child(child)
 		child.queue_free()
 	_battler_cards.clear()
 
@@ -314,279 +1112,595 @@ func _rebuild_battler_cards() -> void:
 	if bm == null:
 		return
 
-	var states: Array[BattlerState] = bm.get_all_battler_states()
-	for state in states:
-		if state == null:
-			continue
-		var card := _create_battler_card(state)
-		if state.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
-			party_list.add_child(card)
-		else:
-			enemy_list.add_child(card)
+	var allies: Array[BattlerState] = []
+	for st: BattlerState in bm.get_all_battler_states():
+		if st != null and st.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
+			allies.append(st)
+			if allies.size() >= 10:
+				break
+
+	# 5人以下の場合は1段のみ（下段6〜10枠は生成しない）
+	for st in allies:
+		var wrapper := _create_ally_status_window(st)
+		party_grid.add_child(wrapper)
+
+	_refresh_highlight_states()
+	_update_status_icon_rotations()
 
 
-func _create_battler_card(state: BattlerState) -> PanelContainer:
+func _create_ally_status_window(state: BattlerState) -> Control:
 	var id := state.get_instance_id()
-	var is_active := (id == controller.battle_manager.get_active_actor_id())
-	var is_selected_target := (id == _selected_enemy_id or id == _selected_ally_id)
+	var is_atb := (controller.battle_manager != null and controller.battle_manager.battle_mode == BattleManager.BATTLE_MODE_ATB)
+
+	var wrapper := Control.new()
+	wrapper.custom_minimum_size = ALLY_CARD_MIN_SIZE
+	wrapper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.mouse_entered.connect(_on_battler_hover_entered.bind(id))
+	panel.mouse_exited.connect(_on_battler_hover_exited.bind(id))
+	panel.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_on_select_target(id, BattleManager.BATTLE_TEAM_PLAYER)
+	)
+	wrapper.add_child(panel)
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.14, 0.17, 0.24) if state.is_alive() else Color(0.12, 0.12, 0.14, 0.65)
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 2
-	style.border_width_bottom = 2
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 8
-	style.content_margin_bottom = 8
-
-	if is_active:
-		style.border_color = Color(0.98, 0.80, 0.25)
-	elif is_selected_target:
-		style.border_color = Color(0.28, 0.78, 0.98)
-	else:
-		style.border_color = Color(0.28, 0.33, 0.42)
+	var style := WindowSkinHelper.create_window_stylebox(
+		6.0,
+		5.0,
+		6.0,
+		5.0,
+		"",
+		Color.WHITE if state.is_alive() else Color(0.62, 0.62, 0.68, 0.88)
+	)
 	panel.add_theme_stylebox_override("panel", style)
 
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
-	panel.add_child(vbox)
+	var root_hb := HBoxContainer.new()
+	root_hb.add_theme_constant_override("separation", 6)
+	root_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(root_hb)
 
-	# 1行目: 名前・状態タグ・ターゲット選択ボタン
-	var top_row := HBoxContainer.new()
-	vbox.add_child(top_row)
+	# --- 左ペイン：正方形の顔画像 + 左下隅の状態異常アイコン ---
+	var left_pane := Control.new()
+	left_pane.custom_minimum_size = Vector2(72, 72)
+	left_pane.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	left_pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_hb.add_child(left_pane)
 
-	var status_tag := ""
+	var face_bg := PanelContainer.new()
+	face_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	face_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var face_style := StyleBoxFlat.new()
+	face_style.bg_color = Color(0.08, 0.10, 0.16, 0.9)
+	face_style.border_color = Color(0.22, 0.45, 0.85, 0.8)
+	face_style.border_width_left = 1
+	face_style.border_width_top = 1
+	face_style.border_width_right = 1
+	face_style.border_width_bottom = 1
+	face_style.corner_radius_top_left = 4
+	face_style.corner_radius_top_right = 4
+	face_style.corner_radius_bottom_left = 4
+	face_style.corner_radius_bottom_right = 4
+	face_bg.add_theme_stylebox_override("panel", face_style)
+	left_pane.add_child(face_bg)
+
+	var face_tex := _get_battler_face_texture(state, true)
+	if face_tex != null:
+		var face_rect := TextureRect.new()
+		face_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		face_rect.texture = face_tex
+		face_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		face_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		face_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		face_bg.add_child(face_rect)
+	else:
+		var face_lbl := Label.new()
+		face_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		face_lbl.text = state.get_display_name().left(2)
+		face_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		face_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		face_lbl.add_theme_font_size_override("font_size", 18)
+		face_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		face_bg.add_child(face_lbl)
+
+	var badge_sz := STATUS_ICON_DISPLAY_SIZE + STATUS_BADGE_BORDER * 2
+	var status_badge := _create_status_badge_widget(state)
+	status_badge.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	status_badge.offset_left = 2
+	status_badge.offset_bottom = -2
+	status_badge.offset_top = -2 - badge_sz
+	status_badge.offset_right = 2 + badge_sz
+	left_pane.add_child(status_badge)
+
+	# --- 右ペイン：名前 + ATB + HP + MP + TP の5段構成 ---
+	var right_pane := VBoxContainer.new()
+	right_pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_pane.add_theme_constant_override("separation", 2)
+	right_pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_hb.add_child(right_pane)
+
+	# 1段目：名前（左詰め、自動縮小/クリッピング）
+	var name_lbl := Label.new()
+	var suffix_tag := ""
 	if state.is_escaped():
-		status_tag = " [逃走]"
+		suffix_tag = " [逃]"
 	elif not state.is_alive():
-		status_tag = " [戦闘不能]"
+		suffix_tag = " [不能]"
 	elif state.get_is_guarding():
-		status_tag = " [防御中]"
-	if is_active:
-		status_tag += " ★行動中"
+		suffix_tag = " [防]"
+	name_lbl.text = "%s%s" % [state.get_display_name(), suffix_tag]
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fit_label_font_to_width(name_lbl, 110.0, 16, 11)
+	right_pane.add_child(name_lbl)
 
-	var exp_text := ""
-	if state.is_ally_character():
-		exp_text = " (EXP:%d/%d)" % [state.get_experience(), state.get_required_exp_for_next_level()]
+	# 2段目：ATBゲージ
+	var atb_block := _create_compact_gauge_block(
+		"ATB",
+		"",
+		state.get_atb_ratio() if is_atb else (0.0 if state.get_has_acted_this_turn() else 1.0),
+		1.0,
+		Color(0.24, 0.78, 0.96) if is_atb else (Color(0.35, 0.42, 0.52) if state.get_has_acted_this_turn() else Color(0.40, 0.85, 0.72)),
+		false
+	)
+	var atb_val_lbl: Label = atb_block["value_label"]
+	var atb_bar: ProgressBar = atb_block["bar"]
+	if not is_atb:
+		atb_val_lbl.text = "済" if state.get_has_acted_this_turn() else "待機"
+		atb_val_lbl.add_theme_font_size_override("font_size", 12)
+	right_pane.add_child(atb_block["container"])
 
-	var name_label := Label.new()
-	name_label.text = "%s Lv.%d%s%s" % [state.get_display_name(), state.get_level(), exp_text, status_tag]
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(name_label)
+	# 3段目：HPゲージ（現在値右詰め）
+	var hp_block := _create_compact_gauge_block(
+		"HP",
+		str(state.get_current_hp()),
+		float(state.get_current_hp()),
+		float(max(1, state.get_max_hp())),
+		Color(0.20, 0.78, 0.46),
+		true
+	)
+	right_pane.add_child(hp_block["container"])
 
-	var select_btn := Button.new()
-	select_btn.text = "対象中" if is_selected_target else "対象選択"
-	# 味方は蘇生スキル対象にできるよう戦闘不能でも選択可能にする
-	select_btn.disabled = (not state.is_alive()) and (state.get_team() == BattleManager.BATTLE_TEAM_ENEMY)
-	select_btn.pressed.connect(_on_select_target.bind(id, state.get_team()))
-	top_row.add_child(select_btn)
+	# 4段目：MPゲージ（現在値右詰め）
+	var mp_block := _create_compact_gauge_block(
+		"MP",
+		str(state.get_current_mp()),
+		float(state.get_current_mp()),
+		float(max(1, state.get_max_mp())),
+		Color(0.28, 0.56, 0.96),
+		true
+	)
+	right_pane.add_child(mp_block["container"])
 
-	# 2行目: HP / MP / TP バー
-	var hp_bar := _create_stat_bar("HP", state.get_current_hp(), state.get_max_hp(), Color(0.20, 0.75, 0.45))
-	vbox.add_child(hp_bar)
-
-	var mp_bar := _create_stat_bar("MP", state.get_current_mp(), state.get_max_mp(), Color(0.25, 0.55, 0.95))
-	vbox.add_child(mp_bar)
-
-	# 現在TPは小数点1桁まで表示
-	var tp_bar := _create_float_stat_bar("TP", state.get_current_tp(), state.get_max_tp(), Color(0.95, 0.62, 0.18))
-	vbox.add_child(tp_bar)
-
-	# 3行目: ATB ゲージ
-	var atb_row := HBoxContainer.new()
-	vbox.add_child(atb_row)
-	var atb_label := Label.new()
-	atb_label.text = "ATB"
-	atb_label.custom_minimum_size = Vector2(34, 0)
-	atb_row.add_child(atb_label)
-
-	var atb_bar := ProgressBar.new()
-	atb_bar.min_value = 0.0
-	atb_bar.max_value = 1.0
-	atb_bar.value = state.get_atb_ratio()
-	atb_bar.show_percentage = true
-	atb_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	atb_bar.custom_minimum_size = Vector2(0, 18)
-	atb_row.add_child(atb_bar)
-
-	# 4行目: 実効ステータス・物理限定4率・各種効果率・バフ/デバフ一覧
-	var stats_label := Label.new()
-	stats_label.text = "ATK:%d DEF:%d MAT:%d MDF:%d AGI:%d Pri:%d | 命:%.0f%% 避:%.0f%% 会:%.0f%% 盾:%.0f%%" % [
-		state.get_effective_attack(),
-		state.get_effective_defense(),
-		state.get_effective_magic_attack(),
-		state.get_effective_magic_defense(),
-		state.get_effective_agility(),
-		state.get_effective_action_priority(),
-		state.get_effective_hit_rate() * 100.0,
-		state.get_effective_evasion_rate() * 100.0,
-		state.get_effective_critical_rate() * 100.0,
-		state.get_effective_guard_rate() * 100.0,
-	]
-	stats_label.add_theme_font_size_override("font_size", 11)
-	stats_label.modulate = Color(0.80, 0.85, 0.92)
-	vbox.add_child(stats_label)
-
-	var rate_label := Label.new()
-	rate_label.text = "物%+.0f%% 魔%+.0f%% 回%+.0f%% 物効%.0f%% MP-%.0f%% TP%.0f%% | C:[%d,%d,%d,%d,%d]" % [
-		state.get_effective_physical_damage_bonus_rate() * 100.0,
-		state.get_effective_magic_damage_bonus_rate() * 100.0,
-		state.get_effective_heal_bonus_rate() * 100.0,
-		state.get_effective_item_effect_rate() * 100.0,
-		state.get_effective_mp_cost_reduction_rate() * 100.0,
-		state.get_effective_tp_charge_rate() * 100.0,
-		state.get_effective_custom_stat_1(),
-		state.get_effective_custom_stat_2(),
-		state.get_effective_custom_stat_3(),
-		state.get_effective_custom_stat_4(),
-		state.get_effective_custom_stat_5(),
-	]
-	rate_label.add_theme_font_size_override("font_size", 11)
-	rate_label.modulate = Color(0.68, 0.78, 0.88)
-	vbox.add_child(rate_label)
-
-	var modifiers: Array = state.get_active_modifiers(false)
-	var mod_texts: PackedStringArray = []
-	for mod in modifiers:
-		var prefix := "▲" if mod.get("is_buff", false) else "▼"
-		var rem_t: int = mod.get("remaining_turns", 0)
-		var is_auto: bool = mod.get("is_auto_status", false)
-		var turn_label := "永続(自動)" if is_auto else ("永続" if rem_t < 0 else ("%dT" % rem_t))
-		mod_texts.push_back("%s%s(%s)" % [prefix, mod.get("display_name", ""), turn_label])
-
-	var mod_label := Label.new()
-	mod_label.text = "効果: " + (", ".join(mod_texts) if not mod_texts.is_empty() else "なし")
-	mod_label.add_theme_font_size_override("font_size", 12)
-	mod_label.modulate = Color(0.95, 0.88, 0.55) if not mod_texts.is_empty() else Color(0.55, 0.60, 0.68)
-	vbox.add_child(mod_label)
-
-	var passive_names: PackedStringArray = []
-	for sk in state.get_skills():
-		if sk != null and sk.action_type == SkillData.ACTION_TYPE_PASSIVE and not sk.is_hidden:
-			if state.is_passive_skill_active(sk):
-				passive_names.push_back(sk.display_name)
-			else:
-				passive_names.push_back("%s(条件未達)" % sk.display_name)
-	if not passive_names.is_empty():
-		var passive_label := Label.new()
-		passive_label.text = "パッシブ: " + ", ".join(passive_names)
-		passive_label.add_theme_font_size_override("font_size", 12)
-		passive_label.modulate = Color(0.55, 0.90, 0.72)
-		vbox.add_child(passive_label)
-
-	var eq_dict: Dictionary = state.get_equipped_items()
-	if not eq_dict.is_empty() or state.is_ally_character():
-		var eq_names: PackedStringArray = []
-		for eq in eq_dict.values():
-			if eq != null:
-				eq_names.push_back(eq.display_name)
-		var eq_label := Label.new()
-		eq_label.text = "EP:%d/%d | 装備: %s" % [state.get_used_ep(), state.get_max_ep(), ", ".join(eq_names) if not eq_names.is_empty() else "なし"]
-		eq_label.add_theme_font_size_override("font_size", 12)
-		eq_label.modulate = Color(0.72, 0.84, 0.98)
-		eq_label.clip_text = true
-		eq_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		vbox.add_child(eq_label)
+	# 5段目：TPゲージ（現在値右詰め）
+	var tp_cur := state.get_current_tp()
+	var tp_str := ("%.1f" % tp_cur) if absf(tp_cur - roundf(tp_cur)) >= 0.05 else ("%d" % int(roundf(tp_cur)))
+	var tp_block := _create_compact_gauge_block(
+		"TP",
+		tp_str,
+		tp_cur,
+		float(max(1, state.get_max_tp())),
+		Color(0.95, 0.62, 0.18),
+		true
+	)
+	right_pane.add_child(tp_block["container"])
 
 	_battler_cards[id] = {
+		"wrapper": wrapper,
+		"panel": panel,
+		"style": style,
 		"atb_bar": atb_bar,
+		"atb_val_lbl": atb_val_lbl,
+		"status_badge": status_badge,
+		"status_entries": _get_displayable_status_entries(state),
 	}
-	return panel
+	return wrapper
 
 
-func _create_stat_bar(title: String, current_val: int, max_val: int, fill_color: Color) -> HBoxContainer:
-	var row := HBoxContainer.new()
+func _create_compact_gauge_block(
+		title: String,
+		value_text: String,
+		cur_val: float,
+		max_val: float,
+		fill_color: Color,
+		fit_numeric: bool) -> Dictionary:
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 1)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var lbl := Label.new()
-	lbl.text = title
-	lbl.custom_minimum_size = Vector2(34, 0)
-	row.add_child(lbl)
+	var top_hb := HBoxContainer.new()
+	top_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_hb.add_theme_constant_override("separation", 2)
+	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top_hb)
 
-	var bar := ProgressBar.new()
-	bar.min_value = 0
-	bar.max_value = max(1, max_val)
-	bar.value = current_val
-	bar.show_percentage = false
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.custom_minimum_size = Vector2(0, 18)
-
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = fill_color
-	bar.add_theme_stylebox_override("fill", fill)
-	row.add_child(bar)
+	var title_lbl := Label.new()
+	title_lbl.text = title
+	title_lbl.add_theme_font_size_override("font_size", 13)
+	title_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.96))
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hb.add_child(title_lbl)
 
 	var val_lbl := Label.new()
-	val_lbl.text = "%d/%d" % [current_val, max_val]
-	val_lbl.custom_minimum_size = Vector2(72, 0)
+	val_lbl.text = value_text
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(val_lbl)
-
-	return row
-
-
-func _create_float_stat_bar(title: String, current_val: float, max_val: int, fill_color: Color) -> HBoxContainer:
-	var row := HBoxContainer.new()
-
-	var lbl := Label.new()
-	lbl.text = title
-	lbl.custom_minimum_size = Vector2(34, 0)
-	row.add_child(lbl)
+	val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if fit_numeric and not value_text.is_empty():
+		_fit_label_font_to_width(val_lbl, 76.0, 15, 8)
+	else:
+		val_lbl.add_theme_font_size_override("font_size", 13)
+	top_hb.add_child(val_lbl)
 
 	var bar := ProgressBar.new()
 	bar.min_value = 0.0
-	bar.max_value = float(max(1, max_val))
-	bar.value = current_val
-	bar.step = 0.1
+	bar.max_value = maxf(1.0, max_val)
+	bar.value = clampf(cur_val, 0.0, maxf(1.0, max_val))
 	bar.show_percentage = false
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.custom_minimum_size = Vector2(0, 18)
+	bar.custom_minimum_size = Vector2(0, 6)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var bg_style := StyleBoxFlat.new()
+	bg_style.bg_color = Color(0.06, 0.08, 0.13, 0.9)
+	bg_style.corner_radius_top_left = 2
+	bg_style.corner_radius_top_right = 2
+	bg_style.corner_radius_bottom_left = 2
+	bg_style.corner_radius_bottom_right = 2
+	bar.add_theme_stylebox_override("background", bg_style)
 
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = fill_color
+	fill.corner_radius_top_left = 2
+	fill.corner_radius_top_right = 2
+	fill.corner_radius_bottom_left = 2
+	fill.corner_radius_bottom_right = 2
 	bar.add_theme_stylebox_override("fill", fill)
-	row.add_child(bar)
+	vb.add_child(bar)
 
-	var val_lbl := Label.new()
-	val_lbl.text = "%.1f/%d" % [current_val, max_val]
-	val_lbl.custom_minimum_size = Vector2(82, 0)
-	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(val_lbl)
+	return {
+		"container": vb,
+		"value_label": val_lbl,
+		"bar": bar,
+	}
 
-	return row
+
+## 高桁数（64bit整数）の数値ラベル等が左ラベルと重ならないようフォントサイズを自動縮小する
+func _fit_label_font_to_width(lbl: Label, max_width: float, default_size: int, min_size: int) -> void:
+	if lbl == null:
+		return
+	var font := lbl.get_theme_font("font")
+	if font == null:
+		font = ThemeDB.fallback_font
+	var chosen := default_size
+	if font != null:
+		while chosen > min_size:
+			var sz := font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, chosen)
+			if sz.x <= max_width:
+				break
+			chosen -= 1
+	lbl.add_theme_font_size_override("font_size", chosen)
+
+
+func _sync_battler_status_loop_index(battler_id: int, entry_count: int) -> int:
+	if entry_count <= 1:
+		if battler_id >= 0:
+			_battler_status_loop_indices[battler_id] = 0
+		return 0
+	if battler_id < 0:
+		return _status_rotate_step % entry_count
+	var cur := int(_battler_status_loop_indices.get(battler_id, 0))
+	if cur < 0 or cur >= entry_count:
+		cur = 0
+	_battler_status_loop_indices[battler_id] = cur
+	return cur
+
+
+func _create_status_badge_widget(state: BattlerState) -> PanelContainer:
+	var badge := PanelContainer.new()
+	var badge_sz := STATUS_ICON_DISPLAY_SIZE + STATUS_BADGE_BORDER * 2
+	badge.custom_minimum_size = Vector2(badge_sz, badge_sz)
+	badge.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0.07, 0.09, 0.14, 0.85)
+	st.border_color = Color(0.85, 0.85, 0.95, 0.9)
+	st.set_border_width_all(STATUS_BADGE_BORDER)
+	st.set_corner_radius_all(4)
+	st.content_margin_left = STATUS_BADGE_BORDER
+	st.content_margin_right = STATUS_BADGE_BORDER
+	st.content_margin_top = STATUS_BADGE_BORDER
+	st.content_margin_bottom = STATUS_BADGE_BORDER
+	badge.add_theme_stylebox_override("panel", st)
+
+	var trect := TextureRect.new()
+	trect.custom_minimum_size = Vector2(STATUS_ICON_DISPLAY_SIZE, STATUS_ICON_DISPLAY_SIZE)
+	trect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	trect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	trect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	trect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(trect)
+
+	var lbl := Label.new()
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 10)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.visible = false
+	badge.add_child(lbl)
+
+	var battler_id := state.get_instance_id() if state != null else -1
+	badge.set_meta("style", st)
+	badge.set_meta("icon_rect", trect)
+	badge.set_meta("text_lbl", lbl)
+	badge.set_meta("battler_id", battler_id)
+
+	var entries := _get_displayable_status_entries(state)
+	_apply_status_badge_entry(badge, entries, battler_id)
+	return badge
+
+
+func _apply_status_badge_entry(badge: PanelContainer, entries: Array, battler_id: int = -1) -> void:
+	if badge == null or not is_instance_valid(badge):
+		return
+	var trect: TextureRect = badge.get_meta("icon_rect")
+	var lbl: Label = badge.get_meta("text_lbl")
+	var bid := battler_id if battler_id >= 0 else int(badge.get_meta("battler_id", -1))
+
+	if entries.is_empty():
+		badge.visible = false
+		if trect != null:
+			trect.texture = null
+			trect.visible = false
+		if lbl != null:
+			lbl.visible = false
+		badge.tooltip_text = ""
+		if bid >= 0:
+			_battler_status_loop_indices.erase(bid)
+		return
+
+	var idx := _sync_battler_status_loop_index(bid, entries.size())
+	var entry: Dictionary = entries[idx]
+	var tex: Texture2D = entry.get("icon", null) as Texture2D
+	if tex == null:
+		badge.visible = false
+		if trect != null:
+			trect.texture = null
+			trect.visible = false
+		if lbl != null:
+			lbl.visible = false
+		badge.tooltip_text = ""
+		return
+
+	badge.visible = true
+	var st: StyleBoxFlat = badge.get_meta("style")
+	var is_buff := bool(entry.get("is_buff", false))
+	if st != null:
+		st.border_color = Color(0.35, 0.78, 1.0) if is_buff else Color(0.96, 0.36, 0.36)
+	if trect != null:
+		trect.texture = tex
+		trect.visible = true
+	if lbl != null:
+		lbl.visible = false
+
+	var tips: PackedStringArray = []
+	for e in entries:
+		tips.push_back(str(e.get("tooltip", "")))
+	badge.tooltip_text = "\n".join(tips)
+
+
+func _advance_status_icon_rotations() -> void:
+	_status_rotate_step += 1
+	for id_var in _battler_cards.keys():
+		var bid := int(id_var)
+		var card: Dictionary = _battler_cards[id_var]
+		var entries: Array = card.get("status_entries", [])
+		if entries.size() >= 2:
+			_battler_status_loop_indices[bid] = (int(_battler_status_loop_indices.get(bid, 0)) + 1) % entries.size()
+	for id_var in _enemy_nodes.keys():
+		var bid := int(id_var)
+		var node: Control = _enemy_nodes[id_var] as Control
+		if node != null and is_instance_valid(node):
+			var entries: Array = node.get_meta("status_entries", [])
+			if entries.size() >= 2:
+				_battler_status_loop_indices[bid] = (int(_battler_status_loop_indices.get(bid, 0)) + 1) % entries.size()
+	_update_status_icon_rotations()
+
+
+func _update_status_icon_rotations() -> void:
+	for id in _battler_cards.keys():
+		var card: Dictionary = _battler_cards[id]
+		_apply_status_badge_entry(card.get("status_badge", null), card.get("status_entries", []), int(id))
+	for id in _enemy_nodes.keys():
+		var node: Control = _enemy_nodes[id] as Control
+		if node != null and is_instance_valid(node):
+			_apply_status_badge_entry(node.get_meta("status_badge", null), node.get_meta("status_entries", []), int(id))
+
+
+# ============================================================================
+# ハイライト・ホバー連動・ターゲット詳細
+# ============================================================================
+
+func _on_battler_hover_entered(battler_id: int) -> void:
+	_hovered_battler_id = battler_id
+	_refresh_highlight_states()
+	_refresh_target_detail_label()
+
+
+func _on_battler_hover_exited(battler_id: int) -> void:
+	if _hovered_battler_id == battler_id:
+		_hovered_battler_id = -1
+		_refresh_highlight_states()
+		_refresh_target_detail_label()
+
+
+func _refresh_highlight_states() -> void:
+	var bm: BattleManager = controller.battle_manager
+	var active_id: int = bm.get_active_actor_id() if bm != null else -1
+
+	# 1. 味方ウィンドウ：行動中は枠発光＋上方向スライド、ターゲット対象時はシアン強調
+	for id_var in _battler_cards.keys():
+		var id: int = int(id_var)
+		var card: Dictionary = _battler_cards[id]
+		var panel: PanelContainer = card.get("panel", null)
+		var style: StyleBox = card.get("style", null)
+		if panel == null or not is_instance_valid(panel) or style == null:
+			continue
+		var is_active: bool = (id == active_id)
+		var is_selected: bool = (id == _selected_ally_id)
+		var is_hovered: bool = (id == _hovered_battler_id)
+
+		if style is WindowSkinStyleBox:
+			var ws := style as WindowSkinStyleBox
+			var b_st := bm.get_battler_state(id) if bm != null else null
+			var alive := (b_st == null or b_st.is_alive())
+			if is_active:
+				ws.modulate_color = Color(1.20, 1.12, 0.82, 1.0)
+				panel.position.y = -8.0
+			elif is_selected or is_hovered:
+				ws.modulate_color = Color(0.90, 1.14, 1.25, 1.0)
+				panel.position.y = -3.0 if is_hovered else 0.0
+			else:
+				ws.modulate_color = Color.WHITE if alive else Color(0.62, 0.62, 0.68, 0.88)
+				panel.position.y = 0.0
+			panel.queue_redraw()
+		elif style is StyleBoxFlat:
+			var fs := style as StyleBoxFlat
+			if is_active:
+				fs.border_color = Color(1.0, 0.84, 0.28)
+				fs.border_width_left = 3
+				fs.border_width_top = 3
+				fs.border_width_right = 3
+				fs.border_width_bottom = 3
+				panel.position.y = -8.0
+			elif is_selected or is_hovered:
+				fs.border_color = Color(0.32, 0.86, 1.0)
+				fs.border_width_left = 3
+				fs.border_width_top = 3
+				fs.border_width_right = 3
+				fs.border_width_bottom = 3
+				panel.position.y = -3.0 if is_hovered else 0.0
+			else:
+				fs.border_color = Color(0.28, 0.36, 0.52)
+				fs.border_width_left = 2
+				fs.border_width_top = 2
+				fs.border_width_right = 2
+				fs.border_width_bottom = 2
+				panel.position.y = 0.0
+
+	# 2. 敵表示エリア：外枠なし・名前ピルとスプライト色調でターゲット中／ホバー中を強調表示
+	for id_var in _enemy_nodes.keys():
+		var id: int = int(id_var)
+		var enode: Control = _enemy_nodes[id] as Control
+		if enode == null or not is_instance_valid(enode):
+			continue
+		var pill_style: StyleBoxFlat = enode.get_meta("name_pill_style", null)
+		var name_lbl: Label = enode.get_meta("name_lbl", null)
+		var base_name: String = str(enode.get_meta("base_name", ""))
+		var visual_node: CanvasItem = enode.get_meta("visual_node", null)
+		var is_selected: bool = (id == _selected_enemy_id)
+		var is_hovered: bool = (id == _hovered_battler_id)
+		if is_hovered:
+			if pill_style != null:
+				pill_style.bg_color = Color(0.28, 0.20, 0.08, 0.90)
+				pill_style.border_color = Color(1.0, 0.85, 0.35, 1.0)
+			if name_lbl != null:
+				name_lbl.text = "▼ " + base_name
+				name_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62))
+			if visual_node != null:
+				visual_node.modulate = Color(1.18, 1.15, 1.04, 1.0)
+		elif is_selected:
+			if pill_style != null:
+				pill_style.bg_color = Color(0.32, 0.10, 0.12, 0.88)
+				pill_style.border_color = Color(0.98, 0.42, 0.42, 0.95)
+			if name_lbl != null:
+				name_lbl.text = "▶ " + base_name
+				name_lbl.add_theme_color_override("font_color", Color(1.0, 0.82, 0.82))
+			if visual_node != null:
+				visual_node.modulate = Color(1.08, 1.04, 1.04, 1.0)
+		else:
+			if pill_style != null:
+				pill_style.bg_color = Color(0.05, 0.07, 0.12, 0.72)
+				pill_style.border_color = Color(0.35, 0.40, 0.52, 0.0)
+			if name_lbl != null:
+				name_lbl.text = base_name
+				name_lbl.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
+			if visual_node != null:
+				visual_node.modulate = Color(1.0, 1.0, 1.0, 1.0)
+
+	# 3. 行動順バー：ターゲット選択中／ホバー中のアイコンを連動拡大・枠発光
+	for id_var in _turn_order_nodes.keys():
+		var id: int = int(id_var)
+		var tpanel: PanelContainer = _turn_order_nodes[id] as PanelContainer
+		if tpanel == null or not is_instance_valid(tpanel):
+			continue
+		var tstyle: StyleBoxFlat = tpanel.get_meta("base_style", null)
+		if tstyle == null:
+			continue
+		var is_ally := bool(tpanel.get_meta("is_ally", true))
+		var is_next := bool(tpanel.get_meta("is_next", false))
+		var is_highlighted: bool = (id == _hovered_battler_id or id == _selected_enemy_id or id == _selected_ally_id)
+		if id == _hovered_battler_id or id == _selected_enemy_id:
+			tstyle.border_color = Color(1.0, 0.88, 0.32)
+			tpanel.scale = Vector2(1.12, 1.12)
+		elif is_highlighted:
+			tstyle.border_color = Color(0.45, 0.92, 1.0)
+			tpanel.scale = Vector2(1.06, 1.06)
+		else:
+			tstyle.border_color = Color(0.35, 0.68, 1.0) if is_ally else Color(0.95, 0.35, 0.35)
+			tpanel.scale = Vector2.ONE
+		var bw := 3 if (is_next or is_highlighted) else 2
+		tstyle.border_width_left = bw
+		tstyle.border_width_top = bw
+		tstyle.border_width_right = bw
+		tstyle.border_width_bottom = bw
+
+
+func _refresh_target_detail_label() -> void:
+	if target_detail_label == null:
+		return
+	var bm: BattleManager = controller.battle_manager
+	if bm == null:
+		target_detail_label.text = "ターゲット: -"
+		return
+	var focus_id := _hovered_battler_id if _hovered_battler_id >= 0 else _selected_enemy_id
+	var st: BattlerState = bm.get_battler_state(focus_id)
+	if st == null:
+		target_detail_label.text = "ターゲット: -"
+		return
+	var dname := _get_battler_display_with_suffix(st)
+	var shield := _get_battler_shield_value(st)
+	if shield > 0:
+		target_detail_label.text = "%s (HP:%d/%d 盾:%d)" % [dname, st.get_current_hp(), st.get_max_hp(), shield]
+	else:
+		target_detail_label.text = "%s (HP:%d/%d)" % [dname, st.get_current_hp(), st.get_max_hp()]
 
 
 func _on_select_target(battler_id: int, team: int) -> void:
+	if _active_player_id >= 0 and _command_menu_mode == "target" and _target_list != null:
+		var idx := _target_list.find_index_by_meta_dict("battler_id", battler_id)
+		if idx >= 0:
+			if _target_list.get_cursor_index() != idx:
+				_target_list.set_cursor_index(idx, false)
+			else:
+				_target_list.activate_index(idx)
+			return
 	if team == BattleManager.BATTLE_TEAM_ENEMY:
 		_selected_enemy_id = battler_id
 	else:
 		_selected_ally_id = battler_id
-	_refresh_all_ui()
-	if _active_player_id >= 0:
+	_refresh_highlight_states()
+	_refresh_target_detail_label()
+	if _active_player_id >= 0 and _command_menu_mode == "main":
 		_rebuild_command_buttons()
-
-
-func _refresh_timeline_preview() -> void:
-	var bm: BattleManager = controller.battle_manager
-	if bm == null:
-		return
-
-	var order: PackedInt32Array = bm.get_timeline_preview()
-	var names: PackedStringArray = []
-	for id in order:
-		var state: BattlerState = bm.get_battler_state(id)
-		if state != null:
-			names.push_back(state.get_display_name())
-
-	timeline_label.text = "次の行動順: " + (" → ".join(names) if not names.is_empty() else "-")
 
 
 func _on_atb_bars_updated(battler_ids: PackedInt32Array, gauges: PackedFloat64Array) -> void:
@@ -599,10 +1713,72 @@ func _on_atb_bars_updated(battler_ids: PackedInt32Array, gauges: PackedFloat64Ar
 				bar.value = gauges[i]
 
 
+# ============================================================================
+# コマンド選択ポップアップウィンドウ
+# ============================================================================
+
 func _clear_command_buttons() -> void:
 	for child in command_buttons_box.get_children():
 		command_buttons_box.remove_child(child)
 		child.queue_free()
+	if _skill_item_box != null:
+		_skill_item_box.visible = false
+	if _target_select_box != null:
+		_target_select_box.visible = false
+	if command_scroll != null:
+		command_scroll.custom_minimum_size.y = 0.0
+		command_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		command_scroll.scroll_vertical = 0
+		command_scroll.visible = true
+
+
+func _reposition_command_panel_near_active_actor() -> void:
+	if command_panel == null or _active_player_id < 0:
+		return
+	var vp := get_viewport_rect().size
+	var vp_w := vp.x if vp.x > 0.0 else 1280.0
+	var vp_h := vp.y if vp.y > 0.0 else 720.0
+
+	var is_grid_mode := (_command_menu_mode == "skill" or _command_menu_mode == "item")
+	var is_target_mode := (_command_menu_mode == "target")
+	var base_w := SKILL_ITEM_POPUP_WIDTH if is_grid_mode else (TARGET_POPUP_WIDTH if is_target_mode else COMMAND_POPUP_WIDTH)
+	var max_h := SKILL_ITEM_POPUP_MAX_HEIGHT if is_grid_mode else (TARGET_POPUP_MAX_HEIGHT if is_target_mode else COMMAND_POPUP_MAX_HEIGHT)
+	var min_h_floor := 240.0 if is_grid_mode else (180.0 if is_target_mode else 156.0)
+
+	var min_top := 72.0
+	if turn_order_bar != null:
+		min_top = maxf(min_top, turn_order_bar.get_global_rect().end.y + 6.0)
+
+	var target_w := minf(base_w, vp_w - 24.0)
+	command_panel.size.x = target_w
+	var min_h := command_panel.get_combined_minimum_size().y
+	var avail_h := maxf(min_h_floor, vp_h - min_top - 12.0)
+	var target_h := clampf(min_h, min_h_floor, minf(max_h, avail_h))
+	command_panel.size.y = target_h
+
+	var px := 16.0
+	var py := vp_h - target_h - 260.0
+	if _battler_cards.has(_active_player_id):
+		var wrapper: Control = _battler_cards[_active_player_id].get("wrapper", null)
+		if wrapper != null and is_instance_valid(wrapper):
+			var rect := wrapper.get_global_rect()
+			px = rect.position.x + (rect.size.x - target_w) * 0.5
+			py = rect.position.y - target_h - 10.0
+
+	px = clampf(px, 12.0, maxf(12.0, vp_w - target_w - 12.0))
+	py = clampf(py, min_top, maxf(min_top, vp_h - target_h - 12.0))
+	command_panel.position = Vector2(px, py)
+
+
+func _position_command_panel_centered() -> void:
+	if command_panel == null:
+		return
+	var vp := get_viewport_rect().size
+	var vp_w := vp.x if vp.x > 0.0 else 1280.0
+	var vp_h := vp.y if vp.y > 0.0 else 720.0
+	var target_w := minf(420.0, vp_w - 24.0)
+	command_panel.size = Vector2(target_w, 130.0)
+	command_panel.position = Vector2((vp_w - target_w) * 0.5, maxf(80.0, vp_h * 0.42))
 
 
 func _rebuild_command_buttons() -> void:
@@ -610,15 +1786,28 @@ func _rebuild_command_buttons() -> void:
 
 	if _active_player_id < 0 or _active_player_state == null:
 		actor_prompt_label.text = "待機中..."
+		if command_panel != null:
+			command_panel.visible = false
 		return
 
-	var enemy_name := _get_battler_name(_selected_enemy_id)
-	var ally_name := _get_battler_name(_selected_ally_id)
+	if command_panel != null:
+		command_panel.visible = true
+
+	var bm: BattleManager = controller.battle_manager
+	var enemy_st := bm.get_battler_state(_selected_enemy_id) if bm != null else null
+	var ally_st := bm.get_battler_state(_selected_ally_id) if bm != null else null
+	var enemy_name := _get_battler_display_with_suffix(enemy_st) if enemy_st != null else "-"
+	var ally_name := ally_st.get_display_name() if ally_st != null else "-"
 	var menu_suffix := ""
 	if _command_menu_mode == "skill":
 		menu_suffix = " [スキル選択]"
 	elif _command_menu_mode == "item":
 		menu_suffix = " [アイテム選択]"
+	elif _command_menu_mode == "target":
+		var action_title := "攻撃"
+		if _pending_action_kind == "skill" and _pending_skill != null:
+			action_title = _pending_skill.display_name
+		menu_suffix = " [対象選択: %s]" % action_title
 	_ensure_bottom_area_resize_hook()
 	var max_btn_w := _get_command_button_max_width()
 
@@ -629,170 +1818,195 @@ func _rebuild_command_buttons() -> void:
 		ally_name,
 	]
 
-	if _command_menu_mode == "skill":
-		# 戻るボタン
-		var back_btn := Button.new()
-		back_btn.text = "← 戻る"
-		back_btn.pressed.connect(func() -> void:
-			_command_menu_mode = "main"
-			_rebuild_command_buttons()
-		)
-		command_buttons_box.add_child(back_btn)
-
-		# 覚えているスキル一覧（パッシブ・表示条件未達・テスト時限定等は除外）
-		var bm: BattleManager = controller.battle_manager
-		var cur_gold: int = bm.get_party_gold() if bm != null else 0
-		var int_vars: Dictionary = bm.get_runtime_int_vars() if bm != null else {}
-		var skill_count := 0
-		for skill in _active_player_state.get_skills():
-			if skill == null or skill.action_type == SkillData.ACTION_TYPE_PASSIVE or skill.action_type == SkillData.ACTION_TYPE_ITEM:
-				continue
-			if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, skill):
-				continue
-			skill_count += 1
-			var btn := Button.new()
-			var effective_hp: int = _active_player_state.get_effective_skill_hp_cost(skill)
-			var effective_mp: int = _active_player_state.get_effective_skill_mp_cost(skill)
-			var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(skill)
-			var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(skill, cur_gold)
-			var rem_cd := _active_player_state.get_skill_remaining_cooldown(skill)
-			var cost_parts: PackedStringArray = PackedStringArray()
-			if effective_hp > 0:
-				cost_parts.push_back("HP:%d" % effective_hp)
-			if effective_mp > 0:
-				cost_parts.push_back("MP:%d" % effective_mp)
-			if effective_tp > 0.0:
-				cost_parts.push_back("TP:%.1f" % effective_tp)
-			if effective_gold > 0:
-				cost_parts.push_back("%dG" % effective_gold)
-			if not skill.var_cost_key.is_empty():
-				var cur_v := int(int_vars.get(skill.var_cost_key, 0))
-				var eff_var: int = _active_player_state.get_effective_skill_var_cost(skill, cur_v)
-				if eff_var > 0:
-					cost_parts.push_back("変数[%s]:%d" % [skill.var_cost_key, eff_var])
-			if not skill.item_costs.is_empty():
-				cost_parts.push_back("ｱｲﾃﾑ:%d種" % skill.item_costs.size())
-			if rem_cd > 0:
-				cost_parts.push_back("CT:%d" % rem_cd)
-			var cost_text := " ".join(cost_parts)
-
-			btn.text = "%s (%s)" % [skill.display_name, cost_text] if not cost_text.is_empty() else skill.display_name
-			btn.tooltip_text = skill.description
-			btn.disabled = not (bm.can_battler_use_skill(_active_player_id, skill) if bm != null else _active_player_state.can_use_skill(skill))
-			btn.pressed.connect(_on_skill_pressed.bind(skill))
-			command_buttons_box.add_child(btn)
-			_apply_command_button_wrapping(btn, max_btn_w)
-
-		if skill_count == 0:
-			var empty_lbl := Label.new()
-			empty_lbl.text = "（使用できるスキルを覚えていません）"
-			empty_lbl.modulate = Color(0.68, 0.72, 0.80)
-			command_buttons_box.add_child(empty_lbl)
+	if _command_menu_mode == "target":
+		if command_scroll != null:
+			command_scroll.visible = false
+		if _skill_item_box != null:
+			_skill_item_box.visible = false
+		_ensure_target_select_ui()
+		_target_select_box.visible = true
+		_populate_target_select_list()
+		if _target_list != null:
+			if not _target_list.focus_first_enabled() and _target_back_btn != null and is_instance_valid(_target_back_btn):
+				_target_back_btn.grab_focus()
+		_reposition_command_panel_near_active_actor()
+		call_deferred("_reposition_command_panel_near_active_actor")
 		return
 
-	if _command_menu_mode == "item":
-		var back_btn := Button.new()
-		back_btn.text = "← 戻る"
-		back_btn.pressed.connect(func() -> void:
-			_command_menu_mode = "main"
-			_rebuild_command_buttons()
-		)
-		command_buttons_box.add_child(back_btn)
+	if _target_select_box != null:
+		_target_select_box.visible = false
 
-		var bm: BattleManager = controller.battle_manager
-		var skill_db: SkillDatabase = bm.skill_database if bm != null else null
-		var cur_gold: int = bm.get_party_gold() if bm != null else 0
-		var int_vars: Dictionary = bm.get_runtime_int_vars() if bm != null else {}
-		var inv: Dictionary = bm.get_party_inventory() if bm != null else {}
-		var enforce_inv: bool = (bm != null and not bm.is_test_battle)
-		var item_count := 0
-
-		if skill_db != null:
-			for item in skill_db.skills:
-				if item == null or item.action_type != SkillData.ACTION_TYPE_ITEM:
-					continue
-				if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, item):
-					continue
-				var owned := int(inv.get(item.skill_id, 0))
-				if enforce_inv and owned <= 0:
-					continue
-				item_count += 1
-				var btn := Button.new()
-				var effective_hp: int = _active_player_state.get_effective_skill_hp_cost(item)
-				var effective_mp: int = _active_player_state.get_effective_skill_mp_cost(item)
-				var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(item)
-				var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(item, cur_gold)
-				var rem_cd := _active_player_state.get_skill_remaining_cooldown(item)
-				var cost_parts: PackedStringArray = PackedStringArray()
-				if enforce_inv:
-					cost_parts.push_back("所持:%d" % owned)
-				else:
-					cost_parts.push_back("テスト")
-				if effective_hp > 0:
-					cost_parts.push_back("HP:%d" % effective_hp)
-				if effective_mp > 0:
-					cost_parts.push_back("MP:%d" % effective_mp)
-				if effective_tp > 0.0:
-					cost_parts.push_back("TP:%.1f" % effective_tp)
-				if effective_gold > 0:
-					cost_parts.push_back("%dG" % effective_gold)
-				if not item.var_cost_key.is_empty():
-					var cur_v := int(int_vars.get(item.var_cost_key, 0))
-					var eff_var: int = _active_player_state.get_effective_skill_var_cost(item, cur_v)
-					if eff_var > 0:
-						cost_parts.push_back("変数[%s]:%d" % [item.var_cost_key, eff_var])
-				if rem_cd > 0:
-					cost_parts.push_back("CT:%d" % rem_cd)
-				var info_text := " ".join(cost_parts)
-				btn.text = "%s (%s)" % [item.display_name, info_text]
-				btn.tooltip_text = item.description
-				btn.disabled = not (bm.can_battler_use_skill(_active_player_id, item) if bm != null else _active_player_state.can_use_skill(item))
-				btn.pressed.connect(_on_skill_pressed.bind(item))
-				command_buttons_box.add_child(btn)
-				_apply_command_button_wrapping(btn, max_btn_w)
-
-		if item_count == 0:
-			var empty_lbl := Label.new()
-			empty_lbl.text = "（使用できるアイテムがありません）"
-			empty_lbl.modulate = Color(0.68, 0.72, 0.80)
-			command_buttons_box.add_child(empty_lbl)
+	if _command_menu_mode == "skill" or _command_menu_mode == "item":
+		if command_scroll != null:
+			command_scroll.visible = false
+		_ensure_skill_item_ui()
+		_skill_item_view.visible = true
+		_skill_item_view.set_icon_set_database(_get_icon_set_database())
+		_skill_item_entries = _collect_skill_entries() if _command_menu_mode == "skill" else _collect_item_entries()
+		_skill_item_view.model.set_current_page(_skill_item_page)
+		_skill_item_view.model.set_cursor_slot(_skill_item_cursor_slot)
+		_skill_item_view.set_entries(_skill_item_entries, false)
+		if not _skill_item_view.focus_first_or_current_slot() and _skill_item_view.back_btn != null and is_instance_valid(_skill_item_view.back_btn):
+			_skill_item_view.back_btn.grab_focus()
+		_sync_skill_item_state_from_view()
+		_reposition_command_panel_near_active_actor()
+		call_deferred("_reposition_command_panel_near_active_actor")
 		return
 
-	# メインコマンド4項目: 攻撃 / 防御 / スキル / アイテム（後日実装予定）
+	if _skill_item_box != null:
+		_skill_item_box.visible = false
+	if command_scroll != null:
+		command_scroll.visible = true
+
+	# メインコマンド（横3列 × 縦2行グリッド）
+	# 上段: 攻撃 / スキル / アイテム
+	# 下段: 防御 / 逃げる / (空き)
+	command_buttons_box.columns = 3
+	var has_alive_enemy := (bm != null and not bm.get_alive_battler_ids(BattleManager.BATTLE_TEAM_ENEMY).is_empty())
+
 	var attack_btn := Button.new()
+	attack_btn.name = "CommandAttackButton"
 	attack_btn.text = "攻撃"
-	attack_btn.disabled = (_selected_enemy_id < 0)
-	attack_btn.pressed.connect(_on_attack_pressed)
-	command_buttons_box.add_child(attack_btn)
-
-	var guard_btn := Button.new()
-	guard_btn.text = "防御"
-	guard_btn.tooltip_text = "防御状態になり、被ダメージを軽減しつつ TP を 15 獲得します。"
-	guard_btn.pressed.connect(_on_guard_pressed)
-	command_buttons_box.add_child(guard_btn)
+	attack_btn.disabled = not has_alive_enemy
+	attack_btn.pressed.connect(func() -> void:
+		_main_command_cursor_idx = 0
+		_on_attack_pressed()
+	)
 
 	var skill_menu_btn := Button.new()
+	skill_menu_btn.name = "CommandSkillButton"
 	skill_menu_btn.text = "スキル"
 	skill_menu_btn.tooltip_text = "覚えているスキルの一覧を開いて選択します。"
 	skill_menu_btn.pressed.connect(func() -> void:
+		_main_command_cursor_idx = 1
 		_command_menu_mode = "skill"
+		_reset_skill_item_navigation()
 		_rebuild_command_buttons()
 	)
-	command_buttons_box.add_child(skill_menu_btn)
 
 	var item_btn := Button.new()
+	item_btn.name = "CommandItemButton"
 	item_btn.text = "アイテム"
 	item_btn.tooltip_text = "所持しているアイテムの一覧を開いて選択します。"
-	item_btn.pressed.connect(_on_item_pressed)
-	command_buttons_box.add_child(item_btn)
+	item_btn.pressed.connect(func() -> void:
+		_main_command_cursor_idx = 2
+		_on_item_pressed()
+	)
+
+	var guard_btn := Button.new()
+	guard_btn.name = "CommandGuardButton"
+	guard_btn.text = "防御"
+	guard_btn.tooltip_text = "防御状態になり、被ダメージを軽減しつつ TP を 15 獲得します。"
+	guard_btn.pressed.connect(func() -> void:
+		_main_command_cursor_idx = 3
+		_on_guard_pressed()
+	)
 
 	var can_esc := controller.battle_manager.can_escape if controller.battle_manager != null else true
 	var escape_btn := Button.new()
+	escape_btn.name = "CommandEscapeButton"
 	escape_btn.text = "逃げる" if can_esc else "逃げる (不可)"
 	escape_btn.disabled = not can_esc
 	escape_btn.tooltip_text = "戦闘から逃走します。" if can_esc else "この戦闘からは逃げられません。"
-	escape_btn.pressed.connect(_on_escape_pressed)
-	command_buttons_box.add_child(escape_btn)
+	escape_btn.pressed.connect(func() -> void:
+		_main_command_cursor_idx = 4
+		_on_escape_pressed()
+	)
+
+	var grid_buttons: Array[Button] = [attack_btn, skill_menu_btn, item_btn, guard_btn, escape_btn]
+	for idx in range(grid_buttons.size()):
+		var b := grid_buttons[idx]
+		b.custom_minimum_size = Vector2(96, 40)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
+		WindowSkinHelper.apply_runtime_button_style(b, false, b.disabled, 10.0, 6.0, 10.0, 6.0)
+		var cell_idx := idx
+		b.focus_entered.connect(func() -> void:
+			_main_command_cursor_idx = cell_idx
+		)
+		command_buttons_box.add_child(b)
+
+	# 6マス目（下段右）の空きマス
+	var empty_slot := Control.new()
+	empty_slot.name = "CommandEmptySlot"
+	empty_slot.custom_minimum_size = Vector2(96, 40)
+	empty_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	empty_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	empty_slot.focus_mode = Control.FOCUS_NONE
+	command_buttons_box.add_child(empty_slot)
+
+	var cells: Array[Button] = [attack_btn, skill_menu_btn, item_btn, guard_btn, escape_btn, null]
+	_bind_main_command_grid_neighbors(cells)
+
+	if command_scroll != null:
+		var grid_min_h := maxf(86.0, command_buttons_box.get_combined_minimum_size().y)
+		command_scroll.custom_minimum_size.y = grid_min_h + 2.0
+		command_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		command_scroll.scroll_vertical = 0
+
+	var initial_focus_btn: Button = null
+	if _main_command_cursor_idx >= 0 and _main_command_cursor_idx < cells.size():
+		var cand := cells[_main_command_cursor_idx]
+		if cand != null and not cand.disabled:
+			initial_focus_btn = cand
+	if initial_focus_btn == null:
+		for b: Button in grid_buttons:
+			if not b.disabled:
+				initial_focus_btn = b
+				break
+	if initial_focus_btn != null:
+		initial_focus_btn.grab_focus()
+	_reposition_command_panel_near_active_actor()
+	call_deferred("_reposition_command_panel_near_active_actor")
+
+
+func _bind_main_command_grid_neighbors(cells: Array[Button]) -> void:
+	for idx in range(cells.size()):
+		var btn := cells[idx]
+		if btn == null or btn.disabled:
+			continue
+		var row := idx / 3
+		var col := idx % 3
+
+		# 左方向（同行内）
+		var left_target := btn
+		for c in range(col - 1, -1, -1):
+			var cand := cells[row * 3 + c]
+			if cand != null and not cand.disabled:
+				left_target = cand
+				break
+		btn.focus_neighbor_left = btn.get_path_to(left_target)
+
+		# 右方向（同行内）
+		var right_target := btn
+		for c in range(col + 1, 3):
+			var cand := cells[row * 3 + c]
+			if cand != null and not cand.disabled:
+				right_target = cand
+				break
+		btn.focus_neighbor_right = btn.get_path_to(right_target)
+
+		# 上方向（上段がある場合、同列優先で無効時のみ上段の最寄り有効セル）
+		var up_target := btn
+		if row > 0:
+			var same_col_up := cells[(row - 1) * 3 + col]
+			if same_col_up != null and not same_col_up.disabled:
+				up_target = same_col_up
+			else:
+				for c in range(3):
+					var cand := cells[(row - 1) * 3 + c]
+					if cand != null and not cand.disabled:
+						up_target = cand
+						break
+		btn.focus_neighbor_top = btn.get_path_to(up_target)
+
+		# 下方向（下段がある場合、同列に有効ボタンがあるときのみ移動）
+		var down_target := btn
+		if row == 0:
+			var same_col_dn := cells[3 + col]
+			if same_col_dn != null and not same_col_dn.disabled:
+				down_target = same_col_dn
+		btn.focus_neighbor_bottom = btn.get_path_to(down_target)
 
 
 func _on_escape_pressed() -> void:
@@ -800,8 +2014,6 @@ func _on_escape_pressed() -> void:
 		return
 	var actor_id := _active_player_id
 	if controller.submit_player_escape(actor_id):
-		# attempt_escape() は同期的に battle_ended(BATTLE_STATE_ESCAPED) を発火するため、
-		# 戦闘終了済みであれば _on_battle_finished() で構築した「続ける」ボタン等を上書きしない。
 		var bm: BattleManager = controller.battle_manager
 		var st := bm.get_current_state() if bm != null else BattleManager.BATTLE_STATE_ESCAPED
 		if st != BattleManager.BATTLE_STATE_ESCAPED and st != BattleManager.BATTLE_STATE_VICTORY and st != BattleManager.BATTLE_STATE_DEFEAT:
@@ -810,14 +2022,21 @@ func _on_escape_pressed() -> void:
 
 func _on_item_pressed() -> void:
 	_command_menu_mode = "item"
+	_reset_skill_item_navigation()
 	_rebuild_command_buttons()
 
 
 func _on_attack_pressed() -> void:
-	if _active_player_id < 0 or _selected_enemy_id < 0:
+	if _active_player_id < 0:
 		return
-	if controller.submit_player_attack(_active_player_id, _selected_enemy_id):
-		_on_command_submitted()
+	var bm: BattleManager = controller.battle_manager
+	if bm == null or bm.get_alive_battler_ids(BattleManager.BATTLE_TEAM_ENEMY).is_empty():
+		return
+	_pending_action_kind = "attack"
+	_pending_skill = null
+	_target_return_mode = "main"
+	_command_menu_mode = "target"
+	_rebuild_command_buttons()
 
 
 func _on_guard_pressed() -> void:
@@ -830,21 +2049,33 @@ func _on_guard_pressed() -> void:
 func _on_skill_pressed(skill: SkillData) -> void:
 	if _active_player_id < 0 or skill == null:
 		return
+	_pending_action_kind = "skill"
+	_pending_skill = skill
+	_target_return_mode = _command_menu_mode if (_command_menu_mode == "skill" or _command_menu_mode == "item") else "main"
+	_command_menu_mode = "target"
+	_rebuild_command_buttons()
 
-	var targets := PackedInt32Array()
-	match skill.target_scope:
-		SkillData.TARGET_SCOPE_SINGLE_ENEMY, SkillData.TARGET_SCOPE_SELF_AND_SINGLE_ENEMY:
-			if _selected_enemy_id >= 0:
-				targets.push_back(_selected_enemy_id)
-		SkillData.TARGET_SCOPE_SINGLE_ALLY, SkillData.TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF:
-			if _selected_ally_id >= 0:
-				targets.push_back(_selected_ally_id)
-		SkillData.TARGET_SCOPE_SELF:
-			targets.push_back(_active_player_id)
-		# その他（全体・ランダム・自分以外全体等）は空配列を渡すと BattleManager が自動解決
 
-	if controller.submit_player_skill(_active_player_id, skill, targets):
-		_on_command_submitted()
+func _cancel_target_selection() -> void:
+	var ret_mode := _target_return_mode if not _target_return_mode.is_empty() else "main"
+	_pending_action_kind = ""
+	_pending_skill = null
+	_command_menu_mode = ret_mode
+	_rebuild_command_buttons()
+
+
+func _execute_pending_action_with_target_meta(meta: Variant) -> void:
+	if _active_player_id < 0 or typeof(meta) != TYPE_DICTIONARY:
+		return
+	var dict := meta as Dictionary
+	var targets: PackedInt32Array = dict.get("targets", PackedInt32Array())
+	if _pending_action_kind == "attack":
+		var tid := int(targets[0]) if not targets.is_empty() else _selected_enemy_id
+		if tid >= 0 and controller.submit_player_attack(_active_player_id, tid):
+			_on_command_submitted()
+	elif _pending_action_kind == "skill" and _pending_skill != null:
+		if controller.submit_player_skill(_active_player_id, _pending_skill, targets):
+			_on_command_submitted()
 
 
 func _on_command_submitted() -> void:
@@ -856,7 +2087,13 @@ func _on_command_submitted() -> void:
 	_active_player_id = -1
 	_active_player_state = null
 	_command_menu_mode = "main"
+	_pending_action_kind = ""
+	_pending_skill = null
+	_target_return_mode = "main"
+	_reset_skill_item_navigation()
 	_clear_command_buttons()
+	if command_panel != null:
+		command_panel.visible = false
 	actor_prompt_label.text = "行動実行中..."
 
 
@@ -1240,8 +2477,14 @@ func _launch_configured_test_battle() -> void:
 	_active_player_state = null
 	_selected_enemy_id = -1
 	_selected_ally_id = -1
+	_hovered_battler_id = -1
 	_command_menu_mode = "main"
+	_battler_status_loop_indices.clear()
+	_status_rotate_timer = 0.0
+	_status_rotate_step = 0
 	_clear_command_buttons()
+	if command_panel != null:
+		command_panel.visible = false
 	actor_prompt_label.text = "待機中..."
 	battle_log.clear()
 
@@ -1279,6 +2522,7 @@ func _launch_configured_test_battle() -> void:
 	var esc_rate := 1.0
 	var esc_lv_affected := false
 	var tid := str(_saved_test_config.get("troop_id", ""))
+	_current_troop_id = tid if tid != "__fallback__" else ""
 	if not tid.is_empty() and tid != "__fallback__" and bm.enemy_troop_database != null:
 		var tr: EnemyTroopData = bm.enemy_troop_database.get_troop_by_id(tid)
 		if tr != null:
@@ -1300,12 +2544,12 @@ func _ensure_bottom_area_resize_hook() -> void:
 		bottom_area.resized.connect(_refresh_command_buttons_wrapping)
 
 
-## 下部コマンドパネルの均等幅からボタン1個あたりの最大横幅を算出
+## ポップアップコマンドパネルの幅からボタン1個あたりの最大横幅を算出
 func _get_command_button_max_width() -> float:
 	var vp_w := get_viewport_rect().size.x
-	var area_w := bottom_area.size.x if (bottom_area != null and bottom_area.size.x > 0.0) else (maxf(320.0, vp_w - 32.0) if vp_w > 0.0 else 1248.0)
-	var sep := float(bottom_area.get_theme_constant("separation")) if bottom_area != null else 12.0
-	var target_panel_w := (area_w - sep) * 0.5
+	var panel_w := minf(COMMAND_POPUP_WIDTH, vp_w - 24.0) if vp_w > 0.0 else COMMAND_POPUP_WIDTH
+	if command_panel != null and command_panel.size.x > 40.0:
+		panel_w = command_panel.size.x
 	var chrome_w := 0.0
 	if command_panel != null:
 		var sb: StyleBox = command_panel.get_theme_stylebox("panel")
@@ -1316,7 +2560,7 @@ func _get_command_button_max_width() -> float:
 		var vscroll: VScrollBar = command_scroll.get_v_scroll_bar()
 		if vscroll != null:
 			vbar_w = maxf(vbar_w, vscroll.get_combined_minimum_size().x + 4.0)
-	return maxf(120.0, target_panel_w - chrome_w - vbar_w)
+	return maxf(120.0, panel_w - chrome_w - vbar_w)
 
 
 ## コマンドボタンの自然幅が上限を超える場合のみ自動改行と横幅制限を適用
@@ -1331,13 +2575,381 @@ func _apply_command_button_wrapping(btn: Button, max_w: float) -> void:
 		btn.custom_minimum_size.x = max_w
 	else:
 		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
-		btn.custom_minimum_size.x = 0.0
+		btn.custom_minimum_size.x = 96.0 if (command_buttons_box != null and command_buttons_box.columns > 1) else 0.0
 
 
 func _refresh_command_buttons_wrapping() -> void:
 	if command_buttons_box == null:
 		return
 	var max_w := _get_command_button_max_width()
+	var cols := maxi(1, command_buttons_box.columns)
+	var col_max_w := maxf(80.0, max_w / float(cols) - 6.0) if cols > 1 else max_w
 	for ch in command_buttons_box.get_children():
 		if ch is Button:
-			_apply_command_button_wrapping(ch as Button, max_w)
+			_apply_command_button_wrapping(ch as Button, col_max_w)
+
+
+# ============================================================================
+# スキル・アイテム選択（共通コンポーネント PagedSkillItemListView による 2×5 グリッド）
+# ============================================================================
+
+func _reset_skill_item_navigation() -> void:
+	_skill_item_page = 0
+	_skill_item_cursor_slot = -1
+	if _skill_item_view != null:
+		_skill_item_view.reset_navigation()
+
+
+func _sync_skill_item_state_from_view() -> void:
+	if _skill_item_view == null:
+		return
+	_skill_item_page = _skill_item_view.get_current_page()
+	_skill_item_cursor_slot = _skill_item_view.get_cursor_slot()
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or command_panel == null or not command_panel.visible:
+		return
+	if _active_player_id < 0:
+		return
+	if _test_setup_overlay != null and _test_setup_overlay.visible:
+		return
+
+	if _command_menu_mode == "target":
+		if event.is_action_pressed("ui_cancel", false):
+			_cancel_target_selection()
+			get_viewport().set_input_as_handled()
+			return
+		if _target_list != null and _target_list.handle_vertical_navigation(event, _target_back_btn):
+			get_viewport().set_input_as_handled()
+		return
+
+	if _command_menu_mode != "skill" and _command_menu_mode != "item":
+		return
+
+	if event.is_action_pressed("ui_cancel", false):
+		_command_menu_mode = "main"
+		_reset_skill_item_navigation()
+		_rebuild_command_buttons()
+		get_viewport().set_input_as_handled()
+		return
+
+	if _skill_item_view != null and _skill_item_view.handle_grid_navigation_input(event, true):
+		_sync_skill_item_state_from_view()
+		get_viewport().set_input_as_handled()
+
+
+func _ensure_target_select_ui() -> void:
+	if _target_select_box != null:
+		return
+
+	_target_select_box = VBoxContainer.new()
+	_target_select_box.name = "TargetSelectBox"
+	_target_select_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_target_select_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_target_select_box.add_theme_constant_override("separation", 6)
+	_target_select_box.visible = false
+	command_vbox.add_child(_target_select_box)
+
+	var hint_lbl := Label.new()
+	hint_lbl.text = "対象を選択（1回目で選択 / 同じ対象を2回目で決定）"
+	hint_lbl.add_theme_font_size_override("font_size", 12)
+	hint_lbl.add_theme_color_override("font_color", Color(0.75, 0.90, 1.0))
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_target_select_box.add_child(hint_lbl)
+
+	var target_list_host := Control.new()
+	target_list_host.name = "TargetListHost"
+	target_list_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	target_list_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	target_list_host.custom_minimum_size = Vector2(0, 110)
+	_target_select_box.add_child(target_list_host)
+
+	_target_list_scroll = ScrollContainer.new()
+	_target_list_scroll.name = "TargetListScroll"
+	_target_list_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_target_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	target_list_host.add_child(_target_list_scroll)
+	WindowSkinHelper.attach_scroll_arrows(_target_list_scroll, target_list_host)
+
+	_target_list = _TwoStepButtonList.new()
+	_target_list.name = "TargetButtonList"
+	_target_list.selection_changed.connect(func(_idx: int, meta: Variant) -> void:
+		if typeof(meta) != TYPE_DICTIONARY:
+			return
+		var dict := meta as Dictionary
+		var bid := int(dict.get("battler_id", -1))
+		var team := int(dict.get("team", -1))
+		if bid >= 0:
+			if team == BattleManager.BATTLE_TEAM_ENEMY:
+				_selected_enemy_id = bid
+			elif team == BattleManager.BATTLE_TEAM_PLAYER:
+				_selected_ally_id = bid
+			_refresh_highlight_states()
+			_refresh_target_detail_label()
+	)
+	_target_list.item_activated.connect(func(_idx: int, meta: Variant) -> void:
+		_execute_pending_action_with_target_meta(meta)
+	)
+	_target_list_scroll.add_child(_target_list)
+
+	_target_back_btn = Button.new()
+	_target_back_btn.name = "TargetBackButton"
+	_target_back_btn.text = "← 戻る"
+	_target_back_btn.custom_minimum_size = Vector2(0, 32)
+	WindowSkinHelper.apply_runtime_button_style(_target_back_btn, false, false, 8.0, 4.0, 8.0, 4.0)
+	_target_back_btn.pressed.connect(_cancel_target_selection)
+	_target_select_box.add_child(_target_back_btn)
+
+
+func _populate_target_select_list() -> void:
+	if _target_list == null:
+		return
+	_target_list.clear_items()
+	var bm: BattleManager = controller.battle_manager
+	if bm == null:
+		return
+
+	if _pending_action_kind == "attack":
+		var alive_enemies := bm.get_alive_battler_ids(BattleManager.BATTLE_TEAM_ENEMY)
+		for eid: int in alive_enemies:
+			var st := bm.get_battler_state(eid)
+			if st == null:
+				continue
+			var dname := _get_battler_display_with_suffix(st)
+			var shield := _get_battler_shield_value(st)
+			var label := "%s  (HP: %d/%d 盾:%d)" % [dname, st.get_current_hp(), st.get_max_hp(), shield] if shield > 0 else "%s  (HP: %d/%d)" % [dname, st.get_current_hp(), st.get_max_hp()]
+			_target_list.add_option(label, {
+				"battler_id": eid,
+				"team": BattleManager.BATTLE_TEAM_ENEMY,
+				"targets": PackedInt32Array([eid]),
+			}, false, 36)
+		return
+
+	if _pending_action_kind != "skill" or _pending_skill == null:
+		return
+
+	var scope := _pending_skill.target_scope
+	var alive_enemies := bm.get_alive_battler_ids(BattleManager.BATTLE_TEAM_ENEMY)
+	match scope:
+		SkillData.TARGET_SCOPE_SINGLE_ENEMY, SkillData.TARGET_SCOPE_SELF_AND_SINGLE_ENEMY:
+			for eid: int in alive_enemies:
+				var st := bm.get_battler_state(eid)
+				if st == null:
+					continue
+				var dname := _get_battler_display_with_suffix(st)
+				var shield := _get_battler_shield_value(st)
+				var label := "%s  (HP: %d/%d 盾:%d)" % [dname, st.get_current_hp(), st.get_max_hp(), shield] if shield > 0 else "%s  (HP: %d/%d)" % [dname, st.get_current_hp(), st.get_max_hp()]
+				_target_list.add_option(label, {
+					"battler_id": eid,
+					"team": BattleManager.BATTLE_TEAM_ENEMY,
+					"targets": PackedInt32Array([eid]),
+				}, false, 36)
+		SkillData.TARGET_SCOPE_ALL_ENEMIES, SkillData.TARGET_SCOPE_SELF_AND_ALL_ENEMIES:
+			_target_list.add_option("敵全体 (%d体)" % alive_enemies.size(), {
+				"battler_id": -1,
+				"team": BattleManager.BATTLE_TEAM_ENEMY,
+				"targets": PackedInt32Array(),
+			}, alive_enemies.is_empty(), 38)
+		SkillData.TARGET_SCOPE_RANDOM_ENEMY:
+			_target_list.add_option("敵全体からランダム (%d体)" % alive_enemies.size(), {
+				"battler_id": -1,
+				"team": BattleManager.BATTLE_TEAM_ENEMY,
+				"targets": PackedInt32Array(),
+			}, alive_enemies.is_empty(), 38)
+		SkillData.TARGET_SCOPE_SINGLE_ALLY, SkillData.TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF:
+			for st: BattlerState in bm.get_all_battler_states():
+				if st == null or st.get_team() != BattleManager.BATTLE_TEAM_PLAYER or st.is_escaped():
+					continue
+				var aid: int = st.get_instance_id()
+				if scope == SkillData.TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF and aid == _active_player_id:
+					continue
+				if not st.is_alive() and not _pending_skill.revive_target:
+					continue
+				var state_tag := " [戦闘不能]" if not st.is_alive() else ""
+				var label := "%s%s  (HP: %d/%d / MP: %d/%d)" % [
+					st.get_display_name(),
+					state_tag,
+					st.get_current_hp(),
+					st.get_max_hp(),
+					st.get_current_mp(),
+					st.get_max_mp(),
+				]
+				_target_list.add_option(label, {
+					"battler_id": aid,
+					"team": BattleManager.BATTLE_TEAM_PLAYER,
+					"targets": PackedInt32Array([aid]),
+				}, false, 36)
+		SkillData.TARGET_SCOPE_ALL_ALLIES, SkillData.TARGET_SCOPE_ALL_ALLIES_EXCEPT_SELF:
+			var all_label := "自分以外の味方全体" if scope == SkillData.TARGET_SCOPE_ALL_ALLIES_EXCEPT_SELF else "味方全体"
+			_target_list.add_option(all_label, {
+				"battler_id": -1,
+				"team": BattleManager.BATTLE_TEAM_PLAYER,
+				"targets": PackedInt32Array(),
+			}, false, 38)
+		SkillData.TARGET_SCOPE_RANDOM_ALLY:
+			_target_list.add_option("味方からランダム", {
+				"battler_id": -1,
+				"team": BattleManager.BATTLE_TEAM_PLAYER,
+				"targets": PackedInt32Array(),
+			}, false, 38)
+		SkillData.TARGET_SCOPE_SELF:
+			var self_name := _active_player_state.get_display_name() if _active_player_state != null else "自分"
+			_target_list.add_option("%s（自分）" % self_name, {
+				"battler_id": _active_player_id,
+				"team": BattleManager.BATTLE_TEAM_PLAYER,
+				"targets": PackedInt32Array([_active_player_id]),
+			}, false, 38)
+
+
+func _ensure_skill_item_ui() -> void:
+	if _skill_item_view != null:
+		return
+
+	_skill_item_view = _PagedSkillItemListView.new()
+	_skill_item_view.name = "SkillItemPanelBox"
+	_skill_item_view.visible = false
+	_skill_item_view.configure_layout(SKILL_ITEM_GRID_COLS, SKILL_ITEM_GRID_ROWS, true)
+	_skill_item_view.set_icon_set_database(_get_icon_set_database())
+	_skill_item_view.cursor_changed.connect(func(_slot_idx: int, _global_idx: int, _entry: Dictionary) -> void:
+		_sync_skill_item_state_from_view()
+	)
+	_skill_item_view.page_changed.connect(func(_page: int, _total_pages: int) -> void:
+		_sync_skill_item_state_from_view()
+	)
+	_skill_item_view.entry_activated.connect(func(_global_idx: int, entry: Dictionary) -> void:
+		var skill := entry.get("skill", null) as SkillData
+		if skill != null:
+			_on_skill_pressed(skill)
+	)
+	_skill_item_view.back_requested.connect(func() -> void:
+		_command_menu_mode = "main"
+		_reset_skill_item_navigation()
+		_rebuild_command_buttons()
+	)
+	command_vbox.add_child(_skill_item_view)
+
+	# 既存テスト・内部参照用のプロパティエイリアスを同期
+	_skill_item_box = _skill_item_view
+	_skill_item_grid = _skill_item_view.grid
+	_skill_item_slot_buttons = _skill_item_view.slot_buttons
+	_skill_item_prev_btn = _skill_item_view.prev_btn
+	_skill_item_next_btn = _skill_item_view.next_btn
+	_skill_item_page_label = _skill_item_view.page_label
+	_skill_item_back_btn = _skill_item_view.back_btn
+	_skill_item_desc_panel = _skill_item_view.desc_panel
+	_skill_item_desc_label = _skill_item_view.desc_label
+
+
+func _collect_skill_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if _active_player_state == null:
+		return entries
+	var bm: BattleManager = controller.battle_manager
+	var icon_set_db: IconSetDatabase = _get_icon_set_database()
+	var cur_gold: int = bm.get_party_gold() if bm != null else 0
+	var int_vars: Dictionary = bm.get_runtime_int_vars() if bm != null else {}
+
+	for skill in _active_player_state.get_skills():
+		if skill == null or skill.action_type == SkillData.ACTION_TYPE_PASSIVE or skill.action_type == SkillData.ACTION_TYPE_ITEM:
+			continue
+		if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, skill):
+			continue
+		var effective_hp: int = _active_player_state.get_effective_skill_hp_cost(skill)
+		var effective_mp: int = _active_player_state.get_effective_skill_mp_cost(skill)
+		var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(skill)
+		var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(skill, cur_gold)
+		var rem_cd := _active_player_state.get_skill_remaining_cooldown(skill)
+		var cost_parts: PackedStringArray = PackedStringArray()
+		if effective_hp > 0:
+			cost_parts.push_back("HP:%d" % effective_hp)
+		if effective_mp > 0:
+			cost_parts.push_back("MP:%d" % effective_mp)
+		if effective_tp > 0.0:
+			cost_parts.push_back("TP:%.1f" % effective_tp)
+		if effective_gold > 0:
+			cost_parts.push_back("%dG" % effective_gold)
+		if not skill.var_cost_key.is_empty():
+			var cur_v := int(int_vars.get(skill.var_cost_key, 0))
+			var eff_var: int = _active_player_state.get_effective_skill_var_cost(skill, cur_v)
+			if eff_var > 0:
+				cost_parts.push_back("変数[%s]:%d" % [skill.var_cost_key, eff_var])
+		if not skill.item_costs.is_empty():
+			cost_parts.push_back("ｱｲﾃﾑ:%d種" % skill.item_costs.size())
+		if rem_cd > 0:
+			cost_parts.push_back("CT:%d" % rem_cd)
+		var cost_text := " ".join(cost_parts)
+		var label_text := "%s (%s)" % [skill.display_name, cost_text] if not cost_text.is_empty() else skill.display_name
+		var can_use: bool = bm.can_battler_use_skill(_active_player_id, skill) if bm != null else _active_player_state.can_use_skill(skill)
+		entries.append({
+			"skill": skill,
+			"label_text": label_text,
+			"description": skill.description,
+			"icon": _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, skill),
+			"can_use": can_use,
+		})
+	return entries
+
+
+func _collect_item_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	if _active_player_state == null:
+		return entries
+	var bm: BattleManager = controller.battle_manager
+	var skill_db: SkillDatabase = bm.skill_database if bm != null else null
+	if skill_db == null:
+		return entries
+	var icon_set_db: IconSetDatabase = _get_icon_set_database()
+	var cur_gold: int = bm.get_party_gold() if bm != null else 0
+	var int_vars: Dictionary = bm.get_runtime_int_vars() if bm != null else {}
+	var inv: Dictionary = bm.get_party_inventory() if bm != null else {}
+	var enforce_inv: bool = (bm != null and not bm.is_test_battle)
+
+	for item in skill_db.skills:
+		if item == null or item.action_type != SkillData.ACTION_TYPE_ITEM:
+			continue
+		if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, item):
+			continue
+		var owned := int(inv.get(item.skill_id, 0))
+		if enforce_inv and owned <= 0:
+			continue
+		var effective_hp: int = _active_player_state.get_effective_skill_hp_cost(item)
+		var effective_mp: int = _active_player_state.get_effective_skill_mp_cost(item)
+		var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(item)
+		var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(item, cur_gold)
+		var rem_cd := _active_player_state.get_skill_remaining_cooldown(item)
+		var cost_parts: PackedStringArray = PackedStringArray()
+		if enforce_inv:
+			cost_parts.push_back("所持:%d" % owned)
+		else:
+			cost_parts.push_back("テスト")
+		if effective_hp > 0:
+			cost_parts.push_back("HP:%d" % effective_hp)
+		if effective_mp > 0:
+			cost_parts.push_back("MP:%d" % effective_mp)
+		if effective_tp > 0.0:
+			cost_parts.push_back("TP:%.1f" % effective_tp)
+		if effective_gold > 0:
+			cost_parts.push_back("%dG" % effective_gold)
+		if not item.var_cost_key.is_empty():
+			var cur_v := int(int_vars.get(item.var_cost_key, 0))
+			var eff_var: int = _active_player_state.get_effective_skill_var_cost(item, cur_v)
+			if eff_var > 0:
+				cost_parts.push_back("変数[%s]:%d" % [item.var_cost_key, eff_var])
+		if rem_cd > 0:
+			cost_parts.push_back("CT:%d" % rem_cd)
+		var info_text := " ".join(cost_parts)
+		var label_text := "%s (%s)" % [item.display_name, info_text]
+		var can_use: bool = bm.can_battler_use_skill(_active_player_id, item) if bm != null else _active_player_state.can_use_skill(item)
+		entries.append({
+			"skill": item,
+			"label_text": label_text,
+			"description": item.description,
+			"icon": _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, item),
+			"can_use": can_use,
+		})
+	return entries
+
+
+# エントリ収集（_collect_skill_entries / _collect_item_entries）はそのまま維持し、
+# 下部のページング描画メソッドを共通コンポーネント委譲へ置き換える

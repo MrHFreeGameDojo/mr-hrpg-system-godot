@@ -166,6 +166,7 @@ var _bgm_db: AudioDatabase = null
 var _bgs_db: AudioDatabase = null
 var _me_db: AudioDatabase = null
 var _se_db: AudioDatabase = null
+var _icon_set_db: IconSetDatabase = null
 var _system_db: GameSystemDatabase = null
 var _tileset_db: TilesetDatabase = null
 
@@ -247,11 +248,23 @@ var _audio_picker_filtered_paths: PackedStringArray = PackedStringArray()
 var _audio_picker_category: String = "bgm"
 var _audio_picker_on_picked: Callable = Callable()
 
+var _icon_set_list: ItemList
+var _icon_set_detail_box: VBoxContainer
+var _selected_icon_set_idx: int = -1
+const _IconGraphicHelper := preload("res://core/scripts/common/icon_graphic_helper.gd")
+const _WindowSkinHelper := preload("res://core/scripts/common/window_skin_helper.gd")
+const _IconSheetPreview := preload("res://editor/scripts/icon_sheet_preview.gd")
+const _IconPatternPickerDialog := preload("res://editor/scripts/icon_pattern_picker_dialog.gd")
+var _icon_pattern_picker_dialog: _IconPatternPickerDialog = null
+
 var _system_detail_box: VBoxContainer
 var _startup_event_editor: MapEventCommandEditor = null
 var _startup_editing_cmds: Array = []
 var _system_pos_picker: MapPositionPickerDialog = null
 var _charachip_picker_dialog: CharachipPickerDialog = null
+const _EnemyGraphicHelper := preload("res://core/scripts/common/enemy_graphic_helper.gd")
+const _EnemyGraphicPickerDialog := preload("res://editor/scripts/enemy_graphic_picker_dialog.gd")
+var _enemy_graphic_picker_dialog: _EnemyGraphicPickerDialog = null
 var _tileset_editor_panel: TilesetDatabaseEditorPanel = null
 var _battler_reward_preview_label: Label = null
 var _battler_action_preview_label: Label = null
@@ -371,6 +384,9 @@ func _load_databases() -> void:
 	_bgs_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGS)
 	_me_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_ME)
 	_se_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_SE)
+	_icon_set_db = DatabaseStorage.load_database(DatabaseStorage.ICON_SET_DB_FILE) as IconSetDatabase
+	if _icon_set_db == null:
+		_icon_set_db = IconSetDatabase.new()
 
 	_system_db = DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
 	if _system_db == null:
@@ -412,6 +428,7 @@ func _save_all_databases() -> bool:
 		{ "res": _bgs_db, "file": DatabaseStorage.BGS_DB_FILE, "name": "BGS DB" },
 		{ "res": _me_db, "file": DatabaseStorage.ME_DB_FILE, "name": "ME DB" },
 		{ "res": _se_db, "file": DatabaseStorage.SE_DB_FILE, "name": "SE DB" },
+		{ "res": _icon_set_db, "file": DatabaseStorage.ICON_SET_DB_FILE, "name": "アイコン設定DB" },
 		{ "res": _tileset_db, "file": DatabaseStorage.TILESET_DB_FILE, "name": "タイルセットDB" },
 	]
 
@@ -429,6 +446,8 @@ func _save_all_databases() -> bool:
 
 	if errors.is_empty():
 		AudioManager.invalidate_database_caches()
+		_IconGraphicHelper.clear_cache()
+		_WindowSkinHelper.clear_cache()
 		if _system_db != null and not _system_db.game_name.strip_edges().is_empty():
 			DatabaseStorage.rename_game_profile(DatabaseStorage.get_active_game_id(), _system_db.game_name, false)
 			_refresh_profile_selector()
@@ -974,6 +993,7 @@ func _collect_in_memory_db_map() -> Dictionary:
 		DatabaseStorage.BGS_DB_FILE: _bgs_db,
 		DatabaseStorage.ME_DB_FILE: _me_db,
 		DatabaseStorage.SE_DB_FILE: _se_db,
+		DatabaseStorage.ICON_SET_DB_FILE: _icon_set_db,
 		DatabaseStorage.TILESET_DB_FILE: _tileset_db,
 	}
 
@@ -1131,6 +1151,9 @@ func _on_main_tab_changed(tab_idx: int) -> void:
 		19:
 			_refresh_audio_list(DatabaseStorage.AUDIO_CATEGORY_SE)
 			_rebuild_audio_detail(DatabaseStorage.AUDIO_CATEGORY_SE)
+		20:
+			_refresh_icon_set_list()
+			_rebuild_icon_set_detail()
 
 
 # ============================================================================
@@ -1156,6 +1179,7 @@ func _build_all_tabs() -> void:
 	_build_staff_roll_tab()
 	_build_audio_tabs()
 	_setup_audio_picker_dialog()
+	_build_icon_set_tab()
 
 
 func _create_split_tab(tab_title: String, on_add: Callable, on_dup: Callable, on_del: Callable) -> Dictionary:
@@ -2137,6 +2161,7 @@ func _refresh_all_lists() -> void:
 	_refresh_float_var_name_list()
 	_refresh_string_var_name_list()
 	_refresh_staff_roll_list()
+	_refresh_icon_set_list()
 	_rebuild_battler_detail()
 	_rebuild_troop_detail()
 	_rebuild_skill_detail()
@@ -2154,6 +2179,7 @@ func _refresh_all_lists() -> void:
 	if _tileset_editor_panel != null:
 		_tileset_editor_panel.set_database(_tileset_db)
 	_rebuild_staff_roll_detail()
+	_rebuild_icon_set_detail()
 	for cat: String in [
 		DatabaseStorage.AUDIO_CATEGORY_BGM,
 		DatabaseStorage.AUDIO_CATEGORY_BGS,
@@ -2259,6 +2285,8 @@ func _rebuild_battler_detail() -> void:
 	_add_bool_field(id_grid, "メタルボディ（被ダメを1+追加ダメージへ軽減・会心無効）", b, "is_metal_body")
 	if b.is_ally:
 		_build_walk_graphic_field(id_grid, b)
+	else:
+		_build_enemy_graphic_section(_battler_basic_box, b)
 
 	var start_st_grid := _create_section_grid(_battler_basic_box, "戦闘開始時状態付与（複数選択可・永続／通常解除や自動解除フラグで解除可）", 3)
 	_add_string_array_checkboxes(start_st_grid, b, "battle_start_status_ids", _get_status_entries())
@@ -2794,6 +2822,7 @@ func _rebuild_skill_detail() -> void:
 		_add_int_field(id_grid, "ショップ標準価格 (G)", s, "price", 0, 999999999)
 		_add_int_field(id_grid, "最大所持数（0以下=システムDB参照）", s, "max_possession_count", 0, 999999)
 	_add_bool_field(id_grid, "自分への状態付与の耐性無視（自身付与時は耐性・弱点倍率を1.0固定）", s, "ignore_self_status_resistance")
+	_add_icon_reference_section(_skill_detail_box, s)
 
 	var beh_grid := _create_section_grid(_skill_detail_box, "行動種別" if is_passive else "種別・ダメージタイプ・対象・行動優先度", 2)
 	_add_enum_field(beh_grid, "行動種別", s, "action_type", ACTION_TYPE_OPTIONS, func() -> void:
@@ -3178,6 +3207,7 @@ func _rebuild_equipment_detail() -> void:
 	_add_int_field(grid, "必要EP（不足時は装備不可）", eq, "required_ep", 0, 9999, _refresh_equipment_list)
 	_add_int_field(grid, "ショップ標準価格 (G)", eq, "price", 0, 999999999, _refresh_equipment_list)
 	_add_int_field(grid, "最大所持数（0以下=システムDB参照）", eq, "max_possession_count", 0, 999999, _refresh_equipment_list)
+	_add_icon_reference_section(_equipment_basic_box, eq)
 
 	var cond_grid := _create_section_grid(_equipment_basic_box, "装備条件（汎用条件DBから選択・非合致時は装備不可）", 1)
 	_add_string_option_field_stacked(cond_grid, "装備条件（空欄=条件なし）", eq, "equip_condition_id", _get_condition_entries(), "なし（条件なし）")
@@ -3361,6 +3391,7 @@ func _rebuild_status_detail() -> void:
 	_add_int_field(grid, "最低持続ターン", st, "min_duration", 1, 99)
 	_add_int_field(grid, "最大持続ターン", st, "max_duration", 1, 99)
 	_add_bool_field(grid, "永久持続（付与側で1以上指定時は有限持続）", st, "is_permanent")
+	_add_icon_reference_section(_status_basic_box, st)
 
 	var msg_grid := _create_section_grid(_status_basic_box, "文章設定（%1=対象名, %2=状態名）", 2)
 	_add_text_field_stacked(msg_grid, "発生時文章（味方）", st, "apply_message_ally", Callable(), "例: %1は%2になった！")
@@ -3711,6 +3742,7 @@ func _rebuild_element_detail() -> void:
 			_add_text_field(grid, "表示名", elem, "display_name", _refresh_element_list)
 			_add_enum_field(grid, "属性タイプ", elem, "element_type", ELEMENT_TYPE_OPTIONS)
 			_add_bool_field(grid, "非表示フラグ（属性一覧・耐性表示から隠す）", elem, "is_hidden")
+			_add_icon_reference_section(_element_detail_box, elem)
 
 	if _element_db != null:
 		var lim_grid := _create_section_grid(_element_detail_box, "属性耐性の上限・下限設定（全属性共通 / 0.5=半減, 1.0=無効, -0.5=弱点, 1.5=吸収）", 2)
@@ -4402,6 +4434,9 @@ func _rebuild_system_detail() -> void:
 
 	var info_grid := _create_section_grid(_system_detail_box, "ゲーム基本設定 (resources/defaultgame/data/database/game_system_database.tres)", 1)
 	_add_text_field(info_grid, "ゲーム名", _system_db, "game_name", Callable(), "例: オリジナルRPG")
+	var staff_roll_opts := _collect_staff_roll_options_for_system()
+	_add_string_option_field(info_grid, "クレジット用スタッフロール", _system_db, "credits_staff_roll_id", staff_roll_opts, "(なし)")
+	_build_system_window_skin_section()
 
 	var grid := _create_section_grid(_system_detail_box, "戦闘システム設定 (resources/defaultgame/data/database/game_system_database.tres)", 2)
 	_add_enum_field(grid, "戦闘進行方式（ターン制 / ATB制）", _system_db, "battle_mode", BATTLE_MODE_OPTIONS)
@@ -4508,6 +4543,90 @@ func _rebuild_system_detail() -> void:
 	_system_detail_box.add_child(note)
 
 	_is_rebuilding = false
+
+
+func _build_system_window_skin_section() -> void:
+	if _system_detail_box == null or _system_db == null:
+		return
+	var win_grid := _create_section_grid(_system_detail_box, "ウィンドウ画像設定（graphics/window 優先 / rtp/standard/graphics/window）", 1)
+
+	var opt := OptionButton.new()
+	opt.name = "SystemWindowSkinOption"
+	_configure_wrapping_option_button(opt, true)
+	opt.add_item("（既定: Window.png）", 0)
+	opt.set_item_metadata(0, "")
+
+	var skin_paths := _WindowSkinHelper.list_window_skin_paths()
+	var current_path := _system_db.window_skin_path.strip_edges()
+	if not current_path.is_empty() and not skin_paths.has(current_path):
+		skin_paths.push_back(current_path)
+
+	var sel_idx := 0
+	for i in range(skin_paths.size()):
+		var p := skin_paths[i]
+		opt.add_item(_WindowSkinHelper.format_window_skin_display_name(p), i + 1)
+		opt.set_item_metadata(i + 1, p)
+		if p == current_path:
+			sel_idx = i + 1
+	opt.select(sel_idx)
+	win_grid.add_child(opt)
+
+	var path_edit := LineEdit.new()
+	path_edit.name = "SystemWindowSkinPathEdit"
+	path_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	path_edit.placeholder_text = "res://resources/rtp/standard/graphics/window/Window.png またはファイル名"
+	path_edit.text = current_path
+	win_grid.add_child(path_edit)
+
+	var prev_row := HBoxContainer.new()
+	prev_row.add_theme_constant_override("separation", 12)
+	win_grid.add_child(prev_row)
+
+	var prev_rect := TextureRect.new()
+	prev_rect.custom_minimum_size = Vector2(128, 128)
+	prev_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	prev_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	prev_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	prev_row.add_child(prev_rect)
+
+	var info_lbl := Label.new()
+	info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_lbl.modulate = Color(0.76, 0.88, 0.98)
+	prev_row.add_child(info_lbl)
+
+	var refresh_preview := func() -> void:
+		var raw := _system_db.window_skin_path.strip_edges()
+		var tex := _WindowSkinHelper.load_window_skin_texture(raw)
+		prev_rect.texture = tex
+		if tex != null:
+			info_lbl.text = "適用スキン: %s (%dx%d)\n※ゲーム本編のウィンドウ・カーソル・選択不可背景・矢印・ポーズサインに使用されます（エディターUIには影響しません）。" % [
+				_WindowSkinHelper.resolve_active_window_skin_path(raw).get_file(),
+				tex.get_width(),
+				tex.get_height(),
+			]
+		else:
+			info_lbl.text = "指定されたウィンドウ画像を読み込めませんでした: %s" % raw
+
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		var picked := str(opt.get_item_metadata(idx))
+		_system_db.window_skin_path = picked
+		path_edit.text = picked
+		_WindowSkinHelper.clear_cache()
+		_mark_dirty()
+		refresh_preview.call()
+	)
+	path_edit.text_changed.connect(func(txt: String) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		_system_db.window_skin_path = txt.strip_edges()
+		_WindowSkinHelper.clear_cache()
+		_mark_dirty()
+		refresh_preview.call()
+	)
+	refresh_preview.call()
 
 
 func _build_system_initial_position_section() -> void:
@@ -6560,6 +6679,368 @@ func _ensure_charachip_picker_dialog() -> CharachipPickerDialog:
 	return _charachip_picker_dialog
 
 
+func _ensure_enemy_graphic_picker_dialog() -> _EnemyGraphicPickerDialog:
+	if _enemy_graphic_picker_dialog == null:
+		_enemy_graphic_picker_dialog = _EnemyGraphicPickerDialog.new()
+		add_child(_enemy_graphic_picker_dialog)
+	return _enemy_graphic_picker_dialog
+
+
+func _ensure_icon_pattern_picker_dialog() -> _IconPatternPickerDialog:
+	if _icon_pattern_picker_dialog == null:
+		_icon_pattern_picker_dialog = _IconPatternPickerDialog.new()
+		add_child(_icon_pattern_picker_dialog)
+	return _icon_pattern_picker_dialog
+
+
+func _add_icon_reference_section(parent_box: VBoxContainer, target: Object) -> void:
+	if parent_box == null or target == null:
+		return
+	var sec_grid := _create_section_grid(parent_box, "アイコン参照設定（アイコン設定ID ＋ パターン番号）", 1)
+
+	var hbox := HBoxContainer.new()
+	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.add_theme_constant_override("separation", 10)
+	sec_grid.add_child(hbox)
+
+	var left_vb := VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 2)
+	hbox.add_child(left_vb)
+
+	var preview_panel := PanelContainer.new()
+	preview_panel.custom_minimum_size = Vector2(44, 44)
+	var p_sb := StyleBoxFlat.new()
+	p_sb.bg_color = Color(0.10, 0.12, 0.18, 1.0)
+	p_sb.border_color = Color(0.38, 0.50, 0.72, 0.9)
+	p_sb.set_border_width_all(1)
+	p_sb.set_corner_radius_all(4)
+	preview_panel.add_theme_stylebox_override("panel", p_sb)
+	left_vb.add_child(preview_panel)
+
+	var preview_center := CenterContainer.new()
+	preview_panel.add_child(preview_center)
+
+	var preview_tex := TextureRect.new()
+	preview_tex.custom_minimum_size = Vector2(36, 36)
+	preview_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview_center.add_child(preview_tex)
+
+	var preview_status_lbl := Label.new()
+	preview_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	preview_status_lbl.add_theme_font_size_override("font_size", 10)
+	preview_status_lbl.modulate = Color(0.74, 0.84, 0.96)
+	left_vb.add_child(preview_status_lbl)
+
+	var right_vb := VBoxContainer.new()
+	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vb.add_theme_constant_override("separation", 6)
+	hbox.add_child(right_vb)
+
+	var row1 := HBoxContainer.new()
+	row1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row1.add_theme_constant_override("separation", 6)
+	right_vb.add_child(row1)
+
+	var set_lbl := Label.new()
+	set_lbl.text = "アイコン設定"
+	set_lbl.custom_minimum_size = Vector2(96, 0)
+	_configure_wrapping_label(set_lbl, false)
+	row1.add_child(set_lbl)
+
+	var set_opt := OptionButton.new()
+	_configure_wrapping_option_button(set_opt, true)
+	set_opt.add_item("（アイコンなし / -1）", 0)
+	set_opt.set_item_metadata(0, -1)
+
+	var cur_set_id: int = int(target.get("icon_set_id"))
+	var cur_pat_idx: int = maxi(0, int(target.get("icon_pattern_index")))
+	var sel_opt_idx := 0
+	if _icon_set_db != null:
+		for entry: IconSetData in _icon_set_db.icon_sets:
+			if entry == null:
+				continue
+			var oi := set_opt.item_count
+			set_opt.add_item("[ID:%d] %s (%dx%d)" % [entry.icon_set_id, entry.display_name, entry.h_frames, entry.v_frames], oi)
+			set_opt.set_item_metadata(oi, entry.icon_set_id)
+			if entry.icon_set_id == cur_set_id:
+				sel_opt_idx = oi
+	if cur_set_id >= 0 and sel_opt_idx == 0:
+		var missing_oi := set_opt.item_count
+		set_opt.add_item("[ID:%d] (未登録 / 削除済み)" % cur_set_id, missing_oi)
+		set_opt.set_item_metadata(missing_oi, cur_set_id)
+		sel_opt_idx = missing_oi
+	set_opt.select(sel_opt_idx)
+	row1.add_child(set_opt)
+
+	var row2 := HBoxContainer.new()
+	row2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row2.add_theme_constant_override("separation", 6)
+	right_vb.add_child(row2)
+
+	var pat_lbl := Label.new()
+	pat_lbl.text = "パターン番号"
+	pat_lbl.custom_minimum_size = Vector2(96, 0)
+	_configure_wrapping_label(pat_lbl, false)
+	row2.add_child(pat_lbl)
+
+	var pat_spin := SpinBox.new()
+	pat_spin.min_value = 0
+	pat_spin.max_value = 999999
+	pat_spin.step = 1
+	pat_spin.rounded = true
+	pat_spin.custom_minimum_size = Vector2(88, 0)
+	pat_spin.value = cur_pat_idx
+	row2.add_child(pat_spin)
+
+	var pick_btn := Button.new()
+	pick_btn.text = "視覚選択..."
+	row2.add_child(pick_btn)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "なし"
+	row2.add_child(clear_btn)
+
+	var syncing := [false]
+	var update_preview := func() -> void:
+		var sid := int(target.get("icon_set_id"))
+		var pidx := maxi(0, int(target.get("icon_pattern_index")))
+		if is_instance_valid(pat_spin):
+			pat_spin.editable = (sid >= 0)
+		var atlas := _IconGraphicHelper.get_icon_atlas_texture(_icon_set_db, sid, pidx)
+		if is_instance_valid(preview_tex):
+			preview_tex.texture = atlas
+		if is_instance_valid(preview_status_lbl):
+			if sid < 0:
+				preview_status_lbl.text = "なし"
+			elif atlas == null:
+				preview_status_lbl.text = "無効/範囲外"
+			else:
+				preview_status_lbl.text = "#%d" % pidx
+
+	update_preview.call()
+
+	set_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding or syncing[0]:
+			return
+		var picked_sid := int(set_opt.get_item_metadata(idx))
+		target.set("icon_set_id", picked_sid)
+		update_preview.call()
+		_mark_dirty()
+	)
+	pat_spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding or syncing[0]:
+			return
+		target.set("icon_pattern_index", int(round(v)))
+		update_preview.call()
+		_mark_dirty()
+	)
+
+	var open_picker := func() -> void:
+		var picker := _ensure_icon_pattern_picker_dialog()
+		picker.open_picker(_icon_set_db, int(target.get("icon_set_id")), int(target.get("icon_pattern_index")), func(picked_sid: int, picked_pat: int) -> void:
+			target.set("icon_set_id", picked_sid)
+			target.set("icon_pattern_index", picked_pat)
+			syncing[0] = true
+			if is_instance_valid(set_opt):
+				var match_i := 0
+				for oi in range(set_opt.item_count):
+					if int(set_opt.get_item_metadata(oi)) == picked_sid:
+						match_i = oi
+						break
+				set_opt.select(match_i)
+			if is_instance_valid(pat_spin):
+				pat_spin.value = picked_pat
+			syncing[0] = false
+			update_preview.call()
+			_mark_dirty()
+		)
+
+	pick_btn.pressed.connect(open_picker)
+	CharachipPickerDialog.attach_preview_click(preview_panel, open_picker)
+	preview_panel.tooltip_text = "クリックしてアイコンを一覧から選択"
+
+	clear_btn.pressed.connect(func() -> void:
+		target.set("icon_set_id", -1)
+		target.set("icon_pattern_index", 0)
+		syncing[0] = true
+		if is_instance_valid(set_opt):
+			set_opt.select(0)
+		if is_instance_valid(pat_spin):
+			pat_spin.value = 0
+		syncing[0] = false
+		update_preview.call()
+		_mark_dirty()
+	)
+
+
+func _build_enemy_graphic_section(parent_box: VBoxContainer, b: BattlerData) -> void:
+	var sec_grid := _create_section_grid(parent_box, "敵画像・拡大率・色合い設定（敵のみ・戦闘画面表示用）", 1)
+
+	var hbox := HBoxContainer.new()
+	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.add_theme_constant_override("separation", 12)
+	sec_grid.add_child(hbox)
+
+	# 左ペイン：敵キャラの画像プレビュー（色相・彩度・明度・RGB反映）
+	var left_vb := VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 4)
+	hbox.add_child(left_vb)
+
+	var prev_box := CharachipPickerDialog.create_preview_box(Vector2(116, 116))
+	var preview_panel: PanelContainer = prev_box["panel"]
+	var preview_tex: TextureRect = prev_box["texture_rect"]
+	var preview_empty: Label = prev_box["empty_label"]
+	left_vb.add_child(preview_panel)
+
+	var prev_hint := Label.new()
+	prev_hint.text = "クリックで選択\n(拡大率 ×%.2f)" % _EnemyGraphicHelper.get_enemy_scale(b)
+	prev_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prev_hint.add_theme_font_size_override("font_size", 11)
+	prev_hint.modulate = Color(0.72, 0.80, 0.92)
+	left_vb.add_child(prev_hint)
+
+	# 右ペイン：パス選択 + 色調整UI
+	var right_vb := VBoxContainer.new()
+	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vb.add_theme_constant_override("separation", 6)
+	hbox.add_child(right_vb)
+
+	var opt := OptionButton.new()
+	_configure_wrapping_option_button(opt, true)
+	opt.add_item("（未指定）", 0)
+	var paths := _EnemyGraphicHelper.list_enemy_graphic_paths("all")
+	var current_path := str(b.enemy_graphic_path)
+	if not current_path.is_empty() and not paths.has(current_path):
+		paths.push_back(current_path)
+	var sel_idx := 0
+	for i in range(paths.size()):
+		var p: String = paths[i]
+		opt.add_item(_EnemyGraphicHelper.format_asset_display_name(p), i + 1)
+		opt.set_item_metadata(i + 1, p)
+		if p == current_path:
+			sel_idx = i + 1
+	opt.select(sel_idx)
+
+	var le := LineEdit.new()
+	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	le.placeholder_text = "res://...（直接入力可）"
+	le.text = current_path
+
+	var update_preview := func(img_path: String) -> void:
+		if is_instance_valid(prev_hint):
+			prev_hint.text = "クリックで選択\n(拡大率 ×%.2f)" % _EnemyGraphicHelper.get_enemy_scale(b)
+		if not is_instance_valid(preview_tex) or not is_instance_valid(preview_empty):
+			return
+		var trimmed := img_path.strip_edges()
+		if trimmed.is_empty():
+			preview_tex.texture = null
+			preview_tex.visible = false
+			preview_tex.material = null
+			preview_empty.text = "未指定"
+			preview_empty.visible = true
+			return
+		var tex := _EnemyGraphicHelper.load_enemy_texture(trimmed)
+		if tex != null:
+			preview_tex.texture = tex
+			preview_tex.visible = true
+			preview_empty.visible = false
+			_EnemyGraphicHelper.apply_color_material(preview_tex, b)
+		else:
+			preview_tex.texture = null
+			preview_tex.visible = false
+			preview_tex.material = null
+			preview_empty.text = "読込不可"
+			preview_empty.visible = true
+
+	var color_controls_ref: Array = [{}]
+
+	var open_picker := func() -> void:
+		var picker := _ensure_enemy_graphic_picker_dialog()
+		var cur_p := str(b.enemy_graphic_path).strip_edges()
+		var cur_colors := _EnemyGraphicHelper.get_color_params_from_battler(b)
+		var on_picked := func(picked_path: String, picked_colors: Dictionary) -> void:
+			b.enemy_graphic_path = picked_path
+			_EnemyGraphicHelper.apply_color_params_to_battler(b, picked_colors)
+			if is_instance_valid(le):
+				le.text = picked_path
+			if is_instance_valid(opt):
+				var matched := 0
+				if not picked_path.is_empty():
+					for idx_i in range(1, opt.item_count):
+						if str(opt.get_item_metadata(idx_i)) == picked_path:
+							matched = idx_i
+							break
+					if matched == 0:
+						matched = opt.item_count
+						opt.add_item(_EnemyGraphicHelper.format_asset_display_name(picked_path), matched)
+						opt.set_item_metadata(matched, picked_path)
+				opt.select(matched)
+			var cc: Dictionary = color_controls_ref[0]
+			if cc.has("set_params"):
+				(cc["set_params"] as Callable).call(picked_colors)
+			update_preview.call(picked_path)
+			_mark_dirty()
+		picker.open_picker(
+			cur_p,
+			cur_colors,
+			true,
+			"敵画像・色合い選択",
+			on_picked
+		)
+
+	CharachipPickerDialog.attach_preview_click(preview_panel, open_picker)
+	preview_panel.tooltip_text = "クリックして敵画像・色合い選択ウィンドウを開きます"
+
+	var opt_row := HBoxContainer.new()
+	opt_row.add_theme_constant_override("separation", 6)
+	right_vb.add_child(opt_row)
+	opt_row.add_child(opt)
+
+	var pick_btn := Button.new()
+	pick_btn.text = "選択..."
+	pick_btn.tooltip_text = "敵画像と色相・色合いを見ながら選べる選択ウィンドウを開きます"
+	pick_btn.pressed.connect(open_picker)
+	opt_row.add_child(pick_btn)
+
+	right_vb.add_child(le)
+
+	var cc := _EnemyGraphicHelper.create_color_controls(
+		_EnemyGraphicHelper.get_color_params_from_battler(b),
+		func(new_params: Dictionary) -> void:
+			if _is_rebuilding:
+				return
+			_EnemyGraphicHelper.apply_color_params_to_battler(b, new_params)
+			update_preview.call(str(b.enemy_graphic_path))
+			_mark_dirty(),
+		100.0
+	)
+	color_controls_ref[0] = cc
+	right_vb.add_child(cc["container"])
+
+	update_preview.call(current_path)
+
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		var picked := "" if idx == 0 else str(opt.get_item_metadata(idx))
+		b.enemy_graphic_path = picked
+		le.text = picked
+		update_preview.call(picked)
+		_mark_dirty()
+	)
+	le.text_changed.connect(func(txt: String) -> void:
+		if _is_rebuilding:
+			return
+		var trimmed := txt.strip_edges()
+		b.enemy_graphic_path = trimmed
+		update_preview.call(trimmed)
+		_mark_dirty()
+	)
+
+
 func _build_walk_graphic_field(parent_grid: GridContainer, b: BattlerData) -> void:
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -7167,6 +7648,20 @@ func _get_audio_category_meta(category: String) -> Dictionary:
 	return {}
 
 
+func _collect_staff_roll_options_for_system() -> Array:
+	var out: Array = []
+	if _staff_roll_db == null:
+		return out
+	for sr: StaffRollData in _staff_roll_db.staff_rolls:
+		if sr != null and not sr.staff_roll_id.strip_edges().is_empty():
+			var dname := sr.display_name.strip_edges()
+			out.append({
+				"id": sr.staff_roll_id,
+				"name": dname if not dname.is_empty() else sr.staff_roll_id,
+			})
+	return out
+
+
 func _collect_audio_options_for_system(category: String) -> Array:
 	var out: Array = []
 	var db := _get_audio_db_by_category(category)
@@ -7653,4 +8148,343 @@ func _rebuild_audio_detail(category: String) -> void:
 	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_box.add_child(note_lbl)
 
+	_is_rebuilding = false
+
+
+# ============================================================================
+# アイコン設定DB 編集
+# ============================================================================
+
+func _build_icon_set_tab() -> void:
+	var parts := _create_split_tab("アイコン設定", _on_add_icon_set, _on_dup_icon_set, _on_del_icon_set)
+	_icon_set_list = parts["list"]
+	_icon_set_list.item_selected.connect(func(idx: int) -> void:
+		_selected_icon_set_idx = idx
+		_rebuild_icon_set_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "icon_set",
+		"get_array": func() -> Array: return _icon_set_db.icon_sets.duplicate() if _icon_set_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _icon_set_db != null:
+				_icon_set_db.icon_sets = arr,
+		"get_selected": func() -> int: return _selected_icon_set_idx,
+		"set_selected": func(idx: int) -> void: _selected_icon_set_idx = idx,
+		"create_new": func() -> Variant:
+			var entry := IconSetData.new()
+			var next_id := _icon_set_db.get_next_icon_set_id() if _icon_set_db != null else 0
+			entry.icon_set_id = next_id
+			entry.display_name = "アイコン設定 %d" % next_id
+			entry.h_frames = 16
+			entry.v_frames = 21
+			return entry,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var copy := _clone_list_entry(src) as IconSetData
+			if copy != null and not is_cut and _icon_set_db != null:
+				copy.icon_set_id = _icon_set_db.get_next_icon_set_id()
+				copy.display_name = copy.display_name + " (コピー)"
+			return copy,
+		"refresh": func() -> void:
+			_refresh_icon_set_list()
+			_rebuild_icon_set_detail(),
+		"on_select_changed": func() -> void: _rebuild_icon_set_detail(),
+	})
+	_icon_set_detail_box = _create_scroll_vbox(parts["right"])
+
+
+func _refresh_icon_set_list() -> void:
+	if _icon_set_list == null or _icon_set_db == null:
+		return
+	_icon_set_list.clear()
+	for entry: IconSetData in _icon_set_db.icon_sets:
+		if entry == null:
+			continue
+		var fname := entry.image_path.get_file() if not entry.image_path.strip_edges().is_empty() else "未指定"
+		_icon_set_list.add_item("[%d] %s (%dx%d | %s)" % [
+			entry.icon_set_id,
+			entry.display_name,
+			entry.h_frames,
+			entry.v_frames,
+			fname,
+		])
+
+	if _icon_set_db.icon_sets.is_empty():
+		_selected_icon_set_idx = -1
+	else:
+		_selected_icon_set_idx = clampi(_selected_icon_set_idx, 0, _icon_set_db.icon_sets.size() - 1)
+		_icon_set_list.select(_selected_icon_set_idx)
+
+
+func _on_add_icon_set() -> void:
+	if _icon_set_db == null:
+		return
+	var entry := IconSetData.new()
+	var next_id := _icon_set_db.get_next_icon_set_id()
+	entry.icon_set_id = next_id
+	entry.display_name = "アイコン設定 %d" % next_id
+	entry.h_frames = 16
+	entry.v_frames = 21
+	var arr := _icon_set_db.icon_sets.duplicate()
+	arr.append(entry)
+	_icon_set_db.icon_sets = arr
+	_selected_icon_set_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_icon_set_list()
+	_rebuild_icon_set_detail()
+
+
+func _on_dup_icon_set() -> void:
+	if _icon_set_db == null or _selected_icon_set_idx < 0 or _selected_icon_set_idx >= _icon_set_db.icon_sets.size():
+		return
+	var src: IconSetData = _icon_set_db.icon_sets[_selected_icon_set_idx]
+	if src == null:
+		return
+	var copy := src.duplicate(true) as IconSetData
+	if copy == null:
+		return
+	copy.icon_set_id = _icon_set_db.get_next_icon_set_id()
+	copy.display_name = copy.display_name + " (コピー)"
+	var arr := _icon_set_db.icon_sets.duplicate()
+	arr.append(copy)
+	_icon_set_db.icon_sets = arr
+	_selected_icon_set_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_icon_set_list()
+	_rebuild_icon_set_detail()
+
+
+func _on_del_icon_set() -> void:
+	if _icon_set_db == null or _selected_icon_set_idx < 0 or _selected_icon_set_idx >= _icon_set_db.icon_sets.size():
+		return
+	var arr := _icon_set_db.icon_sets.duplicate()
+	arr.remove_at(_selected_icon_set_idx)
+	_icon_set_db.icon_sets = arr
+	_selected_icon_set_idx = mini(_selected_icon_set_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_icon_set_list()
+	_rebuild_icon_set_detail()
+
+
+func _rebuild_icon_set_detail() -> void:
+	if _icon_set_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_icon_set_detail_box)
+
+	if _icon_set_db == null or _selected_icon_set_idx < 0 or _selected_icon_set_idx >= _icon_set_db.icon_sets.size():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "左側の「追加」ボタンからアイコン設定を作成してください。"
+		empty_lbl.modulate = Color(0.75, 0.80, 0.90)
+		_icon_set_detail_box.add_child(empty_lbl)
+		_is_rebuilding = false
+		return
+
+	var entry: IconSetData = _icon_set_db.icon_sets[_selected_icon_set_idx]
+	if entry == null:
+		_is_rebuilding = false
+		return
+
+	var grid := _create_section_grid(_icon_set_detail_box, "アイコン設定 基本情報", 2)
+	_add_int_field(grid, "ID (0始まり連番)", entry, "icon_set_id", 0, 999999, _refresh_icon_set_list)
+	_add_text_field(grid, "名前（識別用ラベル）", entry, "display_name", _refresh_icon_set_list)
+
+	var preview_ctrl_ref: Array = [null]
+	var preview_info_ref: Array = [null]
+	var h_spin_ref: Array = [null]
+	var v_spin_ref: Array = [null]
+
+	var refresh_preview := func() -> void:
+		var preview: _IconSheetPreview = preview_ctrl_ref[0] as _IconSheetPreview
+		var info_lbl: Label = preview_info_ref[0] as Label
+		if preview == null:
+			return
+		var tex := _IconGraphicHelper.load_icon_sheet_texture(entry.image_path)
+		preview.set_sheet(tex, entry.h_frames, entry.v_frames, -1)
+		if info_lbl != null:
+			if tex == null:
+				info_lbl.text = "画像未指定または読込不可（合計パターン数: %d）" % entry.get_total_frames()
+			else:
+				var cell_sz := preview.get_cell_pixel_size()
+				info_lbl.text = "画像サイズ: %dx%d px  |  1セル: %dx%d px  |  総パターン数: %d (0〜%d)" % [
+					tex.get_width(),
+					tex.get_height(),
+					cell_sz.x,
+					cell_sz.y,
+					entry.get_total_frames(),
+					maxi(0, entry.get_total_frames() - 1),
+				]
+
+	# 横分割数・縦分割数
+	for sp_def: Dictionary in [
+		{ "label": "横分割数 (h_frames)", "prop": "h_frames", "ref": h_spin_ref },
+		{ "label": "縦分割数 (v_frames)", "prop": "v_frames", "ref": v_spin_ref },
+	]:
+		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(row)
+
+		var lbl := Label.new()
+		lbl.text = str(sp_def["label"])
+		_configure_wrapping_label(lbl)
+		row.add_child(lbl)
+
+		var spin := SpinBox.new()
+		spin.min_value = 1
+		spin.max_value = 4096
+		spin.step = 1
+		spin.rounded = true
+		spin.custom_minimum_size = Vector2(96, 0)
+		spin.value = int(entry.get(str(sp_def["prop"])))
+		var prop_name := str(sp_def["prop"])
+		spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.set(prop_name, maxi(1, int(round(v))))
+			_mark_dirty()
+			_refresh_icon_set_list()
+			refresh_preview.call()
+		)
+		row.add_child(spin)
+		(sp_def["ref"] as Array)[0] = spin
+
+	# 画像パス／画像名選択セクション
+	var img_grid := _create_section_grid(_icon_set_detail_box, "アイコン画像設定（graphics/icon 優先 / rtp/standard/graphics/icon）", 1)
+	var opt_row := HBoxContainer.new()
+	opt_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt_row.add_theme_constant_override("separation", 6)
+	img_grid.add_child(opt_row)
+
+	var opt := OptionButton.new()
+	_configure_wrapping_option_button(opt, true)
+	opt.add_item("（未指定）", 0)
+	opt.set_item_metadata(0, "")
+	var icon_paths := _IconGraphicHelper.list_icon_image_paths()
+	var current_path := entry.image_path.strip_edges()
+	if not current_path.is_empty() and not icon_paths.has(current_path):
+		icon_paths.push_back(current_path)
+	var sel_idx := 0
+	for i in range(icon_paths.size()):
+		var p := icon_paths[i]
+		opt.add_item(_IconGraphicHelper.format_icon_asset_display_name(p), i + 1)
+		opt.set_item_metadata(i + 1, p)
+		if p == current_path:
+			sel_idx = i + 1
+	opt.select(sel_idx)
+	opt_row.add_child(opt)
+
+	var auto_btn := Button.new()
+	auto_btn.text = "24×24で分割数自動計算"
+	opt_row.add_child(auto_btn)
+
+	var path_edit := LineEdit.new()
+	path_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	path_edit.placeholder_text = "res://resources/... または ファイル名（例: MrH_IconSet001.png）"
+	path_edit.text = current_path
+	img_grid.add_child(path_edit)
+
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		var picked := str(opt.get_item_metadata(idx))
+		entry.image_path = picked
+		path_edit.text = picked
+		_IconGraphicHelper.clear_cache()
+		_mark_dirty()
+		_refresh_icon_set_list()
+		refresh_preview.call()
+	)
+	path_edit.text_changed.connect(func(txt: String) -> void:
+		if _is_rebuilding:
+			return
+		entry.image_path = txt.strip_edges()
+		_IconGraphicHelper.clear_cache()
+		_mark_dirty()
+		_refresh_icon_set_list()
+		refresh_preview.call()
+	)
+	auto_btn.pressed.connect(func() -> void:
+		var tex := _IconGraphicHelper.load_icon_sheet_texture(entry.image_path)
+		if tex == null:
+			return
+		var calc_h := maxi(1, int(tex.get_width() / 24))
+		var calc_v := maxi(1, int(tex.get_height() / 24))
+		entry.h_frames = calc_h
+		entry.v_frames = calc_v
+		_is_rebuilding = true
+		if h_spin_ref[0] != null:
+			(h_spin_ref[0] as SpinBox).value = calc_h
+		if v_spin_ref[0] != null:
+			(v_spin_ref[0] as SpinBox).value = calc_v
+		_is_rebuilding = false
+		_mark_dirty()
+		_refresh_icon_set_list()
+		refresh_preview.call()
+	)
+
+	# 分割グリッドプレビュー
+	var prev_grid := _create_section_grid(_icon_set_detail_box, "分割グリッドプレビュー（row-major: 0始まり 左→右・折り返し）", 1)
+
+	var toolbar := HBoxContainer.new()
+	toolbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	toolbar.add_theme_constant_override("separation", 8)
+	prev_grid.add_child(toolbar)
+
+	var zoom_lbl := Label.new()
+	zoom_lbl.text = "表示倍率:"
+	toolbar.add_child(zoom_lbl)
+
+	var zoom_opt := OptionButton.new()
+	zoom_opt.add_item("100%", 0)
+	zoom_opt.set_item_metadata(0, 1.0)
+	zoom_opt.add_item("150%", 1)
+	zoom_opt.set_item_metadata(1, 1.5)
+	zoom_opt.add_item("200%", 2)
+	zoom_opt.set_item_metadata(2, 2.0)
+	zoom_opt.select(1)
+	toolbar.add_child(zoom_opt)
+
+	var num_check := CheckBox.new()
+	num_check.text = "パターン番号表示"
+	num_check.button_pressed = true
+	toolbar.add_child(num_check)
+
+	var hover_lbl := Label.new()
+	hover_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hover_lbl.text = "セルにカーソルを合わせるかクリックするとパターン番号を確認できます"
+	hover_lbl.clip_text = true
+	hover_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hover_lbl.modulate = Color(0.76, 0.90, 1.0)
+	toolbar.add_child(hover_lbl)
+
+	var info_lbl := Label.new()
+	info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_configure_wrapping_label(info_lbl)
+	info_lbl.modulate = Color(0.84, 0.92, 0.98)
+	prev_grid.add_child(info_lbl)
+	preview_info_ref[0] = info_lbl
+
+	var preview_scroll := ScrollContainer.new()
+	preview_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_scroll.custom_minimum_size = Vector2(0, 320)
+	prev_grid.add_child(preview_scroll)
+
+	var preview := _IconSheetPreview.new()
+	preview.set_zoom_scale(1.5)
+	preview.pattern_hovered.connect(func(idx: int, row: int, col: int) -> void:
+		hover_lbl.text = "カーソル位置: パターン番号 #%d (列 %d, 行 %d)" % [idx, col, row]
+	)
+	preview.pattern_clicked.connect(func(idx: int) -> void:
+		hover_lbl.text = "選択中セル: パターン番号 #%d" % idx
+	)
+	preview_scroll.add_child(preview)
+	preview_ctrl_ref[0] = preview
+
+	zoom_opt.item_selected.connect(func(idx: int) -> void:
+		preview.set_zoom_scale(float(zoom_opt.get_item_metadata(idx)))
+	)
+	num_check.toggled.connect(func(pressed: bool) -> void:
+		preview.set_show_numbers(pressed)
+	)
+
+	refresh_preview.call()
 	_is_rebuilding = false

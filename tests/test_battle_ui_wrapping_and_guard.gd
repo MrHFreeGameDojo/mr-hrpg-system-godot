@@ -24,8 +24,10 @@ func _assert_eq_int(actual: int, expected: int, label: String) -> void:
 
 func _find_button_by_prefix(parent: Node, prefix: String) -> Button:
 	for ch in parent.get_children():
-		if ch is Button and (ch as Button).text.begins_with(prefix):
-			return ch as Button
+		if ch is Button:
+			var btn := ch as Button
+			if btn.text.begins_with(prefix) or str(btn.get_meta("display_text", "")).begins_with(prefix):
+				return btn
 	return null
 
 
@@ -116,19 +118,20 @@ func _initialize() -> void:
 
 	_assert_true(ui.get("_active_player_id") > 0, "プレイヤーのコマンド入力が開始された")
 
-	var cmd_panel: PanelContainer = ui.get_node("MarginContainer/RootVBox/BottomArea/CommandPanel")
+	var cmd_panel: PanelContainer = ui.get("command_panel")
 	var log_panel: PanelContainer = ui.get_node("MarginContainer/RootVBox/BottomArea/LogPanel")
 	var battle_log_node: RichTextLabel = ui.get("battle_log")
 	var prompt_lbl: Label = ui.get("actor_prompt_label")
-	var cmd_box: HFlowContainer = ui.get("command_buttons_box")
+	var cmd_box: GridContainer = ui.get("command_buttons_box")
 
 	# 1. 対象確認文字列の自動改行検証
+	_assert_true(cmd_panel != null and cmd_panel.visible, "コマンド入力開始時に CommandPanel ポップアップが表示されている")
 	_assert_true(prompt_lbl.autowrap_mode != TextServer.AUTOWRAP_OFF, "ActorPromptLabel の自動改行が有効である")
 	_assert_true(not prompt_lbl.clip_text, "ActorPromptLabel の clip_text が無効である")
 	_assert_true(prompt_lbl.get_line_count() >= 2, "長い対象確認文字列が複数行に改行される (lines=%d)" % prompt_lbl.get_line_count())
-	_assert_true(absf(cmd_panel.size.x - log_panel.size.x) <= 2.0, "メインメニュー時に CommandPanel と LogPanel の幅が均等である (%.1f vs %.1f)" % [cmd_panel.size.x, log_panel.size.x])
+	_assert_true(log_panel.size.x >= 200.0, "メインメニュー時に LogPanel の幅が維持されている (%.1f)" % log_panel.size.x)
 
-	# 2. スキル一覧の改行と戦闘ログ幅維持検証
+	# 2. スキル一覧（2×5グリッド・縦サイズ維持＆横スケール縮小・戦闘ログ幅維持検証）
 	var skill_menu_btn := _find_button_by_prefix(cmd_box, "スキル")
 	_assert_true(skill_menu_btn != null, "スキルボタンが存在する")
 	if skill_menu_btn != null:
@@ -136,25 +139,28 @@ func _initialize() -> void:
 		await process_frame
 		await process_frame
 
-		var long_skill_btn := _find_button_by_prefix(cmd_box, "超絶極大宇宙")
-		var short_skill_btn := _find_button_by_prefix(cmd_box, "斬撃")
-		_assert_true(long_skill_btn != null, "長いスキル名のボタンが表示されている")
-		_assert_true(short_skill_btn != null, "短いスキル名のボタンが表示されている")
+		var grid: GridContainer = ui.get("_skill_item_grid")
+		var long_skill_btn := _find_button_by_prefix(grid, "超絶極大宇宙")
+		var short_skill_btn := _find_button_by_prefix(grid, "斬撃")
+		_assert_true(long_skill_btn != null, "長いスキル名のスロットが表示されている")
+		_assert_true(short_skill_btn != null, "短いスキル名のスロットが表示されている")
 		if long_skill_btn != null and short_skill_btn != null:
-			_assert_true(long_skill_btn.autowrap_mode != TextServer.AUTOWRAP_OFF, "長いスキルボタンに自動改行が設定される")
-			_assert_true(long_skill_btn.size.y > short_skill_btn.size.y, "長いスキルボタンが改行されて高さが増えている (%.1f > %.1f)" % [long_skill_btn.size.y, short_skill_btn.size.y])
-			_assert_true(long_skill_btn.size.x <= cmd_panel.size.x, "長いスキルボタンが CommandPanel 幅内に収まっている (%.1f <= %.1f)" % [long_skill_btn.size.x, cmd_panel.size.x])
-			_assert_true(short_skill_btn.autowrap_mode == TextServer.AUTOWRAP_OFF, "短いスキルボタンは不要な改行設定になっていない")
+			var long_txt_ctrl: Control = long_skill_btn.get_meta("text_ctrl") as Control
+			var short_txt_ctrl: Control = short_skill_btn.get_meta("text_ctrl") as Control
+			_assert_true(is_equal_approx(long_skill_btn.size.y, short_skill_btn.size.y), "長いスキルと短いスキルのスロット高さが一致している (%.1f == %.1f)" % [long_skill_btn.size.y, short_skill_btn.size.y])
+			_assert_true(int(long_txt_ctrl.get("font_size")) == int(short_txt_ctrl.get("font_size")), "フォントの縦サイズが維持されている (%d == %d)" % [int(long_txt_ctrl.get("font_size")), int(short_txt_ctrl.get("font_size"))])
+			_assert_true(float(long_txt_ctrl.get("last_x_scale")) < 1.0, "長いスキル名で横スケール(X)が縮小されている (x_scale=%.3f)" % float(long_txt_ctrl.get("last_x_scale")))
+			_assert_true(is_equal_approx(float(short_txt_ctrl.get("last_x_scale")), 1.0), "短いスキル名では横スケールが1.0のまま (x_scale=%.3f)" % float(short_txt_ctrl.get("last_x_scale")))
+			_assert_true(long_skill_btn.size.x <= cmd_panel.size.x, "長いスキルスロットが CommandPanel 幅内に収まっている (%.1f <= %.1f)" % [long_skill_btn.size.x, cmd_panel.size.x])
 
-		_assert_true(absf(cmd_panel.size.x - log_panel.size.x) <= 2.0, "スキル一覧時に CommandPanel と LogPanel の幅が縮まず均等である (%.1f vs %.1f)" % [cmd_panel.size.x, log_panel.size.x])
-		_assert_true(battle_log_node.size.x >= 500.0, "スキル一覧時に BattleLog の幅が維持されている (%.1f)" % battle_log_node.size.x)
+		_assert_true(battle_log_node.size.x >= 180.0, "スキル一覧時に BattleLog の幅が維持されている (%.1f)" % battle_log_node.size.x)
 
-		var back_btn := _find_button_by_prefix(cmd_box, "← 戻る")
+		var back_btn: Button = ui.get("_skill_item_back_btn")
 		if back_btn != null:
 			back_btn.pressed.emit()
 			await process_frame
 
-	# 3. アイテム一覧の改行と戦闘ログ幅維持検証
+	# 3. アイテム一覧（2×5グリッド・横スケール縮小・戦闘ログ幅維持検証）
 	var item_menu_btn := _find_button_by_prefix(cmd_box, "アイテム")
 	_assert_true(item_menu_btn != null, "アイテムボタンが存在する")
 	if item_menu_btn != null:
@@ -162,16 +168,16 @@ func _initialize() -> void:
 		await process_frame
 		await process_frame
 
-		var long_item_btn := _find_button_by_prefix(cmd_box, "伝説の秘境で採れた")
-		var back_btn := _find_button_by_prefix(cmd_box, "← 戻る")
-		_assert_true(long_item_btn != null, "長いアイテム名のボタンが表示されている")
+		var grid: GridContainer = ui.get("_skill_item_grid")
+		var long_item_btn := _find_button_by_prefix(grid, "伝説の秘境で採れた")
+		var back_btn: Button = ui.get("_skill_item_back_btn")
+		_assert_true(long_item_btn != null, "長いアイテム名のスロットが表示されている")
 		if long_item_btn != null and back_btn != null:
-			_assert_true(long_item_btn.autowrap_mode != TextServer.AUTOWRAP_OFF, "長いアイテムボタンに自動改行が設定される")
-			_assert_true(long_item_btn.size.y > back_btn.size.y, "長いアイテムボタンが改行されて高さが増えている (%.1f > %.1f)" % [long_item_btn.size.y, back_btn.size.y])
-			_assert_true(long_item_btn.size.x <= cmd_panel.size.x, "長いアイテムボタンが CommandPanel 幅内に収まっている (%.1f <= %.1f)" % [long_item_btn.size.x, cmd_panel.size.x])
+			var long_txt_ctrl: Control = long_item_btn.get_meta("text_ctrl") as Control
+			_assert_true(float(long_txt_ctrl.get("last_x_scale")) < 1.0, "長いアイテム名で横スケール(X)が縮小されている (x_scale=%.3f)" % float(long_txt_ctrl.get("last_x_scale")))
+			_assert_true(long_item_btn.size.x <= cmd_panel.size.x, "長いアイテムスロットが CommandPanel 幅内に収まっている (%.1f <= %.1f)" % [long_item_btn.size.x, cmd_panel.size.x])
 
-		_assert_true(absf(cmd_panel.size.x - log_panel.size.x) <= 2.0, "アイテム一覧時に CommandPanel と LogPanel の幅が縮まず均等である (%.1f vs %.1f)" % [cmd_panel.size.x, log_panel.size.x])
-		_assert_true(battle_log_node.size.x >= 500.0, "アイテム一覧時に BattleLog の幅が維持されている (%.1f)" % battle_log_node.size.x)
+		_assert_true(battle_log_node.size.x >= 180.0, "アイテム一覧時に BattleLog の幅が維持されている (%.1f)" % battle_log_node.size.x)
 
 		if back_btn != null:
 			back_btn.pressed.emit()
@@ -189,6 +195,13 @@ func _initialize() -> void:
 	var atk_btn := _find_button_by_prefix(cmd_box, "攻撃")
 	_assert_true(atk_btn != null, "攻撃ボタンが存在する")
 	atk_btn.pressed.emit()
+	await process_frame
+	var tgt_list: Node = ui.get("_target_list")
+	if tgt_list != null and not tgt_list.get_buttons().is_empty():
+		var tgt_btn: Button = tgt_list.get_buttons()[0] as Button
+		tgt_btn.pressed.emit()
+		await process_frame
+		tgt_btn.pressed.emit()
 
 	for _i in range(200):
 		await process_frame
@@ -218,14 +231,14 @@ func _initialize() -> void:
 	_assert_true(hero_state.get_is_guarding(), "防御コマンド使用直後に BattlerState.get_is_guarding() が true である")
 	_assert_true(hero_state.is_effective_guarding(), "防御コマンド使用直後に BattlerState.is_effective_guarding() が true である")
 
-	var party_list_node: Node = ui.get("party_list")
+	var party_grid_node: Node = ui.get("party_grid")
 	var card_shows_guard := false
-	if party_list_node != null:
-		for card in party_list_node.get_children():
+	if party_grid_node != null:
+		for card in party_grid_node.get_children():
 			for sub in card.find_children("*", "Label", true, false):
-				if (sub as Label).text.contains("[防御中]"):
+				if (sub as Label).text.contains("[防]"):
 					card_shows_guard = true
-	_assert_true(card_shows_guard, "防御コマンド使用直後の味方カードに [防御中] が表示されている")
+	_assert_true(card_shows_guard, "防御コマンド使用直後の味方カードに [防] が表示されている")
 
 	# 敵が攻撃して次の味方ターンが来るまで待機
 	for _i in range(200):

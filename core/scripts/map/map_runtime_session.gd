@@ -7,6 +7,7 @@ class_name MapRuntimeSession
 
 const SAVE_SLOT_COUNT := 5
 const SAVE_SUBDIR := "saves/"
+const SAVE_META_FILE := "save_meta.json"
 const INT_VAR_MIN: int = -999999999999
 const INT_VAR_MAX: int = 999999999999
 const FLOAT_VAR_MIN: float = -999999999999.0
@@ -34,6 +35,7 @@ var bgm_db: AudioDatabase = null
 var bgs_db: AudioDatabase = null
 var me_db: AudioDatabase = null
 var se_db: AudioDatabase = null
+var icon_set_db: IconSetDatabase = null
 
 var party: Array[BattlerState] = []
 var reserve_actors: Dictionary = {}        # battler_id (String) -> BattlerState（離脱時の状態退避用）
@@ -64,6 +66,8 @@ var string_vars: Dictionary = {}    # var_key (String) -> String
 var self_flags: Dictionary = {}
 var self_int_vars: Dictionary = {}
 var _next_actor_instance_id: int = 1
+var start_origin: String = "new_game"
+var loaded_from_slot: int = -1
 
 
 func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
@@ -86,6 +90,7 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	bgs_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGS)
 	me_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_ME)
 	se_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_SE)
+	icon_set_db = DatabaseStorage.load_database(DatabaseStorage.ICON_SET_DB_FILE) as IconSetDatabase
 
 	# 仕様: ゲーム開始時はパーティメンバー0人で開始し、ゲーム開始時自動実行イベント等で加入させる
 	party.clear()
@@ -110,6 +115,8 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	current_victory_me_id = system_db.victory_me_id if system_db != null else ""
 	current_victory_bgm_id = system_db.victory_bgm_id if system_db != null else ""
 	_next_actor_instance_id = 1
+	start_origin = "new_game"
+	loaded_from_slot = -1
 
 	if grant_all_items_and_equips:
 		# プロトタイプ確認用の初期所持アイテム（action_type == ITEM を各5個）
@@ -468,68 +475,25 @@ func get_slot_list() -> Array[EquipmentSlotData]:
 
 
 func is_ally_target_scope(scope: int) -> bool:
-	return (
-		scope == SkillData.TARGET_SCOPE_SINGLE_ALLY
-		or scope == SkillData.TARGET_SCOPE_ALL_ALLIES
-		or scope == SkillData.TARGET_SCOPE_SELF
-		or scope == SkillData.TARGET_SCOPE_RANDOM_ALLY
-		or scope == SkillData.TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF
-		or scope == SkillData.TARGET_SCOPE_ALL_ALLIES_EXCEPT_SELF
-	)
+	return MenuSkillItemListModel.is_ally_target_scope(scope)
 
 
 func is_all_ally_scope(scope: int) -> bool:
-	return (
-		scope == SkillData.TARGET_SCOPE_ALL_ALLIES
-		or scope == SkillData.TARGET_SCOPE_ALL_ALLIES_EXCEPT_SELF
-	)
+	return MenuSkillItemListModel.is_all_ally_scope(scope)
 
 
 func is_skill_visible_on_map(member: BattlerState, skill: SkillData) -> bool:
-	if skill == null:
-		return false
-	if skill.action_type == BattleAction.ACTION_TYPE_PASSIVE:
-		return not skill.is_hidden
-	if skill.usable_in_test_only:
-		return false
-	if not skill.display_condition_id.is_empty() and condition_db != null and member != null:
+	if member != null:
 		_sync_member_contexts(member)
-		condition_db.set_runtime_flags(flags)
-		if not condition_db.evaluate_condition(skill.display_condition_id, member, 1, tag_condition_db, skill.skill_tags):
-			return false
-	return true
+	return MenuSkillItemListModel.is_skill_visible_on_map(member, skill, condition_db, tag_condition_db, flags)
 
 
 func can_use_item_on_map(item: SkillData) -> bool:
-	if item == null or item.action_type != BattleAction.ACTION_TYPE_ITEM:
-		return false
-	if item.usable_in_test_only or not item.usable_on_map:
-		return false
-	if not is_ally_target_scope(item.target_scope):
-		return false
-	return (
-		item.base_power > 0
-		or item.mp_base_power > 0
-		or item.tp_base_power > 0.0
-		or item.revive_target
-		or not item.status_removes.is_empty()
-	)
+	return MenuSkillItemListModel.can_use_item_on_map(item)
 
 
 func can_use_skill_on_map(skill: SkillData) -> bool:
-	if skill == null:
-		return false
-	if skill.action_type == BattleAction.ACTION_TYPE_PASSIVE:
-		return false
-	if skill.usable_in_test_only or not skill.usable_on_map:
-		return false
-	if not is_ally_target_scope(skill.target_scope):
-		return false
-	if skill.action_type == BattleAction.ACTION_TYPE_HEAL:
-		return true
-	if skill.action_type == BattleAction.ACTION_TYPE_BUFF_DEBUFF and not skill.status_removes.is_empty():
-		return true
-	return false
+	return MenuSkillItemListModel.can_use_skill_on_map(skill)
 
 
 func _resolve_map_skill_rate_multiplier(user: BattlerState, skill: SkillData, default_rate: float) -> float:
@@ -549,33 +513,15 @@ func _resolve_map_skill_rate_multiplier(user: BattlerState, skill: SkillData, de
 
 
 func can_pay_skill_costs_on_map(user: BattlerState, skill: SkillData) -> Dictionary:
-	if user == null or skill == null:
-		return { "ok": false, "reason": "使用者またはスキルが不正です。" }
-	var hp_cost := user.get_effective_skill_hp_cost(skill)
-	var mp_cost := user.get_effective_skill_mp_cost(skill)
-	var tp_cost := user.get_effective_skill_tp_cost(skill)
-	var gold_cost := user.get_effective_skill_gold_cost(skill, gold)
-	var var_cost_key := str(skill.var_cost_key)
-	var cur_var := get_int_var(var_cost_key) if not var_cost_key.is_empty() else 0
-	var var_cost := user.get_effective_skill_var_cost(skill, cur_var)
-
-	if hp_cost > 0 and user.get_current_hp() <= hp_cost:
-		return { "ok": false, "hp_cost": hp_cost, "mp_cost": mp_cost, "tp_cost": tp_cost, "gold_cost": gold_cost, "var_cost_key": var_cost_key, "var_cost": var_cost, "reason": "HPが不足しています（必要HP: %d 以上）。" % (hp_cost + 1) }
-	if not user.can_pay_cost(mp_cost, tp_cost):
-		return { "ok": false, "hp_cost": hp_cost, "mp_cost": mp_cost, "tp_cost": tp_cost, "gold_cost": gold_cost, "var_cost_key": var_cost_key, "var_cost": var_cost, "reason": "MP または TP が足りません（必要: MP %d / TP %.1f）。" % [mp_cost, tp_cost] }
-	if gold_cost > 0 and gold < gold_cost:
-		return { "ok": false, "hp_cost": hp_cost, "mp_cost": mp_cost, "tp_cost": tp_cost, "gold_cost": gold_cost, "var_cost_key": var_cost_key, "var_cost": var_cost, "reason": "所持金が不足しています（必要: %d G / 所持: %d G）。" % [gold_cost, gold] }
-	if not var_cost_key.is_empty() and cur_var < var_cost:
-		var vname := get_int_var_display_name(var_cost_key)
-		return { "ok": false, "hp_cost": hp_cost, "mp_cost": mp_cost, "tp_cost": tp_cost, "gold_cost": gold_cost, "var_cost_key": var_cost_key, "var_cost": var_cost, "reason": "「%s」が不足しています（必要: %d / 現在: %d）。" % [vname, var_cost, cur_var] }
-	for entry: ItemCostEntry in skill.item_costs:
-		if entry == null or entry.item_id.is_empty() or entry.count <= 0:
-			continue
-		if get_item_count(entry.item_id) < entry.count:
-			var req_item := get_item_data(entry.item_id)
-			var iname := req_item.display_name if req_item != null else entry.item_id
-			return { "ok": false, "hp_cost": hp_cost, "mp_cost": mp_cost, "tp_cost": tp_cost, "gold_cost": gold_cost, "var_cost_key": var_cost_key, "var_cost": var_cost, "reason": "消費アイテム「%s」が不足しています（必要: %d）。" % [iname, entry.count] }
-	return { "ok": true, "hp_cost": hp_cost, "mp_cost": mp_cost, "tp_cost": tp_cost, "gold_cost": gold_cost, "var_cost_key": var_cost_key, "var_cost": var_cost, "reason": "" }
+	return MenuSkillItemListModel.evaluate_map_skill_costs(
+		user,
+		skill,
+		gold,
+		int_vars,
+		inventory_items,
+		skill_db,
+		int_var_name_db
+	)
 
 
 func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedInt32Array) -> Dictionary:
@@ -905,6 +851,57 @@ func get_save_slot_path(slot_idx: int) -> String:
 	return get_save_dir() + "slot_%d.json" % slot_idx
 
 
+func get_save_meta_path() -> String:
+	return get_save_dir() + SAVE_META_FILE
+
+
+func _write_last_saved_slot(slot_idx: int) -> void:
+	var save_dir := get_save_dir()
+	var mk_err := DirAccess.make_dir_recursive_absolute(save_dir)
+	if mk_err != OK and mk_err != ERR_ALREADY_EXISTS:
+		return
+	var wf := FileAccess.open(get_save_meta_path(), FileAccess.WRITE)
+	if wf == null:
+		return
+	wf.store_string(JSON.stringify({ "last_saved_slot": slot_idx }, "\t"))
+	wf.close()
+
+
+func get_last_saved_slot() -> int:
+	var meta_path := get_save_meta_path()
+	if not FileAccess.file_exists(meta_path):
+		return -1
+	var rf := FileAccess.open(meta_path, FileAccess.READ)
+	if rf == null:
+		return -1
+	var parsed = JSON.parse_string(rf.get_as_text())
+	rf.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return -1
+	var slot_idx := int((parsed as Dictionary).get("last_saved_slot", -1))
+	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+		return -1
+	if not bool(get_slot_summary(slot_idx).get("exists", false)):
+		return -1
+	return slot_idx
+
+
+func get_default_load_screen_slot() -> int:
+	var last_slot := get_last_saved_slot()
+	if last_slot >= 1:
+		return last_slot
+	return 1
+
+
+func get_default_save_screen_slot() -> int:
+	if start_origin == "load_game" and loaded_from_slot >= 1 and loaded_from_slot <= SAVE_SLOT_COUNT:
+		return loaded_from_slot
+	for slot_idx in range(1, SAVE_SLOT_COUNT + 1):
+		if not bool(get_slot_summary(slot_idx).get("exists", false)):
+			return slot_idx
+	return 1
+
+
 func get_slot_summary(slot_idx: int) -> Dictionary:
 	var path := get_save_slot_path(slot_idx)
 	if not FileAccess.file_exists(path):
@@ -1071,6 +1068,7 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		return { "ok": false, "message": "セーブファイルを開けませんでした: %s" % path }
 	f.store_string(JSON.stringify(payload, "\t"))
 	f.close()
+	_write_last_saved_slot(slot_idx)
 	return {
 		"ok": true,
 		"message": "スロット %d にセーブしました（%s）。" % [slot_idx, payload["saved_at"]],
@@ -1187,6 +1185,8 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 				reserve_actors[str(aid)] = st
 
 	_sync_all_flag_contexts()
+	start_origin = "load_game"
+	loaded_from_slot = slot_idx
 
 	var pos_arr: Array = summary.get("player_pos", [0, 0])
 	var map_ctx := {
@@ -1203,6 +1203,124 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 		"ok": true,
 		"message": "スロット %d のセーブデータを読み込みました。" % slot_idx,
 		"map_context": map_ctx,
+	}
+
+
+func build_suggested_save_backup_filename(slot_idx: int) -> String:
+	var gid := DatabaseStorage.get_active_game_id()
+	var dt := Time.get_datetime_dict_from_system()
+	return "%s_slot%d_%04d%02d%02d_%02d%02d%02d.json" % [
+		gid if not gid.is_empty() else "save",
+		slot_idx,
+		int(dt["year"]),
+		int(dt["month"]),
+		int(dt["day"]),
+		int(dt["hour"]),
+		int(dt["minute"]),
+		int(dt["second"]),
+	]
+
+
+func validate_external_save_file(src_path: String) -> Dictionary:
+	var norm_path := src_path.strip_edges()
+	if norm_path.is_empty() or not FileAccess.file_exists(norm_path):
+		return { "ok": false, "message": "指定されたファイルが見つかりません。" }
+	var f := FileAccess.open(norm_path, FileAccess.READ)
+	if f == null:
+		return { "ok": false, "message": "セーブファイルを開けませんでした: %s" % norm_path }
+	var raw_text := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(raw_text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return { "ok": false, "message": "有効な JSON 形式のセーブデータではありません。" }
+	var dict := parsed as Dictionary
+	if not dict.has("party") or (not dict.has("version") and not dict.has("map_id")):
+		return { "ok": false, "message": "セーブデータの必須項目が不足しています。" }
+	return {
+		"ok": true,
+		"summary": dict,
+		"raw_text": raw_text,
+	}
+
+
+func export_save_slot_to_file(slot_idx: int, dest_path: String) -> Dictionary:
+	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+		return { "ok": false, "message": "不正なセーブスロット番号です: %d" % slot_idx }
+	var src_path := get_save_slot_path(slot_idx)
+	if not FileAccess.file_exists(src_path):
+		return { "ok": false, "message": "スロット %d にはセーブデータがありません。" % slot_idx }
+	var norm_dest := dest_path.strip_edges()
+	if norm_dest.is_empty():
+		return { "ok": false, "message": "書き出し先のファイルパスが指定されていません。" }
+
+	var rf := FileAccess.open(src_path, FileAccess.READ)
+	if rf == null:
+		return { "ok": false, "message": "元のセーブファイルを読み込めませんでした。" }
+	var raw_text := rf.get_as_text()
+	rf.close()
+
+	var parent_dir := norm_dest.get_base_dir()
+	if not parent_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(parent_dir)
+
+	var wf := FileAccess.open(norm_dest, FileAccess.WRITE)
+	if wf == null:
+		return { "ok": false, "message": "バックアップファイルに書き込めませんでした: %s" % norm_dest }
+	wf.store_string(raw_text)
+	wf.close()
+	return {
+		"ok": true,
+		"message": "スロット %d のセーブデータをバックアップしました:\n%s" % [slot_idx, norm_dest],
+		"path": norm_dest,
+	}
+
+
+func import_save_slot_from_file(slot_idx: int, src_path: String) -> Dictionary:
+	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+		return { "ok": false, "message": "不正なセーブスロット番号です: %d" % slot_idx }
+	var check := validate_external_save_file(src_path)
+	if not bool(check.get("ok", false)):
+		return check
+
+	var save_dir := get_save_dir()
+	var mk_err := DirAccess.make_dir_recursive_absolute(save_dir)
+	if mk_err != OK and mk_err != ERR_ALREADY_EXISTS:
+		return { "ok": false, "message": "セーブフォルダの作成に失敗しました。" }
+
+	var dest_path := get_save_slot_path(slot_idx)
+	var wf := FileAccess.open(dest_path, FileAccess.WRITE)
+	if wf == null:
+		return { "ok": false, "message": "スロット %d のセーブファイルに書き込めませんでした。" % slot_idx }
+	var summary := check.get("summary", {}) as Dictionary
+	wf.store_string(JSON.stringify(summary, "\t"))
+	wf.close()
+	return {
+		"ok": true,
+		"message": "外部セーブファイルをスロット %d に読み込みました。" % slot_idx,
+		"path": dest_path,
+	}
+
+
+func delete_save_slot(slot_idx: int) -> Dictionary:
+	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+		return { "ok": false, "message": "不正なセーブスロット番号です: %d" % slot_idx }
+	var path := get_save_slot_path(slot_idx)
+	if not FileAccess.file_exists(path):
+		return { "ok": false, "message": "スロット %d にはセーブデータがありません。" % slot_idx }
+	var err := DirAccess.remove_absolute(path)
+	if err != OK:
+		return { "ok": false, "message": "スロット %d のセーブファイル削除に失敗しました (err=%d)。" % [slot_idx, err] }
+	var meta_path := get_save_meta_path()
+	if FileAccess.file_exists(meta_path):
+		var rf := FileAccess.open(meta_path, FileAccess.READ)
+		if rf != null:
+			var parsed = JSON.parse_string(rf.get_as_text())
+			rf.close()
+			if typeof(parsed) == TYPE_DICTIONARY and int((parsed as Dictionary).get("last_saved_slot", -1)) == slot_idx:
+				DirAccess.remove_absolute(meta_path)
+	return {
+		"ok": true,
+		"message": "スロット %d のセーブデータを削除しました。" % slot_idx,
 	}
 
 

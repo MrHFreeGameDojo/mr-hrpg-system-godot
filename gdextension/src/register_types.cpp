@@ -18,7 +18,9 @@
 #include "equipment_database.h"
 #include "game_package_archive.h"
 #include "game_system_database.h"
+#include "icon_set_database.h"
 #include "item_cost_entry.h"
+#include "menu_skill_item_list_model.h"
 #include "midi_soundfont_stream.h"
 #include "named_variable_database.h"
 #include "ogg_loop_helper.h"
@@ -47,6 +49,8 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::AudioStreamPlaybackMidi);
 	GDREGISTER_CLASS(hrpg::AudioStreamMidi);
 	GDREGISTER_CLASS(hrpg::GameSystemDatabase);
+	GDREGISTER_CLASS(hrpg::IconSetData);
+	GDREGISTER_CLASS(hrpg::IconSetDatabase);
 	GDREGISTER_CLASS(hrpg::NamedKeyData);
 	GDREGISTER_CLASS(hrpg::FlagNameDatabase);
 	GDREGISTER_CLASS(hrpg::IntVarNameDatabase);
@@ -84,6 +88,7 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::BattlerState);
 	GDREGISTER_CLASS(hrpg::BattleAction);
 	GDREGISTER_CLASS(hrpg::BattleManager);
+	GDREGISTER_CLASS(hrpg::MenuSkillItemListModel);
 	GDREGISTER_CLASS(hrpg::GamePackageArchive);
 #ifdef EDITOR_BUILD
 	GDREGISTER_CLASS(hrpg::EditorPackageBuilder);

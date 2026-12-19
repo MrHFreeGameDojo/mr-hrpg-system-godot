@@ -22,6 +22,8 @@ private:
 	godot::String display_name = godot::String::utf8("無属性");
 	bool is_hidden = false;
 	int32_t element_type = ELEMENT_TYPE_OTHER_MAX;
+	int32_t icon_set_id = -1;
+	int32_t icon_pattern_index = 0;
 
 protected:
 	static void _bind_methods();
@@ -41,6 +43,12 @@ public:
 
 	void set_element_type(int32_t p_type);
 	int32_t get_element_type() const;
+
+	void set_icon_set_id(int32_t p_id);
+	int32_t get_icon_set_id() const;
+
+	void set_icon_pattern_index(int32_t p_index);
+	int32_t get_icon_pattern_index() const;
 };
 
 // 全属性を単一ファイル (resources/defaultgame/data/database/element_database.tres) で管理するデータベース Resource

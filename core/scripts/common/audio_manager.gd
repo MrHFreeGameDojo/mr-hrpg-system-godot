@@ -11,6 +11,7 @@ const SE_POOL_SIZE := 8
 const ME_RESUME_FADE_SECONDS := 0.85
 
 static var _instance: AudioManager = null
+var _queued_tree_attach: bool = false
 
 var _bgm_player: AudioStreamPlayer = null
 var _bgs_player: AudioStreamPlayer = null
@@ -24,6 +25,12 @@ var _current_bgs_id: String = ""
 var _current_me_id: String = ""
 var _bgm_target_linear: float = 1.0
 var _bgm_target_db: float = 0.0
+var _bgs_target_linear: float = 1.0
+var _me_target_linear: float = 1.0
+var _bgm_master_volume: int = 100
+var _bgs_master_volume: int = 100
+var _me_master_volume: int = 100
+var _se_master_volume: int = 100
 var _bgm_paused_by_me: bool = false
 var _bgm_fade_tween: Tween = null
 var _me_generation: int = 0
@@ -70,12 +77,24 @@ func _ensure_players_initialized() -> void:
 		_se_players.append(se)
 
 
+static func _attach_instance_to_root(inst: AudioManager, tree: SceneTree) -> void:
+	if inst == null or not is_instance_valid(inst) or inst.is_inside_tree():
+		return
+	if tree == null or tree.root == null:
+		return
+	if tree.root.is_node_ready():
+		inst._queued_tree_attach = false
+		tree.root.add_child(inst)
+	elif not inst._queued_tree_attach:
+		inst._queued_tree_attach = true
+		tree.root.add_child.call_deferred(inst)
+
+
 static func ensure_instance() -> AudioManager:
 	var tree := Engine.get_main_loop() as SceneTree
 	if _instance != null and is_instance_valid(_instance):
 		_instance._ensure_players_initialized()
-		if not _instance.is_inside_tree() and tree != null and tree.root != null:
-			tree.root.add_child(_instance)
+		_attach_instance_to_root(_instance, tree)
 		return _instance
 
 	if tree != null and tree.root != null:
@@ -87,8 +106,7 @@ static func ensure_instance() -> AudioManager:
 
 	var inst := AudioManager.new()
 	_instance = inst
-	if tree != null and tree.root != null:
-		tree.root.add_child(inst)
+	_attach_instance_to_root(inst, tree)
 	return inst
 
 
@@ -123,6 +141,97 @@ static func volume_to_db(volume: int) -> float:
 	if lin <= 0.0001:
 		return -80.0
 	return linear_to_db(lin)
+
+
+static func _linear_to_safe_db(lin: float) -> float:
+	if lin <= 0.0001:
+		return -80.0
+	return linear_to_db(lin)
+
+
+func _get_effective_bgm_linear() -> float:
+	return _bgm_target_linear * volume_to_linear(_bgm_master_volume)
+
+
+func _get_effective_bgs_linear() -> float:
+	return _bgs_target_linear * volume_to_linear(_bgs_master_volume)
+
+
+func _get_effective_me_linear() -> float:
+	return _me_target_linear * volume_to_linear(_me_master_volume)
+
+
+static func set_category_volume(category: String, percent: int) -> void:
+	ensure_instance()._set_category_volume_impl(category, percent)
+
+
+static func get_category_volume(category: String) -> int:
+	return ensure_instance()._get_category_volume_impl(category)
+
+
+static func set_bgm_volume(percent: int) -> void:
+	set_category_volume(DatabaseStorage.AUDIO_CATEGORY_BGM, percent)
+
+
+static func set_bgs_volume(percent: int) -> void:
+	set_category_volume(DatabaseStorage.AUDIO_CATEGORY_BGS, percent)
+
+
+static func set_me_volume(percent: int) -> void:
+	set_category_volume(DatabaseStorage.AUDIO_CATEGORY_ME, percent)
+
+
+static func set_se_volume(percent: int) -> void:
+	set_category_volume(DatabaseStorage.AUDIO_CATEGORY_SE, percent)
+
+
+static func get_bgm_volume() -> int:
+	return get_category_volume(DatabaseStorage.AUDIO_CATEGORY_BGM)
+
+
+static func get_bgs_volume() -> int:
+	return get_category_volume(DatabaseStorage.AUDIO_CATEGORY_BGS)
+
+
+static func get_me_volume() -> int:
+	return get_category_volume(DatabaseStorage.AUDIO_CATEGORY_ME)
+
+
+static func get_se_volume() -> int:
+	return get_category_volume(DatabaseStorage.AUDIO_CATEGORY_SE)
+
+
+func _set_category_volume_impl(category: String, percent: int) -> void:
+	var clamped := clampi(percent, 0, 100)
+	match category:
+		DatabaseStorage.AUDIO_CATEGORY_BGM:
+			_bgm_master_volume = clamped
+			_bgm_target_db = _linear_to_safe_db(_get_effective_bgm_linear())
+			if _bgm_player != null and _bgm_player.playing and not _bgm_paused_by_me and _bgm_fade_tween == null:
+				_bgm_player.volume_db = _bgm_target_db
+		DatabaseStorage.AUDIO_CATEGORY_BGS:
+			_bgs_master_volume = clamped
+			if _bgs_player != null and _bgs_player.playing:
+				_bgs_player.volume_db = _linear_to_safe_db(_get_effective_bgs_linear())
+		DatabaseStorage.AUDIO_CATEGORY_ME:
+			_me_master_volume = clamped
+			if _me_player != null and _me_player.playing:
+				_me_player.volume_db = _linear_to_safe_db(_get_effective_me_linear())
+		DatabaseStorage.AUDIO_CATEGORY_SE:
+			_se_master_volume = clamped
+
+
+func _get_category_volume_impl(category: String) -> int:
+	match category:
+		DatabaseStorage.AUDIO_CATEGORY_BGM:
+			return _bgm_master_volume
+		DatabaseStorage.AUDIO_CATEGORY_BGS:
+			return _bgs_master_volume
+		DatabaseStorage.AUDIO_CATEGORY_ME:
+			return _me_master_volume
+		DatabaseStorage.AUDIO_CATEGORY_SE:
+			return _se_master_volume
+	return 100
 
 
 static func build_stream_and_params(entry: AudioEntryData, category: String) -> Dictionary:
@@ -254,7 +363,7 @@ func _play_bgm_entry_impl(entry: AudioEntryData, from_position: float = 0.0) -> 
 	_current_bgm_id = entry.audio_id
 	_current_bgm_entry = entry
 	_bgm_target_linear = float(built["volume_linear"])
-	_bgm_target_db = float(built["volume_db"])
+	_bgm_target_db = _linear_to_safe_db(_get_effective_bgm_linear())
 
 	_bgm_player.stop()
 	_bgm_player.stream_paused = false
@@ -371,10 +480,11 @@ func _play_bgs_entry_impl(entry: AudioEntryData) -> bool:
 		return false
 
 	_current_bgs_id = entry.audio_id
+	_bgs_target_linear = float(built["volume_linear"])
 	_bgs_player.stop()
 	_bgs_player.stream = built["stream"] as AudioStream
 	_bgs_player.pitch_scale = float(built["pitch_scale"])
-	_bgs_player.volume_db = float(built["volume_db"])
+	_bgs_player.volume_db = _linear_to_safe_db(_get_effective_bgs_linear())
 	_bgs_player.play()
 	return true
 
@@ -434,10 +544,11 @@ func _play_me_entry_impl(entry: AudioEntryData, pause_bgm: bool = true) -> bool:
 		_bgm_player.stream_paused = true
 		_bgm_paused_by_me = true
 
+	_me_target_linear = float(built["volume_linear"])
 	_me_player.stop()
 	_me_player.stream = built["stream"] as AudioStream
 	_me_player.pitch_scale = float(built["pitch_scale"])
-	_me_player.volume_db = float(built["volume_db"])
+	_me_player.volume_db = _linear_to_safe_db(_get_effective_me_linear())
 	_me_player.play()
 	if not prev_me.is_empty():
 		me_finished.emit(prev_me)
@@ -506,7 +617,8 @@ func _resume_paused_bgm_with_fade() -> void:
 	_bgm_player.volume_db = -80.0
 	_bgm_player.stream_paused = false
 
-	var target_lin := _bgm_target_linear
+	var target_lin := _get_effective_bgm_linear()
+	_bgm_target_db = _linear_to_safe_db(target_lin)
 	if target_lin <= 0.0001:
 		_bgm_player.volume_db = -80.0
 		return
@@ -515,11 +627,12 @@ func _resume_paused_bgm_with_fade() -> void:
 	_bgm_fade_tween.tween_method(func(progress: float) -> void:
 		if _bgm_player == null:
 			return
-		var cur_lin := target_lin * clampf(progress, 0.0, 1.0)
-		_bgm_player.volume_db = -80.0 if cur_lin <= 0.0001 else linear_to_db(cur_lin)
+		var cur_lin := _get_effective_bgm_linear() * clampf(progress, 0.0, 1.0)
+		_bgm_player.volume_db = _linear_to_safe_db(cur_lin)
 	, 0.0, 1.0, ME_RESUME_FADE_SECONDS)
 	_bgm_fade_tween.finished.connect(func() -> void:
 		if _bgm_player != null:
+			_bgm_target_db = _linear_to_safe_db(_get_effective_bgm_linear())
 			_bgm_player.volume_db = _bgm_target_db
 		_bgm_fade_tween = null
 	)
@@ -557,10 +670,11 @@ func _play_se_entry_impl(entry: AudioEntryData) -> bool:
 	var player := _acquire_se_player()
 	if player == null:
 		return false
+	var se_lin := float(built["volume_linear"]) * volume_to_linear(_se_master_volume)
 	player.stop()
 	player.stream = built["stream"] as AudioStream
 	player.pitch_scale = float(built["pitch_scale"])
-	player.volume_db = float(built["volume_db"])
+	player.volume_db = _linear_to_safe_db(se_lin)
 	player.play()
 	return true
 

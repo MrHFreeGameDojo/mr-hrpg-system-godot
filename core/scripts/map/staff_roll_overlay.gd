@@ -7,15 +7,19 @@ class_name StaffRollOverlay
 
 const LICENSE_SCROLL_ENTRIES: Array = [
 	{
-		"title": "MrHRPGSystem_License.txt",
-		"path": "res://resources/license_MrH/MrHRPGSystem_License.txt",
+		"title": "license_MrH/MrHRPGSystem_Credit.txt",
+		"path": "res://resources/license_MrH/MrHRPGSystem_Credit.txt",
 	},
 	{
-		"title": "Mplus_OFL.txt",
+		"title": "license_MrH/Effekseer_LICENSE.txt",
+		"path": "res://resources/license_MrH/Effekseer_LICENSE.txt",
+	},
+	{
+		"title": "license_MrH/Mplus_OFL.txt",
 		"path": "res://resources/license_MrH/Mplus_OFL.txt",
 	},
 	{
-		"title": "MIT_License.txt",
+		"title": "license/MIT_License.txt",
 		"path": "res://resources/license/MIT_License.txt",
 	},
 ]
@@ -248,14 +252,19 @@ func _rebuild_credit_nodes(data: StaffRollData) -> void:
 func _load_license_text(path: String) -> String:
 	if not FileAccess.file_exists(path):
 		push_warning("StaffRollOverlay: ライセンスファイルが見つかりません: %s" % path)
-		return ""
+		return "(ライセンスファイルが見つかりません: %s)" % path
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		push_warning("StaffRollOverlay: ライセンスファイルを開けませんでした: %s" % path)
-		return ""
+		var err := FileAccess.get_open_error()
+		push_warning("StaffRollOverlay: ライセンスファイルを開けませんでした: %s (error=%d)" % [path, err])
+		return "(ライセンスファイルを開けませんでした: %s (error=%d))" % [path, err]
 	var text := f.get_as_text()
 	f.close()
-	return text.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
+	var normalized := text.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
+	if normalized.is_empty():
+		push_warning("StaffRollOverlay: ライセンスファイルが空です: %s" % path)
+		return "(ライセンスファイルが空です: %s)" % path
+	return normalized
 
 
 func _append_license_nodes() -> void:
@@ -359,7 +368,7 @@ func _process(delta: float) -> void:
 
 	var mult := 1.0
 	if _skip_mode == SkipMode.FAST_FORWARD:
-		var held := _pointer_held or Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER) or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_Z)
+		var held := _pointer_held or Input.is_action_pressed(&"ui_accept")
 		if held:
 			mult = _fast_forward_rate
 
@@ -385,8 +394,9 @@ func _gui_input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _active:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if _skip_mode == SkipMode.FADE_OUT_SKIP:
-			if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER or event.keycode == KEY_SPACE or event.keycode == KEY_Z or event.keycode == KEY_ESCAPE or event.keycode == KEY_X:
-				get_viewport().set_input_as_handled()
-				_begin_fade_out_skip()
+	if _skip_mode == SkipMode.FADE_OUT_SKIP:
+		if GameOptionsManager.is_accept_pressed_event(event, false) or GameOptionsManager.is_cancel_pressed_event(event, false):
+			var vp := get_viewport()
+			if vp != null:
+				vp.set_input_as_handled()
+			_begin_fade_out_skip()

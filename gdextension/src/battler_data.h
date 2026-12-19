@@ -29,6 +29,14 @@ private:
 	bool is_metal_body = false;
 	godot::PackedStringArray battle_start_status_ids;
 	godot::String walk_graphic_path; // 味方バトラーのみ：マップ上での歩行グラフィックパス
+	godot::String enemy_graphic_path; // 敵バトラーのみ：戦闘画面の敵画像パス
+	double enemy_hue = 0.0;           // 敵画像の色相 (-180.0 ～ 180.0)
+	double enemy_saturation = 0.0;    // 敵画像の彩度 (-100.0 ～ 100.0)
+	double enemy_brightness = 0.0;    // 敵画像の明度 (-100.0 ～ 100.0)
+	double enemy_red = 0.0;           // 敵画像の赤度合い (-100.0 ～ 100.0)
+	double enemy_green = 0.0;         // 敵画像の緑度合い (-100.0 ～ 100.0)
+	double enemy_blue = 0.0;          // 敵画像の青度合い (-100.0 ～ 100.0)
+	double enemy_scale = 1.0;         // 敵画像の拡大率 (0.1 ～ 10.0)
 
 	// レベル & 経験値（経験値・初期/最終レベルは味方側で使用）
 	int32_t level = 1;
@@ -152,6 +160,22 @@ public:
 	godot::PackedStringArray get_battle_start_status_ids() const;
 	void set_walk_graphic_path(const godot::String &p_path);
 	godot::String get_walk_graphic_path() const;
+	void set_enemy_graphic_path(const godot::String &p_path);
+	godot::String get_enemy_graphic_path() const;
+	void set_enemy_hue(double p_v);
+	double get_enemy_hue() const;
+	void set_enemy_saturation(double p_v);
+	double get_enemy_saturation() const;
+	void set_enemy_brightness(double p_v);
+	double get_enemy_brightness() const;
+	void set_enemy_red(double p_v);
+	double get_enemy_red() const;
+	void set_enemy_green(double p_v);
+	double get_enemy_green() const;
+	void set_enemy_blue(double p_v);
+	double get_enemy_blue() const;
+	void set_enemy_scale(double p_v);
+	double get_enemy_scale() const;
 
 	// レベル・経験値
 	void set_level(int32_t p_level);

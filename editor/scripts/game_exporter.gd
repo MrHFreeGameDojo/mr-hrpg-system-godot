@@ -558,8 +558,12 @@ static func _collect_game_data_entries(game_id: String, game_name: String, encry
 	# 4. graphics/ (ゲーム固有フォルダ：res 側 -> user 側の順で上書き収集)
 	for g_rel: String in [
 		DatabaseStorage.CHARACHIP_REL_DIR,
+		DatabaseStorage.CHARAPIC_REL_DIR,
 		DatabaseStorage.TILESET_REL_DIR,
 		DatabaseStorage.AUTOTILE_REL_DIR,
+		DatabaseStorage.ENEMY_REL_DIR,
+		DatabaseStorage.ICONS_REL_DIR,
+		DatabaseStorage.WINDOW_REL_DIR,
 	]:
 		_collect_asset_dir_into(DatabaseStorage.get_res_game_dir(game_id) + g_rel, g_rel, entries_by_vpath)
 		if not DatabaseStorage.is_using_res_master(game_id):
@@ -594,17 +598,37 @@ static func _collect_game_data_entries(game_id: String, game_name: String, encry
 
 
 static func _read_file_bytes_with_tres_migration(file_path: String) -> PackedByteArray:
-	if file_path.is_empty() or not FileAccess.file_exists(file_path):
+	if file_path.is_empty():
 		return PackedByteArray()
-	var bytes := FileAccess.get_file_as_bytes(file_path)
-	if bytes.is_empty():
+	if FileAccess.file_exists(file_path):
+		var bytes := FileAccess.get_file_as_bytes(file_path)
+		if bytes.is_empty():
+			return bytes
+		if file_path.to_lower().ends_with(".tres"):
+			var text := bytes.get_string_from_utf8()
+			var migrated := VirtualGameDataLoader.migrate_legacy_tres_script_paths(text)
+			if migrated != text:
+				return migrated.to_utf8_buffer()
 		return bytes
-	if file_path.to_lower().ends_with(".tres"):
-		var text := bytes.get_string_from_utf8()
-		var migrated := VirtualGameDataLoader.migrate_legacy_tres_script_paths(text)
-		if migrated != text:
-			return migrated.to_utf8_buffer()
-	return bytes
+
+	# リリース版 PCK 内では .tres がバイナリ (.res) + .tres.remap へ変換され
+	# FileAccess.file_exists() が false になるため、ResourceLoader 経由で .tres として復元する
+	if file_path.to_lower().ends_with(".tres") and ResourceLoader.exists(file_path):
+		var res := ResourceLoader.load(file_path, "", ResourceLoader.CACHE_MODE_REPLACE)
+		if res != null:
+			var tmp_dir := "user://tmp_export"
+			DirAccess.make_dir_recursive_absolute(tmp_dir)
+			var tmp_path := tmp_dir.path_join("_tmp_res_%s" % file_path.get_file())
+			if ResourceSaver.save(res, tmp_path) == OK and FileAccess.file_exists(tmp_path):
+				var saved_bytes := FileAccess.get_file_as_bytes(tmp_path)
+				DirAccess.remove_absolute(tmp_path)
+				if not saved_bytes.is_empty():
+					var text := saved_bytes.get_string_from_utf8()
+					var migrated := VirtualGameDataLoader.migrate_legacy_tres_script_paths(text)
+					if migrated != text:
+						return migrated.to_utf8_buffer()
+					return saved_bytes
+	return PackedByteArray()
 
 
 static func _collect_asset_dir_into(abs_dir: String, virtual_prefix: String, out_map: Dictionary) -> void:

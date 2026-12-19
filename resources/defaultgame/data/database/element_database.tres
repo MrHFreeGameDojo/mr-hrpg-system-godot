@@ -4,31 +4,43 @@
 element_id = "slash"
 display_name = "斬撃"
 element_type = 0
+icon_set_id = 0
+icon_pattern_index = 193
 
 [sub_resource type="ElementData" id="ElementData_fire"]
 element_id = "fire"
 display_name = "炎"
 element_type = 1
+icon_set_id = 0
+icon_pattern_index = 194
 
 [sub_resource type="ElementData" id="ElementData_ice"]
 element_id = "ice"
 display_name = "氷"
 element_type = 1
+icon_set_id = 0
+icon_pattern_index = 195
 
 [sub_resource type="ElementData" id="ElementData_thunder"]
 element_id = "thunder"
 display_name = "雷"
 element_type = 1
+icon_set_id = 0
+icon_pattern_index = 196
 
 [sub_resource type="ElementData" id="ElementData_holy"]
 element_id = "holy"
 display_name = "光"
 element_type = 1
+icon_set_id = 0
+icon_pattern_index = 198
 
 [sub_resource type="ElementData" id="ElementData_dark"]
 element_id = "dark"
 display_name = "闇"
 element_type = 1
+icon_set_id = 0
+icon_pattern_index = 199
 
 [resource]
 elements = Array[ElementData]([SubResource("ElementData_slash"), SubResource("ElementData_fire"), SubResource("ElementData_ice"), SubResource("ElementData_thunder"), SubResource("ElementData_holy"), SubResource("ElementData_dark")])

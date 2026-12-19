@@ -10,6 +10,8 @@ const EDITOR_SCENE_PATH := "res://editor/scenes/database_editor_scene.tscn"
 const MAP_TEST_SCENE_PATH := "res://core/scenes/map/map_prototype_scene.tscn"
 const MAP_EDITOR_SCENE_PATH := "res://editor/scenes/map_editor_scene.tscn"
 const MRH_LICENSE_PATH := "res://resources/license_MrH/MrHRPGSystem_License.txt"
+const MRH_CREDIT_PATH := "res://resources/license_MrH/MrHRPGSystem_Credit.txt"
+const EFFEKSEER_LICENSE_PATH := "res://resources/license_MrH/Effekseer_LICENSE.txt"
 const MPLUS_LICENSE_PATH := "res://resources/license_MrH/Mplus_OFL.txt"
 const LICENSE_DIR_PATH := "res://resources/license/"
 const MIT_LICENSE_PATH := "res://resources/license/MIT_License.txt"
@@ -46,6 +48,8 @@ var _import_file_dialog: FileDialog = null
 var _game_export_dialog: GameExportDialog = null
 var _credits_dialog: AcceptDialog = null
 var _credits_text_view: RichTextLabel = null
+var _credits_mrh_credit_line: int = 0
+var _credits_effekseer_line: int = 0
 var _credits_mplus_line: int = 0
 var _credits_mit_line: int = 0
 var _credits_copyright_line: int = 0
@@ -53,6 +57,7 @@ var _credits_loaded: bool = false
 
 
 func _ready() -> void:
+	GameOptionsManager.set_runtime_input_enabled(false)
 	start_button.pressed.connect(_on_start_pressed)
 	editor_button.pressed.connect(_on_editor_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -698,6 +703,22 @@ func _setup_credits_ui() -> void:
 	)
 	jump_row.add_child(jump_mrh_btn)
 
+	var jump_mrh_credit_btn := Button.new()
+	jump_mrh_credit_btn.text = "MrHRPGSystem_Credit"
+	jump_mrh_credit_btn.pressed.connect(func() -> void:
+		if _credits_text_view != null:
+			_credits_text_view.scroll_to_line(_credits_mrh_credit_line)
+	)
+	jump_row.add_child(jump_mrh_credit_btn)
+
+	var jump_effekseer_btn := Button.new()
+	jump_effekseer_btn.text = "Effekseer"
+	jump_effekseer_btn.pressed.connect(func() -> void:
+		if _credits_text_view != null:
+			_credits_text_view.scroll_to_line(_credits_effekseer_line)
+	)
+	jump_row.add_child(jump_effekseer_btn)
+
 	var jump_mplus_btn := Button.new()
 	jump_mplus_btn.text = "Mplus_OFL"
 	jump_mplus_btn.pressed.connect(func() -> void:
@@ -754,9 +775,11 @@ func _load_license_text(path: String) -> String:
 		return "(ライセンスファイルが見つかりません: %s)" % path
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return "(ライセンスファイルを開けませんでした: %s)" % path
+		return "(ライセンスファイルを開けませんでした: %s (error=%d))" % [path, FileAccess.get_open_error()]
 	var content := f.get_as_text()
 	f.close()
+	if content.strip_edges().is_empty():
+		return "(ライセンスファイルが空です: %s)" % path
 	return content
 
 
@@ -789,18 +812,20 @@ func _collect_license_folder_paths() -> PackedStringArray:
 	return paths
 
 
-func _ensure_credits_loaded() -> void:
-	if _credits_loaded or _credits_text_view == null:
-		return
+func build_editor_credits_text() -> String:
 	var entries: Array[Dictionary] = [
 		{ "title": "license_MrH/MrHRPGSystem_License.txt", "path": MRH_LICENSE_PATH },
+		{ "title": "license_MrH/MrHRPGSystem_Credit.txt", "path": MRH_CREDIT_PATH },
+		{ "title": "license_MrH/Effekseer_LICENSE.txt", "path": EFFEKSEER_LICENSE_PATH },
 		{ "title": "license_MrH/Mplus_OFL.txt", "path": MPLUS_LICENSE_PATH },
+		{ "title": "license/MIT_License.txt", "path": MIT_LICENSE_PATH },
+		{ "title": "license/COPYRIGHT.txt", "path": COPYRIGHT_PATH },
 	]
-	for p: String in _collect_license_folder_paths():
-		entries.append({ "title": "license/" + p.get_file(), "path": p })
 
 	var sep := "======================================================================"
 	var full_text := ""
+	_credits_mrh_credit_line = 0
+	_credits_effekseer_line = 0
 	_credits_mplus_line = 0
 	_credits_mit_line = 0
 	_credits_copyright_line = 0
@@ -812,7 +837,11 @@ func _ensure_credits_loaded() -> void:
 		if i > 0:
 			full_text += "\n\n\n"
 		var start_line := full_text.count("\n")
-		if path == MPLUS_LICENSE_PATH:
+		if path == MRH_CREDIT_PATH:
+			_credits_mrh_credit_line = start_line
+		elif path == EFFEKSEER_LICENSE_PATH:
+			_credits_effekseer_line = start_line
+		elif path == MPLUS_LICENSE_PATH:
 			_credits_mplus_line = start_line
 		elif path == MIT_LICENSE_PATH:
 			_credits_mit_line = start_line
@@ -822,7 +851,13 @@ func _ensure_credits_loaded() -> void:
 		var body := _load_license_text(path).strip_edges()
 		full_text += "%s\n%s\n%s\n%s" % [sep, title, sep, body]
 
-	_credits_text_view.text = full_text
+	return full_text
+
+
+func _ensure_credits_loaded() -> void:
+	if _credits_loaded or _credits_text_view == null:
+		return
+	_credits_text_view.text = build_editor_credits_text()
 	_credits_loaded = true
 
 

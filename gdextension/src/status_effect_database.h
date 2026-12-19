@@ -29,6 +29,8 @@ private:
 	bool is_debuff = false;
 	bool is_hidden = false;
 	int32_t effect_priority = 0;
+	int32_t icon_set_id = -1;
+	int32_t icon_pattern_index = 0;
 
 	// 持続ターン（最低/最大分離 + 永久持続フラグ）
 	int32_t min_duration = 3;
@@ -122,6 +124,12 @@ public:
 
 	void set_effect_priority(int32_t p_priority);
 	int32_t get_effect_priority() const;
+
+	void set_icon_set_id(int32_t p_id);
+	int32_t get_icon_set_id() const;
+
+	void set_icon_pattern_index(int32_t p_index);
+	int32_t get_icon_pattern_index() const;
 
 	// 文章
 	void set_apply_message_ally(const godot::String &p_msg);

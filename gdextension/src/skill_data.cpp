@@ -41,6 +41,8 @@ void SkillData::_bind_methods() {
 
 	BIND_INT_RANGE(price, "0,999999999,1");
 	BIND_INT_RANGE(max_possession_count, "0,999999,1");
+	BIND_INT_RANGE(icon_set_id, "-1,999999,1");
+	BIND_INT_RANGE(icon_pattern_index, "0,999999,1");
 
 	ADD_GROUP("Behavior & Scope", "");
 	ClassDB::bind_method(D_METHOD("set_action_type", "type"), &SkillData::set_action_type);
@@ -457,6 +459,10 @@ void SkillData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t SkillData::get_price() const { return price; }
 void SkillData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
 int32_t SkillData::get_max_possession_count() const { return max_possession_count; }
+void SkillData::set_icon_set_id(int32_t p_id) { icon_set_id = (p_id < 0) ? -1 : p_id; }
+int32_t SkillData::get_icon_set_id() const { return icon_set_id; }
+void SkillData::set_icon_pattern_index(int32_t p_index) { icon_pattern_index = std::max<int32_t>(0, p_index); }
+int32_t SkillData::get_icon_pattern_index() const { return icon_pattern_index; }
 
 void SkillData::set_action_type(int32_t p_type) { action_type = p_type; }
 int32_t SkillData::get_action_type() const { return action_type; }

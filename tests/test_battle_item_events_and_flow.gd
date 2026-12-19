@@ -44,8 +44,10 @@ func _initialize() -> void:
 
 func _find_button_by_prefix(parent: Node, prefix: String) -> Button:
 	for ch in parent.get_children():
-		if ch is Button and (ch as Button).text.begins_with(prefix):
-			return ch as Button
+		if ch is Button:
+			var btn := ch as Button
+			if btn.text.begins_with(prefix) or str(btn.get_meta("display_text", "")).begins_with(prefix):
+				return btn
 	return null
 
 
@@ -84,28 +86,41 @@ func _test_battle_item_command() -> void:
 	if skill_btn != null:
 		skill_btn.pressed.emit()
 		await process_frame
-		var potion_in_skill := _find_button_by_prefix(ui.command_buttons_box, "ポーション")
+		var potion_in_skill := _find_button_by_prefix(ui._skill_item_grid, "ポーション")
 		_assert_true(potion_in_skill == null, "スキル一覧にアイテム種別のポーションが表示されない")
-		var back_btn := _find_button_by_prefix(ui.command_buttons_box, "← 戻る")
+		var back_btn: Button = ui._skill_item_back_btn
 		if back_btn != null:
 			back_btn.pressed.emit()
 			await process_frame
 
-	# アイテム一覧にポーションが表示され、使用するとHP回復＆所持数減少すること
+	# アイテム一覧にポーションが表示され、2段階クリックで使用するとHP回復＆所持数減少すること
 	var item_btn := _find_button_by_prefix(ui.command_buttons_box, "アイテム")
 	_assert_true(item_btn != null, "メインコマンドに「アイテム」ボタンが存在する")
 	if item_btn != null:
 		item_btn.pressed.emit()
 		await process_frame
-		var potion_btn := _find_button_by_prefix(ui.command_buttons_box, "ポーション")
-		_assert_true(potion_btn != null and potion_btn.text.contains("所持:2"), "アイテム一覧に「ポーション (所持:2)」が表示される")
+		var potion_btn := _find_button_by_prefix(ui._skill_item_grid, "ポーション")
+		var potion_disp := str(potion_btn.get_meta("display_text", "")) if potion_btn != null else ""
+		_assert_true(potion_btn != null and potion_disp.contains("所持:2"), "アイテム一覧に「ポーション (所持:2)」が表示される")
 		if potion_btn != null:
-			potion_btn.pressed.emit()
+			potion_btn.pressed.emit() # 1回目：カーソル移動＆説明更新
+			await process_frame
+			_assert_eq_int(session.get_item_count("item_potion"), 2, "1回目クリック時はカーソル合わせのみで消費しない")
+			potion_btn.pressed.emit() # 2回目：対象選択リストへ遷移
+			await process_frame
+			_assert_eq_int(session.get_item_count("item_potion"), 2, "対象選択遷移時点ではまだポーションを消費しない")
+			var tgt_list: Node = ui.get("_target_list")
+			if tgt_list != null and not tgt_list.get_buttons().is_empty():
+				var tbtn: Button = tgt_list.get_buttons()[0] as Button
+				tbtn.pressed.emit() # 対象1回目：選択のみ
+				await process_frame
+				_assert_eq_int(session.get_item_count("item_potion"), 2, "対象1回目クリック時は消費しない")
+				tbtn.pressed.emit() # 対象2回目：決定・使用
 			for _i in range(30):
 				await process_frame
 				if session.get_item_count("item_potion") == 1:
 					break
-			_assert_eq_int(session.get_item_count("item_potion"), 1, "戦闘中ポーション使用で所持数が2->1に消費される")
+			_assert_eq_int(session.get_item_count("item_potion"), 1, "2回目クリック(決定)でポーション所持数が2->1に消費される")
 			_assert_true(hero.get_current_hp() > hp_before, "ポーション使用でHPが回復した")
 
 	ui.queue_free()

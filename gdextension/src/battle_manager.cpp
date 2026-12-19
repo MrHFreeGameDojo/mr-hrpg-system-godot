@@ -164,6 +164,13 @@ void BattleManager::_bind_methods() {
 			"set_enemy_troop_database",
 			"get_enemy_troop_database");
 
+	ClassDB::bind_method(D_METHOD("set_icon_set_database", "database"), &BattleManager::set_icon_set_database);
+	ClassDB::bind_method(D_METHOD("get_icon_set_database"), &BattleManager::get_icon_set_database);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::OBJECT, "icon_set_database", PROPERTY_HINT_RESOURCE_TYPE, "IconSetDatabase"),
+			"set_icon_set_database",
+			"get_icon_set_database");
+
 	ClassDB::bind_method(D_METHOD("apply_game_system_settings"), &BattleManager::apply_game_system_settings);
 	ClassDB::bind_method(D_METHOD("is_skill_visible_for_battler", "battler_id", "skill"), &BattleManager::is_skill_visible_for_battler);
 	ClassDB::bind_method(D_METHOD("can_battler_use_skill", "battler_id", "skill"), &BattleManager::can_battler_use_skill);
@@ -1642,6 +1649,14 @@ void BattleManager::set_enemy_troop_database(const godot::Ref<EnemyTroopDatabase
 
 godot::Ref<EnemyTroopDatabase> BattleManager::get_enemy_troop_database() const {
 	return enemy_troop_database;
+}
+
+void BattleManager::set_icon_set_database(const godot::Ref<IconSetDatabase> &p_db) {
+	icon_set_database = p_db;
+}
+
+godot::Ref<IconSetDatabase> BattleManager::get_icon_set_database() const {
+	return icon_set_database;
 }
 
 bool BattleManager::is_skill_visible_for_battler(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const {

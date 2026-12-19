@@ -26,6 +26,7 @@ var _gold_label: Label = null
 var _feedback_label: Label = null
 var _buy_tab_btn: Button = null
 var _sell_tab_btn: Button = null
+var _close_btn: Button = null
 var _list_box: VBoxContainer = null
 var _detail_box: VBoxContainer = null
 
@@ -65,10 +66,9 @@ func close_shop() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or event.keycode == KEY_X:
-			close_shop()
-			get_viewport().set_input_as_handled()
+	if GameOptionsManager.is_cancel_pressed_event(event, false):
+		close_shop()
+		get_viewport().set_input_as_handled()
 
 
 func _resolve_goods_entries(raw_goods: Variant) -> Array[Dictionary]:
@@ -144,6 +144,7 @@ func _build_ui() -> void:
 
 	# 上部ヘッダーバー
 	var header_panel := PanelContainer.new()
+	WindowSkinHelper.apply_window_style(header_panel, 6.0, 6.0, 6.0, 6.0)
 	root_vbox.add_child(header_panel)
 	var h_pad := MarginContainer.new()
 	h_pad.add_theme_constant_override("margin_left", 14)
@@ -195,14 +196,16 @@ func _build_ui() -> void:
 	_gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	header_row.add_child(_gold_label)
 
-	var close_btn := Button.new()
-	close_btn.text = "店を出る (Esc)"
-	close_btn.custom_minimum_size = Vector2(128, 38)
-	close_btn.pressed.connect(close_shop)
-	header_row.add_child(close_btn)
+	_close_btn = Button.new()
+	_close_btn.text = "店を出る (Esc)"
+	_close_btn.custom_minimum_size = Vector2(128, 38)
+	_close_btn.pressed.connect(close_shop)
+	WindowSkinHelper.apply_runtime_button_style(_close_btn, false, false, 10.0, 4.0, 10.0, 4.0)
+	header_row.add_child(_close_btn)
 
 	# フィードバック帯
 	var fb_panel := PanelContainer.new()
+	WindowSkinHelper.apply_window_style(fb_panel, 6.0, 6.0, 6.0, 6.0)
 	root_vbox.add_child(fb_panel)
 	var fb_pad := MarginContainer.new()
 	fb_pad.add_theme_constant_override("margin_left", 12)
@@ -226,6 +229,7 @@ func _build_ui() -> void:
 	var left_panel := PanelContainer.new()
 	left_panel.custom_minimum_size = Vector2(440, 0)
 	left_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	WindowSkinHelper.apply_window_style(left_panel, 8.0, 8.0, 8.0, 8.0)
 	split.add_child(left_panel)
 
 	var left_pad := MarginContainer.new()
@@ -245,10 +249,12 @@ func _build_ui() -> void:
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_box.add_theme_constant_override("separation", 6)
 	left_scroll.add_child(_list_box)
+	WindowSkinHelper.attach_scroll_arrows(left_scroll, left_panel)
 
 	var right_panel := PanelContainer.new()
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	WindowSkinHelper.apply_window_style(right_panel, 8.0, 8.0, 8.0, 8.0)
 	split.add_child(right_panel)
 
 	var right_pad := MarginContainer.new()
@@ -268,6 +274,7 @@ func _build_ui() -> void:
 	_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_box.add_theme_constant_override("separation", 10)
 	right_scroll.add_child(_detail_box)
+	WindowSkinHelper.attach_scroll_arrows(right_scroll, right_panel)
 
 
 func _set_feedback(msg: String, is_error: bool) -> void:
@@ -316,9 +323,9 @@ func _refresh_all() -> void:
 		return
 	_title_label.text = _shop_name + ("（購入専用）" if _purchase_only else "")
 	_gold_label.text = "所持金: %d G" % _session.gold
-	_buy_tab_btn.modulate = Color(0.65, 0.95, 1.0) if _current_tab == ShopTab.BUY else Color(1, 1, 1)
+	WindowSkinHelper.apply_runtime_button_style(_buy_tab_btn, _current_tab == ShopTab.BUY, false, 10.0, 4.0, 10.0, 4.0)
 	_sell_tab_btn.disabled = _purchase_only
-	_sell_tab_btn.modulate = Color(0.65, 0.95, 1.0) if _current_tab == ShopTab.SELL else Color(1, 1, 1)
+	WindowSkinHelper.apply_runtime_button_style(_sell_tab_btn, _current_tab == ShopTab.SELL, _purchase_only, 10.0, 4.0, 10.0, 4.0)
 
 	for child in _list_box.get_children():
 		child.queue_free()
@@ -362,10 +369,8 @@ func _refresh_all() -> void:
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.custom_minimum_size = Vector2(0, 38)
 		btn.text = "%s %s   |   %d G   (所持: %d/%d)" % [tag, label_name, unit_price, owned, max_own]
-		if i == _selected_index:
-			btn.modulate = Color(0.65, 0.95, 1.0)
-		elif _current_tab == ShopTab.BUY and (_session.gold < unit_price or owned >= max_own):
-			btn.modulate = Color(0.75, 0.75, 0.75)
+		var is_unusable := (_current_tab == ShopTab.BUY and (_session.gold < unit_price or owned >= max_own))
+		WindowSkinHelper.apply_runtime_button_style(btn, i == _selected_index, is_unusable, 10.0, 6.0, 10.0, 6.0)
 		var idx := i
 		btn.pressed.connect(func() -> void:
 			_selected_index = idx
@@ -442,6 +447,7 @@ func _rebuild_detail(entry: Dictionary) -> void:
 		b.text = label_txt
 		b.custom_minimum_size = Vector2(48, 34)
 		b.disabled = (max_qty <= 0)
+		WindowSkinHelper.apply_runtime_button_style(b, false, b.disabled, 6.0, 4.0, 6.0, 4.0)
 		b.pressed.connect(func() -> void:
 			if set_max:
 				_quantity = maxi(1, max_qty)
@@ -477,6 +483,7 @@ func _rebuild_detail(entry: Dictionary) -> void:
 			_quantity = 1
 			_refresh_all()
 		)
+	WindowSkinHelper.apply_runtime_button_style(exec_btn, false, exec_btn.disabled, 10.0, 6.0, 10.0, 6.0)
 	_detail_box.add_child(exec_btn)
 
 	# 装備品ならパーティ全員の装備可否・装備条件・EP確認を表示

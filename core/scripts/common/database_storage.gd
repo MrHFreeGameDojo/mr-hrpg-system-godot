@@ -22,8 +22,15 @@ const SOUNDFONT_FALLBACK_PATH := RES_ROOT_DIR + "soundfont/public_domain_benten.
 const DATA_DATABASE_REL_DIR := DATA_SUBDIR + DATABASE_SUBDIR
 const DATA_MAP_REL_DIR := DATA_SUBDIR + MAP_SUBDIR
 const CHARACHIP_REL_DIR := GRAPHICS_SUBDIR + "charachip/"
+const CHARAPIC_REL_DIR := GRAPHICS_SUBDIR + "charapic/"
 const TILESET_REL_DIR := GRAPHICS_SUBDIR + "tileset/"
 const AUTOTILE_REL_DIR := GRAPHICS_SUBDIR + "autotile/"
+const ENEMY_REL_DIR := GRAPHICS_SUBDIR + "enemy/"
+const ICONS_REL_DIR := GRAPHICS_SUBDIR + "icon/"
+const RTP_STANDARD_ICONS_DIR := RES_ROOT_DIR + "rtp/standard/" + ICONS_REL_DIR
+const WINDOW_REL_DIR := GRAPHICS_SUBDIR + "window/"
+const RTP_STANDARD_WINDOW_DIR := RES_ROOT_DIR + "rtp/standard/" + WINDOW_REL_DIR
+const DEFAULT_WINDOW_SKIN_PATH := RTP_STANDARD_WINDOW_DIR + "Window.png"
 const RES_DIR := RES_ROOT_DIR + DEFAULT_GAME_ID + "/" + DATA_DATABASE_REL_DIR
 const RES_MAP_DIR := RES_ROOT_DIR + DEFAULT_GAME_ID + "/" + DATA_MAP_REL_DIR
 const LEGACY_USER_DIR := "user://databases/"
@@ -55,6 +62,7 @@ const ME_DB_FILE := "me_database.tres"
 const SE_DB_FILE := "se_database.tres"
 const SYSTEM_DB_FILE := "game_system_database.tres"
 const TILESET_DB_FILE := "tileset_database.tres"
+const ICON_SET_DB_FILE := "icon_set_database.tres"
 
 const ALL_DB_FILES: Array[String] = [
 	ELEMENT_DB_FILE,
@@ -77,6 +85,7 @@ const ALL_DB_FILES: Array[String] = [
 	SE_DB_FILE,
 	SYSTEM_DB_FILE,
 	TILESET_DB_FILE,
+	ICON_SET_DB_FILE,
 ]
 
 
@@ -100,6 +109,22 @@ static func get_res_autotile_dir(game_id: String = "") -> String:
 	return get_res_game_dir(game_id) + AUTOTILE_REL_DIR
 
 
+static func get_res_enemy_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + ENEMY_REL_DIR
+
+
+static func get_res_charapic_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + CHARAPIC_REL_DIR
+
+
+static func get_res_icons_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + ICONS_REL_DIR
+
+
+static func get_res_window_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + WINDOW_REL_DIR
+
+
 static func get_user_game_dir(game_id: String) -> String:
 	return GAME_DATA_ROOT + game_id + "/"
 
@@ -114,6 +139,22 @@ static func get_user_tileset_dir(game_id: String = "") -> String:
 
 static func get_user_autotile_dir(game_id: String = "") -> String:
 	return get_user_game_dir(_resolve_game_id(game_id)) + AUTOTILE_REL_DIR
+
+
+static func get_user_enemy_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + ENEMY_REL_DIR
+
+
+static func get_user_charapic_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + CHARAPIC_REL_DIR
+
+
+static func get_user_icons_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + ICONS_REL_DIR
+
+
+static func get_user_window_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + WINDOW_REL_DIR
 
 
 static func get_rtp_audio_dir(category: String) -> String:
@@ -425,6 +466,8 @@ static func _create_empty_database(file_name: String) -> Resource:
 			var tdb := TilesetDatabase.new()
 			tdb.ensure_valid_entries()
 			return tdb
+		ICON_SET_DB_FILE:
+			return IconSetDatabase.new()
 	return null
 
 
@@ -487,10 +530,14 @@ static func create_game_profile_with_result(
 	# マップ用ファイル (tileset / prototype_map) も存在すれば新スロットへ複製
 	var new_map_dir := get_user_map_dir(new_id)
 	DirAccess.make_dir_recursive_absolute(new_map_dir)
-	# ゲーム固有のキャラチップ・タイルセット・オートタイル配置フォルダも用意
+	# ゲーム固有のキャラチップ・タイルセット・オートタイル・敵画像配置フォルダも用意
 	DirAccess.make_dir_recursive_absolute(get_user_charachip_dir(new_id))
 	DirAccess.make_dir_recursive_absolute(get_user_tileset_dir(new_id))
 	DirAccess.make_dir_recursive_absolute(get_user_autotile_dir(new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_enemy_dir(new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_charapic_dir(new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_icons_dir(new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_window_dir(new_id))
 	for audio_cat: String in [AUDIO_CATEGORY_BGM, AUDIO_CATEGORY_BGS, AUDIO_CATEGORY_ME, AUDIO_CATEGORY_SE]:
 		DirAccess.make_dir_recursive_absolute(get_user_audio_dir(audio_cat, new_id))
 	if not create_empty:
@@ -986,6 +1033,10 @@ static func load_all_into_battle_manager(bm: BattleManager) -> void:
 	var sys_db := load_database(SYSTEM_DB_FILE) as GameSystemDatabase
 	if sys_db != null:
 		bm.game_system_database = sys_db
+
+	var icon_set_db := load_database(ICON_SET_DB_FILE) as IconSetDatabase
+	if icon_set_db != null:
+		bm.icon_set_database = icon_set_db
 
 	bm.apply_game_system_settings()
 

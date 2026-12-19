@@ -96,6 +96,14 @@ void EquipmentData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_max_possession_count"), &EquipmentData::get_max_possession_count);
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_possession_count", PROPERTY_HINT_RANGE, "0,999999,1"), "set_max_possession_count", "get_max_possession_count");
 
+	ClassDB::bind_method(D_METHOD("set_icon_set_id", "id"), &EquipmentData::set_icon_set_id);
+	ClassDB::bind_method(D_METHOD("get_icon_set_id"), &EquipmentData::get_icon_set_id);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "icon_set_id", PROPERTY_HINT_RANGE, "-1,999999,1"), "set_icon_set_id", "get_icon_set_id");
+
+	ClassDB::bind_method(D_METHOD("set_icon_pattern_index", "index"), &EquipmentData::set_icon_pattern_index);
+	ClassDB::bind_method(D_METHOD("get_icon_pattern_index"), &EquipmentData::get_icon_pattern_index);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "icon_pattern_index", PROPERTY_HINT_RANGE, "0,999999,1"), "set_icon_pattern_index", "get_icon_pattern_index");
+
 	ClassDB::bind_method(D_METHOD("set_equip_condition_id", "id"), &EquipmentData::set_equip_condition_id);
 	ClassDB::bind_method(D_METHOD("get_equip_condition_id"), &EquipmentData::get_equip_condition_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "equip_condition_id"), "set_equip_condition_id", "get_equip_condition_id");
@@ -137,6 +145,10 @@ void EquipmentData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t EquipmentData::get_price() const { return price; }
 void EquipmentData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
 int32_t EquipmentData::get_max_possession_count() const { return max_possession_count; }
+void EquipmentData::set_icon_set_id(int32_t p_id) { icon_set_id = (p_id < 0) ? -1 : p_id; }
+int32_t EquipmentData::get_icon_set_id() const { return icon_set_id; }
+void EquipmentData::set_icon_pattern_index(int32_t p_index) { icon_pattern_index = std::max<int32_t>(0, p_index); }
+int32_t EquipmentData::get_icon_pattern_index() const { return icon_pattern_index; }
 void EquipmentData::set_equip_condition_id(const godot::String &p_id) { equip_condition_id = p_id; }
 godot::String EquipmentData::get_equip_condition_id() const { return equip_condition_id; }
 void EquipmentData::set_equipable_slot_ids(const godot::PackedStringArray &p_ids) { equipable_slot_ids = p_ids; }

@@ -128,7 +128,7 @@ func _collect_label_texts_recursive(node: Node, out: Array[String], flags: Dicti
 
 
 func _test_staff_roll_appends_licenses() -> void:
-	print("--- 2. スタッフロール: DB設定表示後に3つのライセンスファイルが順番に表示されることを検証 ---")
+	print("--- 2. スタッフロール: DB設定表示後に指定4ライセンスが順番に表示されることを検証 ---")
 	var overlay := StaffRollOverlay.new()
 	root.add_child(overlay)
 	overlay.size = Vector2(1280, 720)
@@ -159,9 +159,11 @@ func _test_staff_roll_appends_licenses() -> void:
 	var idx_db_title := -1
 	var idx_db_notes := -1
 	var idx_lic_header := -1
-	var idx_mrh := -1
+	var idx_credit := -1
+	var idx_effekseer := -1
 	var idx_mplus := -1
 	var idx_mit := -1
+	var has_old_license := false
 
 	for i in range(texts.size()):
 		var t := texts[i]
@@ -171,26 +173,36 @@ func _test_staff_roll_appends_licenses() -> void:
 			idx_db_notes = i
 		elif t == "— LICENSES —":
 			idx_lic_header = i
-		elif t.contains("MrHRPGSystem LICENSE") and t.contains("魔王魂"):
-			idx_mrh = i
+		elif t.contains("MrHRPGSystem CREDIT"):
+			idx_credit = i
+		elif t.contains("Copyright (c) 2020 Effekseer") and t.contains("Permission is hereby granted"):
+			idx_effekseer = i
 		elif t.contains("Mplus FONT LICENSE") and t.contains("SIL OPEN FONT LICENSE Version 1.1"):
 			idx_mplus = i
 		elif t.contains("This game uses Godot Engine") and t.contains("THE SOFTWARE IS PROVIDED"):
 			idx_mit = i
+		if t.contains("MrHRPGSystem LICENSE"):
+			has_old_license = true
 
 	_assert_true(idx_db_title >= 0, "DB設定のスタッフロールタイトルが表示される")
 	_assert_true(idx_db_notes > idx_db_title, "DB設定のクレジット備考がタイトルの後に表示される")
 	_assert_true(idx_lic_header > idx_db_notes, "ライセンス見出しがDB設定の表示終了後に配置される")
-	_assert_true(idx_mrh > idx_lic_header, "MrHRPGSystem_License.txt の全文がライセンス見出しの後に配置される")
-	_assert_true(idx_mplus > idx_mrh, "Mplus_OFL.txt の全文が MrHRPGSystem_License.txt の後に配置される")
+	_assert_true(idx_credit > idx_lic_header, "MrHRPGSystem_Credit.txt の全文がライセンス見出しの後に配置される")
+	_assert_true(idx_effekseer > idx_credit, "Effekseer_LICENSE.txt の全文が MrHRPGSystem_Credit.txt の後に配置される")
+	_assert_true(idx_mplus > idx_effekseer, "Mplus_OFL.txt の全文が Effekseer_LICENSE.txt の後に配置される")
 	_assert_true(idx_mit > idx_mplus, "MIT_License.txt の全文が Mplus_OFL.txt の後に配置される")
+	_assert_true(not has_old_license, "MrHRPGSystem_License.txt はスタッフロールに含まれない")
 	_assert_true(not flags["has_link_node"], "RichTextLabel や LinkButton は使用されていない")
 	_assert_true(not flags["has_non_ignore_mouse"], "全テキストノードが MOUSE_FILTER_IGNORE である")
 	_assert_true(overlay._scroll_ready, "2フレーム後に _scroll_ready が true になっている")
 	var content_h := maxf(overlay._content_box.size.y, overlay._content_box.get_combined_minimum_size().y)
 	_assert_true(content_h > 2000.0, "ライセンス全文を含むコンテンツ高さが十分確保されている (h=%.1f)" % content_h)
 
-	# 2回目再生（data == null フォールバック時でも3ライセンスが表示され、重複しないこと）
+	# 欠損ファイルのエラーハンドリング確認
+	var missing_msg := overlay._load_license_text("res://resources/license_MrH/DOES_NOT_EXIST.txt")
+	_assert_true(missing_msg.contains("見つかりません"), "存在しないライセンスファイル指定時にエラーメッセージを返す")
+
+	# 2回目再生（data == null フォールバック時でも4ライセンスが表示され、重複しないこと）
 	overlay._finish_immediately()
 	overlay.play_staff_roll(null, 60.0, StaffRollOverlay.SkipMode.FADE_OUT_SKIP, 2.0)
 	await process_frame
@@ -200,19 +212,70 @@ func _test_staff_roll_appends_licenses() -> void:
 	var texts2: Array[String] = []
 	var flags2 := { "has_link_node": false, "has_non_ignore_mouse": false }
 	_collect_label_texts_recursive(overlay._content_box, texts2, flags2)
-	var mrh_count := 0
+	var credit_count := 0
+	var effekseer_count := 0
 	var mplus_count := 0
 	var mit_count := 0
 	for t in texts2:
-		if t.contains("MrHRPGSystem LICENSE"):
-			mrh_count += 1
+		if t.contains("MrHRPGSystem CREDIT"):
+			credit_count += 1
+		if t.contains("Copyright (c) 2020 Effekseer") and t.contains("Permission is hereby granted"):
+			effekseer_count += 1
 		if t.contains("Mplus FONT LICENSE"):
 			mplus_count += 1
 		if t.contains("This game uses Godot Engine"):
 			mit_count += 1
-	_assert_eq_int(mrh_count, 1, "2回目再生(data=null)で MrHRPGSystem_License.txt が重複せず1回表示される")
+	_assert_eq_int(credit_count, 1, "2回目再生(data=null)で MrHRPGSystem_Credit.txt が重複せず1回表示される")
+	_assert_eq_int(effekseer_count, 1, "2回目再生(data=null)で Effekseer_LICENSE.txt が重複せず1回表示される")
 	_assert_eq_int(mplus_count, 1, "2回目再生(data=null)で Mplus_OFL.txt が重複せず1回表示される")
 	_assert_eq_int(mit_count, 1, "2回目再生(data=null)で MIT_License.txt が重複せず1回表示される")
 
 	overlay.queue_free()
+	await process_frame
+
+	print("--- 3. スタッフロール終了後のタイトル復帰時に map_prototype_scene.gd の決定入力処理でエラーが出ないことを検証 ---")
+	var pre_session := GameSessionManager.recreate_game_session(false)
+	pre_session.has_run_game_start_event = true
+	var map_ps := load("res://core/scenes/map/map_prototype_scene.tscn") as PackedScene
+	var map_scene := map_ps.instantiate()
+	root.add_child(map_scene)
+	await process_frame
+	await process_frame
+
+	var runner: MapEventRunner = map_scene.get("event_runner")
+	var sr_overlay: StaffRollOverlay = runner.get("_staff_roll_overlay") if runner != null else null
+	var sr_cmd := {
+		"type": MapEventCommand.TYPE_STAFF_ROLL,
+		"staff_roll_id": "",
+		"speed": 60.0,
+		"skip_mode": StaffRollOverlay.SkipMode.FADE_OUT_SKIP,
+		"fast_forward_rate": 2.0,
+		"after_action": 1,
+		"post_commands": [
+			{
+				"type": MapEventCommand.TYPE_SHOW_TEXT,
+				"speaker": "システム",
+				"text": "スタッフロール終了",
+				"position": 0,
+				"window_style": 0,
+			},
+		],
+	}
+	runner.run_game_start_event([sr_cmd], map_scene.get("_runtime_session"))
+	await process_frame
+	_assert_true(sr_overlay != null and sr_overlay.is_active(), "マップイベントからスタッフロールが開始される")
+
+	sr_overlay.call("_finish_immediately")
+	await process_frame
+	_assert_true(bool(map_scene.get("_is_message_open")), "スタッフロール終了後の後続メッセージが表示される")
+
+	# 決定キーイベントで後続メッセージを閉じ、同期的に _return_to_game_title() が発火してもエラーが起きないこと
+	var accept_ev := InputEventKey.new()
+	accept_ev.keycode = KEY_ENTER
+	accept_ev.pressed = true
+	map_scene._unhandled_input(accept_ev)
+	_assert_true(bool(map_scene.get("_is_returning_to_title")), "決定キー入力後のタイトル復帰フラグが安全に立ち、321行目エラーが発生しない")
+	await process_frame
+	if is_instance_valid(map_scene):
+		map_scene.queue_free()
 	await process_frame

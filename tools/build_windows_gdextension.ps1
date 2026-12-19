@@ -7,7 +7,7 @@
 
 param(
 	[ValidateSet("debug", "release", "both")]
-	[string]$Target = "debug", # "debug" | "release" | "both"
+	[string]$Target = "both", # "debug" | "release" | "both"
 	[ValidateSet("editor", "runtime", "both")]
 	[string]$Variant = "both", # "editor" | "runtime" | "both"
 	[int]$Jobs = 8,

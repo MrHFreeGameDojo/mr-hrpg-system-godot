@@ -80,6 +80,8 @@ private:
 	int32_t required_ep = 1;                                // 装備に必要なEP
 	int32_t price = 100;                                    // ショップ標準価格 (G)
 	int32_t max_possession_count = 0;                       // 最大所持数（0以下=システムDB側を参照）
+	int32_t icon_set_id = -1;                               // アイコン設定ID (-1=未設定)
+	int32_t icon_pattern_index = 0;                         // アイコンパターン番号 (0始まり)
 
 	// 装備条件（汎用条件DBの condition_id を参照・空欄=条件なし）
 	godot::String equip_condition_id;
@@ -121,6 +123,12 @@ public:
 
 	void set_max_possession_count(int32_t p_count);
 	int32_t get_max_possession_count() const;
+
+	void set_icon_set_id(int32_t p_id);
+	int32_t get_icon_set_id() const;
+
+	void set_icon_pattern_index(int32_t p_index);
+	int32_t get_icon_pattern_index() const;
 
 	void set_equip_condition_id(const godot::String &p_id);
 	godot::String get_equip_condition_id() const;

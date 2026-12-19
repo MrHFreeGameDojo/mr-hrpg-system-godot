@@ -7,5 +7,6 @@ extends Control
 
 func _ready() -> void:
 	VirtualGameDataLoader.initialize_if_needed()
+	GameOptionsManager.ensure_initialized(BuildMode.is_player_runtime_build())
 	var next_scene := BuildMode.get_entry_scene_path()
 	get_tree().change_scene_to_file.call_deferred(next_scene)

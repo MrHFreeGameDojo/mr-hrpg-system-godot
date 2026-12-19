@@ -61,14 +61,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="RootVBox" type="VBoxContainer" parent="MarginContainer"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
 [node name="HeaderBar" type="HBoxContainer" parent="MarginContainer/RootVBox"]
 layout_mode = 2
@@ -87,96 +87,93 @@ text = "再戦"
 layout_mode = 2
 text = "タイトルへ戻る"
 
-[node name="TimelineBar" type="PanelContainer" parent="MarginContainer/RootVBox"]
+[node name="TurnOrderBar" type="PanelContainer" parent="MarginContainer/RootVBox"]
+custom_minimum_size = Vector2(0, 60)
+clip_contents = true
 layout_mode = 2
 
-[node name="TimelineLabel" type="Label" parent="MarginContainer/RootVBox/TimelineBar"]
-layout_mode = 2
-text = "次の行動順: -"
-clip_text = true
-text_overrun_behavior = 3
-
-[node name="BattleArea" type="HBoxContainer" parent="MarginContainer/RootVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_constants/separation = 16
-
-[node name="PartyColumn" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="PartyTitle" type="Label" parent="MarginContainer/RootVBox/BattleArea/PartyColumn"]
-layout_mode = 2
-text = "味方パーティ"
-
-[node name="PartyScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/BattleArea/PartyColumn"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="PartyList" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea/PartyColumn/PartyScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="EnemyColumn" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="EnemyTitle" type="Label" parent="MarginContainer/RootVBox/BattleArea/EnemyColumn"]
-layout_mode = 2
-text = "敵パーティ"
-
-[node name="EnemyScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/BattleArea/EnemyColumn"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="EnemyList" type="VBoxContainer" parent="MarginContainer/RootVBox/BattleArea/EnemyColumn/EnemyScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="BottomArea" type="HBoxContainer" parent="MarginContainer/RootVBox"]
-custom_minimum_size = Vector2(0, 210)
-layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="CommandPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea"]
+[node name="TurnOrderClip" type="Control" parent="MarginContainer/RootVBox/TurnOrderBar"]
 clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 3
 
-[node name="CommandVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/BottomArea/CommandPanel"]
+[node name="TurnOrderHBox" type="HBoxContainer" parent="MarginContainer/RootVBox/TurnOrderBar/TurnOrderClip"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 6
+
+[node name="EnemyFieldArea" type="Control" parent="MarginContainer/RootVBox"]
+clip_contents = true
 layout_mode = 2
-theme_override_constants/separation = 8
+size_flags_horizontal = 3
+size_flags_vertical = 3
 
-[node name="ActorPromptLabel" type="Label" parent="MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox"]
+[node name="BottomArea" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PartyGrid" type="GridContainer" parent="MarginContainer/RootVBox/BottomArea"]
+layout_mode = 2
+size_flags_vertical = 8
+columns = 5
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="LogPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea"]
+custom_minimum_size = Vector2(190, 120)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="LogVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/BottomArea/LogPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TargetDetailLabel" type="Label" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox"]
+layout_mode = 2
+text = "ターゲット: -"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="BattleLog" type="RichTextLabel" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+scroll_following = true
+
+[node name="CommandPanel" type="PanelContainer" parent="."]
+visible = false
+clip_contents = true
+layout_mode = 0
+offset_left = 16.0
+offset_top = 260.0
+offset_right = 376.0
+offset_bottom = 480.0
+z_index = 20
+
+[node name="CommandVBox" type="VBoxContainer" parent="CommandPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ActorPromptLabel" type="Label" parent="CommandPanel/CommandVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "待機中..."
 autowrap_mode = 3
 
-[node name="CommandScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox"]
+[node name="CommandScroll" type="ScrollContainer" parent="CommandPanel/CommandVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CommandButtons" type="HFlowContainer" parent="MarginContainer/RootVBox/BottomArea/CommandPanel/CommandVBox/CommandScroll"]
+[node name="CommandButtons" type="GridContainer" parent="CommandPanel/CommandVBox/CommandScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-
-[node name="LogPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="BattleLog" type="RichTextLabel" parent="MarginContainer/RootVBox/BottomArea/LogPanel"]
-layout_mode = 2
-scroll_following = true
+columns = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6

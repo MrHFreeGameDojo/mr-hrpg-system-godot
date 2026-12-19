@@ -16,6 +16,13 @@ void GameSystemDatabase::_bind_methods() {
 			"set_game_name",
 			"get_game_name");
 
+	ClassDB::bind_method(D_METHOD("set_credits_staff_roll_id", "id"), &GameSystemDatabase::set_credits_staff_roll_id);
+	ClassDB::bind_method(D_METHOD("get_credits_staff_roll_id"), &GameSystemDatabase::get_credits_staff_roll_id);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::STRING, "credits_staff_roll_id"),
+			"set_credits_staff_roll_id",
+			"get_credits_staff_roll_id");
+
 	ADD_GROUP("Battle System", "");
 
 	ClassDB::bind_method(D_METHOD("set_battle_mode", "mode"), &GameSystemDatabase::set_battle_mode);
@@ -108,6 +115,12 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_gameover_bgm_id", "id"), &GameSystemDatabase::set_gameover_bgm_id);
 	ClassDB::bind_method(D_METHOD("get_gameover_bgm_id"), &GameSystemDatabase::get_gameover_bgm_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "gameover_bgm_id"), "set_gameover_bgm_id", "get_gameover_bgm_id");
+
+	ADD_GROUP("Window / UI", "");
+
+	ClassDB::bind_method(D_METHOD("set_window_skin_path", "path"), &GameSystemDatabase::set_window_skin_path);
+	ClassDB::bind_method(D_METHOD("get_window_skin_path"), &GameSystemDatabase::get_window_skin_path);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "window_skin_path"), "set_window_skin_path", "get_window_skin_path");
 
 	BIND_CONSTANT(MIN_PARTY_MEMBERS);
 	BIND_CONSTANT(MAX_PARTY_MEMBERS_LIMIT);
@@ -247,6 +260,22 @@ void GameSystemDatabase::set_gameover_bgm_id(const godot::String &p_id) {
 
 godot::String GameSystemDatabase::get_gameover_bgm_id() const {
 	return gameover_bgm_id;
+}
+
+void GameSystemDatabase::set_window_skin_path(const godot::String &p_path) {
+	window_skin_path = p_path;
+}
+
+godot::String GameSystemDatabase::get_window_skin_path() const {
+	return window_skin_path;
+}
+
+void GameSystemDatabase::set_credits_staff_roll_id(const godot::String &p_id) {
+	credits_staff_roll_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_credits_staff_roll_id() const {
+	return credits_staff_roll_id;
 }
 
 } // namespace hrpg

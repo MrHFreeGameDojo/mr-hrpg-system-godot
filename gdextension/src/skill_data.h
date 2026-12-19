@@ -32,6 +32,8 @@ private:
 	godot::String use_message = godot::String::utf8("%2 の %1！"); // %1=スキル名, %2=発動者
 	int32_t price = 50;                      // アイテム等のショップ標準価格 (G)
 	int32_t max_possession_count = 0;        // 最大所持数（アイテム種別のみ・0以下=システムDB側を参照）
+	int32_t icon_set_id = -1;                // アイコン設定ID (-1=未設定)
+	int32_t icon_pattern_index = 0;          // アイコンパターン番号 (0始まり)
 
 	int32_t action_type = ACTION_TYPE_SKILL_PHYSICAL;
 	int32_t damage_type = DAMAGE_TYPE_PHYSICAL;
@@ -243,6 +245,10 @@ public:
 	int32_t get_price() const;
 	void set_max_possession_count(int32_t p_count);
 	int32_t get_max_possession_count() const;
+	void set_icon_set_id(int32_t p_id);
+	int32_t get_icon_set_id() const;
+	void set_icon_pattern_index(int32_t p_index);
+	int32_t get_icon_pattern_index() const;
 
 	void set_action_type(int32_t p_type);
 	int32_t get_action_type() const;

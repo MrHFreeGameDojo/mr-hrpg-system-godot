@@ -1,0 +1,10 @@
+[gd_resource type="IconSetDatabase" format=3]
+
+[sub_resource type="IconSetData" id="IconSetData_standard"]
+display_name = "標準アイコン (MrH_IconSet001)"
+image_path = "res://resources/rtp/standard/graphics/icon/MrH_IconSet001.png"
+h_frames = 16
+v_frames = 21
+
+[resource]
+icon_sets = Array[IconSetData]([SubResource("IconSetData_standard")])
