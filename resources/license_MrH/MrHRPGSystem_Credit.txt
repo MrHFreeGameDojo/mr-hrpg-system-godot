@@ -6,6 +6,18 @@ MrHRPGSystem CREDIT
 
 
 
+使用ツール:
+
+GodotEngine
+
+
+
+プログラムコード:
+
+Gemini(AntiGravity)
+
+
+
 外部ライブラリ:
 
 Effekseer
@@ -34,6 +46,15 @@ SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 画像素材(rtp/notprodact):
 
 Mr.H
+
+
+
+画像素材(rtp/standard):
+
+Effekseerサンプルエフェクト
+
+Mr.H
+
 
 
 
