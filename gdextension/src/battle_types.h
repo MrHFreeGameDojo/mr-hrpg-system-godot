@@ -303,6 +303,7 @@ struct TargetEffectResult {
 struct ActionExecutionResult {
 	int32_t actor_id = -1;
 	int32_t action_type = ACTION_TYPE_WAIT;
+	godot::String skill_id;
 	godot::String action_name;
 	godot::String use_message;
 	int32_t activation_count = 1;
@@ -329,6 +330,77 @@ struct ActionExecutionResult {
 	int32_t restricted_action_mode = ACTION_RESTRICTION_NONE;
 	godot::String applied_cover_summary;
 	bool escape_failed = false;
+	bool is_followup = false;
+	bool is_reserved_trigger = false;
+	bool chain_limit_exceeded = false;
+	bool actor_escaped = false;
+	int32_t chain_depth = 0;
+};
+
+// 追撃・武器依存追撃・将来のカウンター／ジャマー等で共通利用する連鎖ネスト上限ガード。
+static constexpr int32_t MAX_ACTION_CHAIN_DEPTH = 100;
+
+struct ActionChainGuard {
+	int32_t current_depth = 0;
+	int32_t max_depth = MAX_ACTION_CHAIN_DEPTH;
+	bool limit_exceeded = false;
+	godot::String last_error_message;
+
+	void reset(int32_t p_max_depth = MAX_ACTION_CHAIN_DEPTH) {
+		current_depth = 0;
+		max_depth = (p_max_depth > 0) ? p_max_depth : MAX_ACTION_CHAIN_DEPTH;
+		limit_exceeded = false;
+		last_error_message = godot::String();
+	}
+
+	bool try_enter(const godot::String &p_context_label = godot::String::utf8("追撃")) {
+		if (current_depth >= max_depth) {
+			limit_exceeded = true;
+			last_error_message = p_context_label
+					+ godot::String::utf8("の連鎖ネスト回数が上限（")
+					+ godot::String::num_int64(max_depth)
+					+ godot::String::utf8("回）に達したため、処理を中断しました。");
+			return false;
+		}
+		++current_depth;
+		return true;
+	}
+
+	void leave() {
+		if (current_depth > 0) {
+			--current_depth;
+		}
+	}
+
+	int32_t get_depth() const {
+		return current_depth;
+	}
+
+	bool is_limit_exceeded() const {
+		return limit_exceeded;
+	}
+};
+
+class ScopedActionChainStep {
+private:
+	ActionChainGuard *guard = nullptr;
+	bool entered = false;
+
+public:
+	ScopedActionChainStep(ActionChainGuard *p_guard, const godot::String &p_context_label = godot::String::utf8("追撃"))
+			: guard(p_guard) {
+		if (guard != nullptr) {
+			entered = guard->try_enter(p_context_label);
+		}
+	}
+	~ScopedActionChainStep() {
+		if (guard != nullptr && entered) {
+			guard->leave();
+		}
+	}
+	bool is_entered() const { return entered; }
+	ScopedActionChainStep(const ScopedActionChainStep &) = delete;
+	ScopedActionChainStep &operator=(const ScopedActionChainStep &) = delete;
 };
 
 } // namespace hrpg

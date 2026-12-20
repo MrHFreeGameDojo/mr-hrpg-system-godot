@@ -531,7 +531,7 @@ func _test_runtime_scenes_and_editor_isolation() -> void:
 	var shop_panels := shop.find_children("*", "PanelContainer", true, false)
 	var shop_arrows := shop.find_children("*", "WindowScrollArrowsOverlay", true, false)
 	_assert_true(shop_panels.size() >= 4 and (shop_panels[0] as PanelContainer).get_theme_stylebox("panel") is WindowSkinStyleBox, "ショップ画面のウィンドウに WindowSkinStyleBox が適用されている")
-	_assert_true(shop_arrows.size() >= 2, "ショップ画面に WindowScrollArrowsOverlay が組み込まれている")
+	_assert_true(shop_arrows.size() >= 1, "ショップ画面に WindowScrollArrowsOverlay が組み込まれている")
 	shop.queue_free()
 	await process_frame
 

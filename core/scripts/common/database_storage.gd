@@ -28,6 +28,8 @@ const AUTOTILE_REL_DIR := GRAPHICS_SUBDIR + "autotile/"
 const ENEMY_REL_DIR := GRAPHICS_SUBDIR + "enemy/"
 const ICONS_REL_DIR := GRAPHICS_SUBDIR + "icon/"
 const RTP_STANDARD_ICONS_DIR := RES_ROOT_DIR + "rtp/standard/" + ICONS_REL_DIR
+const EFFECTS_REL_DIR := "effects/"
+const RTP_STANDARD_EFFECTS_DIR := RES_ROOT_DIR + "rtp/standard/" + EFFECTS_REL_DIR
 const WINDOW_REL_DIR := GRAPHICS_SUBDIR + "window/"
 const RTP_STANDARD_WINDOW_DIR := RES_ROOT_DIR + "rtp/standard/" + WINDOW_REL_DIR
 const DEFAULT_WINDOW_SKIN_PATH := RTP_STANDARD_WINDOW_DIR + "Window.png"
@@ -63,6 +65,8 @@ const SE_DB_FILE := "se_database.tres"
 const SYSTEM_DB_FILE := "game_system_database.tres"
 const TILESET_DB_FILE := "tileset_database.tres"
 const ICON_SET_DB_FILE := "icon_set_database.tres"
+const ANIMATION_SET_DB_FILE := "animation_set_database.tres"
+const ANIMATION_PART_DB_FILE := "animation_part_database.tres"
 
 const ALL_DB_FILES: Array[String] = [
 	ELEMENT_DB_FILE,
@@ -86,6 +90,8 @@ const ALL_DB_FILES: Array[String] = [
 	SYSTEM_DB_FILE,
 	TILESET_DB_FILE,
 	ICON_SET_DB_FILE,
+	ANIMATION_SET_DB_FILE,
+	ANIMATION_PART_DB_FILE,
 ]
 
 
@@ -123,6 +129,14 @@ static func get_res_icons_dir(game_id: String = "") -> String:
 
 static func get_res_window_dir(game_id: String = "") -> String:
 	return get_res_game_dir(game_id) + WINDOW_REL_DIR
+
+
+static func get_res_effects_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + EFFECTS_REL_DIR
+
+
+static func get_user_effects_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + EFFECTS_REL_DIR
 
 
 static func get_user_game_dir(game_id: String) -> String:
@@ -468,6 +482,10 @@ static func _create_empty_database(file_name: String) -> Resource:
 			return tdb
 		ICON_SET_DB_FILE:
 			return IconSetDatabase.new()
+		ANIMATION_SET_DB_FILE:
+			return AnimationSetDatabase.new()
+		ANIMATION_PART_DB_FILE:
+			return AnimationPartDatabase.new()
 	return null
 
 
@@ -1037,6 +1055,16 @@ static func load_all_into_battle_manager(bm: BattleManager) -> void:
 	var icon_set_db := load_database(ICON_SET_DB_FILE) as IconSetDatabase
 	if icon_set_db != null:
 		bm.icon_set_database = icon_set_db
+
+	var anim_set_db := load_database(ANIMATION_SET_DB_FILE) as AnimationSetDatabase
+	if anim_set_db == null:
+		anim_set_db = AnimationSetDatabase.new()
+	bm.animation_set_database = anim_set_db
+
+	var anim_part_db := load_database(ANIMATION_PART_DB_FILE) as AnimationPartDatabase
+	if anim_part_db == null:
+		anim_part_db = AnimationPartDatabase.new()
+	bm.animation_part_database = anim_part_db
 
 	bm.apply_game_system_settings()
 

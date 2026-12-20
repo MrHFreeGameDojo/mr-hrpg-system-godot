@@ -105,6 +105,7 @@ func _input(event: InputEvent) -> void:
 
 	# 2. 通常操作中：キャンセルで閉じる
 	if GameOptionsManager.is_cancel_pressed_event(event, false):
+		AudioManager.play_system_cancel()
 		close_options()
 		get_viewport().set_input_as_handled()
 		return
@@ -234,7 +235,12 @@ func _build_ui() -> void:
 		_refresh_all_value_labels()
 		_set_status("オプション設定を初期値に戻しました。", false)
 	)
-	var close_btn := _add_action_row("OptionCloseButton", "閉じる", close_options)
+	var close_btn := _add_action_row("OptionCloseButton", "閉じる", func() -> void:
+		AudioManager.play_system_cancel()
+		close_options()
+	)
+	if close_btn != null:
+		close_btn.set_meta(&"system_se_kind", "none")
 	if reset_btn != null and close_btn != null:
 		pass
 
@@ -446,23 +452,38 @@ func _add_action_row(btn_name: String, label_text: String, on_pressed: Callable)
 func _adjust_volume(vol_key: String, delta: int) -> void:
 	match vol_key:
 		"bgm":
-			GameOptionsManager.set_bgm_volume(GameOptionsManager.get_bgm_volume() + delta, true)
+			var prev := GameOptionsManager.get_bgm_volume()
+			GameOptionsManager.set_bgm_volume(prev + delta, true)
+			if GameOptionsManager.get_bgm_volume() != prev:
+				AudioManager.play_system_cursor()
 			_set_status("BGM音量を %d%% に変更しました。" % GameOptionsManager.get_bgm_volume(), false)
 		"bgs":
-			GameOptionsManager.set_bgs_volume(GameOptionsManager.get_bgs_volume() + delta, true)
+			var prev := GameOptionsManager.get_bgs_volume()
+			GameOptionsManager.set_bgs_volume(prev + delta, true)
+			if GameOptionsManager.get_bgs_volume() != prev:
+				AudioManager.play_system_cursor()
 			_set_status("BGS音量を %d%% に変更しました。" % GameOptionsManager.get_bgs_volume(), false)
 		"me":
-			GameOptionsManager.set_me_volume(GameOptionsManager.get_me_volume() + delta, true)
+			var prev := GameOptionsManager.get_me_volume()
+			GameOptionsManager.set_me_volume(prev + delta, true)
+			if GameOptionsManager.get_me_volume() != prev:
+				AudioManager.play_system_cursor()
 			_set_status("ME音量を %d%% に変更しました。" % GameOptionsManager.get_me_volume(), false)
 		"se":
-			GameOptionsManager.set_se_volume(GameOptionsManager.get_se_volume() + delta, true)
+			var prev := GameOptionsManager.get_se_volume()
+			GameOptionsManager.set_se_volume(prev + delta, true)
+			if GameOptionsManager.get_se_volume() != prev:
+				AudioManager.play_system_cursor()
 			_set_status("SE音量を %d%% に変更しました。" % GameOptionsManager.get_se_volume(), false)
 	_refresh_all_value_labels()
 
 
 func _adjust_cursor_repeat_speed(delta: int) -> void:
-	var next_level := GameOptionsManager.get_cursor_repeat_speed() + delta
+	var prev_level := GameOptionsManager.get_cursor_repeat_speed()
+	var next_level := prev_level + delta
 	GameOptionsManager.set_cursor_repeat_speed(next_level, true)
+	if GameOptionsManager.get_cursor_repeat_speed() != prev_level:
+		AudioManager.play_system_cursor()
 	_refresh_all_value_labels()
 	_set_status("長押しカーソル移動速度を「%s」に設定しました。" % GameOptionsManager.get_cursor_repeat_label(), false)
 
@@ -482,6 +503,7 @@ func _cycle_gamepad_binding(action_key: String, dir: int) -> void:
 		var cand_btn := int(allowed[next_idx]["button_index"])
 		var res := GameOptionsManager.set_gamepad_binding(action_key, cand_btn, true)
 		if bool(res.get("ok", false)):
+			AudioManager.play_system_cursor()
 			_refresh_all_value_labels()
 			_set_status(str(res.get("message", "")), false)
 			return
@@ -509,6 +531,7 @@ func _cancel_capture(show_msg: bool) -> void:
 	_capture_btn = null
 	_refresh_all_value_labels()
 	if show_msg:
+		AudioManager.play_system_cancel()
 		_set_status("割り当て変更をキャンセルしました。", false)
 	if btn != null and is_instance_valid(btn) and btn.is_visible_in_tree():
 		btn.grab_focus()
@@ -521,6 +544,10 @@ func _finish_capture(res: Dictionary) -> void:
 	_capture_btn = null
 	_refresh_all_value_labels()
 	var ok := bool(res.get("ok", false))
+	if ok:
+		AudioManager.play_system_ok()
+	else:
+		AudioManager.play_system_buzzer()
 	_set_status(str(res.get("message", "")), not ok)
 	if btn != null and is_instance_valid(btn) and btn.is_visible_in_tree():
 		btn.grab_focus()

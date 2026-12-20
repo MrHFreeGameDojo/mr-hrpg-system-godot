@@ -386,5 +386,28 @@ auto_revive_hp_rate = 0.25
 auto_revive_hp_level_rate = 2.0
 stat_changes = SubResource("StatModifierProfile_fwt21")
 
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_xem58"]
+status_id = "buff_haste_combo"
+chance = 0.5
+duration_override = 1
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_ter76"]
+status_id = "buff_regen"
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_yij33"]
+status_id = "buff_auto_revive"
+chance = 0.5
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_fa68d"]
+max_hp_rate = 0.29999999999999993
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_nkhhb"]
+status_id = "status_doubleaddstate001"
+display_name = "同時付与状態テスト"
+icon_set_id = 0
+icon_pattern_index = 178
+simultaneous_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_xem58"), SubResource("StatusInflictEntry_ter76"), SubResource("StatusInflictEntry_yij33")])
+stat_changes = SubResource("StatModifierProfile_fa68d")
+
 [resource]
-status_effects = Array[StatusEffectData]([SubResource("Status_poison"), SubResource("Status_confuse"), SubResource("Status_petrify"), SubResource("Status_atk_up"), SubResource("Status_def_down"), SubResource("Status_haste_combo"), SubResource("Status_regen"), SubResource("Status_auto_revive"), SubResource("Status_provoke"), SubResource("Status_reflect_barrier"), SubResource("Status_invincible"), SubResource("StatusEffectData_ter76"), SubResource("StatusEffectData_fa68d"), SubResource("StatusEffectData_padhf"), SubResource("StatusEffectData_cvd1f"), SubResource("StatusEffectData_kwrsx")])
+status_effects = Array[StatusEffectData]([SubResource("Status_poison"), SubResource("Status_confuse"), SubResource("Status_petrify"), SubResource("Status_atk_up"), SubResource("Status_def_down"), SubResource("Status_haste_combo"), SubResource("Status_regen"), SubResource("Status_auto_revive"), SubResource("Status_provoke"), SubResource("Status_reflect_barrier"), SubResource("Status_invincible"), SubResource("StatusEffectData_ter76"), SubResource("StatusEffectData_fa68d"), SubResource("StatusEffectData_padhf"), SubResource("StatusEffectData_cvd1f"), SubResource("StatusEffectData_kwrsx"), SubResource("StatusEffectData_nkhhb")])

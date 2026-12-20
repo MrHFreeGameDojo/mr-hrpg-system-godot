@@ -46,6 +46,9 @@ var play_time_seconds: float = 0.0
 var has_run_game_start_event: bool = false
 var current_map_id: String = ""
 var encounter_step_counter: int = 0
+## スキルによるマップ上のエンカウント率操作（効果値・残り持続歩数、セーブ対象）
+var encounter_rate_modifier_value: float = 0.0
+var encounter_rate_modifier_steps_remaining: int = 0
 
 ## システム禁止フラグ（イベントコマンド「システム禁止フラグ操作」で切替）
 var save_disabled: bool = false
@@ -108,6 +111,8 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	has_run_game_start_event = false
 	current_map_id = resolve_initial_start_map_id()
 	encounter_step_counter = 0
+	encounter_rate_modifier_value = 0.0
+	encounter_rate_modifier_steps_remaining = 0
 	save_disabled = false
 	menu_disabled = false
 	encounter_disabled = false
@@ -211,7 +216,7 @@ func is_system_restricted(flag_target: String) -> bool:
 	return false
 
 
-## パーティメンバー全員のエンカウント減少率を合算して返す（パッシブ・装備・状態異常の共通補正値）
+## パーティメンバー全員のエンカウント減少率を合算して返す（パッシブ・装備・状態異常＋マップスキル補正）
 func get_party_encounter_reduction_rate() -> float:
 	var total := 0.0
 	for m: BattlerState in party:
@@ -219,7 +224,9 @@ func get_party_encounter_reduction_rate() -> float:
 			continue
 		_sync_member_contexts(m)
 		total += m.get_effective_encounter_reduction_rate()
-	return clampf(total, -5.0, 5.0)
+	if encounter_rate_modifier_steps_remaining > 0:
+		total += encounter_rate_modifier_value
+	return clampf(total, -10.0, 5.0)
 
 
 ## エンカウント減少率を考慮した実効必要歩数を返す。
@@ -230,13 +237,28 @@ func get_effective_encounter_steps(base_steps: int) -> int:
 	var reduction := get_party_encounter_reduction_rate()
 	if reduction >= 1.0 - 1e-6:
 		return -1
+	# 0.5 → denom=0.5 → 必要歩数2倍（発生率半減） / -1.0 → denom=2.0 → 必要歩数半分（発生率2倍）
 	var denom := maxf(0.01, 1.0 - reduction)
 	return maxi(1, int(round(float(base_steps) / denom)))
 
 
-## マップ上でプレイヤーが1歩移動した際の処理（移動時解除フラグONの状態異常を自動解除）
+## マップ上のスキル等でエンカウント率操作を設定する（0.5=半減, -1.0=2倍）
+func apply_encounter_rate_modifier(modifier_value: float, duration_steps: int) -> void:
+	if duration_steps <= 0 or is_zero_approx(modifier_value):
+		return
+	encounter_rate_modifier_value = clampf(modifier_value, -10.0, 1.0)
+	encounter_rate_modifier_steps_remaining = maxi(0, duration_steps)
+
+
+## マップ上でプレイヤーが1歩移動した際の処理（移動時解除フラグONの状態異常・エンカウント率操作歩数減算）
 func on_player_map_step() -> PackedStringArray:
 	var messages: PackedStringArray = PackedStringArray()
+	if encounter_rate_modifier_steps_remaining > 0:
+		encounter_rate_modifier_steps_remaining -= 1
+		if encounter_rate_modifier_steps_remaining <= 0:
+			encounter_rate_modifier_steps_remaining = 0
+			encounter_rate_modifier_value = 0.0
+			messages.push_back("エンカウント率操作の効果が切れた。")
 	for m: BattlerState in party:
 		if m == null:
 			continue
@@ -598,6 +620,14 @@ func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedI
 		if not target_effects.is_empty():
 			logs.push_back("%s: %s" % [target.get_display_name(), ", ".join(target_effects)])
 
+	# マップ専用のエンカウント率操作効果（0.5=半減, -1.0=2倍）
+	var enc_mod := float(item.encounter_rate_modifier)
+	var enc_steps := int(item.encounter_rate_modifier_steps)
+	if not is_zero_approx(enc_mod) and enc_steps > 0:
+		apply_encounter_rate_modifier(enc_mod, enc_steps)
+		any_effect = true
+		logs.push_back("エンカウント率操作 %.2f（%d歩）" % [enc_mod, enc_steps])
+
 	if not any_effect:
 		return { "ok": false, "message": "効果がなかったため %s は消費されませんでした。" % item.display_name }
 
@@ -735,6 +765,14 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 
 		if not target_effects.is_empty():
 			logs.push_back("%s: %s" % [target.get_display_name(), ", ".join(target_effects)])
+
+	# マップ専用のエンカウント率操作効果（0.5=半減, -1.0=2倍）
+	var enc_mod := float(skill.encounter_rate_modifier)
+	var enc_steps := int(skill.encounter_rate_modifier_steps)
+	if not is_zero_approx(enc_mod) and enc_steps > 0:
+		apply_encounter_rate_modifier(enc_mod, enc_steps)
+		any_effect = true
+		logs.push_back("エンカウント率操作 %.2f（%d歩）" % [enc_mod, enc_steps])
 
 	if not any_effect:
 		return { "ok": false, "message": "回復・解除できる対象がいなかったため、コストは消費されませんでした。" }
@@ -1042,6 +1080,8 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"play_time_seconds": int(play_time_seconds),
 		"has_run_game_start_event": has_run_game_start_event,
 		"encounter_step_counter": encounter_step_counter,
+		"encounter_rate_modifier_value": encounter_rate_modifier_value,
+		"encounter_rate_modifier_steps_remaining": encounter_rate_modifier_steps_remaining,
 		"save_disabled": save_disabled,
 		"menu_disabled": menu_disabled,
 		"encounter_disabled": encounter_disabled,
@@ -1086,6 +1126,8 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	has_run_game_start_event = bool(summary.get("has_run_game_start_event", true))
 	current_map_id = str(summary.get("map_id", DatabaseStorage.get_default_start_map_id()))
 	encounter_step_counter = maxi(0, int(summary.get("encounter_step_counter", 0)))
+	encounter_rate_modifier_value = float(summary.get("encounter_rate_modifier_value", 0.0))
+	encounter_rate_modifier_steps_remaining = maxi(0, int(summary.get("encounter_rate_modifier_steps_remaining", 0)))
 	save_disabled = bool(summary.get("save_disabled", false))
 	menu_disabled = bool(summary.get("menu_disabled", false))
 	encounter_disabled = bool(summary.get("encounter_disabled", false))

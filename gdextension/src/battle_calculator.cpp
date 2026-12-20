@@ -456,10 +456,15 @@ void BattleCalculator::apply_status_inflict_list(
 		bool p_ignore_element_weakness,
 		int32_t p_chain_depth,
 		std::vector<godot::String> *p_removed_names,
-		bool p_ignore_self_status_resist) {
+		bool p_ignore_self_status_resist,
+		std::unordered_set<std::string> *p_visited_status_ids) {
 	if (!p_status_db.is_valid() || !p_target.is_valid() || !p_target->is_alive() || p_entries.is_empty()) {
 		return;
 	}
+
+	// 同時付与同士の相互参照による無限ループ防止用ガード（同一付与チェーン内）
+	std::unordered_set<std::string> local_visited;
+	std::unordered_set<std::string> *visited = (p_visited_status_ids != nullptr) ? p_visited_status_ids : &local_visited;
 
 	const int32_t turn_bonus = p_actor.is_valid() ? p_actor->get_effective_inflict_status_turn_bonus() : 0;
 	int32_t turn_reduce = 0;
@@ -478,6 +483,11 @@ void BattleCalculator::apply_status_inflict_list(
 		}
 		const godot::Ref<StatusEffectData> status_data = p_status_db->get_status_effect_by_id(entry->get_status_id());
 		if (!status_data.is_valid()) {
+			continue;
+		}
+		const std::string status_id_std(status_data->get_status_id().utf8().get_data());
+		// 同時付与チェーンで既に処理済みの状態IDは再付与をスキップ（相互参照ループ防止）
+		if (p_chain_depth > 0 && visited->find(status_id_std) != visited->end()) {
 			continue;
 		}
 
@@ -673,7 +683,10 @@ void BattleCalculator::apply_status_inflict_list(
 				if (!apply_msg.is_empty()) {
 					r_status_messages.push_back(apply_msg);
 				}
-				if (p_chain_depth < 5 && p_target->is_alive() && !result_st->get_simultaneous_status_inflicts().is_empty()) {
+				if (p_chain_depth < 32 && p_target->is_alive() && !result_st->get_simultaneous_status_inflicts().is_empty()) {
+					const std::string res_id_std(result_st->get_status_id().utf8().get_data());
+					visited->insert(status_id_std);
+					visited->insert(res_id_std);
 					apply_status_inflict_list(
 							p_actor,
 							p_target,
@@ -689,7 +702,8 @@ void BattleCalculator::apply_status_inflict_list(
 							p_ignore_element_weakness,
 							p_chain_depth + 1,
 							p_removed_names,
-							p_ignore_self_status_resist);
+							p_ignore_self_status_resist,
+							visited);
 				}
 			}
 		}
@@ -753,8 +767,9 @@ void BattleCalculator::apply_status_inflict_list(
 		if (!apply_msg.is_empty()) {
 			r_status_messages.push_back(apply_msg);
 		}
-		// 同時付与状態（無限再帰防止付き）
-		if (p_chain_depth < 5 && p_target->is_alive() && !status_data->get_simultaneous_status_inflicts().is_empty()) {
+		// 同時付与状態（同一チェーン内 visited ガードによる相互参照無限ループ防止付き）
+		visited->insert(status_id_std);
+		if (p_chain_depth < 32 && p_target->is_alive() && !status_data->get_simultaneous_status_inflicts().is_empty()) {
 			apply_status_inflict_list(
 					p_actor,
 					p_target,
@@ -770,7 +785,8 @@ void BattleCalculator::apply_status_inflict_list(
 					p_ignore_element_weakness,
 					p_chain_depth + 1,
 					p_removed_names,
-					p_ignore_self_status_resist);
+					p_ignore_self_status_resist,
+					visited);
 		}
 	}
 }
@@ -1310,6 +1326,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 
 	result.actor_id = p_actor->get_instance_id();
 	result.action_type = p_action->get_action_type();
+	result.skill_id = p_action->get_skill_id();
 	result.action_name = p_action->get_action_name();
 
 	// 使用時文章の展開 (%1 = スキル名, %2 = 発動者名)

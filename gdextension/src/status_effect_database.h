@@ -28,6 +28,8 @@ private:
 	godot::String description;
 	bool is_debuff = false;
 	bool is_hidden = false;
+	bool popup_enabled = true;
+	godot::String popup_display_name;
 	int32_t effect_priority = 0;
 	int32_t icon_set_id = -1;
 	int32_t icon_pattern_index = 0;
@@ -121,6 +123,12 @@ public:
 
 	void set_is_hidden(bool p_v);
 	bool get_is_hidden() const;
+
+	void set_popup_enabled(bool p_v);
+	bool get_popup_enabled() const;
+
+	void set_popup_display_name(const godot::String &p_name);
+	godot::String get_popup_display_name() const;
 
 	void set_effect_priority(int32_t p_priority);
 	int32_t get_effect_priority() const;

@@ -32,6 +32,7 @@ var show_desc_panel: bool = true
 var empty_list_text: String = ""
 var pad_empty_slots: bool = true
 var top_focus_neighbor: Control = null
+var activate_se_kind: String = "ok" # "ok" / "equip" / "none"
 
 var model: MenuSkillItemListModel = MenuSkillItemListModel.new()
 var icon_set_database: IconSetDatabase = null
@@ -114,8 +115,10 @@ func ensure_built() -> void:
 	back_btn.name = "BackButton"
 	back_btn.text = "← 戻る"
 	back_btn.visible = show_back_button
+	back_btn.set_meta(&"system_se_kind", "none")
 	_WindowSkinHelper.apply_runtime_button_style(back_btn, false, false, 10.0, 4.0, 10.0, 4.0)
 	back_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_cancel()
 		back_requested.emit()
 	)
 	nav_row.add_child(back_btn)
@@ -272,6 +275,8 @@ func _rebuild_slot_buttons() -> void:
 	for slot_idx in range(per_page):
 		var btn := Button.new()
 		btn.name = "SlotButton_%d" % slot_idx
+		btn.set_meta(&"system_se_kind", "none")
+		btn.set_meta(&"system_cursor_se", false)
 		btn.custom_minimum_size = Vector2(0, slot_height)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.clip_contents = true
@@ -389,6 +394,8 @@ func render_page() -> void:
 		if slot_idx < page_count:
 			var entry: Dictionary = model.get_entry_at_slot(slot_idx)
 			var can_use := bool(entry.get("can_use", true))
+			var is_dimmed := bool(entry.get("dimmed", false))
+			var visually_enabled := can_use and not is_dimmed
 			var label_text := str(entry.get("label_text", ""))
 			var icon_tex: Texture2D = _resolve_entry_icon(entry)
 
@@ -397,14 +404,15 @@ func render_page() -> void:
 			btn.focus_mode = Control.FOCUS_ALL
 			btn.set_meta("display_text", label_text)
 			btn.set_meta("can_use", can_use)
+			btn.set_meta("visually_enabled", visually_enabled)
 			btn.tooltip_text = str(entry.get("description", ""))
 
 			if icon_rect != null:
 				icon_rect.texture = icon_tex
-				icon_rect.modulate = Color(1, 1, 1, 1) if can_use else Color(0.55, 0.55, 0.62, 0.65)
+				icon_rect.modulate = Color(1, 1, 1, 1) if visually_enabled else Color(0.55, 0.55, 0.62, 0.65)
 			if text_ctrl != null:
 				text_ctrl.font_size = _matched_font_size
-				text_ctrl.font_color = Color(0.95, 0.97, 1.0, 1.0) if can_use else Color(0.58, 0.62, 0.70, 0.85)
+				text_ctrl.font_color = Color(0.95, 0.97, 1.0, 1.0) if visually_enabled else Color(0.58, 0.62, 0.70, 0.85)
 				text_ctrl.text = label_text
 		else:
 			btn.visible = pad_empty_slots
@@ -412,6 +420,7 @@ func render_page() -> void:
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.set_meta("display_text", "")
 			btn.set_meta("can_use", false)
+			btn.set_meta("visually_enabled", false)
 			btn.tooltip_text = ""
 			if icon_rect != null:
 				icon_rect.texture = null
@@ -530,6 +539,7 @@ func _update_focus_neighbors(page_count: int) -> void:
 
 func set_cursor_slot(slot_idx: int, grab_btn_focus: bool = true) -> void:
 	ensure_built()
+	var prev_slot := model.get_cursor_slot()
 	var page_count := model.get_current_page_entry_count()
 	if slot_idx < 0 or slot_idx >= page_count:
 		model.set_cursor_slot(-1)
@@ -539,6 +549,8 @@ func set_cursor_slot(slot_idx: int, grab_btn_focus: bool = true) -> void:
 			slot_buttons[slot_idx].grab_focus()
 	update_selection_visuals()
 	var cur := model.get_cursor_slot()
+	if cur >= 0 and cur != prev_slot and prev_slot >= 0:
+		AudioManager.play_system_cursor()
 	cursor_changed.emit(cur, model.get_selected_global_index(), model.get_selected_entry())
 
 
@@ -562,15 +574,15 @@ func update_selection_visuals() -> void:
 			btn.add_theme_stylebox_override("normal", _slot_style_empty)
 			btn.add_theme_stylebox_override("hover", _slot_style_empty)
 			continue
-		var can_use := bool(btn.get_meta("can_use", true))
+		var visually_enabled := bool(btn.get_meta("visually_enabled", bool(btn.get_meta("can_use", true))))
 		var is_cur := (slot_idx == cur_slot)
 		var st: StyleBox = _slot_style_normal
-		var focus_st: StyleBox = _slot_style_selected if can_use else _slot_style_disabled_selected
-		if is_cur and not can_use:
+		var focus_st: StyleBox = _slot_style_selected if visually_enabled else _slot_style_disabled_selected
+		if is_cur and not visually_enabled:
 			st = _slot_style_disabled_selected
 		elif is_cur:
 			st = _slot_style_selected
-		elif not can_use:
+		elif not visually_enabled:
 			st = _slot_style_disabled
 		btn.add_theme_stylebox_override("normal", st)
 		btn.add_theme_stylebox_override("hover", focus_st if is_cur else st)
@@ -604,8 +616,16 @@ func activate_current_slot() -> bool:
 	if entry.is_empty():
 		return false
 	if not bool(entry.get("can_use", false)):
+		AudioManager.play_system_buzzer()
 		entry_rejected.emit(global_idx, entry)
 		return false
+	match activate_se_kind:
+		"equip":
+			AudioManager.play_system_equip()
+		"none":
+			pass
+		_:
+			AudioManager.play_system_ok()
 	entry_activated.emit(global_idx, entry)
 	return true
 

@@ -10,6 +10,18 @@ const NONE_AUDIO_ID := "__none__"
 const SE_POOL_SIZE := 8
 const ME_RESUME_FADE_SECONDS := 0.85
 
+const SYSTEM_SE_KIND_CURSOR := "cursor"
+const SYSTEM_SE_KIND_OK := "ok"
+const SYSTEM_SE_KIND_CANCEL := "cancel"
+const SYSTEM_SE_KIND_BUZZER := "buzzer"
+const SYSTEM_SE_KIND_SAVE := "save"
+const SYSTEM_SE_KIND_LOAD := "load"
+const SYSTEM_SE_KIND_SAVE_DELETE := "save_delete"
+const SYSTEM_SE_KIND_EQUIP := "equip"
+const SYSTEM_SE_KIND_SHOP := "shop"
+const SYSTEM_SE_CURSOR_COOLDOWN_MS := 55
+const SYSTEM_SE_ACTION_COOLDOWN_MS := 35
+
 static var _instance: AudioManager = null
 var _queued_tree_attach: bool = false
 
@@ -36,6 +48,12 @@ var _bgm_fade_tween: Tween = null
 var _me_generation: int = 0
 
 var _cached_dbs: Dictionary = {} # category -> AudioDatabase
+var _cached_system_db: GameSystemDatabase = null
+var _system_db_loaded: bool = false
+var _last_system_se_frame: int = -1
+var _last_system_se_kind: String = ""
+var _last_system_se_msec_by_kind: Dictionary = {}
+var _last_action_se_msec: int = -1000
 
 
 func _init() -> void:
@@ -111,7 +129,10 @@ static func ensure_instance() -> AudioManager:
 
 
 static func invalidate_database_caches() -> void:
-	ensure_instance()._cached_dbs.clear()
+	var inst := ensure_instance()
+	inst._cached_dbs.clear()
+	inst._cached_system_db = null
+	inst._system_db_loaded = false
 
 
 func _get_database(category: String, db_override: AudioDatabase = null) -> AudioDatabase:
@@ -668,7 +689,7 @@ func _play_se_entry_impl(entry: AudioEntryData) -> bool:
 		return false
 
 	var player := _acquire_se_player()
-	if player == null:
+	if player == null or not player.is_inside_tree():
 		return false
 	var se_lin := float(built["volume_linear"]) * volume_to_linear(_se_master_volume)
 	player.stop()
@@ -707,3 +728,123 @@ func _acquire_se_player() -> AudioStreamPlayer:
 	var chosen := _se_players[_se_rr_index % _se_players.size()]
 	_se_rr_index = (_se_rr_index + 1) % _se_players.size()
 	return chosen
+
+
+# ============================================================================
+# システムSE 制御（カーソル移動 / 決定 / キャンセル / ブザー）
+# ============================================================================
+
+func _get_system_database(sys_db_override: GameSystemDatabase = null) -> GameSystemDatabase:
+	if sys_db_override != null:
+		return sys_db_override
+	if not _system_db_loaded:
+		_system_db_loaded = true
+		_cached_system_db = DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
+	return _cached_system_db
+
+
+static func get_system_se_id(kind: String, sys_db_override: GameSystemDatabase = null) -> String:
+	var sys_db := ensure_instance()._get_system_database(sys_db_override)
+	if sys_db == null:
+		return ""
+	match kind:
+		SYSTEM_SE_KIND_CURSOR:
+			return str(sys_db.get(&"cursor_se_id")).strip_edges()
+		SYSTEM_SE_KIND_OK:
+			return str(sys_db.get(&"ok_se_id")).strip_edges()
+		SYSTEM_SE_KIND_CANCEL:
+			return str(sys_db.get(&"cancel_se_id")).strip_edges()
+		SYSTEM_SE_KIND_BUZZER:
+			return str(sys_db.get(&"buzzer_se_id")).strip_edges()
+		SYSTEM_SE_KIND_SAVE:
+			return str(sys_db.get(&"save_se_id")).strip_edges()
+		SYSTEM_SE_KIND_LOAD:
+			return str(sys_db.get(&"load_se_id")).strip_edges()
+		SYSTEM_SE_KIND_SAVE_DELETE:
+			return str(sys_db.get(&"save_delete_se_id")).strip_edges()
+		SYSTEM_SE_KIND_EQUIP:
+			return str(sys_db.get(&"equip_se_id")).strip_edges()
+		SYSTEM_SE_KIND_SHOP:
+			var shop_val: Variant = sys_db.get(&"shop_se_id")
+			return str(shop_val).strip_edges() if shop_val != null else ""
+	return ""
+
+
+static func play_system_cursor(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_CURSOR, sys_db_override, se_db_override)
+
+
+static func play_system_ok(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_OK, sys_db_override, se_db_override)
+
+
+static func play_system_cancel(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_CANCEL, sys_db_override, se_db_override)
+
+
+static func play_system_buzzer(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_BUZZER, sys_db_override, se_db_override)
+
+
+static func play_system_save(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_SAVE, sys_db_override, se_db_override)
+
+
+static func play_system_load(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_LOAD, sys_db_override, se_db_override)
+
+
+static func play_system_save_delete(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_SAVE_DELETE, sys_db_override, se_db_override)
+
+
+static func play_system_equip(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_EQUIP, sys_db_override, se_db_override)
+
+
+static func play_system_shop(sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	return ensure_instance()._play_system_se_impl(SYSTEM_SE_KIND_SHOP, sys_db_override, se_db_override)
+
+
+static func reset_system_se_debounce() -> void:
+	var inst := ensure_instance()
+	inst._last_system_se_frame = -1
+	inst._last_system_se_kind = ""
+	inst._last_system_se_msec_by_kind.clear()
+	inst._last_action_se_msec = -1000
+
+
+func _play_system_se_impl(kind: String, sys_db_override: GameSystemDatabase = null, se_db_override: AudioDatabase = null) -> bool:
+	var aid := get_system_se_id(kind, sys_db_override)
+	if aid.is_empty() or aid == NONE_AUDIO_ID:
+		return false
+
+	var cur_frame := Engine.get_process_frames()
+	var now_msec := Time.get_ticks_msec()
+	var is_cursor := (kind == SYSTEM_SE_KIND_CURSOR)
+
+	if is_cursor:
+		# 同フレームに決定・キャンセル・ブザーが鳴っている場合はカーソル音を重ねない
+		if _last_system_se_frame == cur_frame and _last_system_se_kind != SYSTEM_SE_KIND_CURSOR and not _last_system_se_kind.is_empty():
+			return false
+		var last_cursor_msec := int(_last_system_se_msec_by_kind.get(SYSTEM_SE_KIND_CURSOR, -1000))
+		if now_msec - last_cursor_msec < SYSTEM_SE_CURSOR_COOLDOWN_MS:
+			return false
+	else:
+		# 同一フレームや極短時間内での決定音・キャンセル音・ブザー音の二重再生を防止
+		if _last_system_se_frame == cur_frame and _last_system_se_kind != SYSTEM_SE_KIND_CURSOR and not _last_system_se_kind.is_empty():
+			return false
+		if now_msec - _last_action_se_msec < SYSTEM_SE_ACTION_COOLDOWN_MS:
+			return false
+
+	var entry := _find_entry(DatabaseStorage.AUDIO_CATEGORY_SE, aid, se_db_override)
+	if entry == null:
+		return false
+	var played := _play_se_entry_impl(entry)
+	if played:
+		_last_system_se_frame = cur_frame
+		_last_system_se_kind = kind
+		_last_system_se_msec_by_kind[kind] = now_msec
+		if not is_cursor:
+			_last_action_se_msec = now_msec
+	return played

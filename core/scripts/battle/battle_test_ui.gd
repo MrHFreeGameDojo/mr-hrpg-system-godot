@@ -119,10 +119,17 @@ var _battler_status_loop_indices: Dictionary = {} # battler_id -> int
 var _fallback_icon_set_db: IconSetDatabase = null
 var _timeline_resize_queued: bool = false
 var _enemy_field_resize_queued: bool = false
+var _animation_player: Node2D = null
+var _popup_layer: Control = null
+var _cached_se_db: AudioDatabase = null
+const _BattleAnimationPlayer := preload("res://core/scripts/battle/battle_animation_player.gd")
+const _BattlePopupLayer := preload("res://core/scripts/battle/battle_popup_layer.gd")
 
 
 func _ready() -> void:
 	GameOptionsManager.ensure_initialized(true)
+	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
+	preload("res://core/scripts/common/system_se_ui_helper.gd").attach_to_scene(self)
 	restart_button.pressed.connect(_on_restart_pressed)
 	if back_to_title_button != null:
 		back_to_title_button.pressed.connect(_on_back_to_title_pressed)
@@ -135,6 +142,16 @@ func _ready() -> void:
 	controller.reward_gold_earned.connect(_on_reward_gold_earned)
 	controller.party_resources_changed.connect(_on_party_resources_changed)
 	controller.runtime_int_vars_changed.connect(_on_runtime_int_vars_changed)
+	controller.action_animation_requested.connect(_on_action_animation_requested)
+	controller.action_popup_ready.connect(_on_action_popup_ready)
+
+	_animation_player = _BattleAnimationPlayer.new()
+	_animation_player.name = "BattleAnimationPlayer"
+	add_child(_animation_player)
+
+	_popup_layer = _BattlePopupLayer.new()
+	_popup_layer.name = "BattlePopupLayer"
+	add_child(_popup_layer)
 
 	_apply_panel_styles()
 	if turn_order_bar != null:
@@ -218,7 +235,14 @@ func start_event_battle(
 	var max_enemies := int(audio_config.get("max_enemy_count", EnemyTroopData.MAX_TROOP_ENEMIES))
 	var esc_rate := float(audio_config.get("escape_success_rate", 1.0))
 	var esc_lv_affected := bool(audio_config.get("escape_affected_by_enemy_level", false))
-	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected)
+	var slot_indices := PackedInt32Array()
+	var raw_slots: Variant = audio_config.get("enemy_slot_indices", PackedInt32Array())
+	if raw_slots is PackedInt32Array:
+		slot_indices = raw_slots
+	elif raw_slots is Array:
+		for sv in raw_slots:
+			slot_indices.push_back(int(sv))
+	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected, slot_indices)
 	_refresh_all_ui()
 
 
@@ -272,6 +296,8 @@ func _on_player_command_opened(actor_id: int, actor_state: BattlerState) -> void
 
 
 func _on_battle_finished(result_state: int) -> void:
+	if _animation_player != null:
+		_animation_player.call("clear_all")
 	_active_player_id = -1
 	_active_player_state = null
 	_command_menu_mode = "main"
@@ -806,25 +832,57 @@ func _rebuild_enemy_field() -> void:
 		var vp := get_viewport_rect().size
 		field_size = Vector2(vp.x - 24.0 if vp.x > 0.0 else 1256.0, 320.0)
 
-	var db_positions := _resolve_troop_enemy_positions(enemies.size())
+	var db_positions := _resolve_troop_enemy_positions(EnemyTroopData.MAX_TROOP_ENEMIES)
 	var sprite_sizes: Array[Vector2] = []
 	var node_sizes: Array[Vector2] = []
-	for st in enemies:
+	var slot_indices: Array[int] = []
+	for i in range(enemies.size()):
+		var st := enemies[i]
 		var s_sz := _compute_enemy_sprite_size(st, field_size)
 		sprite_sizes.append(s_sz)
 		var w := maxf(s_sz.x, 108.0)
 		var h := s_sz.y + 48.0 # 頭上名 + 足元HPバー・数値の領域
 		node_sizes.append(Vector2(w, h))
+		var sidx := st.get_troop_slot_index()
+		slot_indices.append(sidx if sidx >= 0 else i)
 
-	var positions := _compute_all_enemy_positions(enemies.size(), field_size, db_positions, node_sizes)
+	var positions := _compute_all_enemy_positions(enemies.size(), field_size, db_positions, node_sizes, slot_indices)
+	var draw_items: Array[Dictionary] = []
 	for i in range(enemies.size()):
 		var st := enemies[i]
 		var enemy_node := _create_enemy_field_node(st, sprite_sizes[i], node_sizes[i])
 		enemy_node.position = positions[i]
 		enemy_field_area.add_child(enemy_node)
 		_enemy_nodes[st.get_instance_id()] = enemy_node
+		var feet_y := positions[i].y + node_sizes[i].y - ENEMY_SPRITE_FEET_OFFSET_FROM_BOTTOM
+		draw_items.append({
+			"node": enemy_node,
+			"feet_y": feet_y,
+			"slot_index": slot_indices[i],
+		})
 
+	_apply_enemy_draw_order(draw_items)
 	_refresh_highlight_states()
+
+
+func _apply_enemy_draw_order(draw_items: Array[Dictionary]) -> void:
+	# 足元Y座標が大きいほど手前（前面）に描画し、同値の場合はスロット番号が大きい方を手前にする。
+	# z_index は相対値 0..9 の範囲内に収め、エフェクト (50) / ポップアップ (80) より背面を維持する。
+	draw_items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ay: float = float(a["feet_y"])
+		var by: float = float(b["feet_y"])
+		if not is_equal_approx(ay, by):
+			return ay < by
+		return int(a["slot_index"]) < int(b["slot_index"])
+	)
+	for order_idx in range(draw_items.size()):
+		var node := draw_items[order_idx]["node"] as Control
+		if node == null or not is_instance_valid(node):
+			continue
+		node.z_as_relative = true
+		node.z_index = order_idx
+		if enemy_field_area != null and node.get_parent() == enemy_field_area:
+			enemy_field_area.move_child(node, order_idx)
 
 
 func _compute_enemy_sprite_size(state: BattlerState, field_size: Vector2) -> Vector2:
@@ -840,37 +898,64 @@ func _compute_enemy_sprite_size(state: BattlerState, field_size: Vector2) -> Vec
 	return Vector2(raw_w * fit_ratio, raw_h * fit_ratio)
 
 
+const ENEMY_FOOT_UI_HEIGHT := 26.0
+const ENEMY_VB_SEPARATION := 2.0
+const ENEMY_SPRITE_FEET_OFFSET_FROM_BOTTOM := ENEMY_FOOT_UI_HEIGHT + ENEMY_VB_SEPARATION
+
+
 func _compute_all_enemy_positions(
 		total: int,
 		field_size: Vector2,
 		db_positions: Array[Vector2],
-		node_sizes: Array[Vector2]) -> Array[Vector2]:
+		node_sizes: Array[Vector2],
+		slot_indices: Array[int] = []) -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	positions.resize(total)
 
-	# まず自動整列位置を計算（前衛/後衛の最大2段、各敵の実際の横幅・高さに応じて配置）
-	var rows := 2 if total > 5 else 1
+	# 自動整列位置を計算（後列/上段 = スロット6〜10 (5..9)、前列/下段 = スロット1〜5 (0..4)）
+	var back_row: Array[int] = []
+	var front_row: Array[int] = []
+	for i in range(total):
+		var sidx_for_row: int = slot_indices[i] if i < slot_indices.size() else i
+		if sidx_for_row >= 5:
+			back_row.append(i)
+		else:
+			front_row.append(i)
+
+	var sort_by_slot := func(a: int, b: int) -> bool:
+		var sa: int = slot_indices[a] if a < slot_indices.size() else a
+		var sb: int = slot_indices[b] if b < slot_indices.size() else b
+		return sa < sb
+	back_row.sort_custom(sort_by_slot)
+	front_row.sort_custom(sort_by_slot)
+
+	var row_groups: Array = []
+	if not back_row.is_empty():
+		row_groups.append(back_row)
+	if not front_row.is_empty():
+		row_groups.append(front_row)
+
 	var row_heights: Array[float] = []
-	var row_start_idx := 0
-	for r in range(rows):
-		var count_in_row := mini(5, total - r * 5)
+	for grp in row_groups:
 		var max_h := 0.0
-		for c in range(count_in_row):
-			max_h = maxf(max_h, node_sizes[r * 5 + c].y)
+		for idx_var in grp:
+			var idx_i: int = int(idx_var)
+			max_h = maxf(max_h, node_sizes[idx_i].y)
 		row_heights.append(max_h)
 
 	var total_rows_h := 0.0
 	for h in row_heights:
 		total_rows_h += h
-	if rows > 1:
+	if row_groups.size() > 1:
 		total_rows_h += 10.0
 
 	var cur_y := maxf(4.0, (field_size.y - total_rows_h) * 0.5)
-	for r in range(rows):
-		var count_in_row := mini(5, total - r * 5)
+	for r in range(row_groups.size()):
+		var grp: Array = row_groups[r]
+		var count_in_row := grp.size()
 		var sum_w := 0.0
-		for c in range(count_in_row):
-			sum_w += node_sizes[r * 5 + c].x
+		for idx_var in grp:
+			sum_w += node_sizes[int(idx_var)].x
 		var usable_w := maxf(120.0, field_size.x - 32.0)
 		var gap_x := clampf((usable_w - sum_w) / float(count_in_row + 1), 6.0, 56.0)
 		if sum_w + gap_x * float(maxi(0, count_in_row - 1)) > usable_w and count_in_row > 1:
@@ -879,8 +964,8 @@ func _compute_all_enemy_positions(
 		var cur_x := (field_size.x - row_w) * 0.5
 		var row_h := row_heights[r]
 
-		for c in range(count_in_row):
-			var idx := r * 5 + c
+		for idx_var in grp:
+			var idx: int = int(idx_var)
 			var nsz := node_sizes[idx]
 			# 同行内では足元基準で揃える（背の高い敵・低い敵が並んでも地面が揃う）
 			var y := cur_y + (row_h - nsz.y)
@@ -889,15 +974,18 @@ func _compute_all_enemy_positions(
 			positions[idx] = Vector2(x, y)
 			cur_x += nsz.x + gap_x
 		cur_y += row_h + 10.0
-		row_start_idx += count_in_row
 
-	# DB座標が設定されているスロットはDB座標優先
-	for i in range(mini(total, db_positions.size())):
-		var p := db_positions[i]
+	# DB座標が設定されているスロットは該当スロット番号 (0..9) のDB座標優先（足元・下端中央基準）
+	for i in range(total):
+		var sidx: int = slot_indices[i] if i < slot_indices.size() else i
+		if sidx < 0 or sidx >= db_positions.size():
+			continue
+		var p := db_positions[sidx]
 		if p != Vector2.ZERO:
 			var nsz := node_sizes[i]
+			var feet_from_top := nsz.y - ENEMY_SPRITE_FEET_OFFSET_FROM_BOTTOM
 			var cx := clampf(p.x - nsz.x * 0.5, 4.0, maxf(4.0, field_size.x - nsz.x - 4.0))
-			var cy := clampf(p.y - nsz.y * 0.5, 2.0, maxf(2.0, field_size.y - nsz.y - 2.0))
+			var cy := clampf(p.y - feet_from_top, 2.0, maxf(2.0, field_size.y - nsz.y - 2.0))
 			positions[i] = Vector2(cx, cy)
 
 	return positions
@@ -912,21 +1000,9 @@ func _resolve_troop_enemy_positions(enemy_count: int) -> Array[Vector2]:
 	if troop == null:
 		return result
 
-	var raw_positions: Variant = troop.get("enemy_positions")
-	if raw_positions is Array or raw_positions is PackedVector2Array:
-		for p in raw_positions:
-			if p is Vector2:
-				result.append(p)
-	if not result.is_empty():
-		return result
-
-	var xs: Variant = troop.get("enemy_x_positions")
-	var ys: Variant = troop.get("enemy_y_positions")
-	if (xs is Array or xs is PackedFloat32Array or xs is PackedFloat64Array or xs is PackedInt32Array) \
-			and (ys is Array or ys is PackedFloat32Array or ys is PackedFloat64Array or ys is PackedInt32Array):
-		var n := mini(enemy_count, mini(xs.size(), ys.size()))
-		for i in range(n):
-			result.append(Vector2(float(xs[i]), float(ys[i])))
+	var count := mini(maxi(enemy_count, 0), EnemyTroopData.MAX_TROOP_ENEMIES)
+	for i in range(count):
+		result.append(troop.get_enemy_position(i))
 	return result
 
 
@@ -949,8 +1025,8 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 2)
+	vb.alignment = BoxContainer.ALIGNMENT_END
+	vb.add_theme_constant_override("separation", int(ENEMY_VB_SEPARATION))
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_ctrl.add_child(vb)
 
@@ -1009,12 +1085,12 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 		visual_node = trect
 	else:
 		var placeholder := PanelContainer.new()
-		placeholder.set_anchors_preset(Control.PRESET_CENTER)
+		placeholder.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		placeholder.custom_minimum_size = Vector2(64, 64)
 		placeholder.offset_left = -32
-		placeholder.offset_top = -32
+		placeholder.offset_top = -64
 		placeholder.offset_right = 32
-		placeholder.offset_bottom = 32
+		placeholder.offset_bottom = 0
 		placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ph_style := StyleBoxFlat.new()
 		ph_style.bg_color = Color(0.28, 0.14, 0.18, 0.85)
@@ -1045,6 +1121,7 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 
 	# 足元情報：HPゲージ + HP/シールド値
 	var foot_center := CenterContainer.new()
+	foot_center.custom_minimum_size = Vector2(0.0, ENEMY_FOOT_UI_HEIGHT)
 	foot_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(foot_center)
 
@@ -1086,6 +1163,7 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 	foot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	foot_vb.add_child(foot_lbl)
 
+	root_ctrl.set_meta("sprite_box", sprite_box)
 	root_ctrl.set_meta("status_badge", status_badge)
 	root_ctrl.set_meta("status_entries", _get_displayable_status_entries(state))
 	root_ctrl.set_meta("foot_lbl", foot_lbl)
@@ -1240,18 +1318,19 @@ func _create_ally_status_window(state: BattlerState) -> Control:
 	right_pane.add_child(name_lbl)
 
 	# 2段目：ATBゲージ
+	var has_acted: bool = bool(state.call(&"get_has_acted_this_turn")) if state.has_method(&"get_has_acted_this_turn") else false
 	var atb_block := _create_compact_gauge_block(
 		"ATB",
 		"",
-		state.get_atb_ratio() if is_atb else (0.0 if state.get_has_acted_this_turn() else 1.0),
+		state.get_atb_ratio() if is_atb else (0.0 if has_acted else 1.0),
 		1.0,
-		Color(0.24, 0.78, 0.96) if is_atb else (Color(0.35, 0.42, 0.52) if state.get_has_acted_this_turn() else Color(0.40, 0.85, 0.72)),
+		Color(0.24, 0.78, 0.96) if is_atb else (Color(0.35, 0.42, 0.52) if has_acted else Color(0.40, 0.85, 0.72)),
 		false
 	)
 	var atb_val_lbl: Label = atb_block["value_label"]
 	var atb_bar: ProgressBar = atb_block["bar"]
 	if not is_atb:
-		atb_val_lbl.text = "済" if state.get_has_acted_this_turn() else "待機"
+		atb_val_lbl.text = "済" if has_acted else "待機"
 		atb_val_lbl.add_theme_font_size_override("font_size", 12)
 	right_pane.add_child(atb_block["container"])
 
@@ -1703,6 +1782,103 @@ func _on_select_target(battler_id: int, team: int) -> void:
 		_rebuild_command_buttons()
 
 
+func _resolve_battler_animation_anchor(battler_id: int, anchor_pos: int) -> Vector2:
+	var target_ctrl: Control = null
+	var is_enemy_sprite := false
+	if _enemy_nodes.has(battler_id):
+		var enode: Control = _enemy_nodes[battler_id] as Control
+		if enode != null and is_instance_valid(enode) and enode.has_meta("sprite_box"):
+			var sbox: Control = enode.get_meta("sprite_box") as Control
+			if sbox != null and is_instance_valid(sbox):
+				target_ctrl = sbox
+				is_enemy_sprite = true
+		if target_ctrl == null:
+			target_ctrl = enode
+	elif _battler_cards.has(battler_id):
+		target_ctrl = _battler_cards[battler_id].get("wrapper", null) as Control
+	if target_ctrl == null or not is_instance_valid(target_ctrl):
+		var vp := get_viewport_rect().size
+		return vp * 0.5
+	var grect := target_ctrl.get_global_rect()
+	var cx := grect.position.x + grect.size.x * 0.5
+	match anchor_pos:
+		AnimationPartData.ANIM_ANCHOR_HEAD:
+			return Vector2(cx, grect.position.y if is_enemy_sprite else (grect.position.y + 8.0))
+		AnimationPartData.ANIM_ANCHOR_FEET:
+			return Vector2(cx, grect.end.y if is_enemy_sprite else (grect.end.y - 8.0))
+		_:
+			return grect.position + grect.size * 0.5
+
+
+func _on_action_animation_requested(result: Dictionary) -> void:
+	if _animation_player == null or controller == null or controller.battle_manager == null:
+		return
+	var bm: BattleManager = controller.battle_manager
+	var actor_id: int = int(result.get("actor_id", -1))
+	var actor_state: BattlerState = bm.get_battler_state(actor_id)
+	if actor_state == null:
+		return
+	var target_states: Array[BattlerState] = []
+	var seen_ids := {}
+	var raw_targets: Array = result.get("targets", [])
+	for t_entry in raw_targets:
+		if t_entry is Dictionary:
+			var tid: int = int(t_entry.get("target_id", -1))
+			if tid >= 0 and not seen_ids.has(tid):
+				seen_ids[tid] = true
+				var tst: BattlerState = bm.get_battler_state(tid)
+				if tst != null:
+					target_states.append(tst)
+	if _cached_se_db == null:
+		_cached_se_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_SE)
+	var vp := get_viewport_rect().size
+	var screen_center := vp * 0.5
+	_animation_player.call(
+		"play_for_action_result",
+		result,
+		actor_state,
+		target_states,
+		Callable(self, "_resolve_battler_animation_anchor"),
+		screen_center,
+		bm.animation_set_database,
+		bm.animation_part_database,
+		bm.skill_database,
+		_cached_se_db
+	)
+
+
+func _resolve_battler_popup_anchor(battler_id: int) -> Vector2:
+	if _enemy_nodes.has(battler_id):
+		var enode: Control = _enemy_nodes[battler_id] as Control
+		if enode != null and is_instance_valid(enode):
+			if enode.has_meta("sprite_box"):
+				var sbox: Control = enode.get_meta("sprite_box") as Control
+				if sbox != null and is_instance_valid(sbox):
+					var srect := sbox.get_global_rect()
+					# 足元原点化された敵キャラの中央〜やや上に表示
+					return Vector2(srect.position.x + srect.size.x * 0.5, srect.position.y + srect.size.y * 0.38)
+			var erect := enode.get_global_rect()
+			return Vector2(erect.position.x + erect.size.x * 0.5, erect.position.y + erect.size.y * 0.38)
+	elif _battler_cards.has(battler_id):
+		var card: Control = _battler_cards[battler_id].get("wrapper", null) as Control
+		if card != null and is_instance_valid(card):
+			var crect := card.get_global_rect()
+			return Vector2(crect.position.x + crect.size.x * 0.5, crect.position.y + crect.size.y * 0.35)
+	return get_viewport_rect().size * 0.5
+
+
+func _on_action_popup_ready(result: Dictionary) -> void:
+	if _popup_layer == null or controller == null or controller.battle_manager == null:
+		return
+	var bm: BattleManager = controller.battle_manager
+	_popup_layer.call(
+		"spawn_for_action_result",
+		result,
+		Callable(self, "_resolve_battler_popup_anchor"),
+		bm.status_effect_database
+	)
+
+
 func _on_atb_bars_updated(battler_ids: PackedInt32Array, gauges: PackedFloat64Array) -> void:
 	var count := mini(battler_ids.size(), gauges.size())
 	for i in range(count):
@@ -1869,6 +2045,7 @@ func _rebuild_command_buttons() -> void:
 	attack_btn.text = "攻撃"
 	attack_btn.disabled = not has_alive_enemy
 	attack_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_main_command_cursor_idx = 0
 		_on_attack_pressed()
 	)
@@ -1878,6 +2055,7 @@ func _rebuild_command_buttons() -> void:
 	skill_menu_btn.text = "スキル"
 	skill_menu_btn.tooltip_text = "覚えているスキルの一覧を開いて選択します。"
 	skill_menu_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_main_command_cursor_idx = 1
 		_command_menu_mode = "skill"
 		_reset_skill_item_navigation()
@@ -1889,6 +2067,7 @@ func _rebuild_command_buttons() -> void:
 	item_btn.text = "アイテム"
 	item_btn.tooltip_text = "所持しているアイテムの一覧を開いて選択します。"
 	item_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_main_command_cursor_idx = 2
 		_on_item_pressed()
 	)
@@ -1898,6 +2077,7 @@ func _rebuild_command_buttons() -> void:
 	guard_btn.text = "防御"
 	guard_btn.tooltip_text = "防御状態になり、被ダメージを軽減しつつ TP を 15 獲得します。"
 	guard_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_main_command_cursor_idx = 3
 		_on_guard_pressed()
 	)
@@ -1909,6 +2089,7 @@ func _rebuild_command_buttons() -> void:
 	escape_btn.disabled = not can_esc
 	escape_btn.tooltip_text = "戦闘から逃走します。" if can_esc else "この戦闘からは逃げられません。"
 	escape_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_main_command_cursor_idx = 4
 		_on_escape_pressed()
 	)
@@ -1919,6 +2100,17 @@ func _rebuild_command_buttons() -> void:
 		b.custom_minimum_size = Vector2(96, 40)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
+		b.set_meta(&"system_se_kind", "none")
+		b.gui_input.connect(func(ev: InputEvent) -> void:
+			if not b.disabled:
+				return
+			if ev is InputEventMouseButton:
+				var mb := ev as InputEventMouseButton
+				if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+					AudioManager.play_system_buzzer()
+			elif ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed:
+				AudioManager.play_system_buzzer()
+		)
 		WindowSkinHelper.apply_runtime_button_style(b, false, b.disabled, 10.0, 6.0, 10.0, 6.0)
 		var cell_idx := idx
 		b.focus_entered.connect(func() -> void:
@@ -2518,6 +2710,7 @@ func _launch_configured_test_battle() -> void:
 		party_states.append(st)
 
 	var enemy_ids := PackedStringArray()
+	var slot_indices := PackedInt32Array()
 	var max_enemies := EnemyTroopData.MAX_TROOP_ENEMIES
 	var esc_rate := 1.0
 	var esc_lv_affected := false
@@ -2526,12 +2719,18 @@ func _launch_configured_test_battle() -> void:
 	if not tid.is_empty() and tid != "__fallback__" and bm.enemy_troop_database != null:
 		var tr: EnemyTroopData = bm.enemy_troop_database.get_troop_by_id(tid)
 		if tr != null:
-			enemy_ids = tr.roll_initial_spawn_enemy_ids()
+			var spawned_slots: Array = tr.roll_initial_spawn_slots()
+			for entry in spawned_slots:
+				if entry is Dictionary:
+					var eid := str(entry.get("enemy_id", "")).strip_edges()
+					if not eid.is_empty():
+						enemy_ids.push_back(eid)
+						slot_indices.push_back(int(entry.get("slot_index", -1)))
 			max_enemies = tr.max_enemy_count
 			esc_rate = tr.escape_success_rate
 			esc_lv_affected = tr.escape_affected_by_enemy_level
 
-	controller.start_custom_test_encounter(party_states, enemy_ids, max_enemies, esc_rate, esc_lv_affected)
+	controller.start_custom_test_encounter(party_states, enemy_ids, max_enemies, esc_rate, esc_lv_affected, slot_indices)
 	for st: BattlerState in bm.get_all_battler_states():
 		if st != null and st.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
 			st.restore_runtime_state(st.get_level(), st.get_experience(), st.get_max_hp(), st.get_max_mp(), st.get_current_tp())
@@ -2617,6 +2816,7 @@ func _input(event: InputEvent) -> void:
 
 	if _command_menu_mode == "target":
 		if event.is_action_pressed("ui_cancel", false):
+			AudioManager.play_system_cancel()
 			_cancel_target_selection()
 			get_viewport().set_input_as_handled()
 			return
@@ -2628,6 +2828,7 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("ui_cancel", false):
+		AudioManager.play_system_cancel()
 		_command_menu_mode = "main"
 		_reset_skill_item_navigation()
 		_rebuild_command_buttons()
@@ -2669,12 +2870,16 @@ func _ensure_target_select_ui() -> void:
 	_target_list_scroll.name = "TargetListScroll"
 	_target_list_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_target_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_target_list_scroll.follow_focus = true
 	target_list_host.add_child(_target_list_scroll)
 	WindowSkinHelper.attach_scroll_arrows(_target_list_scroll, target_list_host)
 
 	_target_list = _TwoStepButtonList.new()
 	_target_list.name = "TargetButtonList"
-	_target_list.selection_changed.connect(func(_idx: int, meta: Variant) -> void:
+	_target_list.selection_changed.connect(func(idx: int, meta: Variant) -> void:
+		var btns := _target_list.get_buttons()
+		if idx >= 0 and idx < btns.size() and is_instance_valid(btns[idx]):
+			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_target_list_scroll, btns[idx], btns[idx], 4, 4, idx == 0)
 		if typeof(meta) != TYPE_DICTIONARY:
 			return
 		var dict := meta as Dictionary

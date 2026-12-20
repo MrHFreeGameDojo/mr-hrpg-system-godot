@@ -93,6 +93,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
+	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
+	preload("res://core/scripts/common/system_se_ui_helper.gd").attach_to_scene(self)
 
 	# 単体シーンとして直接起動された場合はセッションを自動初期化して表示
 	if _session == null and get_parent() == get_tree().root:
@@ -108,6 +110,7 @@ func _ready() -> void:
 
 func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}) -> void:
 	GameOptionsManager.ensure_initialized(true)
+	AudioManager.play_system_ok()
 	_session = session
 	_map_context = map_context.duplicate(true)
 	if _session != null and not _session.party.is_empty():
@@ -198,6 +201,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	if GameOptionsManager.is_cancel_pressed_event(event, false):
+		AudioManager.play_system_cancel()
 		if _quit_overlay != null and _quit_overlay.visible:
 			_close_quit_overlay()
 		elif _overwrite_save_overlay != null and _overwrite_save_overlay.visible:
@@ -370,9 +374,13 @@ func _build_ui() -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = "メニューを閉じる (Esc)"
+	close_btn.set_meta(&"system_se_kind", "none")
 	close_btn.custom_minimum_size = Vector2(0, 38)
 	WindowSkinHelper.apply_runtime_button_style(close_btn, false, false, 10.0, 6.0, 10.0, 6.0)
-	close_btn.pressed.connect(close_menu)
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_cancel()
+		close_menu()
+	)
 	left_vbox.add_child(close_btn)
 
 	var spacer := Control.new()
@@ -548,9 +556,13 @@ func _build_ui() -> void:
 	_quit_cancel_btn = Button.new()
 	_quit_cancel_btn.name = "QuitCancelButton"
 	_quit_cancel_btn.text = "キャンセル"
+	_quit_cancel_btn.set_meta(&"system_se_kind", "none")
 	_quit_cancel_btn.custom_minimum_size = Vector2(0, 40)
 	WindowSkinHelper.apply_runtime_button_style(_quit_cancel_btn, false, false, 12.0, 6.0, 12.0, 6.0)
-	_quit_cancel_btn.pressed.connect(_close_quit_overlay)
+	_quit_cancel_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_cancel()
+		_close_quit_overlay()
+	)
 	qvb.add_child(_quit_cancel_btn)
 	WindowSkinHelper.bind_vertical_button_neighbors([q_to_title_btn, q_app_btn, _quit_cancel_btn])
 
@@ -610,6 +622,7 @@ func _build_ui() -> void:
 	_overwrite_save_ok_btn = Button.new()
 	_overwrite_save_ok_btn.name = "OverwriteSaveOkButton"
 	_overwrite_save_ok_btn.text = "上書きセーブ"
+	_overwrite_save_ok_btn.set_meta(&"system_se_kind", "none")
 	_overwrite_save_ok_btn.custom_minimum_size = Vector2(130, 38)
 	WindowSkinHelper.apply_runtime_button_style(_overwrite_save_ok_btn, false, false, 10.0, 6.0, 10.0, 6.0)
 	_overwrite_save_ok_btn.pressed.connect(func() -> void:
@@ -619,6 +632,10 @@ func _build_ui() -> void:
 		_pending_save_slot = -1
 		_pending_save_action = ""
 		_pending_save_return_btn = null
+		if action == "load":
+			AudioManager.play_system_load()
+		else:
+			AudioManager.play_system_save()
 		if _overwrite_save_overlay != null:
 			_overwrite_save_overlay.visible = false
 		if slot > 0:
@@ -632,9 +649,13 @@ func _build_ui() -> void:
 	_overwrite_save_cancel_btn = Button.new()
 	_overwrite_save_cancel_btn.name = "OverwriteSaveCancelButton"
 	_overwrite_save_cancel_btn.text = "キャンセル"
+	_overwrite_save_cancel_btn.set_meta(&"system_se_kind", "none")
 	_overwrite_save_cancel_btn.custom_minimum_size = Vector2(130, 38)
 	WindowSkinHelper.apply_runtime_button_style(_overwrite_save_cancel_btn, false, false, 10.0, 6.0, 10.0, 6.0)
-	_overwrite_save_cancel_btn.pressed.connect(_close_overwrite_save_overlay)
+	_overwrite_save_cancel_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_cancel()
+		_close_overwrite_save_overlay()
+	)
 	ow_row.add_child(_overwrite_save_cancel_btn)
 
 	_overwrite_save_ok_btn.focus_neighbor_left = _overwrite_save_ok_btn.get_path_to(_overwrite_save_ok_btn)
@@ -1054,8 +1075,10 @@ func _create_member_summary_card(m: BattlerState, idx: int) -> PanelContainer:
 	var skill_btn := Button.new()
 	skill_btn.name = "PartySkillButton_%d" % idx
 	skill_btn.text = "スキル"
+	skill_btn.set_meta(&"system_se_kind", "none")
 	WindowSkinHelper.apply_runtime_button_style(skill_btn, false, false, 8.0, 4.0, 8.0, 4.0)
 	skill_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_selected_member_idx = idx
 		_selected_skill_idx = -1
 		_switch_section(Section.SKILL)
@@ -1066,8 +1089,10 @@ func _create_member_summary_card(m: BattlerState, idx: int) -> PanelContainer:
 	var eq_btn := Button.new()
 	eq_btn.name = "PartyEquipButton_%d" % idx
 	eq_btn.text = "装備"
+	eq_btn.set_meta(&"system_se_kind", "none")
 	WindowSkinHelper.apply_runtime_button_style(eq_btn, false, false, 8.0, 4.0, 8.0, 4.0)
 	eq_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_selected_member_idx = idx
 		_switch_section(Section.EQUIP)
 		_focus_after_member_selected()
@@ -1077,8 +1102,10 @@ func _create_member_summary_card(m: BattlerState, idx: int) -> PanelContainer:
 	var st_btn := Button.new()
 	st_btn.name = "PartyStatusButton_%d" % idx
 	st_btn.text = "詳細"
+	st_btn.set_meta(&"system_se_kind", "none")
 	WindowSkinHelper.apply_runtime_button_style(st_btn, false, false, 8.0, 4.0, 8.0, 4.0)
 	st_btn.pressed.connect(func() -> void:
+		AudioManager.play_system_ok()
 		_selected_member_idx = idx
 		_switch_section(Section.STATUS)
 		_focus_after_member_selected()
@@ -1403,9 +1430,28 @@ func _build_member_selector_bar() -> void:
 		var btn := Button.new()
 		btn.name = "MemberSelectorButton_%d" % i
 		btn.text = "%s (Lv.%d)" % [m.get_display_name(), m.get_level()]
+		btn.set_meta(&"system_se_kind", "none")
 		WindowSkinHelper.apply_runtime_button_style(btn, i == _selected_member_idx, false, 10.0, 4.0, 10.0, 4.0)
 		var midx := i
+		btn.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton:
+				var mb := ev as InputEventMouseButton
+				if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+					btn.set_meta(&"_last_press_pointer", true)
+			elif ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed:
+				btn.set_meta(&"_last_press_pointer", true)
+			elif ev is InputEventKey and (ev as InputEventKey).pressed:
+				btn.set_meta(&"_last_press_pointer", false)
+			elif ev is InputEventJoypadButton and (ev as InputEventJoypadButton).pressed:
+				btn.set_meta(&"_last_press_pointer", false)
+		)
 		btn.pressed.connect(func() -> void:
+			var was_pointer := bool(btn.get_meta(&"_last_press_pointer", false))
+			btn.set_meta(&"_last_press_pointer", false)
+			if was_pointer and midx != _selected_member_idx:
+				AudioManager.play_system_cursor()
+			else:
+				AudioManager.play_system_ok()
 			_selected_member_idx = midx
 			_selected_skill_idx = -1
 			_selected_skill_id = ""
@@ -1717,6 +1763,7 @@ func _build_equip_section() -> void:
 	_equip_bag_view = _PagedSkillItemListView.new()
 	_equip_bag_view.name = "EquipBagListView"
 	_equip_bag_view.show_desc_panel = false
+	_equip_bag_view.activate_se_kind = "equip"
 	_equip_bag_view.configure_layout(1, LIST_GRID_ROWS, false)
 	_equip_bag_view.set_icon_set_database(_session.icon_set_db)
 	_equip_bag_view.set_model(_equip_bag_list_model)
@@ -2197,17 +2244,21 @@ func _build_save_section() -> void:
 		var save_btn := Button.new()
 		save_btn.name = "SaveSlotButton_%d" % slot_idx
 		save_btn.text = "セーブ禁止" if _session.save_disabled else "セーブ"
+		save_btn.set_meta(&"system_se_kind", "none")
 		save_btn.disabled = _session.save_disabled
 		save_btn.focus_mode = Control.FOCUS_NONE if save_btn.disabled else Control.FOCUS_ALL
 		save_btn.custom_minimum_size = Vector2(96, 38)
 		WindowSkinHelper.apply_runtime_button_style(save_btn, false, save_btn.disabled, 8.0, 4.0, 8.0, 4.0)
 		save_btn.pressed.connect(func() -> void:
 			if _session.save_disabled:
+				AudioManager.play_system_buzzer()
 				_set_feedback("現在セーブは禁止されています。", true)
 				return
 			if exists:
+				AudioManager.play_system_ok()
 				_open_save_confirm_overlay("save", s_idx, save_btn)
 			else:
+				AudioManager.play_system_save()
 				_pending_save_focus_slot = s_idx
 				_pending_save_focus_kind = "save"
 				_execute_save(s_idx)
@@ -2217,13 +2268,16 @@ func _build_save_section() -> void:
 		var load_btn := Button.new()
 		load_btn.name = "LoadSlotButton_%d" % slot_idx
 		load_btn.text = "ロード"
+		load_btn.set_meta(&"system_se_kind", "none")
 		load_btn.custom_minimum_size = Vector2(90, 38)
 		load_btn.disabled = not exists
 		load_btn.focus_mode = Control.FOCUS_NONE if load_btn.disabled else Control.FOCUS_ALL
 		WindowSkinHelper.apply_runtime_button_style(load_btn, false, load_btn.disabled, 8.0, 4.0, 8.0, 4.0)
 		load_btn.pressed.connect(func() -> void:
 			if not exists:
+				AudioManager.play_system_buzzer()
 				return
+			AudioManager.play_system_ok()
 			_open_save_confirm_overlay("load", s_idx, load_btn)
 		)
 		btn_box.add_child(load_btn)

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/variant/array.hpp>
@@ -81,6 +82,12 @@ void BattleManager::_bind_methods() {
 			PropertyInfo(Variant::INT, "max_enemy_count", PROPERTY_HINT_RANGE, "1,10,1"),
 			"set_max_enemy_count",
 			"get_max_enemy_count");
+	ClassDB::bind_method(D_METHOD("set_enemy_troop_slot_indices", "slot_indices"), &BattleManager::set_enemy_troop_slot_indices);
+	ClassDB::bind_method(D_METHOD("get_battle_exp_rate_modifier"), &BattleManager::get_battle_exp_rate_modifier);
+	ClassDB::bind_method(D_METHOD("get_battle_gold_rate_modifier"), &BattleManager::get_battle_gold_rate_modifier);
+	ClassDB::bind_method(D_METHOD("get_reserved_skills"), &BattleManager::get_reserved_skills);
+	ClassDB::bind_method(D_METHOD("get_action_chain_depth"), &BattleManager::get_action_chain_depth);
+	ClassDB::bind_method(D_METHOD("get_max_action_chain_depth"), &BattleManager::get_max_action_chain_depth);
 
 	ClassDB::bind_method(D_METHOD("set_party_resources", "gold", "inventory", "enforce"), &BattleManager::set_party_resources, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("get_party_gold"), &BattleManager::get_party_gold);
@@ -171,6 +178,20 @@ void BattleManager::_bind_methods() {
 			"set_icon_set_database",
 			"get_icon_set_database");
 
+	ClassDB::bind_method(D_METHOD("set_animation_set_database", "database"), &BattleManager::set_animation_set_database);
+	ClassDB::bind_method(D_METHOD("get_animation_set_database"), &BattleManager::get_animation_set_database);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::OBJECT, "animation_set_database", PROPERTY_HINT_RESOURCE_TYPE, "AnimationSetDatabase"),
+			"set_animation_set_database",
+			"get_animation_set_database");
+
+	ClassDB::bind_method(D_METHOD("set_animation_part_database", "database"), &BattleManager::set_animation_part_database);
+	ClassDB::bind_method(D_METHOD("get_animation_part_database"), &BattleManager::get_animation_part_database);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::OBJECT, "animation_part_database", PROPERTY_HINT_RESOURCE_TYPE, "AnimationPartDatabase"),
+			"set_animation_part_database",
+			"get_animation_part_database");
+
 	ClassDB::bind_method(D_METHOD("apply_game_system_settings"), &BattleManager::apply_game_system_settings);
 	ClassDB::bind_method(D_METHOD("is_skill_visible_for_battler", "battler_id", "skill"), &BattleManager::is_skill_visible_for_battler);
 	ClassDB::bind_method(D_METHOD("can_battler_use_skill", "battler_id", "skill"), &BattleManager::can_battler_use_skill);
@@ -217,6 +238,7 @@ void BattleManager::_bind_methods() {
 	BIND_CONSTANT(ACTION_TYPE_ENEMY_ESCAPE);
 	BIND_CONSTANT(ACTION_TYPE_ENEMY_SUMMON);
 	BIND_CONSTANT(ACTION_TYPE_ENEMY_TRANSFORM);
+	BIND_CONSTANT(MAX_ACTION_CHAIN_DEPTH);
 
 	// Signal 定義（Godot UI・演出層との疎結合インターフェース）
 	ADD_SIGNAL(MethodInfo("battle_started", PropertyInfo(Variant::INT, "mode")));
@@ -691,6 +713,361 @@ void BattleManager::finish_actor_turn(const godot::Ref<BattlerState> &p_actor, A
 	remaining_actions_for_actor = 0;
 }
 
+void BattleManager::emit_action_result_signals(
+		const godot::Ref<BattlerState> &p_actor,
+		const ActionExecutionResult &p_exec_result,
+		const godot::Ref<BattlerState> &p_summoned) {
+	emit_signal("action_executed", convert_execution_result_to_dict(p_exec_result));
+	if (p_actor.is_valid()) {
+		emit_signal("battler_status_changed", p_actor->get_instance_id(), p_actor);
+	}
+	if (p_summoned.is_valid()) {
+		emit_signal("battler_status_changed", p_summoned->get_instance_id(), p_summoned);
+	}
+	const int32_t actor_id = p_actor.is_valid() ? p_actor->get_instance_id() : -1;
+	for (const auto &target_effect : p_exec_result.target_results) {
+		if (target_effect.target_id == actor_id) {
+			continue;
+		}
+		const godot::Ref<BattlerState> target_state = find_battler_internal(target_effect.target_id);
+		if (target_state.is_valid()) {
+			emit_signal("battler_status_changed", target_state->get_instance_id(), target_state);
+		}
+	}
+}
+
+void BattleManager::register_reserved_skill_if_needed(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action) {
+	if (!p_actor.is_valid() || !p_action.is_valid()) {
+		return;
+	}
+	const godot::String res_skill_id = p_action->get_reserved_skill_id().strip_edges();
+	const int32_t res_turns = p_action->get_reserved_skill_turns();
+	// 0ターン以下または未設定時は予約無効
+	if (res_skill_id.is_empty() || res_turns <= 0) {
+		return;
+	}
+	if (skill_database.is_valid() && !skill_database->get_skill_by_id(res_skill_id).is_valid()) {
+		return;
+	}
+	ReservedSkillEntry entry;
+	entry.actor_id = p_actor->get_instance_id();
+	entry.skill_id = res_skill_id;
+	entry.target_ids = p_action->get_target_ids();
+	entry.remaining_turns = res_turns;
+	reserved_skills.push_back(entry);
+}
+
+bool BattleManager::process_followup_queue(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_initial_action,
+		const std::vector<godot::Ref<BattlerState>> &p_initial_targets,
+		ActionExecutionResult &r_initial_result) {
+	if (!p_actor.is_valid() || !p_initial_action.is_valid() || !skill_database.is_valid()) {
+		return false;
+	}
+	if (!p_actor->is_alive() || p_actor->is_escaped()) {
+		return false;
+	}
+
+	struct QueuedFollowup {
+		godot::String skill_id;
+		godot::PackedInt32Array target_ids;
+		godot::String reason_label;
+	};
+	std::vector<QueuedFollowup> queue;
+	// 武器依存追撃は1個の装備（プロファイルソース）につき1回のみ適用するガード
+	std::unordered_set<std::string> triggered_weapon_sources;
+
+	auto enqueue_followups_for_action = [&](const godot::Ref<BattleAction> &p_act, const std::vector<godot::Ref<BattlerState>> &p_tgts) {
+		if (!p_act.is_valid() || !p_actor->is_alive() || p_actor->is_escaped()) {
+			return;
+		}
+		godot::PackedInt32Array preferred_targets = p_act->get_target_ids();
+		if (preferred_targets.is_empty()) {
+			for (const auto &t : p_tgts) {
+				if (t.is_valid()) {
+					preferred_targets.push_back(t->get_instance_id());
+				}
+			}
+		}
+
+		// 1. スキルの追撃スキル / 追撃率
+		const godot::String f_skill_id = p_act->get_followup_skill_id().strip_edges();
+		const double f_chance = p_act->get_followup_skill_chance();
+		if (!f_skill_id.is_empty() && f_chance > 0.0 && calculator.roll_chance(f_chance)) {
+			queue.push_back({ f_skill_id, preferred_targets, godot::String::utf8("追撃") });
+		}
+
+		// 2. 武器依存追撃スキル / 武器依存追撃率（1装備につき1回のみ）
+		if (p_act->get_affected_by_weapon()) {
+			const auto weapon_triggers = p_actor->get_weapon_followup_triggers();
+			for (const auto &wt : weapon_triggers) {
+				if (triggered_weapon_sources.find(wt.source_key) != triggered_weapon_sources.end()) {
+					continue;
+				}
+				triggered_weapon_sources.insert(wt.source_key);
+				if (calculator.roll_chance(wt.chance)) {
+					queue.push_back({ wt.skill_id, preferred_targets, godot::String::utf8("武器依存追撃") });
+				}
+			}
+		}
+	};
+
+	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
+	enqueue_followups_for_action(p_initial_action, p_initial_targets);
+
+	bool party_escaped_by_followup = false;
+	size_t head = 0;
+	while (head < queue.size()) {
+		if (!p_actor->is_alive() || p_actor->is_escaped()) {
+			break;
+		}
+		if (!has_alive_battler_in_team(BATTLE_TEAM_PLAYER) || !has_alive_battler_in_team(BATTLE_TEAM_ENEMY)) {
+			break;
+		}
+
+		const QueuedFollowup next_item = queue[head++];
+		if (!action_chain_guard.try_enter(next_item.reason_label)) {
+			const godot::String err_msg = action_chain_guard.last_error_message;
+			godot::UtilityFunctions::push_error(err_msg);
+			r_initial_result.chain_limit_exceeded = true;
+			r_initial_result.status_messages.push_back(err_msg);
+			break;
+		}
+
+		const godot::Ref<SkillData> f_skill = skill_database->get_skill_by_id(next_item.skill_id);
+		if (!f_skill.is_valid() || f_skill->get_action_type() == ACTION_TYPE_PASSIVE) {
+			continue;
+		}
+
+		godot::Ref<BattleAction> f_action = f_skill->to_battle_action(p_actor->get_instance_id(), next_item.target_ids);
+		if (!f_action.is_valid()) {
+			continue;
+		}
+
+		ActionExecutionResult f_res;
+		f_res.actor_id = p_actor->get_instance_id();
+		f_res.action_type = f_action->get_action_type();
+		f_res.action_name = f_action->get_action_name();
+		f_res.is_followup = true;
+		f_res.chain_depth = action_chain_guard.get_depth();
+
+		if (f_action->get_is_escape_skill()) {
+			if (p_actor->get_team() == BATTLE_TEAM_ENEMY) {
+				p_actor->set_escaped_from_battle(true);
+				remaining_actions_for_actor = 0;
+				f_res.succeeded = true;
+				f_res.actor_escaped = true;
+				f_res.use_message = p_actor->get_display_name() + godot::String::utf8(" は逃げ出した！");
+				emit_action_result_signals(p_actor, f_res);
+				break;
+			} else if (can_escape) {
+				if (calculator.roll_chance(get_effective_escape_rate())) {
+					f_res.succeeded = true;
+					f_res.use_message = p_actor->get_display_name() + godot::String::utf8(" は ") + f_action->get_action_name() + godot::String::utf8(" で逃げ出した！");
+					emit_action_result_signals(p_actor, f_res);
+					party_escaped_by_followup = true;
+					break;
+				}
+				f_res.succeeded = true;
+				f_res.escape_failed = true;
+				f_res.use_message = p_actor->get_display_name() + godot::String::utf8(" は逃げ出そうとした！しかし逃げられなかった！");
+				emit_action_result_signals(p_actor, f_res);
+				continue;
+			}
+			continue;
+		}
+
+		bool f_aoe_expanded = false;
+		const int32_t f_scope = resolve_effective_scope(p_actor, f_action, f_aoe_expanded);
+		const std::vector<godot::Ref<BattlerState>> f_targets = resolve_targets(p_actor, f_action, f_scope);
+
+		ActionExecuteContext f_ctx;
+		f_ctx.element_db = element_database;
+		if (enforce_party_resources) {
+			f_ctx.party_gold = &party_gold;
+			f_ctx.party_inventory = &party_inventory;
+			f_ctx.runtime_int_vars = &runtime_int_vars;
+		}
+		if (!runtime_flags.is_empty()) {
+			f_ctx.runtime_flags = &runtime_flags;
+		}
+		f_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
+			return resolve_cover_for_target(p_orig, r_red);
+		};
+
+		f_res = calculator.execute_action(
+				p_actor,
+				f_action,
+				f_targets,
+				status_effect_database,
+				turn_number,
+				condition_database,
+				tag_condition_database,
+				f_scope,
+				f_ctx);
+		f_res.aoe_expanded = f_aoe_expanded;
+		f_res.is_followup = true;
+		f_res.chain_depth = action_chain_guard.get_depth();
+
+		if (f_res.succeeded) {
+			battle_exp_rate_modifier += f_action->get_exp_gain_rate_modifier();
+			battle_gold_rate_modifier += f_action->get_gold_gain_rate_modifier();
+			if (f_action->get_cover_type() != COVER_TYPE_NONE) {
+				f_res.applied_cover_summary = apply_cover_effect_from_action(p_actor, f_action, f_targets);
+			}
+			if (f_action->get_clear_actor_remaining_actions()) {
+				remaining_actions_for_actor = 0;
+			}
+			register_reserved_skill_if_needed(p_actor, f_action);
+			enqueue_followups_for_action(f_action, f_targets);
+		}
+
+		emit_action_result_signals(p_actor, f_res);
+	}
+
+	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
+	return party_escaped_by_followup;
+}
+
+void BattleManager::process_reserved_skills_on_turn_start() {
+	if (reserved_skills.empty() || !skill_database.is_valid()) {
+		return;
+	}
+	std::vector<ReservedSkillEntry> due;
+	std::vector<ReservedSkillEntry> remaining;
+	remaining.reserve(reserved_skills.size());
+
+	for (auto entry : reserved_skills) {
+		--entry.remaining_turns;
+		if (entry.remaining_turns <= 0) {
+			due.push_back(entry);
+		} else {
+			remaining.push_back(entry);
+		}
+	}
+	reserved_skills = std::move(remaining);
+
+	for (const auto &entry : due) {
+		if (!has_alive_battler_in_team(BATTLE_TEAM_PLAYER) || !has_alive_battler_in_team(BATTLE_TEAM_ENEMY)) {
+			break;
+		}
+		const godot::Ref<BattlerState> actor = find_battler_internal(entry.actor_id);
+		if (!actor.is_valid() || !actor->is_alive() || actor->is_escaped()) {
+			continue;
+		}
+		const godot::Ref<SkillData> skill = skill_database->get_skill_by_id(entry.skill_id);
+		if (!skill.is_valid() || skill->get_action_type() == ACTION_TYPE_PASSIVE) {
+			continue;
+		}
+		godot::Ref<BattleAction> res_action = skill->to_battle_action(actor->get_instance_id(), entry.target_ids);
+		if (!res_action.is_valid()) {
+			continue;
+		}
+
+		ActionExecutionResult res_exec;
+		res_exec.actor_id = actor->get_instance_id();
+		res_exec.action_type = res_action->get_action_type();
+		res_exec.action_name = res_action->get_action_name();
+		res_exec.is_reserved_trigger = true;
+
+		if (res_action->get_is_escape_skill()) {
+			if (actor->get_team() == BATTLE_TEAM_ENEMY) {
+				actor->set_escaped_from_battle(true);
+				res_exec.succeeded = true;
+				res_exec.actor_escaped = true;
+				res_exec.use_message = actor->get_display_name() + godot::String::utf8(" は逃げ出した！");
+				emit_action_result_signals(actor, res_exec);
+			} else if (can_escape && calculator.roll_chance(get_effective_escape_rate())) {
+				res_exec.succeeded = true;
+				res_exec.use_message = actor->get_display_name() + godot::String::utf8(" は予約スキルで逃げ出した！");
+				emit_action_result_signals(actor, res_exec);
+				apply_battle_end_status_removals();
+				active_actor_id = -1;
+				remaining_actions_for_actor = 0;
+				change_state(BATTLE_STATE_ESCAPED);
+				emit_signal("battle_ended", BATTLE_STATE_ESCAPED);
+				return;
+			}
+			continue;
+		}
+
+		bool aoe_expanded = false;
+		const int32_t eff_scope = resolve_effective_scope(actor, res_action, aoe_expanded);
+		const std::vector<godot::Ref<BattlerState>> targets = resolve_targets(actor, res_action, eff_scope);
+
+		ActionExecuteContext exec_ctx;
+		exec_ctx.element_db = element_database;
+		if (enforce_party_resources) {
+			exec_ctx.party_gold = &party_gold;
+			exec_ctx.party_inventory = &party_inventory;
+			exec_ctx.runtime_int_vars = &runtime_int_vars;
+		}
+		if (!runtime_flags.is_empty()) {
+			exec_ctx.runtime_flags = &runtime_flags;
+		}
+		exec_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
+			return resolve_cover_for_target(p_orig, r_red);
+		};
+
+		res_exec = calculator.execute_action(
+				actor,
+				res_action,
+				targets,
+				status_effect_database,
+				turn_number,
+				condition_database,
+				tag_condition_database,
+				eff_scope,
+				exec_ctx);
+		res_exec.aoe_expanded = aoe_expanded;
+		res_exec.is_reserved_trigger = true;
+
+		if (res_exec.succeeded) {
+			battle_exp_rate_modifier += res_action->get_exp_gain_rate_modifier();
+			battle_gold_rate_modifier += res_action->get_gold_gain_rate_modifier();
+			if (res_action->get_cover_type() != COVER_TYPE_NONE) {
+				res_exec.applied_cover_summary = apply_cover_effect_from_action(actor, res_action, targets);
+			}
+			register_reserved_skill_if_needed(actor, res_action);
+		}
+
+		emit_action_result_signals(actor, res_exec);
+
+		if (res_exec.succeeded) {
+			ActionExecutionResult dummy_followup_holder;
+			if (process_followup_queue(actor, res_action, targets, dummy_followup_holder)) {
+				apply_battle_end_status_removals();
+				active_actor_id = -1;
+				remaining_actions_for_actor = 0;
+				change_state(BATTLE_STATE_ESCAPED);
+				emit_signal("battle_ended", BATTLE_STATE_ESCAPED);
+				return;
+			}
+		}
+	}
+}
+
+int32_t BattleManager::find_first_free_enemy_troop_slot() const {
+	bool used[EnemyTroopData::MAX_TROOP_ENEMIES] = {};
+	for (const auto &b : battlers) {
+		if (b.is_valid() && b->get_team() == BATTLE_TEAM_ENEMY && b->is_alive() && !b->is_escaped()) {
+			const int32_t sidx = b->get_troop_slot_index();
+			if (sidx >= 0 && sidx < EnemyTroopData::MAX_TROOP_ENEMIES) {
+				used[sidx] = true;
+			}
+		}
+	}
+	for (int32_t i = 0; i < EnemyTroopData::MAX_TROOP_ENEMIES; ++i) {
+		if (!used[i]) {
+			return i;
+		}
+	}
+	return -1;
+}
+
 godot::Ref<BattlerState> BattleManager::find_battler_internal(int32_t p_battler_id) const {
 	for (const auto &battler : battlers) {
 		if (battler.is_valid() && battler->get_instance_id() == p_battler_id) {
@@ -962,6 +1339,15 @@ void BattleManager::handle_turn_start() {
 		timeline->start_round(battlers);
 	}
 	emit_signal("turn_started", turn_number);
+	// 発動予約スキルのターン経過＆期限到達分の実行
+	process_reserved_skills_on_turn_start();
+	if (current_state == BATTLE_STATE_ESCAPED) {
+		return;
+	}
+	if (!has_alive_battler_in_team(BATTLE_TEAM_PLAYER) || !has_alive_battler_in_team(BATTLE_TEAM_ENEMY)) {
+		change_state(BATTLE_STATE_CHECK_BATTLE_END);
+		return;
+	}
 	change_state(BATTLE_STATE_TIMELINE_TICK);
 }
 
@@ -1097,6 +1483,9 @@ void BattleManager::handle_execute_action() {
 	const int32_t act_type = pending_action->get_action_type();
 	ActionExecutionResult exec_result;
 	godot::Ref<BattlerState> newly_summoned_battler;
+	godot::Ref<BattleAction> executed_action = pending_action;
+	std::vector<godot::Ref<BattlerState>> executed_targets;
+	bool party_escaped_now = false;
 
 	if (act_type == ACTION_TYPE_ENEMY_ESCAPE) {
 		exec_result.actor_id = actor->get_instance_id();
@@ -1105,7 +1494,38 @@ void BattleManager::handle_execute_action() {
 		actor->set_escaped_from_battle(true);
 		remaining_actions_for_actor = 0;
 		exec_result.succeeded = true;
+		exec_result.actor_escaped = true;
 		exec_result.use_message = actor->get_display_name() + godot::String::utf8(" は逃げ出した！");
+	} else if (pending_action->get_is_escape_skill()) {
+		exec_result.actor_id = actor->get_instance_id();
+		exec_result.action_type = act_type;
+		exec_result.action_name = pending_action->get_action_name();
+		if (actor->get_team() == BATTLE_TEAM_ENEMY) {
+			// 敵側：逃走不可設定に関わらず無条件で離脱させ、報酬対象外にする
+			actor->set_escaped_from_battle(true);
+			remaining_actions_for_actor = 0;
+			exec_result.succeeded = true;
+			exec_result.actor_escaped = true;
+			exec_result.use_message = actor->get_display_name() + godot::String::utf8(" は逃げ出した！");
+		} else {
+			// 味方側：逃走可能フラグが有効な戦闘のみ逃走処理を実行
+			if (!can_escape) {
+				exec_result.succeeded = false;
+				exec_result.escape_failed = true;
+				exec_result.failure_reason = godot::String::utf8("この戦闘からは逃げられない！");
+				exec_result.use_message = exec_result.failure_reason;
+			} else if (calculator.roll_chance(get_effective_escape_rate())) {
+				remaining_actions_for_actor = 0;
+				exec_result.succeeded = true;
+				exec_result.use_message = actor->get_display_name() + godot::String::utf8(" は逃げ出した！");
+				party_escaped_now = true;
+			} else {
+				remaining_actions_for_actor = 0;
+				exec_result.succeeded = true;
+				exec_result.escape_failed = true;
+				exec_result.use_message = actor->get_display_name() + godot::String::utf8(" は逃げ出そうとした！しかし逃げられなかった！");
+			}
+		}
 	} else if (act_type == ACTION_TYPE_ENEMY_SUMMON) {
 		exec_result.actor_id = actor->get_instance_id();
 		exec_result.action_type = act_type;
@@ -1118,6 +1538,7 @@ void BattleManager::handle_execute_action() {
 			godot::Ref<BattlerState> summoned;
 			summoned.instantiate();
 			summoned->initialize_from_data(summon_data, next_instance_id_seq++, BATTLE_TEAM_ENEMY);
+			summoned->set_troop_slot_index(find_first_free_enemy_troop_slot());
 			apply_initial_equipment_and_auto_statuses(summoned, summon_data);
 			const double mult = std::clamp(1.0 - pending_action->get_summon_reward_reduction_rate(), 0.0, 1.0);
 			summoned->set_reward_multiplier(mult);
@@ -1152,7 +1573,7 @@ void BattleManager::handle_execute_action() {
 		}
 	} else {
 		const int32_t effective_scope = resolve_effective_scope(actor, pending_action, aoe_expanded);
-		const std::vector<godot::Ref<BattlerState>> targets = resolve_targets(actor, pending_action, effective_scope);
+		executed_targets = resolve_targets(actor, pending_action, effective_scope);
 
 		ActionExecuteContext exec_ctx;
 		exec_ctx.element_db = element_database;
@@ -1171,7 +1592,7 @@ void BattleManager::handle_execute_action() {
 		exec_result = calculator.execute_action(
 				actor,
 				pending_action,
-				targets,
+				executed_targets,
 				status_effect_database,
 				turn_number,
 				condition_database,
@@ -1180,13 +1601,32 @@ void BattleManager::handle_execute_action() {
 				exec_ctx);
 		exec_result.aoe_expanded = aoe_expanded;
 
-		// 行動が成功しかばう種別が設定されている場合はかばう効果を登録
-		if (exec_result.succeeded && pending_action->get_cover_type() != COVER_TYPE_NONE) {
-			exec_result.applied_cover_summary = apply_cover_effect_from_action(actor, pending_action, targets);
+		// 行動が成功した場合：かばう登録・報酬率操作・発動予約・発動者行動消去を適用
+		if (exec_result.succeeded) {
+			if (pending_action->get_cover_type() != COVER_TYPE_NONE) {
+				exec_result.applied_cover_summary = apply_cover_effect_from_action(actor, pending_action, executed_targets);
+			}
+			battle_exp_rate_modifier += pending_action->get_exp_gain_rate_modifier();
+			battle_gold_rate_modifier += pending_action->get_gold_gain_rate_modifier();
+			register_reserved_skill_if_needed(actor, pending_action);
+			if (pending_action->get_clear_actor_remaining_actions()) {
+				remaining_actions_for_actor = 0;
+			}
 		}
 	}
 	exec_result.restricted_action_mode = pending_restricted_mode;
 	pending_restricted_mode = ACTION_RESTRICTION_NONE;
+
+	if (party_escaped_now) {
+		emit_action_result_signals(actor, exec_result, newly_summoned_battler);
+		pending_action.unref();
+		apply_battle_end_status_removals();
+		active_actor_id = -1;
+		remaining_actions_for_actor = 0;
+		change_state(BATTLE_STATE_ESCAPED);
+		emit_signal("battle_ended", BATTLE_STATE_ESCAPED);
+		return;
+	}
 
 	if (remaining_actions_for_actor > 0) {
 		--remaining_actions_for_actor;
@@ -1202,18 +1642,29 @@ void BattleManager::handle_execute_action() {
 	}
 
 	// 行動結果およびステータス変更を Godot 側へ通知
-	emit_signal("action_executed", convert_execution_result_to_dict(exec_result));
-	emit_signal("battler_status_changed", actor->get_instance_id(), actor);
-	if (newly_summoned_battler.is_valid()) {
-		emit_signal("battler_status_changed", newly_summoned_battler->get_instance_id(), newly_summoned_battler);
-	}
-	for (const auto &target_effect : exec_result.target_results) {
-		if (target_effect.target_id == actor->get_instance_id()) {
-			continue;
+	emit_action_result_signals(actor, exec_result, newly_summoned_battler);
+
+	// 追撃スキル・武器依存追撃スキルの実行（共通 ActionChainGuard で 100回ネスト上限管理）
+	if (exec_result.succeeded &&
+			act_type != ACTION_TYPE_ENEMY_ESCAPE &&
+			act_type != ACTION_TYPE_ENEMY_SUMMON &&
+			act_type != ACTION_TYPE_ENEMY_TRANSFORM &&
+			!executed_action->get_is_escape_skill() &&
+			actor->is_alive() &&
+			!actor->is_escaped()) {
+		ActionExecutionResult followup_err_holder;
+		const bool escaped_in_followup = process_followup_queue(actor, executed_action, executed_targets, followup_err_holder);
+		if (followup_err_holder.chain_limit_exceeded && !followup_err_holder.status_messages.empty()) {
+			emit_action_result_signals(actor, followup_err_holder);
 		}
-		const godot::Ref<BattlerState> target_state = find_battler_internal(target_effect.target_id);
-		if (target_state.is_valid()) {
-			emit_signal("battler_status_changed", target_state->get_instance_id(), target_state);
+		if (escaped_in_followup) {
+			pending_action.unref();
+			apply_battle_end_status_removals();
+			active_actor_id = -1;
+			remaining_actions_for_actor = 0;
+			change_state(BATTLE_STATE_ESCAPED);
+			emit_signal("battle_ended", BATTLE_STATE_ESCAPED);
+			return;
 		}
 	}
 
@@ -1249,16 +1700,20 @@ void BattleManager::handle_check_battle_end() {
 			}
 		}
 
-		const int32_t total_exp = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * std::max(0.1, 1.0 + exp_bonus_rate))));
-		const int32_t total_gold = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * std::max(0.1, 1.0 + gold_bonus_rate))));
+		const double total_exp_rate = exp_bonus_rate + battle_exp_rate_modifier;
+		const double total_gold_rate = gold_bonus_rate + battle_gold_rate_modifier;
+		const int32_t total_exp = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * std::max(0.0, 1.0 + total_exp_rate))));
+		const int32_t total_gold = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * std::max(0.0, 1.0 + total_gold_rate))));
 
 		if (total_exp > 0 || total_gold > 0) {
 			godot::Dictionary summary;
 			summary["base_exp"] = base_exp;
 			summary["exp_bonus_rate"] = exp_bonus_rate;
+			summary["battle_exp_rate_modifier"] = battle_exp_rate_modifier;
 			summary["total_exp"] = total_exp;
 			summary["base_gold"] = base_gold;
 			summary["gold_bonus_rate"] = gold_bonus_rate;
+			summary["battle_gold_rate_modifier"] = battle_gold_rate_modifier;
 			summary["total_gold"] = total_gold;
 			godot::Array level_ups;
 			for (const auto &battler : battlers) {
@@ -1348,6 +1803,7 @@ godot::Dictionary BattleManager::convert_execution_result_to_dict(const ActionEx
 	godot::Dictionary dict;
 	dict["actor_id"] = p_result.actor_id;
 	dict["action_type"] = p_result.action_type;
+	dict["skill_id"] = p_result.skill_id;
 	dict["action_name"] = p_result.action_name;
 	dict["use_message"] = p_result.use_message;
 	dict["activation_count"] = p_result.activation_count;
@@ -1401,6 +1857,11 @@ godot::Dictionary BattleManager::convert_execution_result_to_dict(const ActionEx
 	dict["aoe_expanded"] = p_result.aoe_expanded;
 	dict["restricted_action_mode"] = p_result.restricted_action_mode;
 	dict["escape_failed"] = p_result.escape_failed;
+	dict["is_followup"] = p_result.is_followup;
+	dict["is_reserved_trigger"] = p_result.is_reserved_trigger;
+	dict["chain_limit_exceeded"] = p_result.chain_limit_exceeded;
+	dict["actor_escaped"] = p_result.actor_escaped;
+	dict["chain_depth"] = p_result.chain_depth;
 	return dict;
 }
 
@@ -1511,6 +1972,50 @@ void BattleManager::set_max_enemy_count(int32_t p_count) {
 
 int32_t BattleManager::get_max_enemy_count() const {
 	return max_enemy_count;
+}
+
+void BattleManager::set_enemy_troop_slot_indices(const godot::PackedInt32Array &p_slot_indices) {
+	int64_t idx = 0;
+	for (auto &b : battlers) {
+		if (!b.is_valid() || b->get_team() != BATTLE_TEAM_ENEMY) {
+			continue;
+		}
+		if (idx < p_slot_indices.size()) {
+			b->set_troop_slot_index(p_slot_indices[idx]);
+		} else {
+			b->set_troop_slot_index(static_cast<int32_t>(std::min<int64_t>(idx, EnemyTroopData::MAX_TROOP_ENEMIES - 1)));
+		}
+		++idx;
+	}
+}
+
+double BattleManager::get_battle_exp_rate_modifier() const {
+	return battle_exp_rate_modifier;
+}
+
+double BattleManager::get_battle_gold_rate_modifier() const {
+	return battle_gold_rate_modifier;
+}
+
+godot::Array BattleManager::get_reserved_skills() const {
+	godot::Array arr;
+	for (const auto &entry : reserved_skills) {
+		godot::Dictionary d;
+		d["actor_id"] = entry.actor_id;
+		d["skill_id"] = entry.skill_id;
+		d["target_ids"] = entry.target_ids;
+		d["remaining_turns"] = entry.remaining_turns;
+		arr.push_back(d);
+	}
+	return arr;
+}
+
+int32_t BattleManager::get_action_chain_depth() const {
+	return action_chain_guard.get_depth();
+}
+
+int32_t BattleManager::get_max_action_chain_depth() const {
+	return action_chain_guard.max_depth;
 }
 
 void BattleManager::set_party_resources(int32_t p_gold, const godot::Dictionary &p_inventory, bool p_enforce) {
@@ -1659,6 +2164,22 @@ godot::Ref<IconSetDatabase> BattleManager::get_icon_set_database() const {
 	return icon_set_database;
 }
 
+void BattleManager::set_animation_set_database(const godot::Ref<AnimationSetDatabase> &p_db) {
+	animation_set_database = p_db;
+}
+
+godot::Ref<AnimationSetDatabase> BattleManager::get_animation_set_database() const {
+	return animation_set_database;
+}
+
+void BattleManager::set_animation_part_database(const godot::Ref<AnimationPartDatabase> &p_db) {
+	animation_part_database = p_db;
+}
+
+godot::Ref<AnimationPartDatabase> BattleManager::get_animation_part_database() const {
+	return animation_part_database;
+}
+
 bool BattleManager::is_skill_visible_for_battler(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const {
 	const godot::Ref<BattlerState> battler = find_battler_internal(p_battler_id);
 	if (!battler.is_valid() || !p_skill.is_valid()) {
@@ -1689,6 +2210,10 @@ bool BattleManager::can_battler_use_skill(int32_t p_battler_id, const godot::Ref
 		return false;
 	}
 	if (!p_skill->get_usable_in_battle()) {
+		return false;
+	}
+	// 逃走スキル：味方側は逃走不可の戦闘で選択不可にする
+	if (p_skill->get_is_escape_skill() && battler->get_team() == BATTLE_TEAM_PLAYER && !can_escape) {
 		return false;
 	}
 	if (p_skill->get_usable_in_test_only() && !is_test_battle) {
@@ -1780,6 +2305,10 @@ void BattleManager::start_battle(
 
 	battlers.clear();
 	active_covers.clear();
+	reserved_skills.clear();
+	battle_exp_rate_modifier = 0.0;
+	battle_gold_rate_modifier = 0.0;
+	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
 	battlers.reserve(static_cast<size_t>(p_party.size() + p_enemies.size()));
 	turn_number = 0;
 	active_actor_id = -1;
@@ -1812,6 +2341,7 @@ void BattleManager::start_battle(
 		godot::Ref<BattlerState> state;
 		state.instantiate();
 		state->initialize_from_data(data, next_instance_id++, BATTLE_TEAM_ENEMY);
+		state->set_troop_slot_index(static_cast<int32_t>(std::min<int64_t>(i, EnemyTroopData::MAX_TROOP_ENEMIES - 1)));
 		apply_initial_equipment_and_auto_statuses(state, data);
 		battlers.push_back(state);
 	}
@@ -1849,6 +2379,10 @@ void BattleManager::start_battle_with_party_states(
 
 	battlers.clear();
 	active_covers.clear();
+	reserved_skills.clear();
+	battle_exp_rate_modifier = 0.0;
+	battle_gold_rate_modifier = 0.0;
+	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
 	battlers.reserve(static_cast<size_t>(p_party_states.size() + p_enemies.size()));
 	turn_number = 0;
 	active_actor_id = -1;
@@ -1891,6 +2425,7 @@ void BattleManager::start_battle_with_party_states(
 		godot::Ref<BattlerState> state;
 		state.instantiate();
 		state->initialize_from_data(data, next_instance_id++, BATTLE_TEAM_ENEMY);
+		state->set_troop_slot_index(static_cast<int32_t>(std::min<int64_t>(i, EnemyTroopData::MAX_TROOP_ENEMIES - 1)));
 		apply_initial_equipment_and_auto_statuses(state, data);
 		battlers.push_back(state);
 	}
@@ -1911,6 +2446,10 @@ void BattleManager::start_battle_with_party_states(
 void BattleManager::reset_battle() {
 	battlers.clear();
 	active_covers.clear();
+	reserved_skills.clear();
+	battle_exp_rate_modifier = 0.0;
+	battle_gold_rate_modifier = 0.0;
+	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
 	turn_number = 0;
 	active_actor_id = -1;
 	remaining_actions_for_actor = 0;

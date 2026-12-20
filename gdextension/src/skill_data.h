@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "animation_database.h"
 #include "battle_action.h"
 #include "battle_types.h"
 #include "item_cost_entry.h"
@@ -150,6 +151,21 @@ private:
 	bool usable_in_battle = true;
 	bool usable_in_test_only = false;
 	godot::String display_condition_id;
+	// アニメーション参照（複数設定可）
+	godot::TypedArray<SkillAnimationEntry> animations;
+	godot::TypedArray<SkillAnimationEntry> cast_actor_animations;
+	godot::TypedArray<SkillAnimationEntry> cast_target_animations;
+	// 優先項目: 発動予約 / 報酬率操作 / 逃走 / エンカウント率操作 / 行動消去 / 追撃
+	godot::String reserved_skill_id;
+	int32_t reserved_skill_turns = 0;
+	double exp_gain_rate_modifier = 0.0;
+	double gold_gain_rate_modifier = 0.0;
+	bool is_escape_skill = false;
+	double encounter_rate_modifier = 0.0;
+	int32_t encounter_rate_modifier_steps = 0;
+	bool clear_actor_remaining_actions = false;
+	godot::String followup_skill_id;
+	double followup_skill_chance = 0.0;
 	int32_t min_activations = 1;
 	int32_t max_activations = 1;
 	int32_t extra_activation_skill_type = 0; // 0=なし, 1..3
@@ -460,6 +476,32 @@ public:
 	bool get_usable_in_test_only() const;
 	void set_display_condition_id(const godot::String &p_id);
 	godot::String get_display_condition_id() const;
+	void set_animations(const godot::TypedArray<SkillAnimationEntry> &p_entries);
+	godot::TypedArray<SkillAnimationEntry> get_animations() const;
+	void set_cast_actor_animations(const godot::TypedArray<SkillAnimationEntry> &p_entries);
+	godot::TypedArray<SkillAnimationEntry> get_cast_actor_animations() const;
+	void set_cast_target_animations(const godot::TypedArray<SkillAnimationEntry> &p_entries);
+	godot::TypedArray<SkillAnimationEntry> get_cast_target_animations() const;
+	void set_reserved_skill_id(const godot::String &p_id);
+	godot::String get_reserved_skill_id() const;
+	void set_reserved_skill_turns(int32_t p_turns);
+	int32_t get_reserved_skill_turns() const;
+	void set_exp_gain_rate_modifier(double p_v);
+	double get_exp_gain_rate_modifier() const;
+	void set_gold_gain_rate_modifier(double p_v);
+	double get_gold_gain_rate_modifier() const;
+	void set_is_escape_skill(bool p_v);
+	bool get_is_escape_skill() const;
+	void set_encounter_rate_modifier(double p_v);
+	double get_encounter_rate_modifier() const;
+	void set_encounter_rate_modifier_steps(int32_t p_steps);
+	int32_t get_encounter_rate_modifier_steps() const;
+	void set_clear_actor_remaining_actions(bool p_v);
+	bool get_clear_actor_remaining_actions() const;
+	void set_followup_skill_id(const godot::String &p_id);
+	godot::String get_followup_skill_id() const;
+	void set_followup_skill_chance(double p_v);
+	double get_followup_skill_chance() const;
 	void set_cover_type(int32_t p_type);
 	int32_t get_cover_type() const;
 	void set_cover_turns(int32_t p_turns);

@@ -108,6 +108,10 @@ void EquipmentData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_equip_condition_id"), &EquipmentData::get_equip_condition_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "equip_condition_id"), "set_equip_condition_id", "get_equip_condition_id");
 
+	ClassDB::bind_method(D_METHOD("set_attack_animation_set_id", "set_id"), &EquipmentData::set_attack_animation_set_id);
+	ClassDB::bind_method(D_METHOD("get_attack_animation_set_id"), &EquipmentData::get_attack_animation_set_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "attack_animation_set_id"), "set_attack_animation_set_id", "get_attack_animation_set_id");
+
 	ClassDB::bind_method(D_METHOD("set_equipable_slot_ids", "ids"), &EquipmentData::set_equipable_slot_ids);
 	ClassDB::bind_method(D_METHOD("get_equipable_slot_ids"), &EquipmentData::get_equipable_slot_ids);
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "equipable_slot_ids"), "set_equipable_slot_ids", "get_equipable_slot_ids");
@@ -151,6 +155,8 @@ void EquipmentData::set_icon_pattern_index(int32_t p_index) { icon_pattern_index
 int32_t EquipmentData::get_icon_pattern_index() const { return icon_pattern_index; }
 void EquipmentData::set_equip_condition_id(const godot::String &p_id) { equip_condition_id = p_id; }
 godot::String EquipmentData::get_equip_condition_id() const { return equip_condition_id; }
+void EquipmentData::set_attack_animation_set_id(const godot::String &p_id) { attack_animation_set_id = p_id.strip_edges(); }
+godot::String EquipmentData::get_attack_animation_set_id() const { return attack_animation_set_id; }
 void EquipmentData::set_equipable_slot_ids(const godot::PackedStringArray &p_ids) { equipable_slot_ids = p_ids; }
 godot::PackedStringArray EquipmentData::get_equipable_slot_ids() const { return equipable_slot_ids; }
 void EquipmentData::set_blocked_slot_ids(const godot::PackedStringArray &p_ids) { blocked_slot_ids = p_ids; }

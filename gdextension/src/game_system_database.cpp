@@ -116,6 +116,42 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_gameover_bgm_id"), &GameSystemDatabase::get_gameover_bgm_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "gameover_bgm_id"), "set_gameover_bgm_id", "get_gameover_bgm_id");
 
+	ClassDB::bind_method(D_METHOD("set_cursor_se_id", "id"), &GameSystemDatabase::set_cursor_se_id);
+	ClassDB::bind_method(D_METHOD("get_cursor_se_id"), &GameSystemDatabase::get_cursor_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "cursor_se_id"), "set_cursor_se_id", "get_cursor_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_ok_se_id", "id"), &GameSystemDatabase::set_ok_se_id);
+	ClassDB::bind_method(D_METHOD("get_ok_se_id"), &GameSystemDatabase::get_ok_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "ok_se_id"), "set_ok_se_id", "get_ok_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_cancel_se_id", "id"), &GameSystemDatabase::set_cancel_se_id);
+	ClassDB::bind_method(D_METHOD("get_cancel_se_id"), &GameSystemDatabase::get_cancel_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "cancel_se_id"), "set_cancel_se_id", "get_cancel_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_buzzer_se_id", "id"), &GameSystemDatabase::set_buzzer_se_id);
+	ClassDB::bind_method(D_METHOD("get_buzzer_se_id"), &GameSystemDatabase::get_buzzer_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "buzzer_se_id"), "set_buzzer_se_id", "get_buzzer_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_save_se_id", "id"), &GameSystemDatabase::set_save_se_id);
+	ClassDB::bind_method(D_METHOD("get_save_se_id"), &GameSystemDatabase::get_save_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "save_se_id"), "set_save_se_id", "get_save_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_load_se_id", "id"), &GameSystemDatabase::set_load_se_id);
+	ClassDB::bind_method(D_METHOD("get_load_se_id"), &GameSystemDatabase::get_load_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "load_se_id"), "set_load_se_id", "get_load_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_save_delete_se_id", "id"), &GameSystemDatabase::set_save_delete_se_id);
+	ClassDB::bind_method(D_METHOD("get_save_delete_se_id"), &GameSystemDatabase::get_save_delete_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "save_delete_se_id"), "set_save_delete_se_id", "get_save_delete_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_equip_se_id", "id"), &GameSystemDatabase::set_equip_se_id);
+	ClassDB::bind_method(D_METHOD("get_equip_se_id"), &GameSystemDatabase::get_equip_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "equip_se_id"), "set_equip_se_id", "get_equip_se_id");
+
+	ClassDB::bind_method(D_METHOD("set_shop_se_id", "id"), &GameSystemDatabase::set_shop_se_id);
+	ClassDB::bind_method(D_METHOD("get_shop_se_id"), &GameSystemDatabase::get_shop_se_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "shop_se_id"), "set_shop_se_id", "get_shop_se_id");
+
 	ADD_GROUP("Window / UI", "");
 
 	ClassDB::bind_method(D_METHOD("set_window_skin_path", "path"), &GameSystemDatabase::set_window_skin_path);
@@ -260,6 +296,78 @@ void GameSystemDatabase::set_gameover_bgm_id(const godot::String &p_id) {
 
 godot::String GameSystemDatabase::get_gameover_bgm_id() const {
 	return gameover_bgm_id;
+}
+
+void GameSystemDatabase::set_cursor_se_id(const godot::String &p_id) {
+	cursor_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_cursor_se_id() const {
+	return cursor_se_id;
+}
+
+void GameSystemDatabase::set_ok_se_id(const godot::String &p_id) {
+	ok_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_ok_se_id() const {
+	return ok_se_id;
+}
+
+void GameSystemDatabase::set_cancel_se_id(const godot::String &p_id) {
+	cancel_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_cancel_se_id() const {
+	return cancel_se_id;
+}
+
+void GameSystemDatabase::set_buzzer_se_id(const godot::String &p_id) {
+	buzzer_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_buzzer_se_id() const {
+	return buzzer_se_id;
+}
+
+void GameSystemDatabase::set_save_se_id(const godot::String &p_id) {
+	save_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_save_se_id() const {
+	return save_se_id;
+}
+
+void GameSystemDatabase::set_load_se_id(const godot::String &p_id) {
+	load_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_load_se_id() const {
+	return load_se_id;
+}
+
+void GameSystemDatabase::set_save_delete_se_id(const godot::String &p_id) {
+	save_delete_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_save_delete_se_id() const {
+	return save_delete_se_id;
+}
+
+void GameSystemDatabase::set_equip_se_id(const godot::String &p_id) {
+	equip_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_equip_se_id() const {
+	return equip_se_id;
+}
+
+void GameSystemDatabase::set_shop_se_id(const godot::String &p_id) {
+	shop_se_id = p_id;
+}
+
+godot::String GameSystemDatabase::get_shop_se_id() const {
+	return shop_se_id;
 }
 
 void GameSystemDatabase::set_window_skin_path(const godot::String &p_path) {

@@ -3,6 +3,7 @@
 [sub_resource type="StatModifierProfile" id="Prof_iron_sword"]
 attack_flat = 8
 weapon_hp_drain_rate = 0.1
+metal_bonus_damage = 1
 
 [sub_resource type="EquipmentData" id="Equip_iron_sword"]
 equipment_id = "weapon_iron_sword"

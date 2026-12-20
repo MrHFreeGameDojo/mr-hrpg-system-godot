@@ -1,0 +1,54 @@
+[gd_resource type="AnimationPartDatabase" format=3]
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_om0of"]
+se_id = "se_fire001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_om0of"]
+display_name = "新規アニメパーツ 1"
+effect_file = "Laser01.efkefc"
+next_part_wait_frames = 8
+start_target_type = 0
+start_scale_x_min = 40.0
+start_scale_x_max = 40.0
+start_scale_y_min = 40.0
+start_scale_y_max = 40.0
+mid_enabled = true
+mid_target_type = 1
+mid_offset_x_min = -48.0
+mid_offset_x_max = 48.0
+mid_offset_y_min = -48.0
+mid_offset_y_max = 48.0
+mid_scale_x_min = 40.0
+mid_scale_x_max = 40.0
+mid_scale_y_min = 40.0
+mid_scale_y_max = 40.0
+end_target_type = 4
+end_scale_x_min = 40.0
+end_scale_x_max = 40.0
+end_scale_y_min = 40.0
+end_scale_y_max = 40.0
+curve_offset_x_min = -400.0
+curve_offset_x_max = 400.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_om0of")])
+on_end_part_id = "anim_part_2"
+end_lead_frames = 40
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_a5jmg"]
+se_id = "se_fire001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_a5jmg"]
+part_id = "anim_part_2"
+display_name = "新規アニメパーツ 2"
+effect_file = "Simple_Sprite_Fixed.efkefc"
+start_scale_x_min = 40.0
+start_scale_x_max = 40.0
+start_scale_y_min = 40.0
+start_scale_y_max = 40.0
+end_scale_x_min = 40.0
+end_scale_x_max = 40.0
+end_scale_y_min = 40.0
+end_scale_y_max = 40.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_a5jmg")])
+
+[resource]
+parts = Array[AnimationPartData]([SubResource("AnimationPartData_om0of"), SubResource("AnimationPartData_a5jmg")])

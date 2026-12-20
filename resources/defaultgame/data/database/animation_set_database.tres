@@ -1,0 +1,10 @@
+[gd_resource type="AnimationSetDatabase" format=3]
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_th115"]
+display_name = "新規アニメセット 1"
+initial_part_ids = PackedStringArray("")
+per_target_part_ids = PackedStringArray("anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1")
+next_set_wait_frames = 180
+
+[resource]
+sets = Array[AnimationSetData]([SubResource("AnimationSetData_th115")])

@@ -167,6 +167,18 @@ var _bgs_db: AudioDatabase = null
 var _me_db: AudioDatabase = null
 var _se_db: AudioDatabase = null
 var _icon_set_db: IconSetDatabase = null
+var _anim_set_db: AnimationSetDatabase = null
+var _anim_part_db: AnimationPartDatabase = null
+var _anim_set_list: ItemList = null
+var _anim_set_detail_box: VBoxContainer = null
+var _anim_set_preview: Control = null
+var _selected_anim_set_idx: int = -1
+var _anim_part_list: ItemList = null
+var _anim_part_detail_box: VBoxContainer = null
+var _anim_part_preview: Control = null
+var _selected_anim_part_idx: int = -1
+const _EffectAnimationHelper := preload("res://core/scripts/common/effect_animation_helper.gd")
+const _AnimationPreviewControl := preload("res://editor/scripts/animation_preview_control.gd")
 var _system_db: GameSystemDatabase = null
 var _tileset_db: TilesetDatabase = null
 
@@ -299,6 +311,9 @@ var _import_downloads_list: ItemList = null
 var _import_download_paths: PackedStringArray = PackedStringArray()
 var _import_file_dialog: FileDialog = null
 var _info_dialog: AcceptDialog = null
+var _db_type_prev_btn: Button = null
+var _db_type_next_btn: Button = null
+var _db_type_opt: OptionButton = null
 
 
 func _ready() -> void:
@@ -309,12 +324,15 @@ func _ready() -> void:
 	_load_databases()
 	_setup_game_profile_bar()
 	_build_all_tabs()
+	_apply_touch_ui_adjustments()
+	_setup_database_type_nav_bar()
 	_refresh_all_lists()
 	_setup_unsaved_confirm_dialog()
 	_setup_user_storage_reset_ui()
 	_setup_transfer_dialogs()
 	# TabContainer の初回タブ追加時に tab_changed が発火するため、構築完了後に接続する
 	main_tabs.tab_changed.connect(_on_main_tab_changed)
+	_sync_database_type_nav_bar()
 	_update_header_status("データベースを読み込みました（保存先: %s）" % DatabaseStorage.get_storage_display_path())
 
 
@@ -388,6 +406,14 @@ func _load_databases() -> void:
 	if _icon_set_db == null:
 		_icon_set_db = IconSetDatabase.new()
 
+	_anim_set_db = DatabaseStorage.load_database(DatabaseStorage.ANIMATION_SET_DB_FILE) as AnimationSetDatabase
+	if _anim_set_db == null:
+		_anim_set_db = AnimationSetDatabase.new()
+
+	_anim_part_db = DatabaseStorage.load_database(DatabaseStorage.ANIMATION_PART_DB_FILE) as AnimationPartDatabase
+	if _anim_part_db == null:
+		_anim_part_db = AnimationPartDatabase.new()
+
 	_system_db = DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
 	if _system_db == null:
 		_system_db = GameSystemDatabase.new()
@@ -429,6 +455,8 @@ func _save_all_databases() -> bool:
 		{ "res": _me_db, "file": DatabaseStorage.ME_DB_FILE, "name": "ME DB" },
 		{ "res": _se_db, "file": DatabaseStorage.SE_DB_FILE, "name": "SE DB" },
 		{ "res": _icon_set_db, "file": DatabaseStorage.ICON_SET_DB_FILE, "name": "アイコン設定DB" },
+		{ "res": _anim_set_db, "file": DatabaseStorage.ANIMATION_SET_DB_FILE, "name": "アニメーションセットDB" },
+		{ "res": _anim_part_db, "file": DatabaseStorage.ANIMATION_PART_DB_FILE, "name": "アニメーションパーツDB" },
 		{ "res": _tileset_db, "file": DatabaseStorage.TILESET_DB_FILE, "name": "タイルセットDB" },
 	]
 
@@ -994,6 +1022,8 @@ func _collect_in_memory_db_map() -> Dictionary:
 		DatabaseStorage.ME_DB_FILE: _me_db,
 		DatabaseStorage.SE_DB_FILE: _se_db,
 		DatabaseStorage.ICON_SET_DB_FILE: _icon_set_db,
+		DatabaseStorage.ANIMATION_SET_DB_FILE: _anim_set_db,
+		DatabaseStorage.ANIMATION_PART_DB_FILE: _anim_part_db,
 		DatabaseStorage.TILESET_DB_FILE: _tileset_db,
 	}
 
@@ -1089,7 +1119,114 @@ func _on_back_pressed() -> void:
 	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 
 
+const _TouchUiHelper := preload("res://core/scripts/common/touch_ui_helper.gd")
+
+func _apply_touch_ui_adjustments() -> void:
+	_TouchUiHelper.apply_scrollbar_theme(self)
+	_TouchUiHelper.apply_tab_container_touch_style(main_tabs)
+
+
+func _setup_database_type_nav_bar() -> void:
+	if main_tabs == null:
+		return
+	var root_vbox := main_tabs.get_parent() as VBoxContainer
+	if root_vbox == null:
+		return
+	if root_vbox.get_node_or_null("DatabaseTypeNavBar") != null:
+		return
+
+	var is_touch := _TouchUiHelper.is_touch_environment()
+	var btn_w := 72 if is_touch else 44
+	var btn_h := 52 if is_touch else 32
+	var font_sz := 18 if is_touch else 14
+
+	var nav := HBoxContainer.new()
+	nav.name = "DatabaseTypeNavBar"
+	nav.add_theme_constant_override("separation", 8 if is_touch else 6)
+
+	var lbl := Label.new()
+	lbl.text = "データベースタイプ:"
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nav.add_child(lbl)
+
+	_db_type_prev_btn = Button.new()
+	_db_type_prev_btn.name = "DbTypePrevButton"
+	_db_type_prev_btn.text = "◀"
+	_db_type_prev_btn.tooltip_text = "前のデータベースタイプへ切り替え（左右スクロール）"
+	_db_type_prev_btn.custom_minimum_size = Vector2(btn_w, btn_h)
+	_db_type_prev_btn.add_theme_font_size_override("font_size", font_sz)
+	_db_type_prev_btn.pressed.connect(func() -> void:
+		_step_database_type_tab(-1)
+	)
+	nav.add_child(_db_type_prev_btn)
+
+	_db_type_opt = OptionButton.new()
+	_db_type_opt.name = "DbTypeOption"
+	_db_type_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_db_type_opt.custom_minimum_size = Vector2(180, btn_h)
+	_db_type_opt.add_theme_font_size_override("font_size", 16 if is_touch else 13)
+	for i in range(main_tabs.get_tab_count()):
+		_db_type_opt.add_item(main_tabs.get_tab_title(i), i)
+	_db_type_opt.item_selected.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < main_tabs.get_tab_count() and main_tabs.current_tab != idx:
+			main_tabs.current_tab = idx
+			_scroll_main_tab_into_view(idx)
+	)
+	nav.add_child(_db_type_opt)
+
+	_db_type_next_btn = Button.new()
+	_db_type_next_btn.name = "DbTypeNextButton"
+	_db_type_next_btn.text = "▶"
+	_db_type_next_btn.tooltip_text = "次のデータベースタイプへ切り替え（左右スクロール）"
+	_db_type_next_btn.custom_minimum_size = Vector2(btn_w, btn_h)
+	_db_type_next_btn.add_theme_font_size_override("font_size", font_sz)
+	_db_type_next_btn.pressed.connect(func() -> void:
+		_step_database_type_tab(1)
+	)
+	nav.add_child(_db_type_next_btn)
+
+	root_vbox.add_child(nav)
+	root_vbox.move_child(nav, main_tabs.get_index())
+
+
+func _step_database_type_tab(delta: int) -> void:
+	if main_tabs == null:
+		return
+	var count := main_tabs.get_tab_count()
+	if count <= 0:
+		return
+	var target := clampi(main_tabs.current_tab + delta, 0, count - 1)
+	if target != main_tabs.current_tab:
+		main_tabs.current_tab = target
+	_scroll_main_tab_into_view(target)
+	_sync_database_type_nav_bar()
+
+
+func _scroll_main_tab_into_view(tab_idx: int) -> void:
+	if main_tabs == null:
+		return
+	var tab_bar := main_tabs.get_tab_bar()
+	if tab_bar == null:
+		return
+	tab_bar.ensure_tab_visible(tab_idx)
+
+
+func _sync_database_type_nav_bar() -> void:
+	if main_tabs == null:
+		return
+	var count := main_tabs.get_tab_count()
+	var cur := main_tabs.current_tab
+	if _db_type_opt != null and cur >= 0 and cur < _db_type_opt.item_count and _db_type_opt.selected != cur:
+		_db_type_opt.select(cur)
+	if _db_type_prev_btn != null:
+		_db_type_prev_btn.disabled = (cur <= 0)
+	if _db_type_next_btn != null:
+		_db_type_next_btn.disabled = (cur >= count - 1)
+
+
 func _on_main_tab_changed(tab_idx: int) -> void:
+	_sync_database_type_nav_bar()
+	_scroll_main_tab_into_view(tab_idx)
 	# 他タブで属性・状態異常・装備・汎用条件・スキル・バトラー等を追加/変更した内容を即座にフォームへ再反映する
 	match tab_idx:
 		0:
@@ -1180,6 +1317,8 @@ func _build_all_tabs() -> void:
 	_build_audio_tabs()
 	_setup_audio_picker_dialog()
 	_build_icon_set_tab()
+	_build_animation_set_tab()
+	_build_animation_part_tab()
 
 
 func _create_split_tab(tab_title: String, on_add: Callable, on_dup: Callable, on_del: Callable) -> Dictionary:
@@ -1884,6 +2023,8 @@ func _build_element_tab() -> void:
 	_element_detail_box = _create_scroll_vbox(parts["right"])
 
 
+const _EnemyTroopPreviewControl := preload("res://editor/scripts/enemy_troop_preview_control.gd")
+
 func _build_troop_tab() -> void:
 	var parts := _create_split_tab("敵グループDB", _on_add_troop, _on_dup_troop, _on_del_troop)
 	_troop_list = parts["list"]
@@ -2162,6 +2303,8 @@ func _refresh_all_lists() -> void:
 	_refresh_string_var_name_list()
 	_refresh_staff_roll_list()
 	_refresh_icon_set_list()
+	_refresh_anim_set_list()
+	_refresh_anim_part_list()
 	_rebuild_battler_detail()
 	_rebuild_troop_detail()
 	_rebuild_skill_detail()
@@ -2180,6 +2323,8 @@ func _refresh_all_lists() -> void:
 		_tileset_editor_panel.set_database(_tileset_db)
 	_rebuild_staff_roll_detail()
 	_rebuild_icon_set_detail()
+	_rebuild_anim_set_detail()
+	_rebuild_anim_part_detail()
 	for cat: String in [
 		DatabaseStorage.AUDIO_CATEGORY_BGM,
 		DatabaseStorage.AUDIO_CATEGORY_BGS,
@@ -2287,6 +2432,8 @@ func _rebuild_battler_detail() -> void:
 		_build_walk_graphic_field(id_grid, b)
 	else:
 		_build_enemy_graphic_section(_battler_basic_box, b)
+		var enemy_anim_grid := _create_section_grid(_battler_basic_box, "武器アニメ（敵通常攻撃のアニメーションセット）", 1)
+		_add_string_option_field_stacked(enemy_anim_grid, "武器アニメ（未設定可）", b, "weapon_animation_set_id", _get_anim_set_entries(), "なし（未設定）")
 
 	var start_st_grid := _create_section_grid(_battler_basic_box, "戦闘開始時状態付与（複数選択可・永続／通常解除や自動解除フラグで解除可）", 3)
 	_add_string_array_checkboxes(start_st_grid, b, "battle_start_status_ids", _get_status_entries())
@@ -2834,7 +2981,7 @@ func _rebuild_skill_detail() -> void:
 		if s.stat_changes == null:
 			s.stat_changes = StatModifierProfile.new()
 		_skill_detail_tabs.set_tab_hidden(1, false)
-		_skill_profile_editor.bind_profile(s.stat_changes, _element_db, _status_db, true, _equipment_slot_db)
+		_skill_profile_editor.bind_profile(s.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db)
 
 		var p_meta_grid := _create_section_grid(_skill_detail_box, "パッシブ効果優先度・表示設定", 2)
 		_add_int_field(p_meta_grid, "効果優先度（高い順に計算・状態異常と統合）", s, "effect_priority", -9999, 9999)
@@ -2997,6 +3144,24 @@ func _rebuild_skill_detail() -> void:
 	_add_bool_field(acc_grid, "発動タイミング: 戦闘時", s, "usable_in_battle")
 	_add_bool_field(acc_grid, "発動タイミング: テスト時限定", s, "usable_in_test_only")
 	_add_string_option_field_stacked(acc_grid, "スキル表示条件（非合致時はスキル一覧に非表示）", s, "display_condition_id", cond_entries, "なし（常時表示）")
+
+	var skill_entries := _get_skill_entries()
+	var priority_grid := _create_section_grid(_skill_detail_box, "発動予約・報酬率操作・逃走・エンカウント率操作・行動消去・追撃", 2)
+	_add_string_option_field_stacked(priority_grid, "発動予約スキル（指定ターン後に発動）", s, "reserved_skill_id", skill_entries, "なし（予約なし）")
+	_add_int_field(priority_grid, "発動予約ターン（0以下は無効）", s, "reserved_skill_turns", 0, 99)
+	_add_float_field(priority_grid, "経験値獲得率操作（倍率 = 1.0 + 値 / 1.0=2倍, -0.5=0.5倍）", s, "exp_gain_rate_modifier", -1.0, 100.0, 0.05)
+	_add_float_field(priority_grid, "金額獲得率操作（倍率 = 1.0 + 値 / 1.0=2倍, -0.5=0.5倍）", s, "gold_gain_rate_modifier", -1.0, 100.0, 0.05)
+	_add_bool_field(priority_grid, "逃走（味方: 逃走不可戦闘では選択不可 / 敵: 常に離脱し報酬対象外）", s, "is_escape_skill")
+	_add_bool_field(priority_grid, "発動者行動消去（当ターン内の残り行動回数を消去）", s, "clear_actor_remaining_actions")
+	_add_float_field(priority_grid, "エンカウント率操作（マップ専用 / 0.5=半減, -1.0=2倍）", s, "encounter_rate_modifier", -10.0, 1.0, 0.05)
+	_add_int_field(priority_grid, "エンカウント率操作歩数（マップ上の持続歩数）", s, "encounter_rate_modifier_steps", 0, 9999)
+	_add_string_option_field_stacked(priority_grid, "追撃スキル（使用後に確率で連続発動）", s, "followup_skill_id", skill_entries, "なし（追撃なし）")
+	_add_float_field(priority_grid, "追撃率 (0.0～1.0 / 100回ネスト上限あり)", s, "followup_skill_chance", 0.0, 1.0, 0.01)
+
+	var anim_entries_section := _create_section_grid(_skill_detail_box, "アニメーション（Effekseer / アニメーションセット参照）", 1)
+	_build_skill_animation_list_section(anim_entries_section, "アニメーション（複数設定可）", s, "animations", true)
+	_build_skill_animation_list_section(anim_entries_section, "発動時発動側アニメーション（複数設定可）", s, "cast_actor_animations", false)
+	_build_skill_animation_list_section(anim_entries_section, "発動時対象側アニメーション（複数設定可）", s, "cast_target_animations", false)
 
 	var weapon_grid := _create_section_grid(_skill_detail_box, "武器影響（装備武器の特性反映・武器本数連撃）", 2)
 	_add_bool_field(weapon_grid, "武器特性の影響を受ける（属性付与・状態付与・武器回避/ガード無視・武器吸収等）", s, "affected_by_weapon")
@@ -3212,6 +3377,9 @@ func _rebuild_equipment_detail() -> void:
 	var cond_grid := _create_section_grid(_equipment_basic_box, "装備条件（汎用条件DBから選択・非合致時は装備不可）", 1)
 	_add_string_option_field_stacked(cond_grid, "装備条件（空欄=条件なし）", eq, "equip_condition_id", _get_condition_entries(), "なし（条件なし）")
 
+	var eq_anim_grid := _create_section_grid(_equipment_basic_box, "攻撃アニメーション（味方通常攻撃のアニメーションセット）", 1)
+	_add_string_option_field_stacked(eq_anim_grid, "攻撃アニメーション（未設定可）", eq, "attack_animation_set_id", _get_anim_set_entries(), "なし（未設定）")
+
 	var slot_entries := _get_slot_entries()
 	var allow_grid := _create_section_grid(_equipment_basic_box, "装備可能箇所（複数選択可）", 3)
 	_add_string_array_checkboxes(allow_grid, eq, "equipable_slot_ids", slot_entries)
@@ -3222,7 +3390,7 @@ func _rebuild_equipment_detail() -> void:
 	var skill_grid := _create_section_grid(_equipment_basic_box, "装備時スキル習得（複数選択可）", 3)
 	_add_string_array_checkboxes(skill_grid, eq, "granted_skill_ids", _get_skill_entries())
 
-	_equipment_profile_editor.bind_profile(eq.stat_changes, _element_db, _status_db, true, _equipment_slot_db)
+	_equipment_profile_editor.bind_profile(eq.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db)
 	_is_rebuilding = false
 
 
@@ -3387,6 +3555,8 @@ func _rebuild_status_detail() -> void:
 	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", st, "description", "状態異常の説明文を入力（Enterで改行）")
 	_add_bool_field(grid, "デバフ（不利な状態異常）として扱う", st, "is_debuff", _refresh_status_list)
 	_add_bool_field(grid, "非表示フラグ（一覧・耐性表示に非表示）", st, "is_hidden")
+	_add_bool_field(grid, "ポップアップの有無（付与・解除時に表示）", st, "popup_enabled")
+	_add_text_field_stacked(grid, "ポップアップ表示名（空欄=表示名を使用）", st, "popup_display_name", Callable(), "例: 毒（空欄なら通常名）")
 	_add_int_field(grid, "効果優先度（高い順に計算・パッシブと統合）", st, "effect_priority", -9999, 9999)
 	_add_int_field(grid, "最低持続ターン", st, "min_duration", 1, 99)
 	_add_int_field(grid, "最大持続ターン", st, "max_duration", 1, 99)
@@ -3465,7 +3635,7 @@ func _rebuild_status_detail() -> void:
 		"_rebuild_status_detail"
 	)
 
-	_status_profile_editor.bind_profile(st.stat_changes, _element_db, _status_db)
+	_status_profile_editor.bind_profile(st.stat_changes, _element_db, _status_db, false, null, _skill_db)
 	_is_rebuilding = false
 
 
@@ -3870,6 +4040,15 @@ func _rebuild_troop_detail() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_troop_detail_box.add_child(note)
 
+	var preview_hdr := Label.new()
+	preview_hdr.text = "■ 配置プレビュー（足元(下端中央)基準 / リアルタイム反映 / 未設定の空スロットは「✕」入り「□」で表示）"
+	preview_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_troop_detail_box.add_child(preview_hdr)
+
+	var preview_ctrl: Control = _EnemyTroopPreviewControl.new()
+	preview_ctrl.call("set_preview_data", tr, _battler_db)
+	_troop_detail_box.add_child(preview_ctrl)
+
 	var list_hdr := Label.new()
 	list_hdr.text = "■ 初期出現敵キャラ一覧（現在 %d / %d 体）" % [tr.enemy_ids.size(), EnemyTroopData.MAX_TROOP_ENEMIES]
 	list_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
@@ -3946,6 +4125,7 @@ func _rebuild_troop_detail() -> void:
 					tr.enemy_ids = updated
 					_mark_dirty()
 					_refresh_troop_list()
+					preview_ctrl.queue_redraw()
 			)
 			row.add_child(eopt)
 
@@ -4070,6 +4250,107 @@ func _rebuild_troop_detail() -> void:
 				_rebuild_troop_detail()
 	)
 	add_row.add_child(add_btn)
+
+	# 敵1〜10のX/Y座標設定（空スロットの仲間呼び出現位置も含む全スロット）
+	var pos_hdr := Label.new()
+	pos_hdr.text = "■ 敵1～10 配置座標設定（足元(下端中央)基準 X, Y / 0,0=自動整列、変更は上プレビューにリアルタイム反映）"
+	pos_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_troop_detail_box.add_child(pos_hdr)
+
+	var pos_panel := PanelContainer.new()
+	pos_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_troop_detail_box.add_child(pos_panel)
+
+	var pos_vb := VBoxContainer.new()
+	pos_vb.add_theme_constant_override("separation", 6)
+	pos_panel.add_child(pos_vb)
+
+	var pos_btn_row := HBoxContainer.new()
+	pos_btn_row.add_theme_constant_override("separation", 8)
+	pos_vb.add_child(pos_btn_row)
+
+	var apply_default_pos_btn := Button.new()
+	apply_default_pos_btn.text = "デフォルト座標を一括設定"
+	apply_default_pos_btn.pressed.connect(func() -> void:
+		for si in range(EnemyTroopData.MAX_TROOP_ENEMIES):
+			var def_p: Vector2 = _EnemyTroopPreviewControl.get_default_slot_position(si)
+			tr.set_enemy_position(si, def_p.x, def_p.y)
+		_mark_dirty()
+		_rebuild_troop_detail()
+	)
+	pos_btn_row.add_child(apply_default_pos_btn)
+
+	var reset_pos_btn := Button.new()
+	reset_pos_btn.text = "全座標を (0, 0) 自動整列へリセット"
+	reset_pos_btn.pressed.connect(func() -> void:
+		tr.enemy_x_positions = PackedFloat64Array()
+		tr.enemy_y_positions = PackedFloat64Array()
+		_mark_dirty()
+		_rebuild_troop_detail()
+	)
+	pos_btn_row.add_child(reset_pos_btn)
+
+	var pos_grid := GridContainer.new()
+	pos_grid.columns = 2
+	pos_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pos_grid.add_theme_constant_override("h_separation", 18)
+	pos_grid.add_theme_constant_override("v_separation", 4)
+	pos_vb.add_child(pos_grid)
+
+	for si in range(EnemyTroopData.MAX_TROOP_ENEMIES):
+		var prow := HBoxContainer.new()
+		prow.add_theme_constant_override("separation", 6)
+		pos_grid.add_child(prow)
+
+		var eid_for_slot := cur_ids[si].strip_edges() if si < cur_ids.size() else ""
+		var slot_state_lbl := Label.new()
+		slot_state_lbl.custom_minimum_size = Vector2(96, 0)
+		if eid_for_slot.is_empty():
+			slot_state_lbl.text = "敵%02d (空):" % (si + 1)
+			slot_state_lbl.modulate = Color(0.75, 0.80, 0.88)
+		else:
+			slot_state_lbl.text = "敵%02d (設定済):" % (si + 1)
+			slot_state_lbl.modulate = Color(0.95, 0.90, 0.72)
+		prow.add_child(slot_state_lbl)
+
+		var xl := Label.new()
+		xl.text = "X:"
+		prow.add_child(xl)
+
+		var x_spin := SpinBox.new()
+		x_spin.min_value = 0.0
+		x_spin.max_value = 9999.0
+		x_spin.step = 1.0
+		x_spin.custom_minimum_size = Vector2(78, 0)
+		x_spin.value = tr.get_enemy_x(si)
+		var slot_i := si
+		x_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			tr.set_enemy_x(slot_i, v)
+			_mark_dirty()
+			preview_ctrl.queue_redraw()
+		)
+		prow.add_child(x_spin)
+
+		var yl := Label.new()
+		yl.text = "Y:"
+		prow.add_child(yl)
+
+		var y_spin := SpinBox.new()
+		y_spin.min_value = 0.0
+		y_spin.max_value = 9999.0
+		y_spin.step = 1.0
+		y_spin.custom_minimum_size = Vector2(78, 0)
+		y_spin.value = tr.get_enemy_y(si)
+		y_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			tr.set_enemy_y(slot_i, v)
+			_mark_dirty()
+			preview_ctrl.queue_redraw()
+		)
+		prow.add_child(y_spin)
 
 	# ランダム敵指定（ランダムグループ1〜3）
 	for g_idx in range(1, 4):
@@ -4533,6 +4814,18 @@ func _rebuild_system_detail() -> void:
 	_add_string_option_field(audio_grid, "勝利BGM（デフォルト時）", _system_db, "victory_bgm_id", bgm_opts, "(なし)")
 	_add_string_option_field(audio_grid, "ゲームオーバーME", _system_db, "gameover_me_id", me_opts, "(なし)")
 	_add_string_option_field(audio_grid, "ゲームオーバーBGM", _system_db, "gameover_bgm_id", bgm_opts, "(なし)")
+
+	var sys_se_grid := _create_section_grid(_system_detail_box, "システムSE設定 (SE)", 2)
+	var se_opts := _collect_audio_options_for_system(DatabaseStorage.AUDIO_CATEGORY_SE)
+	_add_string_option_field(sys_se_grid, "カーソル移動音", _system_db, "cursor_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "決定音", _system_db, "ok_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "キャンセル音", _system_db, "cancel_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "ブザー音（選択不能時）", _system_db, "buzzer_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "セーブ音", _system_db, "save_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "ロード音", _system_db, "load_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "セーブ削除音", _system_db, "save_delete_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "装備音", _system_db, "equip_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "ショップ音", _system_db, "shop_se_id", se_opts, "(なし)")
 
 	_build_system_initial_position_section()
 
@@ -8487,4 +8780,850 @@ func _rebuild_icon_set_detail() -> void:
 	)
 
 	refresh_preview.call()
+	_is_rebuilding = false
+
+
+# ============================================================================
+# アニメーションセット / アニメーションパーツ DB 編集 UI
+# ============================================================================
+
+const ANIM_START_TARGET_OPTIONS: Array = [
+	{ "label": "発動者", "id": 0 },
+	{ "label": "対象者", "id": 1 },
+	{ "label": "画面中央", "id": 2 },
+	{ "label": "全体対象用", "id": 3 },
+]
+
+const ANIM_END_TARGET_OPTIONS: Array = [
+	{ "label": "発動者", "id": 0 },
+	{ "label": "対象者", "id": 1 },
+	{ "label": "画面中央", "id": 2 },
+	{ "label": "始点と同じ", "id": 3 },
+]
+
+const ANIM_ANCHOR_POS_OPTIONS: Array = [
+	{ "label": "中央", "id": 0 },
+	{ "label": "対象の頭上", "id": 1 },
+	{ "label": "対象の足元", "id": 2 },
+]
+
+
+func _get_anim_set_entries() -> Array:
+	var out: Array = []
+	if _anim_set_db != null:
+		for s: AnimationSetData in _anim_set_db.sets:
+			if s != null and not s.set_id.is_empty():
+				out.append({ "id": s.set_id, "name": s.display_name, "label": "%s (%s)" % [s.display_name, s.set_id] })
+	return out
+
+
+func _get_anim_part_entries() -> Array:
+	var out: Array = []
+	if _anim_part_db != null:
+		for p: AnimationPartData in _anim_part_db.parts:
+			if p != null and not p.part_id.is_empty():
+				out.append({ "id": p.part_id, "label": "%s (%s)" % [p.display_name, p.part_id] })
+	return out
+
+
+func _get_se_entries() -> Array:
+	var out: Array = []
+	if _se_db != null:
+		for e: AudioEntryData in _se_db.entries:
+			if e != null and not e.audio_id.is_empty():
+				out.append({ "id": e.audio_id, "label": "%s (%s)" % [e.display_name, e.audio_id] })
+	return out
+
+
+func _build_skill_animation_list_section(
+		parent_container: Container,
+		title: String,
+		skill: SkillData,
+		prop_name: String,
+		allow_normal_attack: bool) -> void:
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 4)
+	parent_container.add_child(box)
+
+	var hdr := Label.new()
+	hdr.text = "・" + title
+	hdr.add_theme_color_override("font_color", Color(0.75, 0.88, 1.0))
+	box.add_child(hdr)
+
+	var set_entries := _get_anim_set_entries()
+	var list_arr: Array = skill.get(prop_name).duplicate()
+
+	for i in range(list_arr.size()):
+		var entry: SkillAnimationEntry = list_arr[i] as SkillAnimationEntry
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		box.add_child(row)
+
+		var mode_opt := OptionButton.new()
+		mode_opt.add_item("なし", SkillAnimationEntry.SKILL_ANIM_MODE_NONE)
+		if allow_normal_attack:
+			mode_opt.add_item("通常攻撃のアニメを使用", SkillAnimationEntry.SKILL_ANIM_MODE_NORMAL_ATTACK)
+		mode_opt.add_item("アニメセットを参照", SkillAnimationEntry.SKILL_ANIM_MODE_SET)
+		var cur_mode_sel := 0
+		for mi in range(mode_opt.item_count):
+			if mode_opt.get_item_id(mi) == entry.mode:
+				cur_mode_sel = mi
+				break
+		mode_opt.select(cur_mode_sel)
+
+		var set_opt := OptionButton.new()
+		_configure_wrapping_option_button(set_opt, true)
+		var set_ids: PackedStringArray = PackedStringArray([""])
+		set_opt.add_item("（未選択）", 0)
+		var sel_set_idx := 0
+		for se_i in range(set_entries.size()):
+			var sid := str(set_entries[se_i]["id"])
+			var idx := set_ids.size()
+			set_ids.push_back(sid)
+			set_opt.add_item(str(set_entries[se_i]["label"]), idx)
+			if sid == entry.animation_set_id:
+				sel_set_idx = idx
+		if not entry.animation_set_id.is_empty() and sel_set_idx == 0:
+			var custom_idx := set_ids.size()
+			set_ids.push_back(entry.animation_set_id)
+			set_opt.add_item("(未登録) %s" % entry.animation_set_id, custom_idx)
+			sel_set_idx = custom_idx
+		set_opt.select(sel_set_idx)
+		set_opt.disabled = (entry.mode != SkillAnimationEntry.SKILL_ANIM_MODE_SET)
+
+		var row_entry := entry
+		mode_opt.item_selected.connect(func(sel_i: int) -> void:
+			if _is_rebuilding:
+				return
+			var new_mode := mode_opt.get_item_id(sel_i)
+			row_entry.mode = new_mode
+			set_opt.disabled = (new_mode != SkillAnimationEntry.SKILL_ANIM_MODE_SET)
+			_mark_dirty()
+		)
+		set_opt.item_selected.connect(func(sel_i: int) -> void:
+			if _is_rebuilding or sel_i < 0 or sel_i >= set_ids.size():
+				return
+			row_entry.animation_set_id = set_ids[sel_i]
+			_mark_dirty()
+		)
+		row.add_child(mode_opt)
+		row.add_child(set_opt)
+
+		var row_idx := i
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		del_btn.pressed.connect(func() -> void:
+			var updated: Array = skill.get(prop_name).duplicate()
+			if row_idx >= 0 and row_idx < updated.size():
+				updated.remove_at(row_idx)
+				skill.set(prop_name, updated)
+				_mark_dirty()
+				_rebuild_skill_detail()
+		)
+		row.add_child(del_btn)
+
+	var add_btn := Button.new()
+	add_btn.text = "+ アニメーション枠を追加"
+	add_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	add_btn.pressed.connect(func() -> void:
+		var updated: Array = skill.get(prop_name).duplicate()
+		var new_e := SkillAnimationEntry.new()
+		new_e.mode = SkillAnimationEntry.SKILL_ANIM_MODE_NONE
+		updated.append(new_e)
+		skill.set(prop_name, updated)
+		_mark_dirty()
+		_rebuild_skill_detail()
+	)
+	box.add_child(add_btn)
+
+
+func _build_animation_set_tab() -> void:
+	var parts := _create_split_tab("アニメーションセット", _on_add_anim_set, _on_dup_anim_set, _on_del_anim_set)
+	_anim_set_list = parts["list"]
+	_anim_set_list.item_selected.connect(func(idx: int) -> void:
+		_selected_anim_set_idx = idx
+		_rebuild_anim_set_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "anim_set",
+		"get_array": func() -> Array: return _anim_set_db.sets.duplicate() if _anim_set_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _anim_set_db != null:
+				_anim_set_db.sets = arr,
+		"get_selected": func() -> int: return _selected_anim_set_idx,
+		"set_selected": func(idx: int) -> void: _selected_anim_set_idx = idx,
+		"create_new": func() -> Variant:
+			var s := AnimationSetData.new()
+			var n := (_anim_set_db.sets.size() if _anim_set_db != null else 0) + 1
+			s.set_id = "anim_set_%d" % n
+			s.display_name = "新規アニメセット %d" % n
+			return s,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var copy := _clone_list_entry(src) as AnimationSetData
+			if copy != null and not is_cut and _anim_set_db != null:
+				var ids := PackedStringArray()
+				for x in _anim_set_db.sets:
+					if x != null:
+						ids.push_back(x.set_id)
+				copy.set_id = _make_unique_list_id(ids, copy.set_id)
+				copy.display_name = "%s (複製)" % copy.display_name
+			return copy,
+		"refresh": func() -> void:
+			_refresh_anim_set_list()
+			_rebuild_anim_set_detail(),
+		"on_select_changed": func() -> void: _rebuild_anim_set_detail(),
+	})
+	var right_vbox := VBoxContainer.new()
+	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_vbox.add_theme_constant_override("separation", 6)
+	parts["right"].add_child(right_vbox)
+
+	_anim_set_preview = _AnimationPreviewControl.new()
+	right_vbox.add_child(_anim_set_preview)
+	_anim_set_preview.set_set_data(null, _anim_part_db, _se_db)
+
+	_anim_set_detail_box = _create_scroll_vbox(right_vbox)
+
+
+func _refresh_anim_set_list() -> void:
+	if _anim_set_list == null or _anim_set_db == null:
+		return
+	_anim_set_list.clear()
+	for s: AnimationSetData in _anim_set_db.sets:
+		if s == null:
+			continue
+		_anim_set_list.add_item("%s (%s)" % [s.display_name, s.set_id])
+	if _anim_set_db.sets.is_empty():
+		_selected_anim_set_idx = -1
+	else:
+		_selected_anim_set_idx = clampi(_selected_anim_set_idx, 0, _anim_set_db.sets.size() - 1)
+		_anim_set_list.select(_selected_anim_set_idx)
+
+
+func _on_add_anim_set() -> void:
+	if _anim_set_db == null:
+		return
+	var s := AnimationSetData.new()
+	var n := _anim_set_db.sets.size() + 1
+	s.set_id = "anim_set_%d" % n
+	s.display_name = "新規アニメセット %d" % n
+	var arr := _anim_set_db.sets.duplicate()
+	arr.append(s)
+	_anim_set_db.sets = arr
+	_selected_anim_set_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_anim_set_list()
+	_rebuild_anim_set_detail()
+
+
+func _on_dup_anim_set() -> void:
+	if _anim_set_db == null or _selected_anim_set_idx < 0 or _selected_anim_set_idx >= _anim_set_db.sets.size():
+		return
+	var src: AnimationSetData = _anim_set_db.sets[_selected_anim_set_idx]
+	if src == null:
+		return
+	var copy: AnimationSetData = src.duplicate(true)
+	copy.set_id = src.set_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	var arr := _anim_set_db.sets.duplicate()
+	arr.append(copy)
+	_anim_set_db.sets = arr
+	_selected_anim_set_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_anim_set_list()
+	_rebuild_anim_set_detail()
+
+
+func _on_del_anim_set() -> void:
+	if _anim_set_db == null or _selected_anim_set_idx < 0 or _selected_anim_set_idx >= _anim_set_db.sets.size():
+		return
+	var arr := _anim_set_db.sets.duplicate()
+	arr.remove_at(_selected_anim_set_idx)
+	_anim_set_db.sets = arr
+	_selected_anim_set_idx = mini(_selected_anim_set_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_anim_set_list()
+	_rebuild_anim_set_detail()
+
+
+func _build_anim_part_id_list_section(parent: VBoxContainer, title: String, s: AnimationSetData, prop_name: String) -> void:
+	var grid := _create_section_grid(parent, title, 1)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 4)
+	grid.add_child(box)
+
+	var part_entries := _get_anim_part_entries()
+	var ids: PackedStringArray = s.get(prop_name)
+	for i in range(ids.size()):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		box.add_child(row)
+
+		var opt := OptionButton.new()
+		_configure_wrapping_option_button(opt, true)
+		var opt_ids := PackedStringArray([""])
+		opt.add_item("（未選択）", 0)
+		var sel := 0
+		for pi in range(part_entries.size()):
+			var pid := str(part_entries[pi]["id"])
+			var idx := opt_ids.size()
+			opt_ids.push_back(pid)
+			opt.add_item(str(part_entries[pi]["label"]), idx)
+			if pid == ids[i]:
+				sel = idx
+		if not ids[i].is_empty() and sel == 0:
+			var custom_idx := opt_ids.size()
+			opt_ids.push_back(ids[i])
+			opt.add_item("(未登録) %s" % ids[i], custom_idx)
+			sel = custom_idx
+		opt.select(sel)
+		var row_i := i
+		opt.item_selected.connect(func(si: int) -> void:
+			if _is_rebuilding or si < 0 or si >= opt_ids.size():
+				return
+			var upd: PackedStringArray = s.get(prop_name)
+			if row_i >= 0 and row_i < upd.size():
+				upd[row_i] = opt_ids[si]
+				s.set(prop_name, upd)
+				_mark_dirty()
+		)
+		row.add_child(opt)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		del_btn.pressed.connect(func() -> void:
+			var upd: PackedStringArray = s.get(prop_name)
+			if row_i >= 0 and row_i < upd.size():
+				upd.remove_at(row_i)
+				s.set(prop_name, upd)
+				_mark_dirty()
+				_rebuild_anim_set_detail()
+		)
+		row.add_child(del_btn)
+
+	var add_btn := Button.new()
+	add_btn.text = "+ アニメーションパーツを追加"
+	add_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	add_btn.pressed.connect(func() -> void:
+		var upd: PackedStringArray = s.get(prop_name)
+		upd.push_back(str(part_entries[0]["id"]) if not part_entries.is_empty() else "")
+		s.set(prop_name, upd)
+		_mark_dirty()
+		_rebuild_anim_set_detail()
+	)
+	box.add_child(add_btn)
+
+
+func _rebuild_anim_set_detail() -> void:
+	if _anim_set_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_anim_set_detail_box)
+	if _anim_set_db == null or _selected_anim_set_idx < 0 or _selected_anim_set_idx >= _anim_set_db.sets.size():
+		if _anim_set_preview != null:
+			_anim_set_preview.set_set_data(null, _anim_part_db, _se_db)
+		var hint := Label.new()
+		hint.text = "左の一覧からアニメーションセットを選択するか、「追加」で新規作成してください。"
+		_anim_set_detail_box.add_child(hint)
+		_is_rebuilding = false
+		return
+
+	var s: AnimationSetData = _anim_set_db.sets[_selected_anim_set_idx]
+	if s == null:
+		if _anim_set_preview != null:
+			_anim_set_preview.set_set_data(null, _anim_part_db, _se_db)
+		_is_rebuilding = false
+		return
+
+	if _anim_set_preview != null:
+		_anim_set_preview.set_set_data(s, _anim_part_db, _se_db)
+
+	var basic := _create_section_grid(_anim_set_detail_box, "アニメーションセット基本設定 (animation_set_database.tres)", 2)
+	_add_text_field(basic, "セットID", s, "set_id", _refresh_anim_set_list)
+	_add_text_field(basic, "表示名", s, "display_name", _refresh_anim_set_list)
+	_add_int_field(basic, "次アニメセット表示ウェイトフレーム数 (60fps)", s, "next_set_wait_frames", 0, 99999)
+	var wait_note := Label.new()
+	wait_note.text = "※ 0 = 待機せず次セット／ダメージポップアップ等へ進む"
+	wait_note.modulate = Color(0.68, 0.76, 0.86)
+	_configure_wrapping_label(wait_note)
+	basic.add_child(wait_note)
+
+	_build_anim_part_id_list_section(_anim_set_detail_box, "初回再生アニメ（演出開始時に1回だけ再生・複数可）", s, "initial_part_ids")
+	_build_anim_part_id_list_section(_anim_set_detail_box, "対象ごと再生のアニメ（対象バトラーごとに再生・複数可）", s, "per_target_part_ids")
+	_is_rebuilding = false
+
+
+func _build_animation_part_tab() -> void:
+	var parts := _create_split_tab("アニメーションパーツ", _on_add_anim_part, _on_dup_anim_part, _on_del_anim_part)
+	_anim_part_list = parts["list"]
+	_anim_part_list.item_selected.connect(func(idx: int) -> void:
+		_selected_anim_part_idx = idx
+		_rebuild_anim_part_detail()
+	)
+	_attach_list_operations(parts, {
+		"kind": "anim_part",
+		"get_array": func() -> Array: return _anim_part_db.parts.duplicate() if _anim_part_db != null else [],
+		"set_array": func(arr: Array) -> void:
+			if _anim_part_db != null:
+				_anim_part_db.parts = arr,
+		"get_selected": func() -> int: return _selected_anim_part_idx,
+		"set_selected": func(idx: int) -> void: _selected_anim_part_idx = idx,
+		"create_new": func() -> Variant:
+			var p := AnimationPartData.new()
+			var n := (_anim_part_db.parts.size() if _anim_part_db != null else 0) + 1
+			p.part_id = "anim_part_%d" % n
+			p.display_name = "新規アニメパーツ %d" % n
+			return p,
+		"duplicate_item": func(src: Variant, is_cut: bool) -> Variant:
+			var copy := _clone_list_entry(src) as AnimationPartData
+			if copy != null and not is_cut and _anim_part_db != null:
+				var ids := PackedStringArray()
+				for x in _anim_part_db.parts:
+					if x != null:
+						ids.push_back(x.part_id)
+				copy.part_id = _make_unique_list_id(ids, copy.part_id)
+				copy.display_name = "%s (複製)" % copy.display_name
+			return copy,
+		"refresh": func() -> void:
+			_refresh_anim_part_list()
+			_rebuild_anim_part_detail(),
+		"on_select_changed": func() -> void: _rebuild_anim_part_detail(),
+	})
+	var right_vbox := VBoxContainer.new()
+	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_vbox.add_theme_constant_override("separation", 6)
+	parts["right"].add_child(right_vbox)
+
+	_anim_part_preview = _AnimationPreviewControl.new()
+	right_vbox.add_child(_anim_part_preview)
+	_anim_part_preview.set_part_data(null, _se_db)
+
+	_anim_part_detail_box = _create_scroll_vbox(right_vbox)
+
+
+func _refresh_anim_part_list() -> void:
+	if _anim_part_list == null or _anim_part_db == null:
+		return
+	_anim_part_list.clear()
+	for p: AnimationPartData in _anim_part_db.parts:
+		if p == null:
+			continue
+		_anim_part_list.add_item("%s (%s)" % [p.display_name, p.part_id])
+	if _anim_part_db.parts.is_empty():
+		_selected_anim_part_idx = -1
+	else:
+		_selected_anim_part_idx = clampi(_selected_anim_part_idx, 0, _anim_part_db.parts.size() - 1)
+		_anim_part_list.select(_selected_anim_part_idx)
+
+
+func _on_add_anim_part() -> void:
+	if _anim_part_db == null:
+		return
+	var p := AnimationPartData.new()
+	var n := _anim_part_db.parts.size() + 1
+	p.part_id = "anim_part_%d" % n
+	p.display_name = "新規アニメパーツ %d" % n
+	var arr := _anim_part_db.parts.duplicate()
+	arr.append(p)
+	_anim_part_db.parts = arr
+	_selected_anim_part_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_anim_part_list()
+	_rebuild_anim_part_detail()
+
+
+func _on_dup_anim_part() -> void:
+	if _anim_part_db == null or _selected_anim_part_idx < 0 or _selected_anim_part_idx >= _anim_part_db.parts.size():
+		return
+	var src: AnimationPartData = _anim_part_db.parts[_selected_anim_part_idx]
+	if src == null:
+		return
+	var copy: AnimationPartData = src.duplicate(true)
+	copy.part_id = src.part_id + "_copy"
+	copy.display_name = src.display_name + " (コピー)"
+	var arr := _anim_part_db.parts.duplicate()
+	arr.append(copy)
+	_anim_part_db.parts = arr
+	_selected_anim_part_idx = arr.size() - 1
+	_mark_dirty()
+	_refresh_anim_part_list()
+	_rebuild_anim_part_detail()
+
+
+func _on_del_anim_part() -> void:
+	if _anim_part_db == null or _selected_anim_part_idx < 0 or _selected_anim_part_idx >= _anim_part_db.parts.size():
+		return
+	var arr := _anim_part_db.parts.duplicate()
+	arr.remove_at(_selected_anim_part_idx)
+	_anim_part_db.parts = arr
+	_selected_anim_part_idx = mini(_selected_anim_part_idx, arr.size() - 1)
+	_mark_dirty()
+	_refresh_anim_part_list()
+	_rebuild_anim_part_detail()
+
+
+func _add_anim_range_field(grid: GridContainer, label_text: String, target: Object, min_prop: String, max_prop: String, min_lim: float, max_lim: float, step_val: float, on_changed: Callable = Callable()) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 6)
+	grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.custom_minimum_size = Vector2(150, 0)
+	row.add_child(lbl)
+
+	var min_lbl := Label.new()
+	min_lbl.text = "下限:"
+	row.add_child(min_lbl)
+	var min_spin := SpinBox.new()
+	min_spin.min_value = min_lim
+	min_spin.max_value = max_lim
+	min_spin.step = step_val
+	min_spin.custom_minimum_size = Vector2(82, 0)
+	min_spin.value = float(target.get(min_prop))
+	min_spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		target.set(min_prop, v)
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	row.add_child(min_spin)
+
+	var max_lbl := Label.new()
+	max_lbl.text = "上限:"
+	row.add_child(max_lbl)
+	var max_spin := SpinBox.new()
+	max_spin.min_value = min_lim
+	max_spin.max_value = max_lim
+	max_spin.step = step_val
+	max_spin.custom_minimum_size = Vector2(82, 0)
+	max_spin.value = float(target.get(max_prop))
+	max_spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		target.set(max_prop, v)
+		_mark_dirty()
+		if on_changed.is_valid():
+			on_changed.call()
+	)
+	row.add_child(max_spin)
+
+
+func _rebuild_anim_part_detail() -> void:
+	if _anim_part_detail_box == null:
+		return
+	_is_rebuilding = true
+	_clear_children(_anim_part_detail_box)
+	if _anim_part_db == null or _selected_anim_part_idx < 0 or _selected_anim_part_idx >= _anim_part_db.parts.size():
+		if _anim_part_preview != null:
+			_anim_part_preview.set_part_data(null, _se_db)
+		var hint := Label.new()
+		hint.text = "左の一覧からアニメーションパーツを選択するか、「追加」で新規作成してください。"
+		_anim_part_detail_box.add_child(hint)
+		_is_rebuilding = false
+		return
+
+	var p: AnimationPartData = _anim_part_db.parts[_selected_anim_part_idx]
+	if p == null:
+		if _anim_part_preview != null:
+			_anim_part_preview.set_part_data(null, _se_db)
+		_is_rebuilding = false
+		return
+
+	if _anim_part_preview != null:
+		_anim_part_preview.set_part_data(p, _se_db, _anim_part_db)
+
+	var on_part_guide_changed := func() -> void:
+		if _anim_part_preview != null:
+			_anim_part_preview.refresh_guide()
+
+	var basic := _create_section_grid(_anim_part_detail_box, "基本設定 (animation_part_database.tres)", 2)
+	_add_text_field(basic, "パーツID", p, "part_id", _refresh_anim_part_list)
+	_add_text_field(basic, "表示名", p, "display_name", _refresh_anim_part_list)
+
+	# 再生アニメファイル（effects フォルダから列挙）
+	var file_row := HBoxContainer.new()
+	file_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	file_row.add_theme_constant_override("separation", 6)
+	basic.add_child(file_row)
+	var f_lbl := Label.new()
+	f_lbl.text = "再生アニメファイル"
+	f_lbl.custom_minimum_size = Vector2(130, 0)
+	file_row.add_child(f_lbl)
+	var f_opt := OptionButton.new()
+	_configure_wrapping_option_button(f_opt, true)
+	var eff_files: PackedStringArray = _EffectAnimationHelper.list_effect_files()
+	var f_ids := PackedStringArray([""])
+	f_opt.add_item("（未設定）", 0)
+	var sel_f := 0
+	for ef: String in eff_files:
+		var idx := f_ids.size()
+		f_ids.push_back(ef)
+		f_opt.add_item(_EffectAnimationHelper.format_effect_display_name(ef), idx)
+		if ef == p.effect_file:
+			sel_f = idx
+	if not p.effect_file.is_empty() and sel_f == 0:
+		var custom_idx := f_ids.size()
+		f_ids.push_back(p.effect_file)
+		f_opt.add_item("(未検出) %s" % p.effect_file, custom_idx)
+		sel_f = custom_idx
+	f_opt.select(sel_f)
+	f_opt.item_selected.connect(func(si: int) -> void:
+		if _is_rebuilding or si < 0 or si >= f_ids.size():
+			return
+		p.effect_file = f_ids[si]
+		_mark_dirty()
+		if _anim_part_preview != null:
+			_anim_part_preview.refresh_guide()
+	)
+	file_row.add_child(f_opt)
+	var f_reload_btn := Button.new()
+	f_reload_btn.text = "再読込"
+	f_reload_btn.pressed.connect(func() -> void: _rebuild_anim_part_detail())
+	file_row.add_child(f_reload_btn)
+
+	_add_int_field(basic, "次アニメパーツ表示ウェイトフレーム数 (60fps)", p, "next_part_wait_frames", 0, 99999)
+
+	# 始点設定
+	var start_grid := _create_section_grid(_anim_part_detail_box, "始点設定（基準位置は発動者／対象者のときのみ有効）", 2)
+	_add_enum_field(start_grid, "始点基準対象", p, "start_target_type", ANIM_START_TARGET_OPTIONS, func() -> void: call_deferred("_rebuild_anim_part_detail"))
+	if p.start_target_type == AnimationPartData.ANIM_TARGET_ACTOR or p.start_target_type == AnimationPartData.ANIM_TARGET_TARGET:
+		_add_enum_field(start_grid, "始点基準位置", p, "start_anchor_pos", ANIM_ANCHOR_POS_OPTIONS, on_part_guide_changed)
+	else:
+		var na_s := Label.new()
+		na_s.text = "始点基準位置: （発動者／対象者以外のため無効）"
+		na_s.modulate = Color(0.65, 0.70, 0.78)
+		start_grid.add_child(na_s)
+	_add_anim_range_field(start_grid, "始点X座標ズレ", p, "start_offset_x_min", "start_offset_x_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+	_add_anim_range_field(start_grid, "始点Y座標ズレ", p, "start_offset_y_min", "start_offset_y_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+	_add_anim_range_field(start_grid, "横始点拡大率", p, "start_scale_x_min", "start_scale_x_max", 0.0, 2000.0, 0.05)
+	_add_anim_range_field(start_grid, "縦始点拡大率", p, "start_scale_y_min", "start_scale_y_max", 0.0, 2000.0, 0.05)
+	_add_float_field(start_grid, "始点X軸回転 (度)", p, "start_rot_x", -360.0, 360.0, 1.0)
+	_add_float_field(start_grid, "始点Y軸回転 (度)", p, "start_rot_y", -360.0, 360.0, 1.0)
+	_add_float_field(start_grid, "始点Z軸回転 (度)", p, "start_rot_z", -360.0, 360.0, 1.0)
+	_add_bool_field(start_grid, "移動方向を向く（Z軸自動補正）", p, "start_orient_to_move")
+
+	# 中間点設定（ON時のみ始点→中間点→終点の2区間補間）
+	var mid_grid := _create_section_grid(_anim_part_detail_box, "中間点設定（ON時のみ有効・基準位置は発動者／対象者のときのみ有効）", 2)
+	_add_bool_field(mid_grid, "中間点を使用する", p, "mid_enabled", func() -> void:
+		if not p.mid_enabled and p.end_target_type == AnimationPartData.ANIM_TARGET_SAME_AS_MID:
+			p.end_target_type = AnimationPartData.ANIM_TARGET_SAME_AS_START
+		call_deferred("_rebuild_anim_part_detail")
+	)
+	if p.mid_enabled:
+		_add_float_field(mid_grid, "中間点の再生位置 (0.01～0.99)", p, "mid_ratio", 0.01, 0.99, 0.01, on_part_guide_changed)
+		_add_enum_field(mid_grid, "中間点基準対象", p, "mid_target_type", ANIM_END_TARGET_OPTIONS, func() -> void: call_deferred("_rebuild_anim_part_detail"))
+		if p.mid_target_type == AnimationPartData.ANIM_TARGET_ACTOR or p.mid_target_type == AnimationPartData.ANIM_TARGET_TARGET:
+			_add_enum_field(mid_grid, "中間点基準位置", p, "mid_anchor_pos", ANIM_ANCHOR_POS_OPTIONS, on_part_guide_changed)
+		else:
+			var na_m := Label.new()
+			na_m.text = "中間点基準位置: （発動者／対象者以外のため無効）"
+			na_m.modulate = Color(0.65, 0.70, 0.78)
+			mid_grid.add_child(na_m)
+		_add_anim_range_field(mid_grid, "中間点X座標ズレ", p, "mid_offset_x_min", "mid_offset_x_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+		_add_anim_range_field(mid_grid, "中間点Y座標ズレ", p, "mid_offset_y_min", "mid_offset_y_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+		_add_anim_range_field(mid_grid, "横中間点拡大率", p, "mid_scale_x_min", "mid_scale_x_max", 0.0, 2000.0, 0.05)
+		_add_anim_range_field(mid_grid, "縦中間点拡大率", p, "mid_scale_y_min", "mid_scale_y_max", 0.0, 2000.0, 0.05)
+		_add_float_field(mid_grid, "中間点X軸回転 (度)", p, "mid_rot_x", -360.0, 360.0, 1.0)
+		_add_float_field(mid_grid, "中間点Y軸回転 (度)", p, "mid_rot_y", -360.0, 360.0, 1.0)
+		_add_float_field(mid_grid, "中間点Z軸回転 (度)", p, "mid_rot_z", -360.0, 360.0, 1.0)
+		_add_bool_field(mid_grid, "移動方向を向く（Z軸自動補正）", p, "mid_orient_to_move")
+	else:
+		var mid_hint := Label.new()
+		mid_hint.text = "※ OFF のため、従来どおり「始点 → 終点」で補間されます。"
+		mid_hint.modulate = Color(0.68, 0.76, 0.86)
+		_configure_wrapping_label(mid_hint)
+		mid_grid.add_child(mid_hint)
+
+	# 終点設定
+	var end_target_opts: Array = ANIM_END_TARGET_OPTIONS.duplicate()
+	if p.mid_enabled:
+		end_target_opts.append({ "label": "中間点と同じ", "id": AnimationPartData.ANIM_TARGET_SAME_AS_MID })
+	elif p.end_target_type == AnimationPartData.ANIM_TARGET_SAME_AS_MID:
+		p.end_target_type = AnimationPartData.ANIM_TARGET_SAME_AS_START
+	var end_grid := _create_section_grid(_anim_part_detail_box, "終点設定（基準位置は発動者／対象者のときのみ有効）", 2)
+	_add_enum_field(end_grid, "終点基準対象", p, "end_target_type", end_target_opts, func() -> void: call_deferred("_rebuild_anim_part_detail"))
+	if p.end_target_type == AnimationPartData.ANIM_TARGET_ACTOR or p.end_target_type == AnimationPartData.ANIM_TARGET_TARGET:
+		_add_enum_field(end_grid, "終点基準位置", p, "end_anchor_pos", ANIM_ANCHOR_POS_OPTIONS, on_part_guide_changed)
+	else:
+		var na_e := Label.new()
+		na_e.text = "終点基準位置: （発動者／対象者以外のため無効）"
+		na_e.modulate = Color(0.65, 0.70, 0.78)
+		end_grid.add_child(na_e)
+	_add_anim_range_field(end_grid, "終点X座標ズレ", p, "end_offset_x_min", "end_offset_x_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+	_add_anim_range_field(end_grid, "終点Y座標ズレ", p, "end_offset_y_min", "end_offset_y_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+	_add_anim_range_field(end_grid, "横終点拡大率", p, "end_scale_x_min", "end_scale_x_max", 0.0, 2000.0, 0.05)
+	_add_anim_range_field(end_grid, "縦終点拡大率", p, "end_scale_y_min", "end_scale_y_max", 0.0, 2000.0, 0.05)
+	_add_float_field(end_grid, "終点X軸回転 (度)", p, "end_rot_x", -360.0, 360.0, 1.0)
+	_add_float_field(end_grid, "終点Y軸回転 (度)", p, "end_rot_y", -360.0, 360.0, 1.0)
+	_add_float_field(end_grid, "終点Z軸回転 (度)", p, "end_rot_z", -360.0, 360.0, 1.0)
+	_add_bool_field(end_grid, "移動方向を向く（Z軸自動補正）", p, "end_orient_to_move")
+
+	# 曲線移動誤差（中間点ON時は前半/後半の2区間対応）
+	if p.mid_enabled:
+		var curve_grid := _create_section_grid(_anim_part_detail_box, "曲線移動誤差（前半: 始点→中間点 / 後半: 中間点→終点）", 2)
+		_add_anim_range_field(curve_grid, "曲線移動X誤差（前半）", p, "curve_offset_x_min", "curve_offset_x_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+		_add_anim_range_field(curve_grid, "曲線移動Y誤差（前半）", p, "curve_offset_y_min", "curve_offset_y_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+		_add_anim_range_field(curve_grid, "曲線移動X誤差（後半）", p, "curve_offset_2_x_min", "curve_offset_2_x_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+		_add_anim_range_field(curve_grid, "曲線移動Y誤差（後半）", p, "curve_offset_2_y_min", "curve_offset_2_y_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+	else:
+		var curve_grid := _create_section_grid(_anim_part_detail_box, "曲線移動誤差（始点→終点の制御点ランダムズレ）", 2)
+		_add_anim_range_field(curve_grid, "曲線移動X誤差", p, "curve_offset_x_min", "curve_offset_x_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+		_add_anim_range_field(curve_grid, "曲線移動Y誤差", p, "curve_offset_y_min", "curve_offset_y_max", -9999.0, 9999.0, 1.0, on_part_guide_changed)
+
+	# 再生終了後連鎖設定
+	var chain_grid := _create_section_grid(_anim_part_detail_box, "再生終了後連鎖設定（始点は直前パーツの終了座標を使用・上限10回）", 2)
+	var chain_row := HBoxContainer.new()
+	chain_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chain_row.add_theme_constant_override("separation", 6)
+	chain_grid.add_child(chain_row)
+	var c_lbl := Label.new()
+	c_lbl.text = "再生終了後再生アニメ"
+	c_lbl.custom_minimum_size = Vector2(150, 0)
+	c_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chain_row.add_child(c_lbl)
+	var c_opt := OptionButton.new()
+	c_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c_opt.fit_to_longest_item = false
+	c_opt.clip_text = true
+	c_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	c_opt.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var part_entries := _get_anim_part_entries()
+	var c_ids := PackedStringArray([""])
+	c_opt.add_item("（なし）", 0)
+	var sel_c := 0
+	for pi in range(part_entries.size()):
+		var pid := str(part_entries[pi]["id"])
+		var idx := c_ids.size()
+		c_ids.push_back(pid)
+		c_opt.add_item(str(part_entries[pi]["label"]), idx)
+		if pid == p.on_end_part_id:
+			sel_c = idx
+	if not p.on_end_part_id.is_empty() and sel_c == 0:
+		var custom_c_idx := c_ids.size()
+		c_ids.push_back(p.on_end_part_id)
+		c_opt.add_item("(未登録) %s" % p.on_end_part_id, custom_c_idx)
+		sel_c = custom_c_idx
+	c_opt.select(sel_c)
+	c_opt.item_selected.connect(func(si: int) -> void:
+		if _is_rebuilding or si < 0 or si >= c_ids.size():
+			return
+		p.on_end_part_id = c_ids[si]
+		_mark_dirty()
+	)
+	chain_row.add_child(c_opt)
+	_add_int_field(chain_grid, "再生終了前倒しフレーム (60fps)", p, "end_lead_frames", 0, 99999)
+
+	# 再生効果音リスト
+	var se_grid := _create_section_grid(_anim_part_detail_box, "再生効果音（SEデータベース参照・再生フレーム数は60fps基準）", 1)
+	var se_box := VBoxContainer.new()
+	se_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	se_box.add_theme_constant_override("separation", 6)
+	se_grid.add_child(se_box)
+	var se_entries := _get_se_entries()
+	var se_arr: Array = p.se_entries.duplicate()
+	for i in range(se_arr.size()):
+		var entry: AnimationSeEntry = se_arr[i] as AnimationSeEntry
+		if entry == null:
+			continue
+		var srow := HBoxContainer.new()
+		srow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		srow.add_theme_constant_override("separation", 8)
+		se_box.add_child(srow)
+
+		var se_lbl := Label.new()
+		se_lbl.text = "効果音:"
+		se_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		srow.add_child(se_lbl)
+
+		var se_opt := OptionButton.new()
+		se_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		se_opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		se_opt.custom_minimum_size = Vector2(220, 0)
+		se_opt.fit_to_longest_item = false
+		se_opt.clip_text = true
+		se_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		se_opt.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var se_ids := PackedStringArray([""])
+		se_opt.add_item("（未選択）", 0)
+		var sel_se := 0
+		for si in range(se_entries.size()):
+			var sid := str(se_entries[si]["id"])
+			var idx := se_ids.size()
+			se_ids.push_back(sid)
+			se_opt.add_item(str(se_entries[si]["label"]), idx)
+			if sid == entry.se_id:
+				sel_se = idx
+		if not entry.se_id.is_empty() and sel_se == 0:
+			var custom_idx := se_ids.size()
+			se_ids.push_back(entry.se_id)
+			se_opt.add_item("(未登録) %s" % entry.se_id, custom_idx)
+			sel_se = custom_idx
+		se_opt.select(sel_se)
+		var se_ref := entry
+		se_opt.item_selected.connect(func(sel_i: int) -> void:
+			if _is_rebuilding or sel_i < 0 or sel_i >= se_ids.size():
+				return
+			se_ref.se_id = se_ids[sel_i]
+			_mark_dirty()
+		)
+		srow.add_child(se_opt)
+
+		var flbl := Label.new()
+		flbl.text = "フレーム:"
+		flbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		srow.add_child(flbl)
+		var fspin := SpinBox.new()
+		fspin.min_value = 0
+		fspin.max_value = 9999
+		fspin.step = 1
+		fspin.custom_minimum_size = Vector2(92, 0)
+		fspin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fspin.value = entry.frame
+		fspin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			se_ref.frame = maxi(0, int(v))
+			_mark_dirty()
+		)
+		srow.add_child(fspin)
+
+		var row_idx := i
+		var del_se := Button.new()
+		del_se.text = "削除"
+		del_se.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		del_se.pressed.connect(func() -> void:
+			var upd := p.se_entries.duplicate()
+			if row_idx >= 0 and row_idx < upd.size():
+				upd.remove_at(row_idx)
+				p.se_entries = upd
+				_mark_dirty()
+				_rebuild_anim_part_detail()
+		)
+		srow.add_child(del_se)
+
+	var add_se_btn := Button.new()
+	add_se_btn.text = "+ 効果音を追加"
+	add_se_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	add_se_btn.pressed.connect(func() -> void:
+		var upd := p.se_entries.duplicate()
+		var ne := AnimationSeEntry.new()
+		ne.frame = 0
+		upd.append(ne)
+		p.se_entries = upd
+		_mark_dirty()
+		_rebuild_anim_part_detail()
+	)
+	se_box.add_child(add_se_btn)
+
 	_is_rebuilding = false

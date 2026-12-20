@@ -6,10 +6,12 @@
 #include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
+#include <godot_cpp/variant/vector2.hpp>
 
 namespace hrpg {
 
@@ -52,6 +54,8 @@ private:
 	godot::String display_name = godot::String::utf8("新規敵グループ");
 	godot::PackedStringArray enemy_ids;
 	godot::PackedFloat64Array enemy_spawn_rates;
+	godot::PackedFloat64Array enemy_x_positions;
+	godot::PackedFloat64Array enemy_y_positions;
 	int32_t max_enemy_count = 10;
 	double escape_success_rate = 1.0;
 	bool escape_affected_by_enemy_level = false;
@@ -85,6 +89,20 @@ public:
 	void set_enemy_spawn_rate(int32_t p_index, double p_rate);
 	double get_enemy_spawn_rate(int32_t p_index) const;
 
+	void set_enemy_x_positions(const godot::PackedFloat64Array &p_xs);
+	godot::PackedFloat64Array get_enemy_x_positions() const;
+
+	void set_enemy_y_positions(const godot::PackedFloat64Array &p_ys);
+	godot::PackedFloat64Array get_enemy_y_positions() const;
+
+	void set_enemy_position(int32_t p_index, double p_x, double p_y);
+	void set_enemy_x(int32_t p_index, double p_x);
+	void set_enemy_y(int32_t p_index, double p_y);
+	double get_enemy_x(int32_t p_index) const;
+	double get_enemy_y(int32_t p_index) const;
+	godot::Vector2 get_enemy_position(int32_t p_index) const;
+	bool has_custom_enemy_position(int32_t p_index) const;
+
 	void set_max_enemy_count(int32_t p_count);
 	int32_t get_max_enemy_count() const;
 
@@ -112,6 +130,8 @@ public:
 	godot::PackedStringArray get_initial_spawn_enemy_ids() const;
 	// 出現率およびランダムグループを加味して戦闘開始時の出現敵ID一覧を抽選
 	godot::PackedStringArray roll_initial_spawn_enemy_ids() const;
+	// スロット番号 (0〜9) 付きで出現敵を抽選（座標対応付け用）
+	godot::TypedArray<godot::Dictionary> roll_initial_spawn_slots() const;
 };
 
 // 全敵グループを管理するデータベース Resource (enemy_troop_database.tres)

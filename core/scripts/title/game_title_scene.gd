@@ -93,6 +93,8 @@ func _ready() -> void:
 
 	# セーブデータの有無を確認して案内を表示
 	_refresh_save_status_label()
+	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
+	preload("res://core/scripts/common/system_se_ui_helper.gd").attach_to_scene(self)
 
 	new_game_button.grab_focus()
 
@@ -129,18 +131,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not GameOptionsManager.is_cancel_pressed_event(event, false):
 		return
 	if _quit_overlay != null and _quit_overlay.visible:
+		AudioManager.play_system_cancel()
 		_close_quit_overlay()
 		get_viewport().set_input_as_handled()
 		return
 	if _credits_overlay != null and _credits_overlay.visible:
+		AudioManager.play_system_cancel()
 		_close_credits_overlay()
 		get_viewport().set_input_as_handled()
 		return
 	if _load_modal_overlay != null and _load_modal_overlay.visible:
+		AudioManager.play_system_cancel()
 		_close_load_modal()
 		get_viewport().set_input_as_handled()
 		return
 	if _load_overlay != null and _load_overlay.visible:
+		AudioManager.play_system_cancel()
 		_navigate_load_back()
 		get_viewport().set_input_as_handled()
 
@@ -299,6 +305,9 @@ func _setup_credits_ui() -> void:
 	vb.add_child(jump_row)
 
 	_credits_jump_buttons.clear()
+	var on_close_credits := func() -> void:
+		AudioManager.play_system_cancel()
+		_close_credits_overlay()
 	var jump_defs := [
 		{ "name": "CreditsJumpStaffButton", "label": "スタッフロール (先頭)", "action": func() -> void: _scroll_credits_to_line(0) },
 		{ "name": "CreditsJumpMrHButton", "label": "MrHRPGSystem", "action": func() -> void: _scroll_credits_to_line(_credits_mrh_line) },
@@ -306,12 +315,14 @@ func _setup_credits_ui() -> void:
 		{ "name": "CreditsJumpMplusButton", "label": "Mplus_OFL", "action": func() -> void: _scroll_credits_to_line(_credits_mplus_line) },
 		{ "name": "CreditsJumpMitButton", "label": "MIT_License", "action": func() -> void: _scroll_credits_to_line(_credits_mit_line) },
 		{ "name": "CreditsJumpCopyButton", "label": "COPYRIGHT", "action": func() -> void: _scroll_credits_to_line(_credits_copyright_line) },
-		{ "name": "CreditsCloseButton", "label": "閉じる", "action": _close_credits_overlay },
+		{ "name": "CreditsCloseButton", "label": "閉じる", "action": on_close_credits },
 	]
 	for jdef in jump_defs:
 		var jbtn := Button.new()
 		jbtn.name = jdef["name"]
 		jbtn.text = jdef["label"]
+		if str(jdef["name"]) == "CreditsCloseButton":
+			jbtn.set_meta(&"system_se_kind", "none")
 		jbtn.custom_minimum_size = Vector2(0, 34)
 		jbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if str(jdef["name"]) != "CreditsCloseButton" else Control.SIZE_SHRINK_END
 		WindowSkinHelper.apply_runtime_button_style(jbtn, false, false, 8.0, 4.0, 8.0, 4.0)
@@ -740,7 +751,11 @@ func _setup_dialogs() -> void:
 	q_vb.add_child(app_quit_btn)
 	_quit_buttons.append(app_quit_btn)
 
-	var q_cancel_btn := _create_styled_menu_button("QuitCancelButton", "キャンセル", _close_quit_overlay, 40)
+	var q_cancel_btn := _create_styled_menu_button("QuitCancelButton", "キャンセル", func() -> void:
+		AudioManager.play_system_cancel()
+		_close_quit_overlay()
+	, 40)
+	q_cancel_btn.set_meta(&"system_se_kind", "none")
 	q_vb.add_child(q_cancel_btn)
 	_quit_buttons.append(q_cancel_btn)
 	WindowSkinHelper.bind_vertical_button_neighbors(_quit_buttons)
@@ -787,14 +802,20 @@ func _set_load_menu_mode(mode: int) -> void:
 			_load_title_label.text = "ロードゲーム"
 			_load_window_panel.custom_minimum_size = Vector2(440, 0)
 			var load_btn := _create_styled_menu_button("LoadModeButton", "ロード", func() -> void:
+				AudioManager.play_system_ok()
 				_set_load_menu_mode(LoadMenuMode.LOAD_SLOTS)
 			)
+			load_btn.set_meta(&"system_se_kind", "none")
 			var ops_btn := _create_styled_menu_button("SaveOpsModeButton", "セーブ操作", func() -> void:
+				AudioManager.play_system_ok()
 				_set_load_menu_mode(LoadMenuMode.SAVE_OPS)
 			)
+			ops_btn.set_meta(&"system_se_kind", "none")
 			var close_btn := _create_styled_menu_button("LoadCloseButton", "閉じる", func() -> void:
+				AudioManager.play_system_cancel()
 				_close_load_overlay()
 			, 40)
+			close_btn.set_meta(&"system_se_kind", "none")
 			_load_body_box.add_child(load_btn)
 			_load_body_box.add_child(ops_btn)
 			_load_body_box.add_child(close_btn)
@@ -813,8 +834,10 @@ func _set_load_menu_mode(mode: int) -> void:
 				_set_load_menu_mode(LoadMenuMode.DELETE_SLOTS)
 			)
 			var back_btn := _create_styled_menu_button("SaveOpsBackButton", "戻る", func() -> void:
+				AudioManager.play_system_cancel()
 				_set_load_menu_mode(LoadMenuMode.ROOT)
 			, 40)
+			back_btn.set_meta(&"system_se_kind", "none")
 			_load_body_box.add_child(backup_btn)
 			_load_body_box.add_child(import_btn)
 			_load_body_box.add_child(delete_btn)
@@ -941,8 +964,13 @@ func _rebuild_load_slot_list(mode: int = _load_menu_mode, fallback_focus: Button
 		match mode:
 			LoadMenuMode.LOAD_SLOTS:
 				action_btn.text = "ロード"
+				action_btn.set_meta(&"system_se_kind", "none")
 				action_btn.disabled = not exists
 				action_btn.pressed.connect(func() -> void:
+					if not exists:
+						AudioManager.play_system_buzzer()
+						return
+					AudioManager.play_system_load()
 					_execute_load_slot(target_slot)
 				)
 			LoadMenuMode.BACKUP_SLOTS:
@@ -1019,11 +1047,11 @@ func _show_load_notice(title_text: String, msg_text: String) -> void:
 	_show_load_modal(title_text, msg_text, "OK", Callable(), false)
 
 
-func _show_load_confirm(title_text: String, msg_text: String, ok_text: String, on_confirm: Callable) -> void:
-	_show_load_modal(title_text, msg_text, ok_text, on_confirm, true)
+func _show_load_confirm(title_text: String, msg_text: String, ok_text: String, on_confirm: Callable, ok_se_kind: String = "ok") -> void:
+	_show_load_modal(title_text, msg_text, ok_text, on_confirm, true, ok_se_kind)
 
 
-func _show_load_modal(title_text: String, msg_text: String, ok_text: String, on_confirm: Callable, show_cancel: bool) -> void:
+func _show_load_modal(title_text: String, msg_text: String, ok_text: String, on_confirm: Callable, show_cancel: bool, ok_se_kind: String = "ok") -> void:
 	if _load_modal_overlay == null:
 		return
 	_load_modal_title_label.text = title_text
@@ -1036,9 +1064,21 @@ func _show_load_modal(title_text: String, msg_text: String, ok_text: String, on_
 	var ok_btn := Button.new()
 	ok_btn.name = "ModalOkButton"
 	ok_btn.text = ok_text
+	ok_btn.set_meta(&"system_se_kind", "none")
 	ok_btn.custom_minimum_size = Vector2(120, 38)
 	WindowSkinHelper.apply_runtime_button_style(ok_btn, false, false, 10.0, 6.0, 10.0, 6.0)
 	ok_btn.pressed.connect(func() -> void:
+		match ok_se_kind:
+			"save_delete":
+				AudioManager.play_system_save_delete()
+			"save":
+				AudioManager.play_system_save()
+			"load":
+				AudioManager.play_system_load()
+			"none":
+				pass
+			_:
+				AudioManager.play_system_ok()
 		var cb := _load_modal_confirm_callback
 		_close_load_modal()
 		if cb.is_valid():
@@ -1050,9 +1090,13 @@ func _show_load_modal(title_text: String, msg_text: String, ok_text: String, on_
 		var cancel_btn := Button.new()
 		cancel_btn.name = "ModalCancelButton"
 		cancel_btn.text = "キャンセル"
+		cancel_btn.set_meta(&"system_se_kind", "none")
 		cancel_btn.custom_minimum_size = Vector2(120, 38)
 		WindowSkinHelper.apply_runtime_button_style(cancel_btn, false, false, 10.0, 6.0, 10.0, 6.0)
-		cancel_btn.pressed.connect(_close_load_modal)
+		cancel_btn.pressed.connect(func() -> void:
+			AudioManager.play_system_cancel()
+			_close_load_modal()
+		)
 		_load_modal_buttons_row.add_child(cancel_btn)
 
 		ok_btn.focus_neighbor_left = ok_btn.get_path_to(ok_btn)
@@ -1149,7 +1193,8 @@ func _confirm_delete_slot(slot_idx: int) -> void:
 		"スロット %d のセーブデータを削除しますか？\nこの操作は取り消せません。" % slot_idx,
 		"削除する",
 		func() -> void:
-			_execute_delete_slot(slot_idx)
+			_execute_delete_slot(slot_idx),
+		"save_delete"
 	)
 
 
@@ -1171,7 +1216,10 @@ func _execute_load_slot(slot_idx: int) -> void:
 		return
 	if _load_overlay != null:
 		_load_overlay.visible = false
-	AudioManager.stop_all_audio()
+	# ロード音 (SE) を切断せず鳴り切らせるため、BGM / BGS / ME のみ停止する
+	AudioManager.stop_bgm()
+	AudioManager.stop_bgs()
+	AudioManager.stop_me(false)
 	get_tree().change_scene_to_file(MAP_SCENE_PATH)
 
 

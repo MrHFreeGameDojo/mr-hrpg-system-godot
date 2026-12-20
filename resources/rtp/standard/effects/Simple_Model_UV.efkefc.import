@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://b3smbceouq62c"
+path="res://.godot/imported/Simple_Model_UV.efkefc-e37782f539e65620a8df88d7c397f8b5.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Simple_Model_UV.efkefc"
+dest_files=["res://.godot/imported/Simple_Model_UV.efkefc-e37782f539e65620a8df88d7c397f8b5.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

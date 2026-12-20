@@ -143,6 +143,17 @@ private:
 	bool affected_by_weapon = false;
 	bool repeat_by_weapon_count = false;
 	int32_t action_priority = 0;
+	// 優先項目: 発動予約 / 報酬率操作 / 逃走 / エンカウント率操作 / 行動消去 / 追撃
+	godot::String reserved_skill_id;
+	int32_t reserved_skill_turns = 0;
+	double exp_gain_rate_modifier = 0.0;
+	double gold_gain_rate_modifier = 0.0;
+	bool is_escape_skill = false;
+	double encounter_rate_modifier = 0.0;
+	int32_t encounter_rate_modifier_steps = 0;
+	bool clear_actor_remaining_actions = false;
+	godot::String followup_skill_id;
+	double followup_skill_chance = 0.0;
 	int32_t cover_type = COVER_TYPE_NONE;
 	int32_t cover_turns = 1;
 	godot::String cover_hp_condition_id;
@@ -484,6 +495,26 @@ public:
 
 	void set_action_priority(int32_t p_priority);
 	int32_t get_action_priority() const;
+	void set_reserved_skill_id(const godot::String &p_id);
+	godot::String get_reserved_skill_id() const;
+	void set_reserved_skill_turns(int32_t p_turns);
+	int32_t get_reserved_skill_turns() const;
+	void set_exp_gain_rate_modifier(double p_v);
+	double get_exp_gain_rate_modifier() const;
+	void set_gold_gain_rate_modifier(double p_v);
+	double get_gold_gain_rate_modifier() const;
+	void set_is_escape_skill(bool p_v);
+	bool get_is_escape_skill() const;
+	void set_encounter_rate_modifier(double p_v);
+	double get_encounter_rate_modifier() const;
+	void set_encounter_rate_modifier_steps(int32_t p_steps);
+	int32_t get_encounter_rate_modifier_steps() const;
+	void set_clear_actor_remaining_actions(bool p_v);
+	bool get_clear_actor_remaining_actions() const;
+	void set_followup_skill_id(const godot::String &p_id);
+	godot::String get_followup_skill_id() const;
+	void set_followup_skill_chance(double p_v);
+	double get_followup_skill_chance() const;
 
 	void set_element_ids(const godot::PackedStringArray &p_elements);
 	godot::PackedStringArray get_element_ids() const;

@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <functional>
 #include <random>
+#include <string>
+#include <unordered_set>
 #include <vector>
 
 #include <godot_cpp/classes/ref.hpp>
@@ -91,7 +93,8 @@ public:
 			bool p_ignore_element_weakness = false,
 			int32_t p_chain_depth = 0,
 			std::vector<godot::String> *p_removed_names = nullptr,
-			bool p_ignore_self_status_resist = false);
+			bool p_ignore_self_status_resist = false,
+			std::unordered_set<std::string> *p_visited_status_ids = nullptr);
 
 	void apply_status_remove_list(
 			const godot::Ref<BattlerState> &p_actor,

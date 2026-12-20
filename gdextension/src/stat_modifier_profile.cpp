@@ -216,6 +216,10 @@ void StatModifierProfile::_bind_methods() {
 	BIND_FLOAT_PROP(auto_action_cancel_rate, "0.0,1.0,0.01");
 	BIND_INT_PROP(metal_bonus_damage, "-9999,9999,1");
 	BIND_FLOAT_PROP(encounter_reduction_rate, "-5.0,5.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_weapon_followup_skill_id", "skill_id"), &StatModifierProfile::set_weapon_followup_skill_id);
+	ClassDB::bind_method(D_METHOD("get_weapon_followup_skill_id"), &StatModifierProfile::get_weapon_followup_skill_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "weapon_followup_skill_id"), "set_weapon_followup_skill_id", "get_weapon_followup_skill_id");
+	BIND_FLOAT_PROP(weapon_followup_skill_chance, "0.0,1.0,0.01");
 	ClassDB::bind_method(D_METHOD("set_auto_status_ids", "ids"), &StatModifierProfile::set_auto_status_ids);
 	ClassDB::bind_method(D_METHOD("get_auto_status_ids"), &StatModifierProfile::get_auto_status_ids);
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "auto_status_ids"), "set_auto_status_ids", "get_auto_status_ids");
@@ -477,6 +481,10 @@ void StatModifierProfile::set_metal_bonus_damage(int32_t p_v) { metal_bonus_dama
 int32_t StatModifierProfile::get_metal_bonus_damage() const { return metal_bonus_damage; }
 void StatModifierProfile::set_encounter_reduction_rate(double p_v) { encounter_reduction_rate = std::clamp(p_v, -5.0, 5.0); }
 double StatModifierProfile::get_encounter_reduction_rate() const { return encounter_reduction_rate; }
+void StatModifierProfile::set_weapon_followup_skill_id(const godot::String &p_id) { weapon_followup_skill_id = p_id.strip_edges(); }
+godot::String StatModifierProfile::get_weapon_followup_skill_id() const { return weapon_followup_skill_id; }
+void StatModifierProfile::set_weapon_followup_skill_chance(double p_v) { weapon_followup_skill_chance = std::clamp(p_v, 0.0, 1.0); }
+double StatModifierProfile::get_weapon_followup_skill_chance() const { return weapon_followup_skill_chance; }
 void StatModifierProfile::set_auto_status_ids(const godot::PackedStringArray &p_ids) { auto_status_ids = p_ids; }
 godot::PackedStringArray StatModifierProfile::get_auto_status_ids() const { return auto_status_ids; }
 void StatModifierProfile::set_weapon_equipable_slot_ids(const godot::PackedStringArray &p_slot_ids) { weapon_equipable_slot_ids = p_slot_ids; }

@@ -161,6 +161,8 @@ private:
 	double auto_action_cancel_rate = 0.0;
 	int32_t metal_bonus_damage = 0;
 	double encounter_reduction_rate = 0.0; // エンカウント減少率 (0.5=50%減, 1.0以上=エンカウントなし, 負で増加)
+	godot::String weapon_followup_skill_id; // 武器依存追撃スキル（1装備につき1回のみ適用）
+	double weapon_followup_skill_chance = 0.0; // 武器依存追撃率 (0.0～1.0)
 	godot::PackedStringArray auto_status_ids;
 	godot::PackedStringArray weapon_equipable_slot_ids;
 
@@ -422,6 +424,10 @@ public:
 	int32_t get_metal_bonus_damage() const;
 	void set_encounter_reduction_rate(double p_v);
 	double get_encounter_reduction_rate() const;
+	void set_weapon_followup_skill_id(const godot::String &p_id);
+	godot::String get_weapon_followup_skill_id() const;
+	void set_weapon_followup_skill_chance(double p_v);
+	double get_weapon_followup_skill_chance() const;
 	void set_auto_status_ids(const godot::PackedStringArray &p_ids);
 	godot::PackedStringArray get_auto_status_ids() const;
 	void set_weapon_equipable_slot_ids(const godot::PackedStringArray &p_slot_ids);

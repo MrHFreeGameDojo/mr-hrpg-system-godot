@@ -85,6 +85,8 @@ private:
 
 	// 装備条件（汎用条件DBの condition_id を参照・空欄=条件なし）
 	godot::String equip_condition_id;
+	// 攻撃アニメーション（味方の通常攻撃用・アニメーションセットDB参照）
+	godot::String attack_animation_set_id;
 
 	// 装備可能箇所（複数設定可）＆ 同時装備禁止箇所（複数設定可：両手剣・両手杖等）
 	godot::PackedStringArray equipable_slot_ids;
@@ -132,6 +134,8 @@ public:
 
 	void set_equip_condition_id(const godot::String &p_id);
 	godot::String get_equip_condition_id() const;
+	void set_attack_animation_set_id(const godot::String &p_id);
+	godot::String get_attack_animation_set_id() const;
 
 	void set_equipable_slot_ids(const godot::PackedStringArray &p_ids);
 	godot::PackedStringArray get_equipable_slot_ids() const;

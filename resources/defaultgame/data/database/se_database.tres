@@ -11,7 +11,7 @@ display_name = "決定"
 file_path = "res://resources/rtp/maoudamasii/audios/se/System24.ogg"
 
 [sub_resource type="AudioEntryData" id="AudioEntryData_xt6xv"]
-audio_id = "se_cancel03"
+audio_id = "se_cancel001"
 display_name = "キャンセル"
 file_path = "res://resources/rtp/maoudamasii/audios/se/System10.ogg"
 
@@ -20,5 +20,37 @@ audio_id = "se_buzzer001"
 display_name = "ブザー"
 file_path = "res://resources/rtp/maoudamasii/audios/se/System36.ogg"
 
+[sub_resource type="AudioEntryData" id="AudioEntryData_yy0b6"]
+audio_id = "se_save001"
+display_name = "セーブ"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Onepoint23.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_gnnbu"]
+audio_id = "se_load001"
+display_name = "ロード"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Onepoint10.ogg"
+frequency = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_8av80"]
+audio_id = "se_savedelete001"
+display_name = "セーブ削除"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion06.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_a2u7e"]
+audio_id = "se_equip001"
+display_name = "装備"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System16.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_fgkpi"]
+audio_id = "se_shop001"
+display_name = "ショップ"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System23.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_hp21u"]
+audio_id = "se_fire001"
+display_name = "炎1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion06.ogg"
+frequency = 150
+
 [resource]
-entries = Array[AudioEntryData]([SubResource("AudioEntryData_0reif"), SubResource("AudioEntryData_wbhwc"), SubResource("AudioEntryData_xt6xv"), SubResource("AudioEntryData_r6a2s")])
+entries = Array[AudioEntryData]([SubResource("AudioEntryData_0reif"), SubResource("AudioEntryData_wbhwc"), SubResource("AudioEntryData_xt6xv"), SubResource("AudioEntryData_r6a2s"), SubResource("AudioEntryData_yy0b6"), SubResource("AudioEntryData_gnnbu"), SubResource("AudioEntryData_8av80"), SubResource("AudioEntryData_a2u7e"), SubResource("AudioEntryData_fgkpi"), SubResource("AudioEntryData_hp21u")])

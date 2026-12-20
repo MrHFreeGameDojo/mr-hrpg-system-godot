@@ -226,6 +226,34 @@ void SkillData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_display_condition_id"), &SkillData::get_display_condition_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "display_condition_id"), "set_display_condition_id", "get_display_condition_id");
 
+	ADD_GROUP("Animations", "");
+	const String anim_entry_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":SkillAnimationEntry";
+	ClassDB::bind_method(D_METHOD("set_animations", "entries"), &SkillData::set_animations);
+	ClassDB::bind_method(D_METHOD("get_animations"), &SkillData::get_animations);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "animations", PROPERTY_HINT_ARRAY_TYPE, anim_entry_hint), "set_animations", "get_animations");
+	ClassDB::bind_method(D_METHOD("set_cast_actor_animations", "entries"), &SkillData::set_cast_actor_animations);
+	ClassDB::bind_method(D_METHOD("get_cast_actor_animations"), &SkillData::get_cast_actor_animations);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "cast_actor_animations", PROPERTY_HINT_ARRAY_TYPE, anim_entry_hint), "set_cast_actor_animations", "get_cast_actor_animations");
+	ClassDB::bind_method(D_METHOD("set_cast_target_animations", "entries"), &SkillData::set_cast_target_animations);
+	ClassDB::bind_method(D_METHOD("get_cast_target_animations"), &SkillData::get_cast_target_animations);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "cast_target_animations", PROPERTY_HINT_ARRAY_TYPE, anim_entry_hint), "set_cast_target_animations", "get_cast_target_animations");
+
+	ADD_GROUP("Reserved, Rewards, Escape & Followup", "");
+	ClassDB::bind_method(D_METHOD("set_reserved_skill_id", "id"), &SkillData::set_reserved_skill_id);
+	ClassDB::bind_method(D_METHOD("get_reserved_skill_id"), &SkillData::get_reserved_skill_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "reserved_skill_id"), "set_reserved_skill_id", "get_reserved_skill_id");
+	BIND_INT_RANGE(reserved_skill_turns, "0,99,1");
+	BIND_FLOAT_RANGE(exp_gain_rate_modifier, "-1.0,100.0,0.01");
+	BIND_FLOAT_RANGE(gold_gain_rate_modifier, "-1.0,100.0,0.01");
+	BIND_BOOL(is_escape_skill);
+	BIND_FLOAT_RANGE(encounter_rate_modifier, "-10.0,1.0,0.01");
+	BIND_INT_RANGE(encounter_rate_modifier_steps, "0,9999,1");
+	BIND_BOOL(clear_actor_remaining_actions);
+	ClassDB::bind_method(D_METHOD("set_followup_skill_id", "id"), &SkillData::set_followup_skill_id);
+	ClassDB::bind_method(D_METHOD("get_followup_skill_id"), &SkillData::get_followup_skill_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "followup_skill_id"), "set_followup_skill_id", "get_followup_skill_id");
+	BIND_FLOAT_RANGE(followup_skill_chance, "0.0,1.0,0.01");
+
 	ADD_GROUP("Cover", "");
 	ClassDB::bind_method(D_METHOD("set_cover_type", "type"), &SkillData::set_cover_type);
 	ClassDB::bind_method(D_METHOD("get_cover_type"), &SkillData::get_cover_type);
@@ -707,6 +735,32 @@ void SkillData::set_usable_in_test_only(bool p_v) { usable_in_test_only = p_v; }
 bool SkillData::get_usable_in_test_only() const { return usable_in_test_only; }
 void SkillData::set_display_condition_id(const godot::String &p_id) { display_condition_id = p_id; }
 godot::String SkillData::get_display_condition_id() const { return display_condition_id; }
+void SkillData::set_animations(const godot::TypedArray<SkillAnimationEntry> &p_entries) { animations = p_entries; }
+godot::TypedArray<SkillAnimationEntry> SkillData::get_animations() const { return animations; }
+void SkillData::set_cast_actor_animations(const godot::TypedArray<SkillAnimationEntry> &p_entries) { cast_actor_animations = p_entries; }
+godot::TypedArray<SkillAnimationEntry> SkillData::get_cast_actor_animations() const { return cast_actor_animations; }
+void SkillData::set_cast_target_animations(const godot::TypedArray<SkillAnimationEntry> &p_entries) { cast_target_animations = p_entries; }
+godot::TypedArray<SkillAnimationEntry> SkillData::get_cast_target_animations() const { return cast_target_animations; }
+void SkillData::set_reserved_skill_id(const godot::String &p_id) { reserved_skill_id = p_id.strip_edges(); }
+godot::String SkillData::get_reserved_skill_id() const { return reserved_skill_id; }
+void SkillData::set_reserved_skill_turns(int32_t p_turns) { reserved_skill_turns = std::max(0, p_turns); }
+int32_t SkillData::get_reserved_skill_turns() const { return reserved_skill_turns; }
+void SkillData::set_exp_gain_rate_modifier(double p_v) { exp_gain_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double SkillData::get_exp_gain_rate_modifier() const { return exp_gain_rate_modifier; }
+void SkillData::set_gold_gain_rate_modifier(double p_v) { gold_gain_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double SkillData::get_gold_gain_rate_modifier() const { return gold_gain_rate_modifier; }
+void SkillData::set_is_escape_skill(bool p_v) { is_escape_skill = p_v; }
+bool SkillData::get_is_escape_skill() const { return is_escape_skill; }
+void SkillData::set_encounter_rate_modifier(double p_v) { encounter_rate_modifier = std::clamp(p_v, -10.0, 1.0); }
+double SkillData::get_encounter_rate_modifier() const { return encounter_rate_modifier; }
+void SkillData::set_encounter_rate_modifier_steps(int32_t p_steps) { encounter_rate_modifier_steps = std::max(0, p_steps); }
+int32_t SkillData::get_encounter_rate_modifier_steps() const { return encounter_rate_modifier_steps; }
+void SkillData::set_clear_actor_remaining_actions(bool p_v) { clear_actor_remaining_actions = p_v; }
+bool SkillData::get_clear_actor_remaining_actions() const { return clear_actor_remaining_actions; }
+void SkillData::set_followup_skill_id(const godot::String &p_id) { followup_skill_id = p_id.strip_edges(); }
+godot::String SkillData::get_followup_skill_id() const { return followup_skill_id; }
+void SkillData::set_followup_skill_chance(double p_v) { followup_skill_chance = std::clamp(p_v, 0.0, 1.0); }
+double SkillData::get_followup_skill_chance() const { return followup_skill_chance; }
 void SkillData::set_cover_type(int32_t p_type) { cover_type = std::clamp(p_type, 0, 6); }
 int32_t SkillData::get_cover_type() const { return cover_type; }
 void SkillData::set_cover_turns(int32_t p_turns) { cover_turns = std::max(1, p_turns); }
@@ -957,6 +1011,16 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_affected_by_weapon(affected_by_weapon);
 	action->set_repeat_by_weapon_count(repeat_by_weapon_count);
 	action->set_action_priority(action_priority);
+	action->set_reserved_skill_id(reserved_skill_id);
+	action->set_reserved_skill_turns(reserved_skill_turns);
+	action->set_exp_gain_rate_modifier(exp_gain_rate_modifier);
+	action->set_gold_gain_rate_modifier(gold_gain_rate_modifier);
+	action->set_is_escape_skill(is_escape_skill);
+	action->set_encounter_rate_modifier(encounter_rate_modifier);
+	action->set_encounter_rate_modifier_steps(encounter_rate_modifier_steps);
+	action->set_clear_actor_remaining_actions(clear_actor_remaining_actions);
+	action->set_followup_skill_id(followup_skill_id);
+	action->set_followup_skill_chance(followup_skill_chance);
 
 	action->set_element_ids(element_ids);
 	action->set_invert_element_resistance(invert_element_resistance);

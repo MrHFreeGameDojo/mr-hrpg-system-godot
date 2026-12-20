@@ -2,7 +2,7 @@
 
 [resource]
 game_name = "標準データ (Default)"
-battle_mode = 1
+credits_staff_roll_id = "staff_roll_true"
 max_party_members = 6
 game_start_event_commands = [{
 "actor_id": "hero_warrior",
@@ -79,5 +79,13 @@ victory_me_id = "me_victory001"
 victory_bgm_id = "bgm_victory001"
 gameover_me_id = "me_gameover001"
 gameover_bgm_id = "bgm_gameover001"
+cursor_se_id = "se_cursor001"
+ok_se_id = "se_decision001"
+cancel_se_id = "se_cancel001"
+buzzer_se_id = "se_buzzer001"
+save_se_id = "se_save001"
+load_se_id = "se_load001"
+save_delete_se_id = "se_savedelete001"
+equip_se_id = "se_equip001"
+shop_se_id = "se_shop001"
 window_skin_path = "res://resources/rtp/standard/graphics/window/Window.png"
-credits_staff_roll_id = "staff_roll_true"

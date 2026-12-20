@@ -42,6 +42,13 @@ struct ExtraActionRollSpec {
 	int32_t roll_count = 0;
 };
 
+// 武器依存追撃の1ソース分の判定スペック（1個の装備／プロファイルにつき1回のみ適用するため source_key で識別）
+struct WeaponFollowupTrigger {
+	std::string source_key;
+	godot::String skill_id;
+	double chance = 0.0;
+};
+
 // 戦闘中のバトラー1体ごとの動的状態を保持する RefCounted クラス。
 // レベル成長・経験値・単体バフ・状態異常DB・将来の装備用 StatModifierProfile を統一管理する。
 class BattlerState : public godot::RefCounted {
@@ -70,6 +77,7 @@ private:
 	bool has_acted_this_turn = false;
 	bool escaped_from_battle = false;
 	double reward_multiplier = 1.0;
+	int32_t troop_slot_index = -1;
 
 	// 単体モディファイア（後方互換）
 	std::vector<StatusModifier> active_modifiers;
@@ -485,6 +493,7 @@ public:
 	godot::PackedStringArray get_profile_attack_element_ids_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
 	godot::TypedArray<StatusInflictEntry> get_profile_attack_status_inflicts() const;
 	godot::TypedArray<StatusInflictEntry> get_profile_attack_status_inflicts_for_weapon(bool p_filter_by_weapon, const godot::Ref<EquipmentData> &p_weapon) const;
+	std::vector<WeaponFollowupTrigger> get_weapon_followup_triggers() const;
 	int32_t get_effective_reward_exp() const;
 	int32_t get_effective_reward_gold() const;
 	double get_effective_exp_gain_bonus_rate() const;
@@ -565,6 +574,8 @@ public:
 	bool is_knocked_out() const;
 	void set_reward_multiplier(double p_mult);
 	double get_reward_multiplier() const;
+	void set_troop_slot_index(int32_t p_slot_index);
+	int32_t get_troop_slot_index() const;
 	void transform_to(
 			const godot::Ref<BattlerData> &p_new_data,
 			int32_t p_hp_mp_mode,

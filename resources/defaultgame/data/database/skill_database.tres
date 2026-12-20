@@ -60,6 +60,10 @@ revive_target = true
 revive_fail_if_alive = true
 revive_status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_revive_invincible")])
 
+[sub_resource type="SkillAnimationEntry" id="SkillAnimationEntry_wooq7"]
+mode = 2
+animation_set_id = "anim_set_1"
+
 [sub_resource type="SkillData" id="SkillData_fireball"]
 skill_id = "fireball"
 display_name = "ファイアボール"
@@ -77,6 +81,7 @@ mp_cost = 12
 tp_gain = 10.5
 affected_by_hit_rate = false
 can_critical = false
+animations = Array[SkillAnimationEntry]([SubResource("SkillAnimationEntry_wooq7")])
 extra_activation_skill_type = 2
 element_ids = PackedStringArray("fire")
 skill_tags = PackedStringArray("magic", "spell")
@@ -121,6 +126,102 @@ mp_cost_min = 20
 tp_gain = 0.0
 affected_by_hit_rate = false
 can_critical = false
+
+[sub_resource type="SkillData" id="SkillData_6p51j"]
+skill_id = "skill_firebom"
+display_name = "ファイアボム"
+description = "2ターン後に炎ダメージを与える。"
+icon_set_id = 0
+icon_pattern_index = 194
+action_type = 6
+damage_type = 2
+affected_by_hit_rate = false
+can_critical = false
+reserved_skill_id = "skill_firebom_2"
+reserved_skill_turns = 2
+
+[sub_resource type="SkillData" id="SkillData_nteje"]
+skill_id = "skill_firebom_2"
+display_name = "ファイアボム (発動)"
+use_message = "%2 の %1が発動！"
+action_type = 2
+damage_type = 2
+attack_power_multiplier = 5.0
+affected_by_hit_rate = false
+can_critical = false
+extra_activation_skill_type = 2
+
+[sub_resource type="SkillData" id="SkillData_mfdwv"]
+skill_id = "skill_escape001"
+display_name = "とんずら"
+icon_set_id = 0
+icon_pattern_index = 217
+action_type = 6
+damage_type = 0
+target_scope = 3
+affected_by_hit_rate = false
+can_critical = false
+is_escape_skill = true
+
+[sub_resource type="SkillData" id="SkillData_we1y3"]
+skill_id = "skill_encountdown001"
+display_name = "ステルス"
+icon_set_id = 0
+icon_pattern_index = 218
+action_type = 6
+damage_type = 0
+target_scope = 4
+affected_by_hit_rate = false
+can_critical = false
+usable_on_map = true
+usable_in_battle = false
+encounter_rate_modifier = 0.9000000000000004
+encounter_rate_modifier_steps = 500
+
+[sub_resource type="SkillData" id="SkillData_1w4mj"]
+skill_id = "skill_luckyexp001"
+display_name = "ラッキーオーラ"
+description = "獲得経験値を200％、獲得金額を100％増やす。"
+icon_set_id = 0
+icon_pattern_index = 217
+action_type = 6
+damage_type = 0
+target_scope = 3
+affected_by_hit_rate = false
+can_critical = false
+exp_gain_rate_modifier = 2.0
+gold_gain_rate_modifier = 1.0
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_icj40"]
+status_id = "debuff_poison"
+
+[sub_resource type="SkillData" id="SkillData_gewf7"]
+skill_id = "skill_tuigekitest001"
+display_name = "追撃テスト1"
+description = "自分を強化した後に敵単体に炎ダメージを与える。"
+icon_set_id = 0
+icon_pattern_index = 213
+action_type = 6
+damage_type = 0
+target_scope = 1
+affected_by_hit_rate = false
+can_critical = false
+followup_skill_id = "skill_firebom_2"
+followup_skill_chance = 1.0
+status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_icj40")])
+
+[sub_resource type="StatusInflictEntry" id="StatusInflictEntry_m068v"]
+status_id = "status_doubleaddstate001"
+
+[sub_resource type="SkillData" id="SkillData_4bmme"]
+skill_id = "skill_doubleaddstatetest001"
+display_name = "同時付与状態テスト1"
+icon_set_id = 0
+icon_pattern_index = 213
+action_type = 6
+damage_type = 0
+target_scope = 4
+status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_m068v")])
 
 [sub_resource type="StatusInflictEntry" id="Inflict_haste"]
 status_id = "buff_haste_combo"
@@ -573,4 +674,4 @@ element_ids = PackedStringArray("fire")
 status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_w787f")])
 
 [resource]
-skills = Array[SkillData]([SubResource("SkillData_heal"), SubResource("SkillData_revive"), SubResource("SkillData_fireball"), SubResource("SkillData_icj40"), SubResource("SkillData_wooq7"), SubResource("SkillData_haste"), SubResource("SkillData_reflect_barrier"), SubResource("SkillData_power_slash"), SubResource("SkillData_flame_slash"), SubResource("SkillData_armor_break"), SubResource("SkillData_battle_cry"), SubResource("SkillData_poison_blade"), SubResource("SkillData_passive_warrior_spirit"), SubResource("SkillData_item_potion"), SubResource("SkillData_m068v"), SubResource("SkillData_n8ckw"), SubResource("SkillData_md2hc"), SubResource("SkillData_jjl7n"), SubResource("SkillData_f56nu"), SubResource("SkillData_s7sof"), SubResource("SkillData_2s47g")])
+skills = Array[SkillData]([SubResource("SkillData_heal"), SubResource("SkillData_revive"), SubResource("SkillData_fireball"), SubResource("SkillData_icj40"), SubResource("SkillData_wooq7"), SubResource("SkillData_6p51j"), SubResource("SkillData_nteje"), SubResource("SkillData_mfdwv"), SubResource("SkillData_we1y3"), SubResource("SkillData_1w4mj"), SubResource("SkillData_gewf7"), SubResource("SkillData_4bmme"), SubResource("SkillData_haste"), SubResource("SkillData_reflect_barrier"), SubResource("SkillData_power_slash"), SubResource("SkillData_flame_slash"), SubResource("SkillData_armor_break"), SubResource("SkillData_battle_cry"), SubResource("SkillData_poison_blade"), SubResource("SkillData_passive_warrior_spirit"), SubResource("SkillData_item_potion"), SubResource("SkillData_m068v"), SubResource("SkillData_n8ckw"), SubResource("SkillData_md2hc"), SubResource("SkillData_jjl7n"), SubResource("SkillData_f56nu"), SubResource("SkillData_s7sof"), SubResource("SkillData_2s47g")])

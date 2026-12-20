@@ -204,6 +204,15 @@ skill_id = "skill_fullburst"
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_nbvmv"]
 skill_id = "skill_selfburst"
 
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_k4st4"]
+skill_id = "skill_firebom"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_g4j3y"]
+skill_id = "skill_tuigekitest001"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_l8tiu"]
+skill_id = "skill_doubleaddstatetest001"
+
 [sub_resource type="BattlerData" id="BattlerData_hero_mage"]
 battler_id = "hero_mage"
 display_name = "シロふくろう"
@@ -252,13 +261,22 @@ initial_equipment = {
 "body": "armor_mage_robe",
 "right_hand": "weapon_magic_staff"
 }
-learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h83ah"), SubResource("SkillLearnEntry_2umsx"), SubResource("SkillLearnEntry_558j1"), SubResource("SkillLearnEntry_vx0nr"), SubResource("SkillLearnEntry_nbvmv")])
+learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h83ah"), SubResource("SkillLearnEntry_2umsx"), SubResource("SkillLearnEntry_558j1"), SubResource("SkillLearnEntry_vx0nr"), SubResource("SkillLearnEntry_nbvmv"), SubResource("SkillLearnEntry_k4st4"), SubResource("SkillLearnEntry_g4j3y"), SubResource("SkillLearnEntry_l8tiu")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h5450"]
 skill_id = "heal"
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_rteud"]
 skill_id = "revive_light"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_r07yi"]
+skill_id = "skill_escape001"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_ff4pb"]
+skill_id = "skill_encountdown001"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_kqljo"]
+skill_id = "skill_luckyexp001"
 
 [sub_resource type="BattlerData" id="BattlerData_h71b3"]
 battler_id = "hero_crelic"
@@ -297,7 +315,7 @@ initial_equipment = {
 "body": "armor_mage_robe",
 "right_hand": "weapon_magic_staff"
 }
-learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h5450"), SubResource("SkillLearnEntry_rteud")])
+learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h5450"), SubResource("SkillLearnEntry_rteud"), SubResource("SkillLearnEntry_r07yi"), SubResource("SkillLearnEntry_ff4pb"), SubResource("SkillLearnEntry_kqljo")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_e4pat"]
 skill_id = "power_slash"
@@ -393,7 +411,6 @@ action_kind = 2
 battler_id = "enemy_sandbag"
 display_name = "サンドバッグ君"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_Blocka_ST.png"
-enemy_scale = 1.5
 reward_exp = 0
 reward_gold = 0
 max_hp = 999999
@@ -441,7 +458,11 @@ chance = 0.25
 battler_id = "enemy_goblin"
 display_name = "グリーンブロッカ"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_GreenBlocka_ST.png"
-enemy_scale = 1.5
+enemy_hue = -1.0
+enemy_saturation = -1.0
+enemy_brightness = 1.0
+enemy_red = -1.0
+enemy_blue = -1.0
 reward_exp = 20
 reward_exp_coeff_a = 1.25
 reward_exp_coeff_b = 7.5
@@ -497,7 +518,6 @@ battler_id = "enemy_metalslime"
 display_name = "メタルブロッカ"
 is_metal_body = true
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_MetalBlocka_ST.png"
-enemy_scale = 1.5
 reward_exp = 20
 reward_exp_coeff_a = 1.25
 reward_exp_coeff_b = 0.75
@@ -541,7 +561,6 @@ battler_id = "enemy_orc"
 display_name = "ソードブロッカ"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_SwordBlocka_ST.png"
 enemy_hue = -120.0
-enemy_scale = 1.5
 level = 3
 reward_exp = 20
 reward_exp_coeff_a = 1.25
@@ -652,15 +671,26 @@ action_kind = 1
 skill_id = "fireball"
 priority = 4
 
+[sub_resource type="EnemyActionPattern" id="EnemyActionPattern_rteud"]
+action_kind = 1
+skill_id = "power_slash"
+summon_battler_id = "enemy_metalslime"
+transform_battler_id = "enemy_metalslime"
+priority = 4
+
 [sub_resource type="BattlerData" id="BattlerData_vx0nr"]
 battler_id = "enemy_darkdevil"
 display_name = "ダークデビル総統"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_DarkDevil_ST.png"
 enemy_hue = 180.0
+enemy_brightness = -1.0
+enemy_green = -2.0
 enemy_scale = 0.4
 level = 50
 reward_exp = 0
+reward_exp_coeff_a = 1.25
 reward_gold = 0
+reward_gold_coeff_a = 3.0
 max_hp = 500
 max_mp = 100
 attack = 20
@@ -686,7 +716,7 @@ element_resistances = {
 "ice": 0.10000000000000007,
 "thunder": 0.10000000000000007
 }
-action_patterns = Array[EnemyActionPattern]([SubResource("Pat_darkdevil_atk"), SubResource("Pat_darkdevil_fb")])
+action_patterns = Array[EnemyActionPattern]([SubResource("Pat_darkdevil_atk"), SubResource("Pat_darkdevil_fb"), SubResource("EnemyActionPattern_rteud")])
 
 [resource]
 battlers = Array[BattlerData]([SubResource("BattlerData_hero_warrior"), SubResource("BattlerData_e4pat"), SubResource("BattlerData_53xg5"), SubResource("BattlerData_hero_mage"), SubResource("BattlerData_h71b3"), SubResource("BattlerData_2u0mn"), SubResource("BattlerData_nbvmv"), SubResource("BattlerData_enemy_goblin"), SubResource("BattlerData_h5450"), SubResource("BattlerData_enemy_orc"), SubResource("BattlerData_rteud"), SubResource("BattlerData_vx0nr")])

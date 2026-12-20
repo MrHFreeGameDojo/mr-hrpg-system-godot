@@ -41,6 +41,15 @@ private:
 	godot::String victory_bgm_id;             // 勝利BGM デフォルト（BGM DBの audio_id）
 	godot::String gameover_me_id;             // ゲームオーバーME（ME DBの audio_id）
 	godot::String gameover_bgm_id;            // ゲームオーバーBGM（BGM DBの audio_id）
+	godot::String cursor_se_id;               // カーソル移動SE（SE DBの audio_id）
+	godot::String ok_se_id;                   // 決定SE（SE DBの audio_id）
+	godot::String cancel_se_id;               // キャンセルSE（SE DBの audio_id）
+	godot::String buzzer_se_id;               // ブザーSE（SE DBの audio_id）
+	godot::String save_se_id;                 // セーブSE（SE DBの audio_id）
+	godot::String load_se_id;                 // ロードSE（SE DBの audio_id）
+	godot::String save_delete_se_id;          // セーブ削除SE（SE DBの audio_id）
+	godot::String equip_se_id;                // 装備SE（SE DBの audio_id）
+	godot::String shop_se_id;                 // ショップSE（SE DBの audio_id）
 	godot::String window_skin_path;           // ゲーム本編で使用するウィンドウスキン画像パス（128x128）
 	godot::String credits_staff_roll_id;      // タイトル画面「クレジット」で表示するスタッフロールID（空欄=表示なし）
 
@@ -101,6 +110,33 @@ public:
 
 	void set_gameover_bgm_id(const godot::String &p_id);
 	godot::String get_gameover_bgm_id() const;
+
+	void set_cursor_se_id(const godot::String &p_id);
+	godot::String get_cursor_se_id() const;
+
+	void set_ok_se_id(const godot::String &p_id);
+	godot::String get_ok_se_id() const;
+
+	void set_cancel_se_id(const godot::String &p_id);
+	godot::String get_cancel_se_id() const;
+
+	void set_buzzer_se_id(const godot::String &p_id);
+	godot::String get_buzzer_se_id() const;
+
+	void set_save_se_id(const godot::String &p_id);
+	godot::String get_save_se_id() const;
+
+	void set_load_se_id(const godot::String &p_id);
+	godot::String get_load_se_id() const;
+
+	void set_save_delete_se_id(const godot::String &p_id);
+	godot::String get_save_delete_se_id() const;
+
+	void set_equip_se_id(const godot::String &p_id);
+	godot::String get_equip_se_id() const;
+
+	void set_shop_se_id(const godot::String &p_id);
+	godot::String get_shop_se_id() const;
 
 	void set_window_skin_path(const godot::String &p_path);
 	godot::String get_window_skin_path() const;

@@ -176,12 +176,15 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_escaped"), &BattlerState::is_escaped);
 	ClassDB::bind_method(D_METHOD("is_knocked_out"), &BattlerState::is_knocked_out);
 	ClassDB::bind_method(D_METHOD("get_reward_multiplier"), &BattlerState::get_reward_multiplier);
+	ClassDB::bind_method(D_METHOD("set_troop_slot_index", "slot_index"), &BattlerState::set_troop_slot_index);
+	ClassDB::bind_method(D_METHOD("get_troop_slot_index"), &BattlerState::get_troop_slot_index);
 	ClassDB::bind_method(D_METHOD("is_invincible"), &BattlerState::is_invincible);
 	ClassDB::bind_method(D_METHOD("is_in_wipe_state"), &BattlerState::is_in_wipe_state);
 	ClassDB::bind_method(D_METHOD("is_defeated_or_wiped"), &BattlerState::is_defeated_or_wiped);
 	ClassDB::bind_method(D_METHOD("is_effective_guarding"), &BattlerState::is_effective_guarding);
 	ClassDB::bind_method(D_METHOD("get_effective_evasion_coefficient", "damage_type"), &BattlerState::get_effective_evasion_coefficient);
 	ClassDB::bind_method(D_METHOD("get_is_guarding"), &BattlerState::get_is_guarding);
+	ClassDB::bind_method(D_METHOD("get_has_acted_this_turn"), &BattlerState::get_has_acted_this_turn);
 	ClassDB::bind_method(D_METHOD("get_atb_gauge"), &BattlerState::get_atb_gauge);
 	ClassDB::bind_method(D_METHOD("get_atb_ratio"), &BattlerState::get_atb_ratio);
 	ClassDB::bind_method(D_METHOD("is_atb_ready"), &BattlerState::is_atb_ready);
@@ -2832,6 +2835,74 @@ void BattlerState::set_escaped_from_battle(bool p_escaped) {
 bool BattlerState::is_knocked_out() const { return current_hp <= 0 && !escaped_from_battle; }
 void BattlerState::set_reward_multiplier(double p_mult) { reward_multiplier = std::clamp(p_mult, 0.0, 1.0); }
 double BattlerState::get_reward_multiplier() const { return reward_multiplier; }
+void BattlerState::set_troop_slot_index(int32_t p_slot_index) { troop_slot_index = p_slot_index; }
+int32_t BattlerState::get_troop_slot_index() const { return troop_slot_index; }
+
+std::vector<WeaponFollowupTrigger> BattlerState::get_weapon_followup_triggers() const {
+	std::vector<WeaponFollowupTrigger> triggers;
+	std::unordered_set<std::string> seen_keys;
+
+	auto push_trigger = [&](const std::string &p_key, const godot::Ref<StatModifierProfile> &p_profile) {
+		if (!p_profile.is_valid()) {
+			return;
+		}
+		if (seen_keys.find(p_key) != seen_keys.end()) {
+			return;
+		}
+		const godot::String skill_id = p_profile->get_weapon_followup_skill_id().strip_edges();
+		const double chance = p_profile->get_weapon_followup_skill_chance();
+		if (skill_id.is_empty() || chance <= 0.0) {
+			return;
+		}
+		seen_keys.insert(p_key);
+		triggers.push_back({ p_key, skill_id, chance });
+	};
+
+	// 1. 通常付与中の状態異常（各状態につき1回）
+	for (const auto &status : active_status_effects) {
+		if (status.remaining_turns != 0 && status.data.is_valid()) {
+			const std::string key = "status:" + std::string(status.data->get_status_id().utf8().get_data());
+			push_trigger(key, status.data->get_stat_changes());
+		}
+	}
+
+	// 2. 動的自動付与状態（各状態につき1回）
+	const std::vector<godot::Ref<StatusEffectData>> auto_statuses = get_active_auto_status_data_list();
+	for (const auto &st : auto_statuses) {
+		if (!st.is_valid()) {
+			continue;
+		}
+		const std::string key = "status:" + std::string(st->get_status_id().utf8().get_data());
+		push_trigger(key, st->get_stat_changes());
+	}
+
+	// 3. 装備アイテム（スロット単位＝1個の装備につき1回のみ適用）
+	const auto ordered_equips = get_ordered_equipped_entries();
+	for (const auto &kv : ordered_equips) {
+		if (!kv.second.is_valid()) {
+			continue;
+		}
+		const std::string key = "equip:" + kv.first;
+		push_trigger(key, kv.second->get_stat_changes());
+	}
+
+	// 4. 補助装備プロファイル（1エントリにつき1回）
+	for (size_t i = 0; i < equipment_profiles.size(); ++i) {
+		const std::string key = "extra_profile:" + std::to_string(i);
+		push_trigger(key, equipment_profiles[i]);
+	}
+
+	// 5. 有効なパッシブスキル（各スキルにつき1回）
+	for (int64_t i = 0; i < resolved_skills.size(); ++i) {
+		const godot::Ref<SkillData> skill = resolved_skills[i];
+		if (skill.is_valid() && skill->get_action_type() == ACTION_TYPE_PASSIVE && is_passive_skill_active(skill)) {
+			const std::string key = "passive:" + std::string(skill->get_skill_id().utf8().get_data());
+			push_trigger(key, skill->get_stat_changes());
+		}
+	}
+
+	return triggers;
+}
 void BattlerState::transform_to(
 		const godot::Ref<BattlerData> &p_new_data,
 		int32_t p_hp_mp_mode,

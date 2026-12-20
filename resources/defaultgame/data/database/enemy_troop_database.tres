@@ -3,7 +3,8 @@
 [sub_resource type="EnemyTroopData" id="EnemyTroopData_imaqx"]
 troop_id = "troop_sandbag"
 display_name = "サンドバッグ君"
-enemy_ids = PackedStringArray("enemy_sandbag")
+enemy_ids = PackedStringArray("enemy_sandbag", "enemy_sandbag", "enemy_sandbag")
+enemy_spawn_rates = PackedFloat64Array(1, 1, 1)
 max_enemy_count = 5
 
 [sub_resource type="EnemyTroopData" id="EnemyTroopData_1"]
@@ -48,7 +49,7 @@ max_enemy_count = 3
 troop_id = "troop_darkdevil"
 display_name = "ダークデビル総統"
 enemy_ids = PackedStringArray("enemy_darkdevil")
-max_enemy_count = 3
+enemy_spawn_rates = PackedFloat64Array(1)
 
 [resource]
 troops = Array[EnemyTroopData]([SubResource("EnemyTroopData_imaqx"), SubResource("EnemyTroopData_1"), SubResource("EnemyTroopData_fpfu7"), SubResource("EnemyTroopData_ssatx"), SubResource("EnemyTroopData_2"), SubResource("EnemyTroopData_taxa4"), SubResource("EnemyTroopData_defar")])

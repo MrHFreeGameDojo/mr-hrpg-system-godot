@@ -40,6 +40,9 @@ var _active_session: MapRuntimeSession = null
 
 var _choice_cancel_type: int = -1
 var _choice_count: int = 0
+var _choice_focused_index: int = -1
+var _choice_suppress_cursor_se: bool = false
+var _choice_last_input_was_pointer: bool = false
 
 # UI ノード（選択肢 / 文章スクロール / スタッフロール / 共通ゲームオーバー）
 var _choice_backdrop: ColorRect = null
@@ -300,6 +303,7 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 
 			MapEventCommand.TYPE_BATTLE:
 				var eids := PackedStringArray()
+				var slot_indices := PackedInt32Array()
 				var max_enemy_cnt := EnemyTroopData.MAX_TROOP_ENEMIES
 				var esc_rate := 1.0
 				var esc_lv_affected := false
@@ -307,7 +311,13 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				if not troop_id.is_empty() and session != null and session.enemy_troop_db != null:
 					var troop: EnemyTroopData = session.enemy_troop_db.get_troop_by_id(troop_id)
 					if troop != null:
-						eids = troop.roll_initial_spawn_enemy_ids()
+						var spawned_slots: Array = troop.roll_initial_spawn_slots()
+						for entry in spawned_slots:
+							if entry is Dictionary:
+								var se := str(entry.get("enemy_id", "")).strip_edges()
+								if not se.is_empty():
+									eids.push_back(se)
+									slot_indices.push_back(int(entry.get("slot_index", -1)))
 						max_enemy_cnt = troop.max_enemy_count
 						esc_rate = troop.escape_success_rate
 						esc_lv_affected = troop.escape_affected_by_enemy_level
@@ -320,6 +330,8 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				var can_escape := bool(cmd.get("can_escape", true))
 				var continue_on_lose := bool(cmd.get("continue_on_lose", false))
 				var battle_audio := _resolve_battle_audio_config(cmd, session)
+				battle_audio["troop_id"] = troop_id
+				battle_audio["enemy_slot_indices"] = slot_indices
 				battle_audio["max_enemy_count"] = max_enemy_cnt
 				battle_audio["escape_success_rate"] = esc_rate
 				battle_audio["escape_affected_by_enemy_level"] = esc_lv_affected
@@ -522,6 +534,10 @@ func _show_choices_and_wait(prompt: String, choices: Array, cancel_type: int, se
 		child.queue_free()
 
 	var first_btn: Button = null
+	_choice_focused_index = -1
+	_choice_last_input_was_pointer = false
+	_choice_suppress_cursor_se = true
+	var choice_btns: Array[Button] = []
 	for i in range(choices.size()):
 		var ch = choices[i]
 		var lbl := str(ch.get("label", "選択肢%d" % (i + 1))) if typeof(ch) == TYPE_DICTIONARY else str(ch)
@@ -531,27 +547,71 @@ func _show_choices_and_wait(prompt: String, choices: Array, cancel_type: int, se
 		btn.text = "%d. %s" % [i + 1, lbl]
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.custom_minimum_size = Vector2(0, 42)
+		btn.focus_mode = Control.FOCUS_ALL
+		btn.set_meta(&"system_se_kind", "none")
+		btn.set_meta(&"system_cursor_se", false)
 		WindowSkinHelper.apply_runtime_button_style(btn, false, false, 10.0, 6.0, 10.0, 6.0)
 		var idx := i
+		btn.focus_entered.connect(func() -> void:
+			_on_choice_button_focus_entered(idx)
+		)
 		btn.pressed.connect(func() -> void:
-			_finish_choice(idx)
+			_finish_choice(idx, "ok")
 		)
 		_choice_buttons_box.add_child(btn)
+		choice_btns.append(btn)
 		if first_btn == null:
 			first_btn = btn
+
+	# 上下キーで選択肢内を確実に移動できるように隣り合わせを設定（端はループせず停止）
+	for i in range(choice_btns.size()):
+		var b := choice_btns[i]
+		b.focus_neighbor_top = b.get_path_to(choice_btns[i - 1]) if i > 0 else b.get_path_to(b)
+		b.focus_neighbor_bottom = b.get_path_to(choice_btns[i + 1]) if i + 1 < choice_btns.size() else b.get_path_to(b)
+		b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(b)
 
 	_choice_backdrop.visible = true
 	if first_btn != null:
 		first_btn.grab_focus()
+		_choice_focused_index = 0
+	_choice_suppress_cursor_se = false
 
 	var picked: int = await _sig_choice_picked
 	return picked
 
 
-func _finish_choice(idx: int) -> void:
+func _on_choice_button_focus_entered(idx: int) -> void:
+	if not _waiting_choice:
+		return
+	var prev_idx := _choice_focused_index
+	_choice_focused_index = idx
+	if _choice_suppress_cursor_se or _choice_last_input_was_pointer:
+		return
+	if prev_idx >= 0 and prev_idx != idx:
+		_play_choice_system_se(AudioManager.SYSTEM_SE_KIND_CURSOR)
+
+
+func _play_choice_system_se(kind: String) -> void:
+	var sys_db: GameSystemDatabase = _active_session.system_db if (_active_session != null and _active_session.system_db != null) else null
+	var se_db: AudioDatabase = _active_session.se_db if (_active_session != null and _active_session.se_db != null) else null
+	match kind:
+		AudioManager.SYSTEM_SE_KIND_CURSOR:
+			AudioManager.play_system_cursor(sys_db, se_db)
+		AudioManager.SYSTEM_SE_KIND_OK:
+			AudioManager.play_system_ok(sys_db, se_db)
+		AudioManager.SYSTEM_SE_KIND_CANCEL:
+			AudioManager.play_system_cancel(sys_db, se_db)
+
+
+func _finish_choice(idx: int, se_kind: String = "ok") -> void:
 	if not _waiting_choice:
 		return
 	_waiting_choice = false
+	_choice_focused_index = -1
+	_choice_suppress_cursor_se = false
+	if not se_kind.is_empty():
+		_play_choice_system_se(se_kind)
 	_choice_backdrop.visible = false
 	_sig_choice_picked.emit(idx)
 
@@ -672,6 +732,19 @@ func _process(delta: float) -> void:
 		_finish_scroll_text()
 
 
+func _input(event: InputEvent) -> void:
+	if not _waiting_choice:
+		return
+	if event is InputEventMouseButton or event is InputEventMouseMotion or event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_choice_last_input_was_pointer = true
+	elif event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if event is InputEventKey and not (event as InputEventKey).pressed:
+			return
+		if event is InputEventJoypadButton and not (event as InputEventJoypadButton).pressed:
+			return
+		_choice_last_input_was_pointer = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if GameOptionsManager.is_cancel_pressed_event(event, false):
 		if _waiting_scroll:
@@ -679,8 +752,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif _waiting_choice:
 			if _choice_cancel_type == -2:
-				_finish_choice(-2)
+				_finish_choice(-2, "cancel")
 				get_viewport().set_input_as_handled()
 			elif _choice_cancel_type >= 0 and _choice_cancel_type < _choice_count:
-				_finish_choice(_choice_cancel_type)
+				_finish_choice(_choice_cancel_type, "cancel")
 				get_viewport().set_input_as_handled()

@@ -20,6 +20,14 @@ signal reward_gold_earned(total_gold: int)
 signal party_resources_changed(gold_delta: int, consumed_items: Dictionary)
 ## 戦闘中のスキル消費による通常変数変動通知（マップセッション反映用）
 signal runtime_int_vars_changed(var_key: String, delta: int)
+## 行動実行時の Effekseer アニメーション再生要求シグナル
+signal action_animation_requested(result: Dictionary)
+## アニメーションセットのウェイト経過後、ダメージポップアップ等の後続処理を開始するシグナル
+signal action_popup_ready(result: Dictionary)
+
+const ANIM_WAIT_FPS := 60.0
+
+var _pending_action_followups: Array[Dictionary] = []
 
 @export var battle_manager: BattleManager
 @export var use_all_battlers_from_database: bool = true
@@ -112,7 +120,8 @@ func start_event_encounter(
 		session: MapRuntimeSession = null,
 		max_enemy_count: int = 10,
 		escape_success_rate: float = 1.0,
-		escape_affected_by_enemy_level: bool = false) -> void:
+		escape_affected_by_enemy_level: bool = false,
+		enemy_slot_indices: PackedInt32Array = PackedInt32Array()) -> void:
 	if battle_manager == null:
 		return
 
@@ -135,6 +144,8 @@ func start_event_encounter(
 	var typed_party := Array(party_states, TYPE_OBJECT, &"BattlerState", null)
 	var typed_enemies := Array(enemies, TYPE_OBJECT, &"BattlerData", null)
 	battle_manager.start_battle_with_party_states(typed_party, typed_enemies)
+	if not enemy_slot_indices.is_empty():
+		battle_manager.set_enemy_troop_slot_indices(enemy_slot_indices)
 
 
 ## エディターの戦闘テスト用：指定された味方 BattlerState 配列と敵グループから戦闘を開始する
@@ -143,7 +154,8 @@ func start_custom_test_encounter(
 		enemy_ids: PackedStringArray,
 		max_enemy_count: int = EnemyTroopData.MAX_TROOP_ENEMIES,
 		escape_success_rate: float = 1.0,
-		escape_affected_by_enemy_level: bool = false) -> void:
+		escape_affected_by_enemy_level: bool = false,
+		enemy_slot_indices: PackedInt32Array = PackedInt32Array()) -> void:
 	if battle_manager == null:
 		return
 
@@ -161,6 +173,8 @@ func start_custom_test_encounter(
 	var typed_party := Array(party_states, TYPE_OBJECT, &"BattlerState", null)
 	var typed_enemies := Array(enemies, TYPE_OBJECT, &"BattlerData", null)
 	battle_manager.start_battle_with_party_states(typed_party, typed_enemies)
+	if not enemy_slot_indices.is_empty():
+		battle_manager.set_enemy_troop_slot_indices(enemy_slot_indices)
 
 
 func _resolve_enemy_battler_list(enemy_ids: PackedStringArray) -> Array[BattlerData]:
@@ -304,6 +318,99 @@ func _pick_weighted_target_id(candidate_ids: PackedInt32Array) -> int:
 	return candidate_ids[candidate_ids.size() - 1]
 
 
+func _process(delta: float) -> void:
+	if _pending_action_followups.is_empty():
+		return
+	var next_list: Array[Dictionary] = []
+	for item: Dictionary in _pending_action_followups:
+		var rem: float = float(item["remaining_sec"]) - delta
+		if rem <= 0.0:
+			var logs: PackedStringArray = item["logs"]
+			for msg: String in logs:
+				battle_log_emitted.emit(msg)
+			action_popup_ready.emit(item["result"] as Dictionary)
+			battle_ui_refresh_requested.emit()
+		else:
+			item["remaining_sec"] = rem
+			next_list.append(item)
+	_pending_action_followups = next_list
+
+
+func _collect_normal_attack_set_ids(actor_state: BattlerState) -> PackedStringArray:
+	var out := PackedStringArray()
+	if actor_state == null:
+		return out
+	var src: BattlerData = actor_state.get_source_data()
+	if actor_state.get_team() == BattleManager.BATTLE_TEAM_ENEMY:
+		if src != null:
+			var wid := src.weapon_animation_set_id.strip_edges()
+			if not wid.is_empty():
+				out.push_back(wid)
+		return out
+	var eq_dict: Dictionary = actor_state.get_equipped_items()
+	for slot_key in eq_dict.keys():
+		var eq: EquipmentData = eq_dict[slot_key] as EquipmentData
+		if eq != null and eq.equipment_category == EquipmentData.EQUIPMENT_CATEGORY_WEAPON:
+			var aid := eq.attack_animation_set_id.strip_edges()
+			if not aid.is_empty():
+				out.push_back(aid)
+	return out
+
+
+func _resolve_skill_entry_set_ids(entry: Variant, normal_set_ids: PackedStringArray) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not (entry is SkillAnimationEntry):
+		return out
+	var e := entry as SkillAnimationEntry
+	match e.mode:
+		SkillAnimationEntry.SKILL_ANIM_MODE_NORMAL_ATTACK:
+			for sid: String in normal_set_ids:
+				out.push_back(sid)
+		SkillAnimationEntry.SKILL_ANIM_MODE_SET:
+			var set_id := e.animation_set_id.strip_edges()
+			if not set_id.is_empty():
+				out.push_back(set_id)
+		_:
+			pass
+	return out
+
+
+## 行動に紐づく全アニメーションセットの next_set_wait_frames 合計（60fps基準）を算出する。
+func compute_action_animation_wait_frames(result: Dictionary) -> int:
+	if battle_manager == null or battle_manager.animation_set_database == null:
+		return 0
+	var actor_id: int = int(result.get("actor_id", -1))
+	var actor_state: BattlerState = battle_manager.get_battler_state(actor_id)
+	if actor_state == null:
+		return 0
+	var action_type: int = int(result.get("action_type", -1))
+	var skill_id: String = str(result.get("skill_id", "")).strip_edges()
+	var skill: SkillData = battle_manager.skill_database.get_skill_by_id(skill_id) if (battle_manager.skill_database != null and not skill_id.is_empty()) else null
+	var normal_set_ids := _collect_normal_attack_set_ids(actor_state)
+	var set_ids := PackedStringArray()
+
+	if skill != null:
+		for entry in skill.cast_actor_animations:
+			for sid: String in _resolve_skill_entry_set_ids(entry, normal_set_ids):
+				set_ids.push_back(sid)
+		for entry in skill.cast_target_animations:
+			for sid: String in _resolve_skill_entry_set_ids(entry, normal_set_ids):
+				set_ids.push_back(sid)
+		for entry in skill.animations:
+			for sid: String in _resolve_skill_entry_set_ids(entry, normal_set_ids):
+				set_ids.push_back(sid)
+	elif action_type == BattleAction.ACTION_TYPE_ATTACK:
+		for sid: String in normal_set_ids:
+			set_ids.push_back(sid)
+
+	var total_wait := 0
+	for sid: String in set_ids:
+		var anim_set: AnimationSetData = battle_manager.animation_set_database.get_set_by_id(sid)
+		if anim_set != null:
+			total_wait += maxi(0, anim_set.next_set_wait_frames)
+	return total_wait
+
+
 func _on_action_executed(result: Dictionary) -> void:
 	var actor_id: int = result.get("actor_id", -1)
 	var actor_state: BattlerState = battle_manager.get_battler_state(actor_id)
@@ -311,17 +418,30 @@ func _on_action_executed(result: Dictionary) -> void:
 	var action_type: int = int(result.get("action_type", -1))
 	var action_name: String = result.get("action_name", "")
 
+	var wait_frames := 0
+	var delayed_logs := PackedStringArray()
 	if not result.get("succeeded", false):
 		battle_log_emitted.emit("%s の %s は失敗した（%s）" % [actor_name, action_name, result.get("failure_reason", "")])
 	else:
+		wait_frames = compute_action_animation_wait_frames(result)
+		action_animation_requested.emit(result)
 		var use_msg: String = result.get("use_message", "")
 		var act_count: int = result.get("activation_count", 1)
 		var count_suffix := "（%d回発動）" % act_count if act_count > 1 else ""
 		var aoe_suffix := " [全体化!]" if result.get("aoe_expanded", false) else ""
+		var prefix := ""
+		if bool(result.get("is_reserved_trigger", false)):
+			prefix = "[予約発動] "
+		elif bool(result.get("is_followup", false)):
+			prefix = "[追撃] "
 		if not use_msg.is_empty():
-			battle_log_emitted.emit("%s%s%s" % [use_msg, count_suffix, aoe_suffix])
+			battle_log_emitted.emit("%s%s%s%s" % [prefix, use_msg, count_suffix, aoe_suffix])
 		else:
-			battle_log_emitted.emit("%s の %s！%s%s" % [actor_name, action_name, count_suffix, aoe_suffix])
+			battle_log_emitted.emit("%s%s の %s！%s%s" % [prefix, actor_name, action_name, count_suffix, aoe_suffix])
+		if bool(result.get("chain_limit_exceeded", false)):
+			var s_msgs: Array = result.get("status_messages", [])
+			for sm in s_msgs:
+				battle_log_emitted.emit("  [エラー] %s" % str(sm))
 
 		# コスト消費ログ＆セッション同期（HP / 所持金 / アイテム）
 		var actor_hp_delta: int = result.get("actor_hp_delta", 0)
@@ -354,6 +474,12 @@ func _on_action_executed(result: Dictionary) -> void:
 		if not cover_summary.is_empty():
 			battle_log_emitted.emit("  [かばう] %s" % cover_summary)
 
+		var emit_target_log := func(msg: String) -> void:
+			if wait_frames > 0:
+				delayed_logs.push_back(msg)
+			else:
+				battle_log_emitted.emit(msg)
+
 		var targets: Array = result.get("targets", [])
 		for entry in targets:
 			var target_id: int = entry.get("target_id", -1)
@@ -364,28 +490,28 @@ func _on_action_executed(result: Dictionary) -> void:
 			if entry.get("is_covered", false):
 				var orig_state: BattlerState = battle_manager.get_battler_state(entry.get("original_target_id", -1))
 				var orig_name := orig_state.get_display_name() if orig_state != null else "対象"
-				battle_log_emitted.emit("  [かばう!] %s が %s をかばった！" % [target_name, orig_name])
+				emit_target_log.call("  [かばう!] %s が %s をかばった！" % [target_name, orig_name])
 
 			if entry.get("is_skill_reflected", false):
 				var reflector_state: BattlerState = battle_manager.get_battler_state(entry.get("reflected_by_id", -1))
 				var reflector_name := reflector_state.get_display_name() if reflector_state != null else "対象"
-				battle_log_emitted.emit("  [反射!] %s がスキルを %s へ跳ね返した！" % [reflector_name, target_name])
+				emit_target_log.call("  [反射!] %s がスキルを %s へ跳ね返した！" % [reflector_name, target_name])
 
 			if entry.get("is_evaded", false):
-				battle_log_emitted.emit("  %s は攻撃を回避した！" % target_name)
+				emit_target_log.call("  %s は攻撃を回避した！" % target_name)
 				for rem_name in entry.get("removed_statuses", []):
-					battle_log_emitted.emit("  %s の [%s] が解除された！" % [target_name, str(rem_name)])
+					emit_target_log.call("  %s の [%s] が解除された！" % [target_name, str(rem_name)])
 				for smsg in entry.get("status_messages", []):
-					battle_log_emitted.emit("  %s" % str(smsg))
+					emit_target_log.call("  %s" % str(smsg))
 				continue
 			if entry.get("is_missed", false):
-				battle_log_emitted.emit("  %s への行動は失敗した！" % target_name)
+				emit_target_log.call("  %s への行動は失敗した！" % target_name)
 				continue
 
 			if entry.get("invincible_blocked", false):
-				battle_log_emitted.emit("  [無敵!] %s はダメージを完全に無効化した！" % target_name)
+				emit_target_log.call("  [無敵!] %s はダメージを完全に無効化した！" % target_name)
 			elif entry.get("revived", false):
-				battle_log_emitted.emit("  [蘇生!] %s は HP %d で蘇生した！" % [target_name, hp_delta])
+				emit_target_log.call("  [蘇生!] %s は HP %d で蘇生した！" % [target_name, hp_delta])
 			else:
 				var elem_mult: float = entry.get("element_multiplier", 1.0)
 				if hp_delta < 0:
@@ -402,88 +528,88 @@ func _on_action_executed(result: Dictionary) -> void:
 						tags += " [ガード!]"
 					elif entry.get("is_guarded", false):
 						tags += " [防御軽減]"
-					battle_log_emitted.emit("  %s に %d のダメージ！%s" % [target_name, -hp_delta, tags])
+					emit_target_log.call("  %s に %d のダメージ！%s" % [target_name, -hp_delta, tags])
 				elif hp_delta > 0:
 					var heal_tag := " [属性吸収]" if elem_mult < 0.0 else ""
-					battle_log_emitted.emit("  %s の HP が %d 回復！%s" % [target_name, hp_delta, heal_tag])
+					emit_target_log.call("  %s の HP が %d 回復！%s" % [target_name, hp_delta, heal_tag])
 				elif elem_mult == 0.0:
-					battle_log_emitted.emit("  %s は攻撃を無効化した！" % target_name)
+					emit_target_log.call("  %s は攻撃を無効化した！" % target_name)
 				elif entry.get("is_passive_guard", false):
-					battle_log_emitted.emit("  [ガード!] %s は攻撃を完全に防いだ！（ノーダメージ）" % target_name)
+					emit_target_log.call("  [ガード!] %s は攻撃を完全に防いだ！（ノーダメージ）" % target_name)
 				elif entry.get("is_guarded", false) and action_type != BattleAction.ACTION_TYPE_GUARD:
-					battle_log_emitted.emit("  [防御] %s は攻撃を完全に防いだ！（ノーダメージ）" % target_name)
+					emit_target_log.call("  [防御] %s は攻撃を完全に防いだ！（ノーダメージ）" % target_name)
 
 			if entry.get("auto_revived", false):
-				battle_log_emitted.emit("  [自動蘇生!] %s は戦闘不能から自動的に蘇生した！" % target_name)
+				emit_target_log.call("  [自動蘇生!] %s は戦闘不能から自動的に蘇生した！" % target_name)
 
 			var mp_delta: int = entry.get("mp_delta", 0)
 			if mp_delta < 0:
-				battle_log_emitted.emit("  %s の MP に %d のダメージ！" % [target_name, -mp_delta])
+				emit_target_log.call("  %s の MP に %d のダメージ！" % [target_name, -mp_delta])
 			elif mp_delta > 0:
-				battle_log_emitted.emit("  %s の MP が %d 回復！" % [target_name, mp_delta])
+				emit_target_log.call("  %s の MP が %d 回復！" % [target_name, mp_delta])
 
 			var tp_dmg_delta: float = entry.get("tp_damage_delta", 0.0)
 			if tp_dmg_delta < -0.05:
-				battle_log_emitted.emit("  %s の TP に %.1f のダメージ！" % [target_name, -tp_dmg_delta])
+				emit_target_log.call("  %s の TP に %.1f のダメージ！" % [target_name, -tp_dmg_delta])
 			elif tp_dmg_delta > 0.05:
-				battle_log_emitted.emit("  %s の TP が %.1f 回復！" % [target_name, tp_dmg_delta])
+				emit_target_log.call("  %s の TP が %.1f 回復！" % [target_name, tp_dmg_delta])
 
 			var drained_hp: int = entry.get("drained_hp", 0)
 			var drained_mp: int = entry.get("drained_mp", 0)
 			var drained_tp: float = entry.get("drained_tp", 0.0)
 			if drained_hp > 0:
-				battle_log_emitted.emit("  [HP吸収] %s は HP を %d 吸収した！" % [actor_name, drained_hp])
+				emit_target_log.call("  [HP吸収] %s は HP を %d 吸収した！" % [actor_name, drained_hp])
 			elif drained_hp < 0:
-				battle_log_emitted.emit("  [HP反動] %s は反動で %d のダメージを受けた！" % [actor_name, -drained_hp])
+				emit_target_log.call("  [HP反動] %s は反動で %d のダメージを受けた！" % [actor_name, -drained_hp])
 			if drained_mp > 0:
-				battle_log_emitted.emit("  [MP吸収] %s は MP を %d 吸収した！" % [actor_name, drained_mp])
+				emit_target_log.call("  [MP吸収] %s は MP を %d 吸収した！" % [actor_name, drained_mp])
 			elif drained_mp < 0:
-				battle_log_emitted.emit("  [MP反動] %s は反動で MP を %d 失った！" % [actor_name, -drained_mp])
+				emit_target_log.call("  [MP反動] %s は反動で MP を %d 失った！" % [actor_name, -drained_mp])
 			if drained_tp > 0.05:
-				battle_log_emitted.emit("  [TP吸収] %s は TP を %.1f 吸収した！" % [actor_name, drained_tp])
+				emit_target_log.call("  [TP吸収] %s は TP を %.1f 吸収した！" % [actor_name, drained_tp])
 			elif drained_tp < -0.05:
-				battle_log_emitted.emit("  [TP反動] %s は反動で TP を %.1f 失った！" % [actor_name, -drained_tp])
+				emit_target_log.call("  [TP反動] %s は反動で TP を %.1f 失った！" % [actor_name, -drained_tp])
 
 			var oh_hp: int = entry.get("on_hit_hp_delta", 0)
 			var oh_mp: int = entry.get("on_hit_mp_delta", 0)
 			var oh_tp: float = float(entry.get("on_hit_tp_delta", 0.0))
 			if oh_hp > 0:
-				battle_log_emitted.emit("  [被弾時回復] %s の HP が %d 回復！" % [target_name, oh_hp])
+				emit_target_log.call("  [被弾時回復] %s の HP が %d 回復！" % [target_name, oh_hp])
 			elif oh_hp < 0:
-				battle_log_emitted.emit("  [被弾時反動] %s は %d のダメージを受けた！" % [target_name, -oh_hp])
+				emit_target_log.call("  [被弾時反動] %s は %d のダメージを受けた！" % [target_name, -oh_hp])
 			if oh_mp > 0:
-				battle_log_emitted.emit("  [被弾時回復] %s の MP が %d 回復！" % [target_name, oh_mp])
+				emit_target_log.call("  [被弾時回復] %s の MP が %d 回復！" % [target_name, oh_mp])
 			elif oh_mp < 0:
-				battle_log_emitted.emit("  [被弾時MP減] %s の MP が %d 減少！" % [target_name, -oh_mp])
+				emit_target_log.call("  [被弾時MP減] %s の MP が %d 減少！" % [target_name, -oh_mp])
 			if oh_tp > 0.05:
-				battle_log_emitted.emit("  [被弾時回復] %s の TP が %.1f 回復！" % [target_name, oh_tp])
+				emit_target_log.call("  [被弾時回復] %s の TP が %.1f 回復！" % [target_name, oh_tp])
 			elif oh_tp < -0.05:
-				battle_log_emitted.emit("  [被弾時TP減] %s の TP が %.1f 減少！" % [target_name, -oh_tp])
+				emit_target_log.call("  [被弾時TP減] %s の TP が %.1f 減少！" % [target_name, -oh_tp])
 
 			var reflected_dmg: int = entry.get("reflected_damage", 0)
 			if reflected_dmg > 0:
-				battle_log_emitted.emit("  [ダメージ反射] %s は %d の反射ダメージを受けた！" % [actor_name, reflected_dmg])
+				emit_target_log.call("  [ダメージ反射] %s は %d の反射ダメージを受けた！" % [actor_name, reflected_dmg])
 
 			var removed_statuses: Array = entry.get("removed_statuses", [])
 			for rem_name in removed_statuses:
-				battle_log_emitted.emit("  %s の [%s] が解除された！" % [target_name, str(rem_name)])
+				emit_target_log.call("  %s の [%s] が解除された！" % [target_name, str(rem_name)])
 
 			if entry.get("modifier_applied", false):
 				var mod_name: String = entry.get("applied_modifier_name", "")
 				var mod_turns: int = entry.get("applied_modifier_turns", 0)
-				battle_log_emitted.emit("  %s に [%s]（%dターン）が付与された！" % [target_name, mod_name, mod_turns])
+				emit_target_log.call("  %s に [%s]（%dターン）が付与された！" % [target_name, mod_name, mod_turns])
 
 			var applied_statuses: Array = entry.get("applied_statuses", [])
 			for st in applied_statuses:
 				var st_turns: int = st.get("turns", 0)
 				var turn_str := "永続" if st_turns < 0 else ("%dターン" % st_turns)
-				battle_log_emitted.emit("  %s に状態異常 [%s]（%s）が付与された！" % [target_name, st.get("name", ""), turn_str])
+				emit_target_log.call("  %s に状態異常 [%s]（%s）が付与された！" % [target_name, st.get("name", ""), turn_str])
 
 			for smsg in entry.get("status_messages", []):
-				battle_log_emitted.emit("  %s" % str(smsg))
+				emit_target_log.call("  %s" % str(smsg))
 
 			if entry.get("defeated", false):
-				battle_log_emitted.emit("  %s は倒れた！" % target_name)
+				emit_target_log.call("  %s は倒れた！" % target_name)
 
 		var self_removed: Array = result.get("self_removed_statuses", [])
 		for rem_name in self_removed:
@@ -522,12 +648,23 @@ func _on_action_executed(result: Dictionary) -> void:
 		for expired_name in expired:
 			battle_log_emitted.emit("  %s の [%s] の効果が切れた。" % [actor_name, str(expired_name)])
 
+	if result.get("succeeded", false):
+		if wait_frames > 0:
+			_pending_action_followups.append({
+				"remaining_sec": float(wait_frames) / ANIM_WAIT_FPS,
+				"logs": delayed_logs,
+				"result": result,
+			})
+		else:
+			action_popup_ready.emit(result)
+
 	battle_ui_refresh_requested.emit()
 
-	# 演出自動完了が無効な場合は仮ウェイト後に C++ コアへ演出完了を通知
+	# 演出自動完了が無効な場合は仮ウェイトまたはアニメセットウェイト後に C++ コアへ演出完了を通知
 	if not battle_manager.auto_finish_presentation:
-		if fallback_presentation_duration > 0.0:
-			await get_tree().create_timer(fallback_presentation_duration).timeout
+		var pres_wait := maxf(fallback_presentation_duration, float(wait_frames) / ANIM_WAIT_FPS)
+		if pres_wait > 0.0:
+			await get_tree().create_timer(pres_wait).timeout
 		finish_presentation()
 
 

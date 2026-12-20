@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://00spt4wl24lb"
+path="res://.godot/imported/Simple_SpawnMethod1.efkefc-a43be22bf99f26cf12d7a1c9bc34f29d.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Simple_SpawnMethod1.efkefc"
+dest_files=["res://.godot/imported/Simple_SpawnMethod1.efkefc-a43be22bf99f26cf12d7a1c9bc34f29d.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

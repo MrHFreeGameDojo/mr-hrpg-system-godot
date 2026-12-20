@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://c5glj2n8ndoia"
+path="res://.godot/imported/Simple_Ribbon_Sword.efkefc-441686dd007c578a34aabf25fecf371d.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Simple_Ribbon_Sword.efkefc"
+dest_files=["res://.godot/imported/Simple_Ribbon_Sword.efkefc-441686dd007c578a34aabf25fecf371d.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true

@@ -14,6 +14,7 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "animation_database.h"
 #include "battle_action.h"
 #include "battle_calculator.h"
 #include "battle_timeline.h"
@@ -60,6 +61,22 @@ private:
 	godot::Dictionary runtime_flags;
 	godot::Dictionary runtime_int_vars;
 
+	// 戦闘中にスキル等で蓄積される経験値・金額獲得率操作（基準値 0.0、倍率 = 1.0 + 値）
+	double battle_exp_rate_modifier = 0.0;
+	double battle_gold_rate_modifier = 0.0;
+
+	// 発動予約スキルキュー（指定ターン数経過後に自動発動）
+	struct ReservedSkillEntry {
+		int32_t actor_id = -1;
+		godot::String skill_id;
+		godot::PackedInt32Array target_ids;
+		int32_t remaining_turns = 0;
+	};
+	std::vector<ReservedSkillEntry> reserved_skills;
+
+	// 追撃・武器依存追撃・将来のカウンター／ジャマー等で共通利用するネスト上限カウンタ
+	ActionChainGuard action_chain_guard;
+
 	// アクティブなかばう効果
 	struct ActiveCoverEffect {
 		int32_t protector_id = -1;
@@ -83,6 +100,8 @@ private:
 	godot::Ref<EquipmentSlotDatabase> equipment_slot_database;
 	godot::Ref<EnemyTroopDatabase> enemy_troop_database;
 	godot::Ref<IconSetDatabase> icon_set_database;
+	godot::Ref<AnimationSetDatabase> animation_set_database;
+	godot::Ref<AnimationPartDatabase> animation_part_database;
 
 	std::vector<godot::Ref<BattlerState>> battlers;
 	std::unique_ptr<IBattleTimeline> timeline;
@@ -114,6 +133,20 @@ private:
 			int32_t &r_damage_reduction) const;
 	void tick_covers_on_actor_turn_end(int32_t p_actor_id);
 	void finish_actor_turn(const godot::Ref<BattlerState> &p_actor, ActionExecutionResult &r_exec_result);
+	void emit_action_result_signals(
+			const godot::Ref<BattlerState> &p_actor,
+			const ActionExecutionResult &p_exec_result,
+			const godot::Ref<BattlerState> &p_summoned = godot::Ref<BattlerState>());
+	void register_reserved_skill_if_needed(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action);
+	bool process_followup_queue(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_initial_action,
+			const std::vector<godot::Ref<BattlerState>> &p_initial_targets,
+			ActionExecutionResult &r_initial_result);
+	void process_reserved_skills_on_turn_start();
+	int32_t find_first_free_enemy_troop_slot() const;
 	godot::Ref<BattlerState> find_battler_internal(int32_t p_battler_id) const;
 	int32_t resolve_effective_scope(
 			const godot::Ref<BattlerState> &p_actor,
@@ -191,6 +224,13 @@ public:
 
 	void set_max_enemy_count(int32_t p_count);
 	int32_t get_max_enemy_count() const;
+	void set_enemy_troop_slot_indices(const godot::PackedInt32Array &p_slot_indices);
+
+	double get_battle_exp_rate_modifier() const;
+	double get_battle_gold_rate_modifier() const;
+	godot::Array get_reserved_skills() const;
+	int32_t get_action_chain_depth() const;
+	int32_t get_max_action_chain_depth() const;
 
 	void set_party_resources(int32_t p_gold, const godot::Dictionary &p_inventory, bool p_enforce = true);
 	int32_t get_party_gold() const;
@@ -229,6 +269,10 @@ public:
 	godot::Ref<EnemyTroopDatabase> get_enemy_troop_database() const;
 	void set_icon_set_database(const godot::Ref<IconSetDatabase> &p_db);
 	godot::Ref<IconSetDatabase> get_icon_set_database() const;
+	void set_animation_set_database(const godot::Ref<AnimationSetDatabase> &p_db);
+	godot::Ref<AnimationSetDatabase> get_animation_set_database() const;
+	void set_animation_part_database(const godot::Ref<AnimationPartDatabase> &p_db);
+	godot::Ref<AnimationPartDatabase> get_animation_part_database() const;
 	void apply_game_system_settings();
 	bool is_skill_visible_for_battler(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const;
 	bool can_battler_use_skill(int32_t p_battler_id, const godot::Ref<SkillData> &p_skill) const;

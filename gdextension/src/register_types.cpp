@@ -4,6 +4,7 @@
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
 
+#include "animation_database.h"
 #include "audio_database.h"
 #include "battle_action.h"
 #include "battle_manager.h"
@@ -41,6 +42,12 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	}
 
 	using namespace godot;
+	GDREGISTER_CLASS(hrpg::AnimationSeEntry);
+	GDREGISTER_CLASS(hrpg::SkillAnimationEntry);
+	GDREGISTER_CLASS(hrpg::AnimationPartData);
+	GDREGISTER_CLASS(hrpg::AnimationPartDatabase);
+	GDREGISTER_CLASS(hrpg::AnimationSetData);
+	GDREGISTER_CLASS(hrpg::AnimationSetDatabase);
 	GDREGISTER_CLASS(hrpg::AudioEntryData);
 	GDREGISTER_CLASS(hrpg::AudioDatabase);
 	GDREGISTER_CLASS(hrpg::AudioStreamPlaybackOggLoopWrapper);

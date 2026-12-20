@@ -143,6 +143,16 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::BOOL, affected_by_weapon);
 	BIND_PROP(Variant::BOOL, repeat_by_weapon_count);
 	BIND_PROP(Variant::INT, action_priority);
+	BIND_PROP(Variant::STRING, reserved_skill_id);
+	BIND_PROP(Variant::INT, reserved_skill_turns);
+	BIND_PROP(Variant::FLOAT, exp_gain_rate_modifier);
+	BIND_PROP(Variant::FLOAT, gold_gain_rate_modifier);
+	BIND_PROP(Variant::BOOL, is_escape_skill);
+	BIND_PROP(Variant::FLOAT, encounter_rate_modifier);
+	BIND_PROP(Variant::INT, encounter_rate_modifier_steps);
+	BIND_PROP(Variant::BOOL, clear_actor_remaining_actions);
+	BIND_PROP(Variant::STRING, followup_skill_id);
+	BIND_PROP(Variant::FLOAT, followup_skill_chance);
 
 	BIND_PROP(Variant::PACKED_STRING_ARRAY, element_ids);
 	BIND_PROP(Variant::BOOL, invert_element_resistance);
@@ -506,6 +516,26 @@ void BattleAction::set_repeat_by_weapon_count(bool p_v) { repeat_by_weapon_count
 bool BattleAction::get_repeat_by_weapon_count() const { return repeat_by_weapon_count; }
 void BattleAction::set_action_priority(int32_t p_priority) { action_priority = p_priority; }
 int32_t BattleAction::get_action_priority() const { return action_priority; }
+void BattleAction::set_reserved_skill_id(const godot::String &p_id) { reserved_skill_id = p_id.strip_edges(); }
+godot::String BattleAction::get_reserved_skill_id() const { return reserved_skill_id; }
+void BattleAction::set_reserved_skill_turns(int32_t p_turns) { reserved_skill_turns = std::max(0, p_turns); }
+int32_t BattleAction::get_reserved_skill_turns() const { return reserved_skill_turns; }
+void BattleAction::set_exp_gain_rate_modifier(double p_v) { exp_gain_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double BattleAction::get_exp_gain_rate_modifier() const { return exp_gain_rate_modifier; }
+void BattleAction::set_gold_gain_rate_modifier(double p_v) { gold_gain_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double BattleAction::get_gold_gain_rate_modifier() const { return gold_gain_rate_modifier; }
+void BattleAction::set_is_escape_skill(bool p_v) { is_escape_skill = p_v; }
+bool BattleAction::get_is_escape_skill() const { return is_escape_skill; }
+void BattleAction::set_encounter_rate_modifier(double p_v) { encounter_rate_modifier = std::clamp(p_v, -10.0, 1.0); }
+double BattleAction::get_encounter_rate_modifier() const { return encounter_rate_modifier; }
+void BattleAction::set_encounter_rate_modifier_steps(int32_t p_steps) { encounter_rate_modifier_steps = std::max(0, p_steps); }
+int32_t BattleAction::get_encounter_rate_modifier_steps() const { return encounter_rate_modifier_steps; }
+void BattleAction::set_clear_actor_remaining_actions(bool p_v) { clear_actor_remaining_actions = p_v; }
+bool BattleAction::get_clear_actor_remaining_actions() const { return clear_actor_remaining_actions; }
+void BattleAction::set_followup_skill_id(const godot::String &p_id) { followup_skill_id = p_id.strip_edges(); }
+godot::String BattleAction::get_followup_skill_id() const { return followup_skill_id; }
+void BattleAction::set_followup_skill_chance(double p_v) { followup_skill_chance = std::clamp(p_v, 0.0, 1.0); }
+double BattleAction::get_followup_skill_chance() const { return followup_skill_chance; }
 
 void BattleAction::set_element_ids(const godot::PackedStringArray &p_elements) { element_ids = p_elements; }
 godot::PackedStringArray BattleAction::get_element_ids() const { return element_ids; }

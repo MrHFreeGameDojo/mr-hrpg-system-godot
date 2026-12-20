@@ -506,20 +506,27 @@ func _try_trigger_step_encounter() -> bool:
 		return false
 
 	var eids := PackedStringArray()
+	var slot_indices := PackedInt32Array()
 	var max_enemy_cnt := EnemyTroopData.MAX_TROOP_ENEMIES
 	var esc_rate := 1.0
 	var esc_lv_affected := false
 	if _runtime_session.enemy_troop_db != null:
 		var troop: EnemyTroopData = _runtime_session.enemy_troop_db.get_troop_by_id(troop_id)
 		if troop != null:
-			eids = troop.roll_initial_spawn_enemy_ids()
+			var spawned_slots: Array = troop.roll_initial_spawn_slots()
+			for entry in spawned_slots:
+				if entry is Dictionary:
+					var eid := str(entry.get("enemy_id", "")).strip_edges()
+					if not eid.is_empty():
+						eids.push_back(eid)
+						slot_indices.push_back(int(entry.get("slot_index", -1)))
 			max_enemy_cnt = troop.max_enemy_count
 			esc_rate = troop.escape_success_rate
 			esc_lv_affected = troop.escape_affected_by_enemy_level
 	if eids.is_empty():
 		return false
 
-	_start_encounter_battle(eids, max_enemy_cnt, esc_rate, esc_lv_affected)
+	_start_encounter_battle(eids, max_enemy_cnt, esc_rate, esc_lv_affected, troop_id, slot_indices)
 	return true
 
 
@@ -802,7 +809,9 @@ func _start_encounter_battle(
 		enemy_ids: PackedStringArray,
 		max_enemy_count: int = 10,
 		escape_success_rate: float = 1.0,
-		escape_affected_by_enemy_level: bool = false) -> void:
+		escape_affected_by_enemy_level: bool = false,
+		troop_id: String = "",
+		enemy_slot_indices: PackedInt32Array = PackedInt32Array()) -> void:
 	if event_battle == null or not event_battle.has_method("start_event_battle"):
 		return
 	_held_pad_dir = -1
@@ -811,12 +820,16 @@ func _start_encounter_battle(
 	_event_battle_continue_on_lose = false
 	_pre_battle_bgm_snapshot = AudioManager.capture_bgm_state()
 	var audio_cfg := {
+		"troop_id": troop_id,
+		"enemy_slot_indices": enemy_slot_indices,
 		"max_enemy_count": max_enemy_count,
 		"escape_success_rate": escape_success_rate,
 		"escape_affected_by_enemy_level": escape_affected_by_enemy_level,
 	}
 	if _runtime_session != null:
 		audio_cfg = {
+			"troop_id": troop_id,
+			"enemy_slot_indices": enemy_slot_indices,
 			"battle_bgm_id": _runtime_session.current_battle_bgm_id,
 			"victory_me_id": _runtime_session.current_victory_me_id,
 			"victory_bgm_id": _runtime_session.current_victory_bgm_id,

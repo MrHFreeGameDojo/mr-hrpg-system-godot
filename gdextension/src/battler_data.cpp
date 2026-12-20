@@ -54,6 +54,9 @@ void BattlerData::_bind_methods() {
 	BIND_FLOAT_PROP(enemy_green, "-100.0,100.0,1.0");
 	BIND_FLOAT_PROP(enemy_blue, "-100.0,100.0,1.0");
 	BIND_FLOAT_PROP(enemy_scale, "0.1,10.0,0.05");
+	ClassDB::bind_method(D_METHOD("set_weapon_animation_set_id", "set_id"), &BattlerData::set_weapon_animation_set_id);
+	ClassDB::bind_method(D_METHOD("get_weapon_animation_set_id"), &BattlerData::get_weapon_animation_set_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "weapon_animation_set_id"), "set_weapon_animation_set_id", "get_weapon_animation_set_id");
 
 	ADD_GROUP("Level & Experience", "");
 	BIND_INT_PROP(level, "1,999,1");
@@ -228,6 +231,8 @@ void BattlerData::set_enemy_blue(double p_v) { enemy_blue = std::clamp(p_v, -100
 double BattlerData::get_enemy_blue() const { return enemy_blue; }
 void BattlerData::set_enemy_scale(double p_v) { enemy_scale = std::clamp(p_v, 0.1, 10.0); }
 double BattlerData::get_enemy_scale() const { return enemy_scale; }
+void BattlerData::set_weapon_animation_set_id(const godot::String &p_id) { weapon_animation_set_id = p_id.strip_edges(); }
+godot::String BattlerData::get_weapon_animation_set_id() const { return weapon_animation_set_id; }
 
 void BattlerData::set_level(int32_t p_level) { level = std::max(1, p_level); }
 int32_t BattlerData::get_level() const { return level; }

@@ -176,6 +176,7 @@ var _last_pan_mouse: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
+	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
 	scan_ref_btn.pressed.connect(_on_scan_ref_pressed)
 	save_btn.pressed.connect(_save_all)
 	test_btn.pressed.connect(func() -> void:

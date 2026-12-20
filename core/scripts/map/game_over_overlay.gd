@@ -132,6 +132,7 @@ func _gui_input(event: InputEvent) -> void:
 	if not _active:
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		AudioManager.play_system_ok()
 		accept_event()
 		_complete("title")
 
@@ -140,5 +141,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _active:
 		return
 	if GameOptionsManager.is_accept_pressed_event(event, false):
+		AudioManager.play_system_ok()
 		get_viewport().set_input_as_handled()
 		_complete("title")

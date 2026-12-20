@@ -37,6 +37,7 @@ private:
 	double enemy_green = 0.0;         // 敵画像の緑度合い (-100.0 ～ 100.0)
 	double enemy_blue = 0.0;          // 敵画像の青度合い (-100.0 ～ 100.0)
 	double enemy_scale = 1.0;         // 敵画像の拡大率 (0.1 ～ 10.0)
+	godot::String weapon_animation_set_id; // 敵バトラーのみ：通常攻撃の武器アニメ（アニメーションセットDB参照）
 
 	// レベル & 経験値（経験値・初期/最終レベルは味方側で使用）
 	int32_t level = 1;
@@ -176,6 +177,8 @@ public:
 	double get_enemy_blue() const;
 	void set_enemy_scale(double p_v);
 	double get_enemy_scale() const;
+	void set_weapon_animation_set_id(const godot::String &p_id);
+	godot::String get_weapon_animation_set_id() const;
 
 	// レベル・経験値
 	void set_level(int32_t p_level);

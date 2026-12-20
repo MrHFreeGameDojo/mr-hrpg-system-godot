@@ -63,6 +63,22 @@ void EnemyTroopData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_enemy_spawn_rate", "index", "rate"), &EnemyTroopData::set_enemy_spawn_rate);
 	ClassDB::bind_method(D_METHOD("get_enemy_spawn_rate", "index"), &EnemyTroopData::get_enemy_spawn_rate);
 
+	ClassDB::bind_method(D_METHOD("set_enemy_x_positions", "xs"), &EnemyTroopData::set_enemy_x_positions);
+	ClassDB::bind_method(D_METHOD("get_enemy_x_positions"), &EnemyTroopData::get_enemy_x_positions);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_FLOAT64_ARRAY, "enemy_x_positions"), "set_enemy_x_positions", "get_enemy_x_positions");
+
+	ClassDB::bind_method(D_METHOD("set_enemy_y_positions", "ys"), &EnemyTroopData::set_enemy_y_positions);
+	ClassDB::bind_method(D_METHOD("get_enemy_y_positions"), &EnemyTroopData::get_enemy_y_positions);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_FLOAT64_ARRAY, "enemy_y_positions"), "set_enemy_y_positions", "get_enemy_y_positions");
+
+	ClassDB::bind_method(D_METHOD("set_enemy_position", "index", "x", "y"), &EnemyTroopData::set_enemy_position);
+	ClassDB::bind_method(D_METHOD("set_enemy_x", "index", "x"), &EnemyTroopData::set_enemy_x);
+	ClassDB::bind_method(D_METHOD("set_enemy_y", "index", "y"), &EnemyTroopData::set_enemy_y);
+	ClassDB::bind_method(D_METHOD("get_enemy_x", "index"), &EnemyTroopData::get_enemy_x);
+	ClassDB::bind_method(D_METHOD("get_enemy_y", "index"), &EnemyTroopData::get_enemy_y);
+	ClassDB::bind_method(D_METHOD("get_enemy_position", "index"), &EnemyTroopData::get_enemy_position);
+	ClassDB::bind_method(D_METHOD("has_custom_enemy_position", "index"), &EnemyTroopData::has_custom_enemy_position);
+
 	ClassDB::bind_method(D_METHOD("set_max_enemy_count", "count"), &EnemyTroopData::set_max_enemy_count);
 	ClassDB::bind_method(D_METHOD("get_max_enemy_count"), &EnemyTroopData::get_max_enemy_count);
 	ADD_PROPERTY(
@@ -111,6 +127,7 @@ void EnemyTroopData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("roll_random_group_enemy_id", "group_index"), &EnemyTroopData::roll_random_group_enemy_id);
 	ClassDB::bind_method(D_METHOD("get_initial_spawn_enemy_ids"), &EnemyTroopData::get_initial_spawn_enemy_ids);
 	ClassDB::bind_method(D_METHOD("roll_initial_spawn_enemy_ids"), &EnemyTroopData::roll_initial_spawn_enemy_ids);
+	ClassDB::bind_method(D_METHOD("roll_initial_spawn_slots"), &EnemyTroopData::roll_initial_spawn_slots);
 
 	BIND_CONSTANT(MAX_TROOP_ENEMIES);
 }
@@ -199,6 +216,79 @@ double EnemyTroopData::get_enemy_spawn_rate(int32_t p_index) const {
 		return 1.0;
 	}
 	return std::clamp(enemy_spawn_rates[p_index], 0.0, 1.0);
+}
+
+void EnemyTroopData::set_enemy_x_positions(const godot::PackedFloat64Array &p_xs) {
+	godot::PackedFloat64Array clamped;
+	const int64_t limit = std::min<int64_t>(p_xs.size(), MAX_TROOP_ENEMIES);
+	for (int64_t i = 0; i < limit; ++i) {
+		clamped.push_back(std::clamp(p_xs[i], 0.0, 9999.0));
+	}
+	enemy_x_positions = clamped;
+}
+
+godot::PackedFloat64Array EnemyTroopData::get_enemy_x_positions() const { return enemy_x_positions; }
+
+void EnemyTroopData::set_enemy_y_positions(const godot::PackedFloat64Array &p_ys) {
+	godot::PackedFloat64Array clamped;
+	const int64_t limit = std::min<int64_t>(p_ys.size(), MAX_TROOP_ENEMIES);
+	for (int64_t i = 0; i < limit; ++i) {
+		clamped.push_back(std::clamp(p_ys[i], 0.0, 9999.0));
+	}
+	enemy_y_positions = clamped;
+}
+
+godot::PackedFloat64Array EnemyTroopData::get_enemy_y_positions() const { return enemy_y_positions; }
+
+void EnemyTroopData::set_enemy_position(int32_t p_index, double p_x, double p_y) {
+	set_enemy_x(p_index, p_x);
+	set_enemy_y(p_index, p_y);
+}
+
+void EnemyTroopData::set_enemy_x(int32_t p_index, double p_x) {
+	if (p_index < 0 || p_index >= MAX_TROOP_ENEMIES) {
+		return;
+	}
+	const int64_t target_size = std::max<int64_t>(enemy_x_positions.size(), static_cast<int64_t>(p_index) + 1);
+	while (enemy_x_positions.size() < target_size) {
+		enemy_x_positions.push_back(0.0);
+	}
+	enemy_x_positions.set(p_index, std::clamp(p_x, 0.0, 9999.0));
+}
+
+void EnemyTroopData::set_enemy_y(int32_t p_index, double p_y) {
+	if (p_index < 0 || p_index >= MAX_TROOP_ENEMIES) {
+		return;
+	}
+	const int64_t target_size = std::max<int64_t>(enemy_y_positions.size(), static_cast<int64_t>(p_index) + 1);
+	while (enemy_y_positions.size() < target_size) {
+		enemy_y_positions.push_back(0.0);
+	}
+	enemy_y_positions.set(p_index, std::clamp(p_y, 0.0, 9999.0));
+}
+
+double EnemyTroopData::get_enemy_x(int32_t p_index) const {
+	if (p_index < 0 || p_index >= enemy_x_positions.size()) {
+		return 0.0;
+	}
+	return enemy_x_positions[p_index];
+}
+
+double EnemyTroopData::get_enemy_y(int32_t p_index) const {
+	if (p_index < 0 || p_index >= enemy_y_positions.size()) {
+		return 0.0;
+	}
+	return enemy_y_positions[p_index];
+}
+
+godot::Vector2 EnemyTroopData::get_enemy_position(int32_t p_index) const {
+	return godot::Vector2(static_cast<float>(get_enemy_x(p_index)), static_cast<float>(get_enemy_y(p_index)));
+}
+
+bool EnemyTroopData::has_custom_enemy_position(int32_t p_index) const {
+	const double x = get_enemy_x(p_index);
+	const double y = get_enemy_y(p_index);
+	return (x != 0.0 || y != 0.0);
 }
 
 void EnemyTroopData::set_max_enemy_count(int32_t p_count) {
@@ -323,12 +413,26 @@ godot::PackedStringArray EnemyTroopData::get_initial_spawn_enemy_ids() const {
 
 godot::PackedStringArray EnemyTroopData::roll_initial_spawn_enemy_ids() const {
 	godot::PackedStringArray out;
+	const godot::TypedArray<godot::Dictionary> slots = roll_initial_spawn_slots();
+	for (int64_t i = 0; i < slots.size(); ++i) {
+		const godot::Dictionary entry = slots[i];
+		const godot::String eid = godot::String(entry.get("enemy_id", ""));
+		if (!eid.is_empty()) {
+			out.push_back(eid);
+		}
+	}
+	return out;
+}
+
+godot::TypedArray<godot::Dictionary> EnemyTroopData::roll_initial_spawn_slots() const {
+	godot::TypedArray<godot::Dictionary> out;
 	const int64_t cap = std::min<int64_t>(std::clamp(max_enemy_count, 1, MAX_TROOP_ENEMIES), MAX_TROOP_ENEMIES);
 	std::random_device rd;
 	std::mt19937 rng(rd());
 	std::uniform_real_distribution<double> dist(0.0, 1.0);
 
 	struct Candidate {
+		int32_t slot_index;
 		godot::String id;
 		double rate;
 	};
@@ -345,12 +449,15 @@ godot::PackedStringArray EnemyTroopData::roll_initial_spawn_enemy_ids() const {
 			continue;
 		}
 		const double rate = get_enemy_spawn_rate(static_cast<int32_t>(i));
-		valid_candidates.push_back({ eid, rate });
+		valid_candidates.push_back({ static_cast<int32_t>(i), eid, rate });
 		if (rate > 0.0) {
 			positive_weight_sum += rate;
 		}
 		if (rate >= 1.0 || (rate > 0.0 && dist(rng) < rate)) {
-			out.push_back(eid);
+			godot::Dictionary d;
+			d["slot_index"] = static_cast<int32_t>(i);
+			d["enemy_id"] = eid;
+			out.push_back(d);
 		}
 	}
 
@@ -365,20 +472,29 @@ godot::PackedStringArray EnemyTroopData::roll_initial_spawn_enemy_ids() const {
 				}
 				pick -= c.rate;
 				if (pick <= 0.0) {
-					out.push_back(c.id);
+					godot::Dictionary d;
+					d["slot_index"] = c.slot_index;
+					d["enemy_id"] = c.id;
+					out.push_back(d);
 					break;
 				}
 			}
 			if (out.is_empty()) {
 				for (const auto &c : valid_candidates) {
 					if (c.rate > 0.0) {
-						out.push_back(c.id);
+						godot::Dictionary d;
+						d["slot_index"] = c.slot_index;
+						d["enemy_id"] = c.id;
+						out.push_back(d);
 						break;
 					}
 				}
 			}
 		} else {
-			out.push_back(valid_candidates[0].id);
+			godot::Dictionary d;
+			d["slot_index"] = valid_candidates[0].slot_index;
+			d["enemy_id"] = valid_candidates[0].id;
+			out.push_back(d);
 		}
 	}
 	return out;

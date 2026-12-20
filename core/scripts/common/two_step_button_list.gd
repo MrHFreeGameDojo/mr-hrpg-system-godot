@@ -65,6 +65,7 @@ func add_option(label_text: String, meta: Variant = null, disabled: bool = false
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.disabled = disabled
 	btn.focus_mode = Control.FOCUS_NONE if disabled else Control.FOCUS_ALL
+	btn.set_meta(&"system_se_kind", "none")
 	btn.add_theme_stylebox_override("normal", _style_normal)
 	btn.add_theme_stylebox_override("hover", _style_normal)
 	btn.add_theme_stylebox_override("pressed", _style_selected)
@@ -75,12 +76,21 @@ func add_option(label_text: String, meta: Variant = null, disabled: bool = false
 	_guard.bind_button(btn, idx)
 	var idx_copy := idx
 	btn.focus_entered.connect(func() -> void:
+		var scroll := get_parent() as ScrollContainer
+		if scroll != null:
+			_WindowSkinHelper.ensure_control_visible_in_scroll_safe(scroll, btn, btn, 4, 4, idx_copy == 0)
 		if _guard.is_pointer_focus_blocked(idx_copy):
 			return
 		set_cursor_index(idx_copy, false)
 	)
 	btn.pressed.connect(func() -> void:
 		_on_button_pressed(idx_copy)
+	)
+	btn.gui_input.connect(func(event: InputEvent) -> void:
+		if not btn.disabled:
+			return
+		if _is_primary_pointer_press(event):
+			AudioManager.play_system_buzzer()
 	)
 
 	add_child(btn)
@@ -109,7 +119,8 @@ func get_selected_meta() -> Variant:
 	return _metas[_cursor_index]
 
 
-func set_cursor_index(idx: int, grab_btn_focus: bool = false) -> void:
+func set_cursor_index(idx: int, grab_btn_focus: bool = false, play_se: bool = false) -> void:
+	var prev_idx := _cursor_index
 	if idx < 0 or idx >= _buttons.size() or _buttons[idx].disabled:
 		_cursor_index = -1
 	else:
@@ -117,7 +128,18 @@ func set_cursor_index(idx: int, grab_btn_focus: bool = false) -> void:
 		if grab_btn_focus:
 			_buttons[idx].grab_focus()
 	_refresh_visuals()
+	if play_se and _cursor_index >= 0 and _cursor_index != prev_idx:
+		AudioManager.play_system_cursor()
 	selection_changed.emit(_cursor_index, get_selected_meta())
+
+
+func _is_primary_pointer_press(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		return mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
+	if event is InputEventScreenTouch:
+		return (event as InputEventScreenTouch).pressed
+	return false
 
 
 func focus_first_enabled() -> bool:
@@ -170,7 +192,7 @@ func _on_button_pressed(idx: int) -> void:
 		return
 	# 1回目のクリック／タッチ：選択状態にするだけ（決定しない）
 	if _cursor_index != idx:
-		set_cursor_index(idx, not was_pointer)
+		set_cursor_index(idx, not was_pointer, true)
 		return
 	# 2回目のクリック／タッチ（すでに選択中の同じ項目）：決定
 	activate_index(idx)
@@ -178,7 +200,9 @@ func _on_button_pressed(idx: int) -> void:
 
 func activate_index(idx: int) -> bool:
 	if idx < 0 or idx >= _buttons.size() or _buttons[idx].disabled:
+		AudioManager.play_system_buzzer()
 		return false
+	AudioManager.play_system_ok()
 	item_activated.emit(idx, _metas[idx])
 	return true
 
@@ -198,23 +222,24 @@ func handle_vertical_navigation(event: InputEvent, extra_bottom_neighbor: Contro
 
 	if event.is_action_pressed("ui_up"):
 		if _cursor_index < 0:
-			set_cursor_index(enabled_indices[0], true)
+			set_cursor_index(enabled_indices[0], true, true)
 			return true
 		var pos := enabled_indices.find(_cursor_index)
 		if pos > 0:
-			set_cursor_index(enabled_indices[pos - 1], true)
+			set_cursor_index(enabled_indices[pos - 1], true, true)
 			return true
 		return false
 	if event.is_action_pressed("ui_down"):
 		if _cursor_index < 0:
-			set_cursor_index(enabled_indices[0], true)
+			set_cursor_index(enabled_indices[0], true, true)
 			return true
 		var pos := enabled_indices.find(_cursor_index)
 		if pos >= 0 and pos + 1 < enabled_indices.size():
-			set_cursor_index(enabled_indices[pos + 1], true)
+			set_cursor_index(enabled_indices[pos + 1], true, true)
 			return true
 		if extra_bottom_neighbor != null and extra_bottom_neighbor.visible and not extra_bottom_neighbor.disabled:
 			extra_bottom_neighbor.grab_focus()
+			AudioManager.play_system_cursor()
 			return true
 		return false
 	if event.is_action_pressed("ui_accept", false):

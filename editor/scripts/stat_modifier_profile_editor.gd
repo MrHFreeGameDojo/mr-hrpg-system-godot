@@ -10,6 +10,7 @@ var _profile: StatModifierProfile = null
 var _element_db: ElementDatabase = null
 var _status_db: StatusEffectDatabase = null
 var _slot_db: EquipmentSlotDatabase = null
+var _skill_db: SkillDatabase = null
 var _root_vbox: VBoxContainer = null
 var _action_preview_label: Label = null
 var _allow_auto_status: bool = false
@@ -30,12 +31,14 @@ func bind_profile(
 		element_db: ElementDatabase,
 		status_db: StatusEffectDatabase,
 		allow_auto_status: bool = false,
-		slot_db: EquipmentSlotDatabase = null) -> void:
+		slot_db: EquipmentSlotDatabase = null,
+		skill_db: SkillDatabase = null) -> void:
 	_profile = profile
 	_element_db = element_db
 	_status_db = status_db
 	_allow_auto_status = allow_auto_status
 	_slot_db = slot_db
+	_skill_db = skill_db
 	_rebuild_ui()
 
 
@@ -222,6 +225,8 @@ func _rebuild_ui() -> void:
 	_add_float_field(drain_grid, "自動行動キャンセル率 (0.0～1.0 / 混乱・行動不能を無効化)", "auto_action_cancel_rate", 0.0, 1.0, 0.05)
 	_add_int_field(drain_grid, "メタル系追加ダメージ量（攻撃者補正）", "metal_bonus_damage", -9999, 9999)
 	_add_float_field(drain_grid, "エンカウント減少率（0.5=50%減, 1.0以上=無効, 負で増加）", "encounter_reduction_rate", -5.0, 5.0, 0.05)
+	_add_skill_select_field(drain_grid, "武器依存追撃スキル（1装備につき1回のみ適用）", "weapon_followup_skill_id")
+	_add_float_field(drain_grid, "武器依存追撃率 (0.0～1.0)", "weapon_followup_skill_chance", 0.0, 1.0, 0.01)
 
 	# 15. 自動付与状態 ＆ 武器欄装備可能スロット解放（スキル(パッシブ)と装備のみ）
 	if _allow_auto_status:
@@ -370,6 +375,55 @@ func _add_tags_field(parent_grid: GridContainer, label_text: String, prop_name: 
 		modified.emit()
 	)
 	box.add_child(edit)
+
+
+func _add_skill_select_field(parent_grid: GridContainer, label_text: String, prop_name: String) -> void:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(lbl)
+
+	var opt := OptionButton.new()
+	opt.custom_minimum_size = Vector2(180, 0)
+	opt.fit_to_longest_item = false
+	opt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var current_id: String = str(_profile.get(prop_name)).strip_edges()
+	var ids: PackedStringArray = PackedStringArray([""])
+	opt.add_item("なし（発動なし）", 0)
+	var selected_idx := 0
+	var src_skill_db: SkillDatabase = _skill_db
+	if src_skill_db == null:
+		src_skill_db = DatabaseStorage.load_database(DatabaseStorage.SKILL_DB_FILE) as SkillDatabase
+	if src_skill_db != null:
+		for sk: SkillData in src_skill_db.skills:
+			if sk == null or sk.action_type == BattleAction.ACTION_TYPE_PASSIVE:
+				continue
+			var sid := sk.skill_id.strip_edges()
+			if sid.is_empty():
+				continue
+			var idx := ids.size()
+			ids.push_back(sid)
+			opt.add_item("%s (%s)" % [sk.display_name, sid], idx)
+			if sid == current_id:
+				selected_idx = idx
+	if not current_id.is_empty() and selected_idx == 0:
+		var custom_idx := ids.size()
+		ids.push_back(current_id)
+		opt.add_item("(未登録) %s" % current_id, custom_idx)
+		selected_idx = custom_idx
+	opt.select(selected_idx)
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding or _profile == null or idx < 0 or idx >= ids.size():
+			return
+		_profile.set(prop_name, ids[idx])
+		modified.emit()
+	)
+	row.add_child(opt)
 
 
 func _add_absorb_mode_field(parent_grid: GridContainer, label_text: String, prop_name: String) -> void:

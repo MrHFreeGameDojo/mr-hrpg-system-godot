@@ -37,6 +37,8 @@ void StatusEffectData::_bind_methods() {
 
 	BIND_BOOL(is_debuff);
 	BIND_BOOL(is_hidden);
+	BIND_BOOL(popup_enabled);
+	BIND_STR(popup_display_name);
 	BIND_INT(effect_priority, "-9999,9999,1");
 	BIND_INT(icon_set_id, "-1,999999,1");
 	BIND_INT(icon_pattern_index, "0,999999,1");
@@ -169,6 +171,10 @@ void StatusEffectData::set_is_debuff(bool p_is_debuff) { is_debuff = p_is_debuff
 bool StatusEffectData::get_is_debuff() const { return is_debuff; }
 void StatusEffectData::set_is_hidden(bool p_v) { is_hidden = p_v; }
 bool StatusEffectData::get_is_hidden() const { return is_hidden; }
+void StatusEffectData::set_popup_enabled(bool p_v) { popup_enabled = p_v; }
+bool StatusEffectData::get_popup_enabled() const { return popup_enabled; }
+void StatusEffectData::set_popup_display_name(const godot::String &p_name) { popup_display_name = p_name; }
+godot::String StatusEffectData::get_popup_display_name() const { return popup_display_name; }
 void StatusEffectData::set_effect_priority(int32_t p_priority) { effect_priority = p_priority; }
 int32_t StatusEffectData::get_effect_priority() const { return effect_priority; }
 void StatusEffectData::set_icon_set_id(int32_t p_id) { icon_set_id = (p_id < 0) ? -1 : p_id; }

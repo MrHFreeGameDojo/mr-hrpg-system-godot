@@ -140,7 +140,9 @@ bool MenuSkillItemListModel::can_use_item_on_map(const godot::Ref<SkillData> &p_
 	if (!is_ally_target_scope(p_item->get_target_scope())) {
 		return false;
 	}
-	return p_item->get_base_power() > 0
+	const bool has_encounter_mod = (p_item->get_encounter_rate_modifier() != 0.0 && p_item->get_encounter_rate_modifier_steps() > 0);
+	return has_encounter_mod
+			|| p_item->get_base_power() > 0
 			|| p_item->get_mp_base_power() > 0
 			|| p_item->get_tp_base_power() > 0.0
 			|| p_item->get_revive_target()
@@ -157,6 +159,10 @@ bool MenuSkillItemListModel::can_use_skill_on_map(const godot::Ref<SkillData> &p
 	}
 	if (p_skill->get_usable_in_test_only() || !p_skill->get_usable_on_map()) {
 		return false;
+	}
+	// エンカウント率操作スキルはマップ専用効果のため、味方対象・非パッシブであれば使用可能
+	if (p_skill->get_encounter_rate_modifier() != 0.0 && p_skill->get_encounter_rate_modifier_steps() > 0) {
+		return true;
 	}
 	if (!is_ally_target_scope(p_skill->get_target_scope())) {
 		return false;

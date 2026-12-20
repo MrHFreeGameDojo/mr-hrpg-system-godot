@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://do5s574bi7paj"
+path="res://.godot/imported/Simple_Sprite_Directional.efkefc-ac598443aebb9782a7a9b6a0e102e364.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Simple_Sprite_Directional.efkefc"
+dest_files=["res://.godot/imported/Simple_Sprite_Directional.efkefc-ac598443aebb9782a7a9b6a0e102e364.res"]
+
+[params]
+
+scale=1.0
+data_type=0
+compress=true
