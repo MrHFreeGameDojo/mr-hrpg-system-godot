@@ -130,6 +130,7 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::BOOL, ignore_guard);
 	BIND_PROP(Variant::BOOL, ignore_guard_state);
 	BIND_PROP(Variant::BOOL, ignore_self_status_resistance);
+	BIND_PROP(Variant::BOOL, exclude_from_jammer);
 	BIND_PROP(Variant::INT, damage_rate_override);
 	BIND_PROP(Variant::INT, cover_type);
 	BIND_PROP(Variant::INT, cover_turns);
@@ -153,6 +154,19 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::BOOL, clear_actor_remaining_actions);
 	BIND_PROP(Variant::STRING, followup_skill_id);
 	BIND_PROP(Variant::FLOAT, followup_skill_chance);
+	BIND_PROP(Variant::BOOL, mimic_target_action);
+	BIND_PROP(Variant::BOOL, mimic_previous_action);
+	BIND_PROP(Variant::BOOL, exclude_from_mimic);
+	BIND_PROP(Variant::BOOL, intimidate_target);
+	BIND_PROP(Variant::BOOL, capture_target);
+	BIND_PROP(Variant::BOOL, release_captured_skill);
+	BIND_PROP(Variant::BOOL, learn_target_skills);
+	BIND_PROP(Variant::BOOL, exclude_from_skill_learning);
+	BIND_PROP(Variant::BOOL, eat_target);
+	BIND_PROP(Variant::BOOL, morph_target_to_item);
+	BIND_PROP(Variant::FLOAT, drop_rate_modifier);
+	BIND_PROP(Variant::FLOAT, steal_trigger_rate);
+	BIND_PROP(Variant::FLOAT, steal_success_rate_modifier);
 
 	BIND_PROP(Variant::PACKED_STRING_ARRAY, element_ids);
 	BIND_PROP(Variant::BOOL, invert_element_resistance);
@@ -224,6 +238,11 @@ void BattleAction::_bind_methods() {
 
 	BIND_PROP(Variant::STRING, summon_battler_id);
 	BIND_PROP(Variant::FLOAT, summon_reward_reduction_rate);
+	BIND_PROP(Variant::FLOAT, summon_exp_reduction_rate);
+	BIND_PROP(Variant::FLOAT, summon_gold_reduction_rate);
+	BIND_PROP(Variant::BOOL, summon_disable_drop);
+	BIND_PROP(Variant::BOOL, summon_disable_steal);
+	BIND_PROP(Variant::BOOL, summon_disable_item_morph);
 	BIND_PROP(Variant::STRING, transform_battler_id);
 	BIND_PROP(Variant::INT, transform_hp_mp_mode);
 
@@ -490,6 +509,8 @@ void BattleAction::set_ignore_guard_state(bool p_v) { ignore_guard_state = p_v; 
 bool BattleAction::get_ignore_guard_state() const { return ignore_guard_state; }
 void BattleAction::set_ignore_self_status_resistance(bool p_v) { ignore_self_status_resistance = p_v; }
 bool BattleAction::get_ignore_self_status_resistance() const { return ignore_self_status_resistance; }
+void BattleAction::set_exclude_from_jammer(bool p_v) { exclude_from_jammer = p_v; }
+bool BattleAction::get_exclude_from_jammer() const { return exclude_from_jammer; }
 void BattleAction::set_damage_rate_override(int32_t p_mode) { damage_rate_override = std::clamp(p_mode, 0, 4); }
 int32_t BattleAction::get_damage_rate_override() const { return damage_rate_override; }
 void BattleAction::set_cover_type(int32_t p_type) { cover_type = std::clamp(p_type, 0, 6); }
@@ -536,6 +557,32 @@ void BattleAction::set_followup_skill_id(const godot::String &p_id) { followup_s
 godot::String BattleAction::get_followup_skill_id() const { return followup_skill_id; }
 void BattleAction::set_followup_skill_chance(double p_v) { followup_skill_chance = std::clamp(p_v, 0.0, 1.0); }
 double BattleAction::get_followup_skill_chance() const { return followup_skill_chance; }
+void BattleAction::set_mimic_target_action(bool p_v) { mimic_target_action = p_v; }
+bool BattleAction::get_mimic_target_action() const { return mimic_target_action; }
+void BattleAction::set_mimic_previous_action(bool p_v) { mimic_previous_action = p_v; }
+bool BattleAction::get_mimic_previous_action() const { return mimic_previous_action; }
+void BattleAction::set_exclude_from_mimic(bool p_v) { exclude_from_mimic = p_v; }
+bool BattleAction::get_exclude_from_mimic() const { return exclude_from_mimic; }
+void BattleAction::set_intimidate_target(bool p_v) { intimidate_target = p_v; }
+bool BattleAction::get_intimidate_target() const { return intimidate_target; }
+void BattleAction::set_capture_target(bool p_v) { capture_target = p_v; }
+bool BattleAction::get_capture_target() const { return capture_target; }
+void BattleAction::set_release_captured_skill(bool p_v) { release_captured_skill = p_v; }
+bool BattleAction::get_release_captured_skill() const { return release_captured_skill; }
+void BattleAction::set_learn_target_skills(bool p_v) { learn_target_skills = p_v; }
+bool BattleAction::get_learn_target_skills() const { return learn_target_skills; }
+void BattleAction::set_exclude_from_skill_learning(bool p_v) { exclude_from_skill_learning = p_v; }
+bool BattleAction::get_exclude_from_skill_learning() const { return exclude_from_skill_learning; }
+void BattleAction::set_eat_target(bool p_v) { eat_target = p_v; }
+bool BattleAction::get_eat_target() const { return eat_target; }
+void BattleAction::set_morph_target_to_item(bool p_v) { morph_target_to_item = p_v; }
+bool BattleAction::get_morph_target_to_item() const { return morph_target_to_item; }
+void BattleAction::set_drop_rate_modifier(double p_v) { drop_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double BattleAction::get_drop_rate_modifier() const { return drop_rate_modifier; }
+void BattleAction::set_steal_trigger_rate(double p_v) { steal_trigger_rate = std::clamp(p_v, 0.0, 1.0); }
+double BattleAction::get_steal_trigger_rate() const { return steal_trigger_rate; }
+void BattleAction::set_steal_success_rate_modifier(double p_v) { steal_success_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double BattleAction::get_steal_success_rate_modifier() const { return steal_success_rate_modifier; }
 
 void BattleAction::set_element_ids(const godot::PackedStringArray &p_elements) { element_ids = p_elements; }
 godot::PackedStringArray BattleAction::get_element_ids() const { return element_ids; }
@@ -636,9 +683,27 @@ bool BattleAction::has_modifier() const {
 void BattleAction::set_summon_battler_id(const godot::String &p_id) { summon_battler_id = p_id; }
 godot::String BattleAction::get_summon_battler_id() const { return summon_battler_id; }
 void BattleAction::set_summon_reward_reduction_rate(double p_rate) {
-	summon_reward_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+	const double clamped = std::clamp(p_rate, 0.0, 1.0);
+	summon_reward_reduction_rate = clamped;
+	summon_exp_reduction_rate = clamped;
+	summon_gold_reduction_rate = clamped;
 }
-double BattleAction::get_summon_reward_reduction_rate() const { return summon_reward_reduction_rate; }
+double BattleAction::get_summon_reward_reduction_rate() const { return summon_exp_reduction_rate; }
+void BattleAction::set_summon_exp_reduction_rate(double p_rate) {
+	summon_exp_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+	summon_reward_reduction_rate = summon_exp_reduction_rate;
+}
+double BattleAction::get_summon_exp_reduction_rate() const { return summon_exp_reduction_rate; }
+void BattleAction::set_summon_gold_reduction_rate(double p_rate) {
+	summon_gold_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+}
+double BattleAction::get_summon_gold_reduction_rate() const { return summon_gold_reduction_rate; }
+void BattleAction::set_summon_disable_drop(bool p_disable) { summon_disable_drop = p_disable; }
+bool BattleAction::get_summon_disable_drop() const { return summon_disable_drop; }
+void BattleAction::set_summon_disable_steal(bool p_disable) { summon_disable_steal = p_disable; }
+bool BattleAction::get_summon_disable_steal() const { return summon_disable_steal; }
+void BattleAction::set_summon_disable_item_morph(bool p_disable) { summon_disable_item_morph = p_disable; }
+bool BattleAction::get_summon_disable_item_morph() const { return summon_disable_item_morph; }
 void BattleAction::set_transform_battler_id(const godot::String &p_id) { transform_battler_id = p_id; }
 godot::String BattleAction::get_transform_battler_id() const { return transform_battler_id; }
 void BattleAction::set_transform_hp_mp_mode(int32_t p_mode) { transform_hp_mp_mode = std::clamp(p_mode, 0, 2); }

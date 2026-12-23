@@ -15,6 +15,7 @@
 #include "battle_action.h"
 #include "battle_types.h"
 #include "item_cost_entry.h"
+#include "jammer_entry.h"
 #include "stat_modifier_profile.h"
 #include "stat_reference_entry.h"
 #include "status_inflict_entry.h"
@@ -146,6 +147,7 @@ private:
 	bool ignore_guard = false;
 	bool ignore_guard_state = false;
 	bool ignore_self_status_resistance = false;
+	bool exclude_from_jammer = false;
 	int32_t damage_rate_override = DAMAGE_RATE_OVERRIDE_NONE;
 	bool usable_on_map = false;
 	bool usable_in_battle = true;
@@ -166,6 +168,21 @@ private:
 	bool clear_actor_remaining_actions = false;
 	godot::String followup_skill_id;
 	double followup_skill_chance = 0.0;
+
+	// 特殊効果: ものまね / 威嚇 / 捕獲 / ラーニング / 食べる / アイテム変化 / ドロップ・盗む操作
+	bool mimic_target_action = false;
+	bool mimic_previous_action = false;
+	bool exclude_from_mimic = false;
+	bool intimidate_target = false;
+	bool capture_target = false;
+	bool release_captured_skill = false;
+	bool learn_target_skills = false;
+	bool exclude_from_skill_learning = false;
+	bool eat_target = false;
+	bool morph_target_to_item = false;
+	double drop_rate_modifier = 0.0;
+	double steal_trigger_rate = 0.0;
+	double steal_success_rate_modifier = 0.0;
 	int32_t min_activations = 1;
 	int32_t max_activations = 1;
 	int32_t extra_activation_skill_type = 0; // 0=なし, 1..3
@@ -228,6 +245,7 @@ private:
 	int32_t effect_priority = 0;
 	bool is_hidden = false;
 	godot::Ref<StatModifierProfile> stat_changes;
+	godot::TypedArray<JammerEntry> jammers;
 
 	// 旧方式との後方互換フィールド
 	godot::PackedStringArray status_effect_ids;
@@ -466,6 +484,8 @@ public:
 	bool get_ignore_guard_state() const;
 	void set_ignore_self_status_resistance(bool p_v);
 	bool get_ignore_self_status_resistance() const;
+	void set_exclude_from_jammer(bool p_v);
+	bool get_exclude_from_jammer() const;
 	void set_damage_rate_override(int32_t p_mode);
 	int32_t get_damage_rate_override() const;
 	void set_usable_on_map(bool p_v);
@@ -502,6 +522,33 @@ public:
 	godot::String get_followup_skill_id() const;
 	void set_followup_skill_chance(double p_v);
 	double get_followup_skill_chance() const;
+	void set_mimic_target_action(bool p_v);
+	bool get_mimic_target_action() const;
+	void set_mimic_previous_action(bool p_v);
+	bool get_mimic_previous_action() const;
+	void set_exclude_from_mimic(bool p_v);
+	bool get_exclude_from_mimic() const;
+	bool is_mimic_skill() const { return mimic_target_action || mimic_previous_action; }
+	void set_intimidate_target(bool p_v);
+	bool get_intimidate_target() const;
+	void set_capture_target(bool p_v);
+	bool get_capture_target() const;
+	void set_release_captured_skill(bool p_v);
+	bool get_release_captured_skill() const;
+	void set_learn_target_skills(bool p_v);
+	bool get_learn_target_skills() const;
+	void set_exclude_from_skill_learning(bool p_v);
+	bool get_exclude_from_skill_learning() const;
+	void set_eat_target(bool p_v);
+	bool get_eat_target() const;
+	void set_morph_target_to_item(bool p_v);
+	bool get_morph_target_to_item() const;
+	void set_drop_rate_modifier(double p_v);
+	double get_drop_rate_modifier() const;
+	void set_steal_trigger_rate(double p_v);
+	double get_steal_trigger_rate() const;
+	void set_steal_success_rate_modifier(double p_v);
+	double get_steal_success_rate_modifier() const;
 	void set_cover_type(int32_t p_type);
 	int32_t get_cover_type() const;
 	void set_cover_turns(int32_t p_turns);
@@ -607,6 +654,8 @@ public:
 	bool get_is_hidden() const;
 	void set_stat_changes(const godot::Ref<StatModifierProfile> &p_profile);
 	godot::Ref<StatModifierProfile> get_stat_changes() const;
+	void set_jammers(const godot::TypedArray<JammerEntry> &p_entries);
+	godot::TypedArray<JammerEntry> get_jammers() const;
 	bool is_passive() const;
 
 	// 旧方式互換アクセサ

@@ -53,6 +53,13 @@ void GameSystemDatabase::_bind_methods() {
 			"set_guard_damage_reduction_rate",
 			"get_guard_damage_reduction_rate");
 
+	ClassDB::bind_method(D_METHOD("set_keep_learned_skills_after_battle", "keep"), &GameSystemDatabase::set_keep_learned_skills_after_battle);
+	ClassDB::bind_method(D_METHOD("get_keep_learned_skills_after_battle"), &GameSystemDatabase::get_keep_learned_skills_after_battle);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::BOOL, "keep_learned_skills_after_battle"),
+			"set_keep_learned_skills_after_battle",
+			"get_keep_learned_skills_after_battle");
+
 	ADD_GROUP("Party & Startup Event", "");
 
 	ClassDB::bind_method(D_METHOD("set_max_party_members", "count"), &GameSystemDatabase::set_max_party_members);
@@ -200,6 +207,14 @@ void GameSystemDatabase::set_guard_damage_reduction_rate(double p_rate) {
 
 double GameSystemDatabase::get_guard_damage_reduction_rate() const {
 	return guard_damage_reduction_rate;
+}
+
+void GameSystemDatabase::set_keep_learned_skills_after_battle(bool p_keep) {
+	keep_learned_skills_after_battle = p_keep;
+}
+
+bool GameSystemDatabase::get_keep_learned_skills_after_battle() const {
+	return keep_learned_skills_after_battle;
 }
 
 void GameSystemDatabase::set_max_party_members(int32_t p_count) {

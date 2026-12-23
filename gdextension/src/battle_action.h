@@ -136,6 +136,7 @@ private:
 	bool ignore_guard = false;
 	bool ignore_guard_state = false;
 	bool ignore_self_status_resistance = false;
+	bool exclude_from_jammer = false;
 	int32_t damage_rate_override = DAMAGE_RATE_OVERRIDE_NONE;
 	int32_t min_activations = 1;
 	int32_t max_activations = 1;
@@ -154,6 +155,19 @@ private:
 	bool clear_actor_remaining_actions = false;
 	godot::String followup_skill_id;
 	double followup_skill_chance = 0.0;
+	bool mimic_target_action = false;
+	bool mimic_previous_action = false;
+	bool exclude_from_mimic = false;
+	bool intimidate_target = false;
+	bool capture_target = false;
+	bool release_captured_skill = false;
+	bool learn_target_skills = false;
+	bool exclude_from_skill_learning = false;
+	bool eat_target = false;
+	bool morph_target_to_item = false;
+	double drop_rate_modifier = 0.0;
+	double steal_trigger_rate = 0.0;
+	double steal_success_rate_modifier = 0.0;
 	int32_t cover_type = COVER_TYPE_NONE;
 	int32_t cover_turns = 1;
 	godot::String cover_hp_condition_id;
@@ -220,6 +234,11 @@ private:
 	// 敵特殊行動用パラメータ（仲間を呼ぶ / 変身）
 	godot::String summon_battler_id;
 	double summon_reward_reduction_rate = 0.0;
+	double summon_exp_reduction_rate = 0.0;
+	double summon_gold_reduction_rate = 0.0;
+	bool summon_disable_drop = false;
+	bool summon_disable_steal = false;
+	bool summon_disable_item_morph = false;
 	godot::String transform_battler_id;
 	int32_t transform_hp_mp_mode = 0;
 
@@ -456,6 +475,8 @@ public:
 
 	void set_ignore_self_status_resistance(bool p_v);
 	bool get_ignore_self_status_resistance() const;
+	void set_exclude_from_jammer(bool p_v);
+	bool get_exclude_from_jammer() const;
 
 	void set_damage_rate_override(int32_t p_mode);
 	int32_t get_damage_rate_override() const;
@@ -515,6 +536,33 @@ public:
 	godot::String get_followup_skill_id() const;
 	void set_followup_skill_chance(double p_v);
 	double get_followup_skill_chance() const;
+	void set_mimic_target_action(bool p_v);
+	bool get_mimic_target_action() const;
+	void set_mimic_previous_action(bool p_v);
+	bool get_mimic_previous_action() const;
+	void set_exclude_from_mimic(bool p_v);
+	bool get_exclude_from_mimic() const;
+	bool is_mimic_skill() const { return mimic_target_action || mimic_previous_action; }
+	void set_intimidate_target(bool p_v);
+	bool get_intimidate_target() const;
+	void set_capture_target(bool p_v);
+	bool get_capture_target() const;
+	void set_release_captured_skill(bool p_v);
+	bool get_release_captured_skill() const;
+	void set_learn_target_skills(bool p_v);
+	bool get_learn_target_skills() const;
+	void set_exclude_from_skill_learning(bool p_v);
+	bool get_exclude_from_skill_learning() const;
+	void set_eat_target(bool p_v);
+	bool get_eat_target() const;
+	void set_morph_target_to_item(bool p_v);
+	bool get_morph_target_to_item() const;
+	void set_drop_rate_modifier(double p_v);
+	double get_drop_rate_modifier() const;
+	void set_steal_trigger_rate(double p_v);
+	double get_steal_trigger_rate() const;
+	void set_steal_success_rate_modifier(double p_v);
+	double get_steal_success_rate_modifier() const;
 
 	void set_element_ids(const godot::PackedStringArray &p_elements);
 	godot::PackedStringArray get_element_ids() const;
@@ -622,6 +670,16 @@ public:
 	godot::String get_summon_battler_id() const;
 	void set_summon_reward_reduction_rate(double p_rate);
 	double get_summon_reward_reduction_rate() const;
+	void set_summon_exp_reduction_rate(double p_rate);
+	double get_summon_exp_reduction_rate() const;
+	void set_summon_gold_reduction_rate(double p_rate);
+	double get_summon_gold_reduction_rate() const;
+	void set_summon_disable_drop(bool p_disable);
+	bool get_summon_disable_drop() const;
+	void set_summon_disable_steal(bool p_disable);
+	bool get_summon_disable_steal() const;
+	void set_summon_disable_item_morph(bool p_disable);
+	bool get_summon_disable_item_morph() const;
 	void set_transform_battler_id(const godot::String &p_id);
 	godot::String get_transform_battler_id() const;
 	void set_transform_hp_mp_mode(int32_t p_mode);

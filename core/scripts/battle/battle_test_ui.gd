@@ -140,6 +140,7 @@ func _ready() -> void:
 	controller.battle_log_emitted.connect(_append_log)
 	controller.battle_finished.connect(_on_battle_finished)
 	controller.reward_gold_earned.connect(_on_reward_gold_earned)
+	controller.reward_loot_earned.connect(_on_reward_loot_earned)
 	controller.party_resources_changed.connect(_on_party_resources_changed)
 	controller.runtime_int_vars_changed.connect(_on_runtime_int_vars_changed)
 	controller.action_animation_requested.connect(_on_action_animation_requested)
@@ -249,6 +250,19 @@ func start_event_battle(
 func _on_reward_gold_earned(total_gold: int) -> void:
 	if _is_event_battle and _event_session != null and total_gold > 0:
 		_event_session.add_gold(total_gold)
+
+
+func _on_reward_loot_earned(loot_items: Dictionary, loot_equipments: Dictionary) -> void:
+	if not _is_event_battle or _event_session == null:
+		return
+	for item_id in loot_items.keys():
+		var cnt := int(loot_items[item_id])
+		if cnt > 0:
+			_event_session.add_item(str(item_id), cnt)
+	for equip_id in loot_equipments.keys():
+		var cnt := int(loot_equipments[equip_id])
+		if cnt > 0:
+			_event_session.add_equipment(str(equip_id), cnt)
 
 
 func _on_party_resources_changed(gold_delta: int, consumed_items: Dictionary) -> void:

@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="MrHRPGSystemGodot"
-config/version="0.0.0.6"
+config/version="0.0.0.7"
 run/main_scene="res://core/scenes/boot_scene.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="uid://4ux361n5go1v"

@@ -564,6 +564,7 @@ void ConditionDatabase::_bind_methods() {
 			D_METHOD("evaluate_condition", "condition_id", "battler", "current_turn", "tag_db", "extra_tags"),
 			&ConditionDatabase::evaluate_condition,
 			DEFVAL(godot::PackedStringArray()));
+	ClassDB::bind_static_method("ConditionDatabase", D_METHOD("get_always_on_condition_id"), &ConditionDatabase::get_always_on_condition_id);
 }
 
 void ConditionDatabase::set_conditions(const godot::TypedArray<ConditionData> &p_list) {
@@ -717,6 +718,10 @@ bool ConditionDatabase::evaluate_condition_raw(
 	}
 
 	return true;
+}
+
+godot::String ConditionDatabase::get_always_on_condition_id() {
+	return godot::String(CONDITION_ID_ALWAYS_ON);
 }
 
 } // namespace hrpg

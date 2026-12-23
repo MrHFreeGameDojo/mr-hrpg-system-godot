@@ -85,6 +85,9 @@ void BattleManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_enemy_troop_slot_indices", "slot_indices"), &BattleManager::set_enemy_troop_slot_indices);
 	ClassDB::bind_method(D_METHOD("get_battle_exp_rate_modifier"), &BattleManager::get_battle_exp_rate_modifier);
 	ClassDB::bind_method(D_METHOD("get_battle_gold_rate_modifier"), &BattleManager::get_battle_gold_rate_modifier);
+	ClassDB::bind_method(D_METHOD("get_battle_drop_rate_modifier"), &BattleManager::get_battle_drop_rate_modifier);
+	ClassDB::bind_method(D_METHOD("get_pending_loot_items"), &BattleManager::get_pending_loot_items);
+	ClassDB::bind_method(D_METHOD("get_pending_loot_equipments"), &BattleManager::get_pending_loot_equipments);
 	ClassDB::bind_method(D_METHOD("get_reserved_skills"), &BattleManager::get_reserved_skills);
 	ClassDB::bind_method(D_METHOD("get_action_chain_depth"), &BattleManager::get_action_chain_depth);
 	ClassDB::bind_method(D_METHOD("get_max_action_chain_depth"), &BattleManager::get_max_action_chain_depth);
@@ -239,6 +242,20 @@ void BattleManager::_bind_methods() {
 	BIND_CONSTANT(ACTION_TYPE_ENEMY_SUMMON);
 	BIND_CONSTANT(ACTION_TYPE_ENEMY_TRANSFORM);
 	BIND_CONSTANT(MAX_ACTION_CHAIN_DEPTH);
+
+	BIND_CONSTANT(JAMMER_TRIGGER_ALLY_ATTACK);
+	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_ATTACK);
+	BIND_CONSTANT(JAMMER_TRIGGER_ALLY_HEAL);
+	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_HEAL);
+	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_BUFF);
+	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_DEBUFF);
+	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_ITEM);
+	BIND_CONSTANT(JAMMER_ELEMENT_ANY);
+	BIND_CONSTANT(JAMMER_ELEMENT_PHYSICAL_ALL);
+	BIND_CONSTANT(JAMMER_ELEMENT_MAGIC_ALL);
+	BIND_CONSTANT(JAMMER_ELEMENT_SPECIFIC);
+	BIND_CONSTANT(JAMMER_STAT_OWNER);
+	BIND_CONSTANT(JAMMER_STAT_SUBJECT);
 
 	// Signal 定義（Godot UI・演出層との疎結合インターフェース）
 	ADD_SIGNAL(MethodInfo("battle_started", PropertyInfo(Variant::INT, "mode")));
@@ -428,6 +445,9 @@ void BattleManager::apply_battle_start_statuses_and_cooldowns(const godot::Ref<B
 
 void BattleManager::apply_battle_end_status_removals() {
 	active_covers.clear();
+	finalize_temp_learned_skills_on_battle_end();
+	pending_loot_items.clear();
+	pending_loot_equipments.clear();
 	for (const auto &b : battlers) {
 		if (b.is_valid()) {
 			const godot::PackedStringArray removed = b->remove_statuses_on_battle_end();
@@ -435,6 +455,615 @@ void BattleManager::apply_battle_end_status_removals() {
 				emit_signal("battler_status_changed", b->get_instance_id(), b);
 			}
 		}
+	}
+}
+
+void BattleManager::rebuild_battler_resolved_skills(const godot::Ref<BattlerState> &p_state, bool p_refill) const {
+	if (!p_state.is_valid()) {
+		return;
+	}
+	const godot::Ref<BattlerData> src_data = p_state->get_source_data();
+	if (!src_data.is_valid()) {
+		return;
+	}
+	godot::PackedStringArray extra_ids = p_state->get_equipment_granted_skill_ids();
+	extra_ids.append_array(p_state->get_extra_learned_skill_ids());
+	extra_ids.append_array(p_state->get_temp_learned_skill_ids());
+	p_state->set_resolved_skills(
+			resolve_skills_for_battler(src_data, p_state->get_level(), extra_ids, p_state->get_forgotten_skill_ids()),
+			p_refill);
+}
+
+void BattleManager::finalize_temp_learned_skills_on_battle_end() {
+	const bool keep_learned = game_system_database.is_valid() && game_system_database->get_keep_learned_skills_after_battle();
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || b->get_temp_learned_skill_ids().is_empty()) {
+			continue;
+		}
+		if (keep_learned) {
+			b->commit_temp_learned_skills();
+		} else {
+			b->clear_temp_learned_skills();
+		}
+		rebuild_battler_resolved_skills(b, false);
+		emit_signal("battler_status_changed", b->get_instance_id(), b);
+	}
+}
+
+void BattleManager::record_mimicable_action(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action) {
+	if (!p_actor.is_valid() || !p_action.is_valid()) {
+		return;
+	}
+	const int32_t act_type = p_action->get_action_type();
+	if (act_type == ACTION_TYPE_GUARD ||
+			act_type == ACTION_TYPE_WAIT ||
+			act_type == ACTION_TYPE_ITEM ||
+			act_type == ACTION_TYPE_PASSIVE ||
+			act_type == ACTION_TYPE_ENEMY_ESCAPE ||
+			act_type == ACTION_TYPE_ENEMY_SUMMON ||
+			act_type == ACTION_TYPE_ENEMY_TRANSFORM ||
+			p_action->get_is_escape_skill() ||
+			p_action->is_mimic_skill() ||
+			p_action->get_exclude_from_mimic()) {
+		return;
+	}
+	MimicActionRecord rec;
+	rec.action = p_action;
+	rec.valid = true;
+	last_mimicable_action_global = rec;
+	last_mimicable_action_by_battler[p_actor->get_instance_id()] = rec;
+}
+
+godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
+		const godot::Ref<BattleAction> &p_template,
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_cost_source,
+		const godot::PackedInt32Array &p_preferred_targets) const {
+	if (!p_template.is_valid() || !p_actor.is_valid()) {
+		return godot::Ref<BattleAction>();
+	}
+	godot::Ref<BattleAction> copy;
+	if (!p_template->get_skill_id().is_empty() && skill_database.is_valid()) {
+		const godot::Ref<SkillData> sk = skill_database->get_skill_by_id(p_template->get_skill_id());
+		if (sk.is_valid()) {
+			copy = sk->to_battle_action(p_actor->get_instance_id(), p_preferred_targets);
+		}
+	}
+	if (!copy.is_valid()) {
+		copy.instantiate();
+		copy->set_skill_id(p_template->get_skill_id());
+		copy->set_action_type(p_template->get_action_type());
+		copy->set_damage_type(p_template->get_damage_type());
+		copy->set_target_scope(p_template->get_target_scope());
+		copy->set_actor_id(p_actor->get_instance_id());
+		copy->set_target_ids(p_preferred_targets);
+		copy->set_action_name(p_template->get_action_name());
+		copy->set_use_message(p_template->get_use_message());
+		copy->set_attack_stat_refs(p_template->get_attack_stat_refs());
+		copy->set_defense_stat_refs(p_template->get_defense_stat_refs());
+		copy->set_attack_power_multiplier(p_template->get_attack_power_multiplier());
+		copy->set_defense_power_multiplier(p_template->get_defense_power_multiplier());
+		copy->set_base_power(p_template->get_base_power());
+		copy->set_current_hp_power_rate(p_template->get_current_hp_power_rate());
+		copy->set_max_hp_power_rate(p_template->get_max_hp_power_rate());
+		copy->set_hp_damage_consumed_hp_multiplier(p_template->get_hp_damage_consumed_hp_multiplier());
+		copy->set_hp_damage_consumed_mp_multiplier(p_template->get_hp_damage_consumed_mp_multiplier());
+		copy->set_hp_damage_consumed_tp_multiplier(p_template->get_hp_damage_consumed_tp_multiplier());
+		copy->set_hp_effective_condition_id(p_template->get_hp_effective_condition_id());
+		copy->set_hp_effective_multiplier(p_template->get_hp_effective_multiplier());
+		copy->set_hp_max_damage(p_template->get_hp_max_damage());
+		copy->set_hp_damage_variance(p_template->get_hp_damage_variance());
+		copy->set_mp_attack_power_multiplier(p_template->get_mp_attack_power_multiplier());
+		copy->set_mp_defense_power_multiplier(p_template->get_mp_defense_power_multiplier());
+		copy->set_mp_base_power(p_template->get_mp_base_power());
+		copy->set_current_mp_power_rate(p_template->get_current_mp_power_rate());
+		copy->set_max_mp_power_rate(p_template->get_max_mp_power_rate());
+		copy->set_mp_damage_consumed_hp_multiplier(p_template->get_mp_damage_consumed_hp_multiplier());
+		copy->set_mp_damage_consumed_mp_multiplier(p_template->get_mp_damage_consumed_mp_multiplier());
+		copy->set_mp_damage_consumed_tp_multiplier(p_template->get_mp_damage_consumed_tp_multiplier());
+		copy->set_mp_effective_condition_id(p_template->get_mp_effective_condition_id());
+		copy->set_mp_effective_multiplier(p_template->get_mp_effective_multiplier());
+		copy->set_mp_max_damage(p_template->get_mp_max_damage());
+		copy->set_mp_damage_variance(p_template->get_mp_damage_variance());
+		copy->set_tp_attack_power_multiplier(p_template->get_tp_attack_power_multiplier());
+		copy->set_tp_defense_power_multiplier(p_template->get_tp_defense_power_multiplier());
+		copy->set_tp_base_power(p_template->get_tp_base_power());
+		copy->set_current_tp_power_rate(p_template->get_current_tp_power_rate());
+		copy->set_max_tp_power_rate(p_template->get_max_tp_power_rate());
+		copy->set_tp_damage_consumed_hp_multiplier(p_template->get_tp_damage_consumed_hp_multiplier());
+		copy->set_tp_damage_consumed_mp_multiplier(p_template->get_tp_damage_consumed_mp_multiplier());
+		copy->set_tp_damage_consumed_tp_multiplier(p_template->get_tp_damage_consumed_tp_multiplier());
+		copy->set_tp_effective_condition_id(p_template->get_tp_effective_condition_id());
+		copy->set_tp_effective_multiplier(p_template->get_tp_effective_multiplier());
+		copy->set_tp_max_damage(p_template->get_tp_max_damage());
+		copy->set_tp_damage_variance(p_template->get_tp_damage_variance());
+		copy->set_tp_gain(p_template->get_tp_gain());
+		copy->set_metal_bonus_hp_damage(p_template->get_metal_bonus_hp_damage());
+		copy->set_metal_bonus_mp_damage(p_template->get_metal_bonus_mp_damage());
+		copy->set_metal_bonus_tp_damage(p_template->get_metal_bonus_tp_damage());
+		copy->set_hp_damage_drain_rate(p_template->get_hp_damage_drain_rate());
+		copy->set_mp_damage_drain_rate(p_template->get_mp_damage_drain_rate());
+		copy->set_tp_damage_drain_rate(p_template->get_tp_damage_drain_rate());
+		copy->set_allow_overheal_hp(p_template->get_allow_overheal_hp());
+		copy->set_allow_overheal_mp(p_template->get_allow_overheal_mp());
+		copy->set_allow_overheal_tp(p_template->get_allow_overheal_tp());
+		copy->set_success_rate(p_template->get_success_rate());
+		copy->set_affected_by_hit_rate(p_template->get_affected_by_hit_rate());
+		copy->set_can_critical(p_template->get_can_critical());
+		copy->set_skill_critical_rate(p_template->get_skill_critical_rate());
+		copy->set_ignore_evasion(p_template->get_ignore_evasion());
+		copy->set_ignore_guard(p_template->get_ignore_guard());
+		copy->set_ignore_guard_state(p_template->get_ignore_guard_state());
+		copy->set_ignore_self_status_resistance(p_template->get_ignore_self_status_resistance());
+		copy->set_exclude_from_jammer(p_template->get_exclude_from_jammer());
+		copy->set_damage_rate_override(p_template->get_damage_rate_override());
+		copy->set_min_activations(p_template->get_min_activations());
+		copy->set_max_activations(p_template->get_max_activations());
+		copy->set_extra_activation_skill_type(p_template->get_extra_activation_skill_type());
+		copy->set_affected_by_weapon(p_template->get_affected_by_weapon());
+		copy->set_repeat_by_weapon_count(p_template->get_repeat_by_weapon_count());
+		copy->set_action_priority(p_template->get_action_priority());
+		copy->set_reserved_skill_id(p_template->get_reserved_skill_id());
+		copy->set_reserved_skill_turns(p_template->get_reserved_skill_turns());
+		copy->set_exp_gain_rate_modifier(p_template->get_exp_gain_rate_modifier());
+		copy->set_gold_gain_rate_modifier(p_template->get_gold_gain_rate_modifier());
+		copy->set_is_escape_skill(p_template->get_is_escape_skill());
+		copy->set_clear_actor_remaining_actions(p_template->get_clear_actor_remaining_actions());
+		copy->set_followup_skill_id(p_template->get_followup_skill_id());
+		copy->set_followup_skill_chance(p_template->get_followup_skill_chance());
+		copy->set_intimidate_target(p_template->get_intimidate_target());
+		copy->set_capture_target(p_template->get_capture_target());
+		copy->set_learn_target_skills(p_template->get_learn_target_skills());
+		copy->set_eat_target(p_template->get_eat_target());
+		copy->set_morph_target_to_item(p_template->get_morph_target_to_item());
+		copy->set_drop_rate_modifier(p_template->get_drop_rate_modifier());
+		copy->set_steal_trigger_rate(p_template->get_steal_trigger_rate());
+		copy->set_steal_success_rate_modifier(p_template->get_steal_success_rate_modifier());
+		copy->set_cover_type(p_template->get_cover_type());
+		copy->set_cover_turns(p_template->get_cover_turns());
+		copy->set_cover_hp_condition_id(p_template->get_cover_hp_condition_id());
+		copy->set_cover_min_hp_rate(p_template->get_cover_min_hp_rate());
+		copy->set_cover_damage_reduction(p_template->get_cover_damage_reduction());
+		copy->set_ignore_target_cover(p_template->get_ignore_target_cover());
+		copy->set_element_ids(p_template->get_element_ids());
+		copy->set_invert_element_resistance(p_template->get_invert_element_resistance());
+		copy->set_random_element_flag(p_template->get_random_element_flag());
+		copy->set_ignore_element_resistance_always(p_template->get_ignore_element_resistance_always());
+		copy->set_ignore_element_power_bonus(p_template->get_ignore_element_power_bonus());
+		copy->set_success_rate_depends_on_element_resistance(p_template->get_success_rate_depends_on_element_resistance());
+		copy->set_neutralize_resist_element_ids(p_template->get_neutralize_resist_element_ids());
+		copy->set_boost_weakness_element_ids(p_template->get_boost_weakness_element_ids());
+		copy->set_skill_tags(p_template->get_skill_tags());
+		copy->set_status_inflicts(p_template->get_status_inflicts());
+		copy->set_status_removes(p_template->get_status_removes());
+		copy->set_invalid_if_no_status_removed(p_template->get_invalid_if_no_status_removed());
+		copy->set_revive_target(p_template->get_revive_target());
+		copy->set_revive_fail_if_alive(p_template->get_revive_fail_if_alive());
+		copy->set_revive_status_inflicts(p_template->get_revive_status_inflicts());
+		copy->set_self_status_inflicts(p_template->get_self_status_inflicts());
+		copy->set_self_status_removes(p_template->get_self_status_removes());
+		copy->set_aoe_condition_id(p_template->get_aoe_condition_id());
+		copy->set_hit_condition_id(p_template->get_hit_condition_id());
+		copy->set_reflect_condition_id(p_template->get_reflect_condition_id());
+		copy->set_ignore_element_resist_actor_condition_id(p_template->get_ignore_element_resist_actor_condition_id());
+		copy->set_ignore_element_resist_target_condition_id(p_template->get_ignore_element_resist_target_condition_id());
+		copy->set_ignore_element_weakness_actor_condition_id(p_template->get_ignore_element_weakness_actor_condition_id());
+		copy->set_ignore_element_weakness_target_condition_id(p_template->get_ignore_element_weakness_target_condition_id());
+		copy->set_ignore_status_resist_actor_condition_id(p_template->get_ignore_status_resist_actor_condition_id());
+		copy->set_ignore_status_resist_target_condition_id(p_template->get_ignore_status_resist_target_condition_id());
+		copy->set_ignore_status_weakness_actor_condition_id(p_template->get_ignore_status_weakness_actor_condition_id());
+		copy->set_ignore_status_weakness_target_condition_id(p_template->get_ignore_status_weakness_target_condition_id());
+	}
+
+	// コスト・クールタイムは発動元スキル（ものまね／放つ）側の定義を使用する
+	if (p_cost_source.is_valid()) {
+		copy->set_hp_cost(p_cost_source->get_hp_cost());
+		copy->set_hp_cost_current_rate(p_cost_source->get_hp_cost_current_rate());
+		copy->set_hp_cost_max_rate(p_cost_source->get_hp_cost_max_rate());
+		copy->set_hp_cost_min(p_cost_source->get_hp_cost_min());
+		copy->set_hp_cost_max(p_cost_source->get_hp_cost_max());
+		copy->set_mp_cost(p_cost_source->get_mp_cost());
+		copy->set_mp_cost_current_rate(p_cost_source->get_mp_cost_current_rate());
+		copy->set_mp_cost_max_rate(p_cost_source->get_mp_cost_max_rate());
+		copy->set_mp_cost_min(p_cost_source->get_mp_cost_min());
+		copy->set_mp_cost_max(p_cost_source->get_mp_cost_max());
+		copy->set_tp_cost(p_cost_source->get_tp_cost());
+		copy->set_tp_cost_current_rate(p_cost_source->get_tp_cost_current_rate());
+		copy->set_tp_cost_max_rate(p_cost_source->get_tp_cost_max_rate());
+		copy->set_tp_cost_min(p_cost_source->get_tp_cost_min());
+		copy->set_tp_cost_max(p_cost_source->get_tp_cost_max());
+		copy->set_gold_cost(p_cost_source->get_gold_cost());
+		copy->set_gold_cost_rate(p_cost_source->get_gold_cost_rate());
+		copy->set_gold_cost_min(p_cost_source->get_gold_cost_min());
+		copy->set_gold_cost_max(p_cost_source->get_gold_cost_max());
+		copy->set_item_costs(p_cost_source->get_item_costs());
+		copy->set_var_cost_key(p_cost_source->get_var_cost_key());
+		copy->set_var_cost(p_cost_source->get_var_cost());
+		copy->set_var_cost_rate(p_cost_source->get_var_cost_rate());
+		copy->set_var_cost_min(p_cost_source->get_var_cost_min());
+		copy->set_var_cost_max(p_cost_source->get_var_cost_max());
+		copy->set_cost_reduction_tags(p_cost_source->get_cost_reduction_tags());
+		copy->set_ignore_hp_cost_rate(p_cost_source->get_ignore_hp_cost_rate());
+		copy->set_ignore_mp_cost_rate(p_cost_source->get_ignore_mp_cost_rate());
+		copy->set_ignore_tp_cost_rate(p_cost_source->get_ignore_tp_cost_rate());
+		copy->set_cooldown_turns(p_cost_source->get_cooldown_turns());
+		copy->set_cooldown_tag(p_cost_source->get_cooldown_tag());
+		copy->set_use_condition_id(p_cost_source->get_use_condition_id());
+	}
+
+	// コピー先のターゲット範囲と指定ターゲットの陣営が矛盾する場合は自動解決に委ねる
+	const int32_t copy_scope = copy->get_target_scope();
+	const int32_t ally_team = p_actor->get_team();
+	const int32_t enemy_team = (ally_team == BATTLE_TEAM_PLAYER) ? BATTLE_TEAM_ENEMY : BATTLE_TEAM_PLAYER;
+	godot::PackedInt32Array filtered_targets;
+	for (int64_t i = 0; i < p_preferred_targets.size(); ++i) {
+		const godot::Ref<BattlerState> t = find_battler_internal(p_preferred_targets[i]);
+		if (!t.is_valid()) {
+			continue;
+		}
+		if (copy_scope == TARGET_SCOPE_SINGLE_ALLY || copy_scope == TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF) {
+			if (t->get_team() == ally_team) {
+				filtered_targets.push_back(p_preferred_targets[i]);
+			}
+		} else if (copy_scope == TARGET_SCOPE_SINGLE_ENEMY || copy_scope == TARGET_SCOPE_SELF_AND_SINGLE_ENEMY) {
+			if (t->get_team() == enemy_team) {
+				filtered_targets.push_back(p_preferred_targets[i]);
+			}
+		} else {
+			filtered_targets.push_back(p_preferred_targets[i]);
+		}
+	}
+	copy->set_target_ids(filtered_targets);
+	return copy;
+}
+
+godot::String BattleManager::resolve_loot_display_name(int32_t p_reward_kind, const godot::String &p_target_id) const {
+	if (p_target_id.is_empty()) {
+		return godot::String();
+	}
+	if (p_reward_kind == DropItemEntry::REWARD_KIND_EQUIPMENT) {
+		if (equipment_database.is_valid()) {
+			const godot::Ref<EquipmentData> eq = equipment_database->get_equipment_by_id(p_target_id);
+			if (eq.is_valid() && !eq->get_display_name().is_empty()) {
+				return eq->get_display_name();
+			}
+		}
+	} else {
+		if (skill_database.is_valid()) {
+			const godot::Ref<SkillData> sk = skill_database->get_skill_by_id(p_target_id);
+			if (sk.is_valid() && !sk->get_display_name().is_empty()) {
+				return sk->get_display_name();
+			}
+		}
+	}
+	return p_target_id;
+}
+
+void BattleManager::add_pending_loot(int32_t p_reward_kind, const godot::String &p_target_id, int32_t p_count) {
+	if (p_target_id.is_empty() || p_count <= 0) {
+		return;
+	}
+	if (p_reward_kind == DropItemEntry::REWARD_KIND_EQUIPMENT) {
+		const int32_t prev = pending_loot_equipments.has(p_target_id) ? static_cast<int32_t>(pending_loot_equipments[p_target_id]) : 0;
+		pending_loot_equipments[p_target_id] = prev + p_count;
+	} else {
+		const int32_t prev = pending_loot_items.has(p_target_id) ? static_cast<int32_t>(pending_loot_items[p_target_id]) : 0;
+		pending_loot_items[p_target_id] = prev + p_count;
+	}
+}
+
+void BattleManager::apply_special_skill_effects(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattleAction> &p_action,
+		ActionExecutionResult &r_exec_result) {
+	if (!p_actor.is_valid() || !p_action.is_valid() || !r_exec_result.succeeded) {
+		return;
+	}
+
+	// ドロップ率操作（0.0=変化なし、-0.5=50%減少、1.0=2倍）
+	if (p_action->get_drop_rate_modifier() != 0.0) {
+		battle_drop_rate_modifier += p_action->get_drop_rate_modifier();
+	}
+
+	const bool do_intimidate = p_action->get_intimidate_target();
+	const bool do_capture = p_action->get_capture_target();
+	const bool do_learn = p_action->get_learn_target_skills();
+	const bool do_eat = p_action->get_eat_target();
+	const bool do_morph = p_action->get_morph_target_to_item();
+	const double steal_trigger = p_action->get_steal_trigger_rate();
+	const bool do_steal = (steal_trigger > 0.0);
+
+	if (!do_intimidate && !do_capture && !do_learn && !do_eat && !do_morph && !do_steal) {
+		return;
+	}
+
+	for (auto &effect : r_exec_result.target_results) {
+		if (effect.is_missed || effect.is_evaded) {
+			continue;
+		}
+		const godot::Ref<BattlerState> target = find_battler_internal(effect.target_id);
+		if (!target.is_valid()) {
+			continue;
+		}
+		// 威嚇・捕獲・ラーニング・食べる・盗む・アイテム変化はいずれも敵キャラにのみ有効
+		if (target->get_team() != BATTLE_TEAM_ENEMY) {
+			continue;
+		}
+		const godot::Ref<BattlerData> target_data = target->get_source_data();
+		if (!target_data.is_valid()) {
+			continue;
+		}
+
+		// 1. 盗む判定（盗み発生率 > 0、盗む無効OFF、仲間呼び時盗む無効OFF、未盗み済み）
+		if (do_steal && !target->is_escaped() && !target_data->get_steal_immune() && !target->is_steal_disabled() && !target->get_has_been_stolen()) {
+			if (calculator.roll_chance(steal_trigger)) {
+				godot::TypedArray<DropItemEntry> steal_list = target_data->get_steal_items();
+				if (steal_list.is_empty()) {
+					// フォールバック：未設定時はドロップアイテムを参照
+					steal_list = target_data->get_drop_items();
+				}
+				const double rate_mult = std::max(0.0, 1.0 + p_action->get_steal_success_rate_modifier() + p_actor->get_effective_steal_bonus_rate());
+				const int32_t bonus_cnt = p_actor->get_effective_steal_bonus_count();
+				for (int64_t i = 0; i < steal_list.size(); ++i) {
+					const godot::Ref<DropItemEntry> entry = steal_list[i];
+					if (!entry.is_valid() || entry->get_target_id().is_empty()) {
+						continue;
+					}
+					const double p = std::clamp(entry->get_probability() * rate_mult, 0.0, 1.0);
+					if (p > 0.0 && calculator.roll_chance(p)) {
+						const int32_t qty = 1 + (entry->get_disable_steal_bonus_count() ? 0 : bonus_cnt);
+						add_pending_loot(entry->get_reward_kind(), entry->get_target_id(), qty);
+						target->set_has_been_stolen(true);
+						const godot::String dname = resolve_loot_display_name(entry->get_reward_kind(), entry->get_target_id());
+						const godot::String label = (qty > 1) ? (dname + godot::String::utf8("×") + godot::String::num_int64(qty)) : dname;
+						effect.stolen_item_names.push_back(label);
+						break;
+					}
+				}
+			}
+		}
+
+		// 2. スキルラーニング（対象敵のスキルを戦闘中一時習得、ラーニング除外スキルはスキップ）
+		if (do_learn && !target->is_escaped()) {
+			godot::PackedStringArray candidate_ids;
+			auto push_cand = [&](const godot::String &p_sid) {
+				const godot::String s = p_sid.strip_edges();
+				if (!s.is_empty() && !candidate_ids.has(s)) {
+					candidate_ids.push_back(s);
+				}
+			};
+			const godot::TypedArray<SkillData> t_skills = target->get_skills();
+			for (int64_t i = 0; i < t_skills.size(); ++i) {
+				const godot::Ref<SkillData> sk = t_skills[i];
+				if (sk.is_valid()) {
+					push_cand(sk->get_skill_id());
+				}
+			}
+			const godot::TypedArray<EnemyActionPattern> patterns = target_data->get_action_patterns();
+			for (int64_t i = 0; i < patterns.size(); ++i) {
+				const godot::Ref<EnemyActionPattern> pat = patterns[i];
+				if (pat.is_valid() && pat->get_action_kind() == EnemyActionPattern::ENEMY_ACTION_SKILL) {
+					push_cand(pat->get_skill_id());
+				}
+			}
+
+			// 発動者が既に習得済みのスキルIDセットを作成
+			godot::PackedStringArray owned_ids;
+			const godot::TypedArray<SkillData> actor_skills = p_actor->get_skills();
+			for (int64_t i = 0; i < actor_skills.size(); ++i) {
+				const godot::Ref<SkillData> ask = actor_skills[i];
+				if (ask.is_valid()) {
+					owned_ids.push_back(ask->get_skill_id());
+				}
+			}
+
+			bool learned_any = false;
+			for (int64_t i = 0; i < candidate_ids.size(); ++i) {
+				const godot::String sid = candidate_ids[i];
+				if (owned_ids.has(sid) || !skill_database.is_valid()) {
+					continue;
+				}
+				const godot::Ref<SkillData> sk = skill_database->get_skill_by_id(sid);
+				if (!sk.is_valid() ||
+						sk->get_action_type() == ACTION_TYPE_PASSIVE ||
+						sk->get_action_type() == ACTION_TYPE_ITEM ||
+						sk->get_exclude_from_skill_learning()) {
+					continue;
+				}
+				if (p_actor->add_temp_learned_skill_id(sid)) {
+					owned_ids.push_back(sid);
+					effect.learned_skill_names.push_back(sk->get_display_name());
+					learned_any = true;
+				}
+			}
+			if (learned_any) {
+				rebuild_battler_resolved_skills(p_actor, false);
+			}
+		}
+
+		// 以下（威嚇・捕獲・食べる・アイテム変化）は対象を戦闘から消去する効果のため生存中のみ判定
+		if (!target->is_alive()) {
+			continue;
+		}
+
+		// 3. 威嚇（敵を強制逃走・報酬なし）
+		if (do_intimidate && target->is_alive()) {
+			const double eff = target_data->get_intimidate_effectiveness();
+			if (eff > 0.0 && calculator.roll_chance(std::clamp(eff, 0.0, 1.0))) {
+				target->set_escaped_from_battle(true);
+				effect.intimidated = true;
+				continue;
+			}
+		}
+
+		// 4. 捕獲（捕獲スキル設定済みの敵のみ・戦闘から消去・報酬なし・キャラごと上書き保持）
+		if (do_capture && target->is_alive()) {
+			const godot::String cap_sid = target_data->get_capture_skill_id().strip_edges();
+			const double cap_rate = target_data->get_capture_rate();
+			if (!cap_sid.is_empty() && cap_rate > 0.0 && skill_database.is_valid()) {
+				const godot::Ref<SkillData> cap_sk = skill_database->get_skill_by_id(cap_sid);
+				if (cap_sk.is_valid() &&
+						cap_sk->get_action_type() != ACTION_TYPE_PASSIVE &&
+						cap_sk->get_action_type() != ACTION_TYPE_ITEM) {
+					if (calculator.roll_chance(cap_rate)) {
+						p_actor->set_captured_skill(cap_sid, target->get_display_name());
+						target->set_escaped_from_battle(true);
+						effect.captured = true;
+						effect.captured_skill_name = cap_sk->get_display_name();
+						continue;
+					}
+				}
+			}
+		}
+
+		// 5. 食べる（HP割合補正: 100%以上=1倍、10%以下=5倍、線形補間・離脱扱いで報酬なし・食べるスキル永続習得）
+		if (do_eat && target->is_alive()) {
+			const double base_eat_rate = target_data->get_eat_rate();
+			if (base_eat_rate > 0.0) {
+				const int32_t mhp = std::max(1, target->get_max_hp());
+				const double hp_rate = static_cast<double>(target->get_current_hp()) / static_cast<double>(mhp);
+				double hp_mult = 1.0;
+				if (hp_rate <= 0.1) {
+					hp_mult = 5.0;
+				} else if (hp_rate < 1.0) {
+					hp_mult = 1.0 + 4.0 * (1.0 - hp_rate) / 0.9;
+				}
+				const double final_eat_chance = std::clamp(base_eat_rate * hp_mult, 0.0, 1.0);
+				if (calculator.roll_chance(final_eat_chance)) {
+					target->set_escaped_from_battle(true);
+					effect.eaten = true;
+					const godot::String eat_sid = target_data->get_eat_skill_id().strip_edges();
+					if (!eat_sid.is_empty() && skill_database.is_valid()) {
+						const godot::Ref<SkillData> eat_sk = skill_database->get_skill_by_id(eat_sid);
+						if (eat_sk.is_valid() &&
+								eat_sk->get_action_type() != ACTION_TYPE_PASSIVE &&
+								eat_sk->get_action_type() != ACTION_TYPE_ITEM) {
+							bool already_owned = false;
+							const godot::TypedArray<SkillData> actor_skills = p_actor->get_skills();
+							for (int64_t i = 0; i < actor_skills.size(); ++i) {
+								const godot::Ref<SkillData> ask = actor_skills[i];
+								if (ask.is_valid() && ask->get_skill_id() == eat_sid) {
+									already_owned = true;
+									break;
+								}
+							}
+							if (!already_owned) {
+								p_actor->learn_skill_by_id(eat_sid);
+								rebuild_battler_resolved_skills(p_actor, false);
+								effect.eaten_learned_skill_name = eat_sk->get_display_name();
+							}
+						}
+					}
+					continue;
+				}
+			}
+		}
+
+		// 6. アイテム変化（未設定時はドロップアイテムへフォールバック・戦闘から消去・経験値/金額/通常ドロップ不可・仲間呼び時無効）
+		if (do_morph && target->is_alive() && !target->is_item_morph_disabled()) {
+			godot::TypedArray<DropItemEntry> morph_list = target_data->get_item_morph_items();
+			if (morph_list.is_empty()) {
+				morph_list = target_data->get_drop_items();
+			}
+			for (int64_t i = 0; i < morph_list.size(); ++i) {
+				const godot::Ref<DropItemEntry> entry = morph_list[i];
+				if (!entry.is_valid() || entry->get_target_id().is_empty()) {
+					continue;
+				}
+				const double p = entry->get_probability();
+				if (p > 0.0 && calculator.roll_chance(p)) {
+					add_pending_loot(entry->get_reward_kind(), entry->get_target_id(), 1);
+					target->set_escaped_from_battle(true);
+					effect.morphed_to_item = true;
+					effect.morphed_item_name = resolve_loot_display_name(entry->get_reward_kind(), entry->get_target_id());
+					break;
+				}
+			}
+		}
+	}
+}
+
+void BattleManager::roll_victory_drops(
+		godot::Dictionary &r_loot_items,
+		godot::Dictionary &r_loot_equipments,
+		godot::Array &r_loot_display_entries) {
+	// まず戦闘中に仮獲得（盗む・アイテム変化）していたアイテム・装備を初期値として引き継ぐ
+	r_loot_items = pending_loot_items.duplicate(true);
+	r_loot_equipments = pending_loot_equipments.duplicate(true);
+
+	const double drop_mult = std::max(0.0, 1.0 + battle_drop_rate_modifier);
+	int32_t party_bonus_count = 0;
+	for (const auto &b : battlers) {
+		if (b.is_valid() && b->get_team() == BATTLE_TEAM_PLAYER && b->is_alive()) {
+			party_bonus_count += b->get_effective_steal_bonus_count();
+		}
+	}
+
+	auto add_final_loot = [&](int32_t p_kind, const godot::String &p_id, int32_t p_qty) {
+		if (p_id.is_empty() || p_qty <= 0) {
+			return;
+		}
+		if (p_kind == DropItemEntry::REWARD_KIND_EQUIPMENT) {
+			const int32_t prev = r_loot_equipments.has(p_id) ? static_cast<int32_t>(r_loot_equipments[p_id]) : 0;
+			r_loot_equipments[p_id] = prev + p_qty;
+		} else {
+			const int32_t prev = r_loot_items.has(p_id) ? static_cast<int32_t>(r_loot_items[p_id]) : 0;
+			r_loot_items[p_id] = prev + p_qty;
+		}
+	};
+
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || b->get_team() != BATTLE_TEAM_ENEMY || b->is_escaped() || b->is_drop_disabled()) {
+			continue;
+		}
+		const godot::Ref<BattlerData> bdata = b->get_source_data();
+		if (!bdata.is_valid()) {
+			continue;
+		}
+		const godot::TypedArray<DropItemEntry> drops = bdata->get_drop_items();
+		for (int64_t i = 0; i < drops.size(); ++i) {
+			const godot::Ref<DropItemEntry> entry = drops[i];
+			if (!entry.is_valid() || entry->get_target_id().is_empty()) {
+				continue;
+			}
+			const double p = std::clamp(entry->get_probability() * drop_mult, 0.0, 1.0);
+			if (p > 0.0 && calculator.roll_chance(p)) {
+				const int32_t qty = 1 + (entry->get_disable_steal_bonus_count() ? 0 : party_bonus_count);
+				add_final_loot(entry->get_reward_kind(), entry->get_target_id(), qty);
+			}
+		}
+	}
+
+	// 表示用サマリー配列を構築
+	const godot::Array item_keys = r_loot_items.keys();
+	for (int64_t i = 0; i < item_keys.size(); ++i) {
+		const godot::String iid = godot::String(item_keys[i]);
+		const int32_t cnt = static_cast<int32_t>(r_loot_items[iid]);
+		if (cnt <= 0) {
+			continue;
+		}
+		godot::Dictionary row;
+		row["kind"] = "item";
+		row["id"] = iid;
+		row["name"] = resolve_loot_display_name(DropItemEntry::REWARD_KIND_ITEM, iid);
+		row["count"] = cnt;
+		r_loot_display_entries.push_back(row);
+	}
+	const godot::Array eq_keys = r_loot_equipments.keys();
+	for (int64_t i = 0; i < eq_keys.size(); ++i) {
+		const godot::String eid = godot::String(eq_keys[i]);
+		const int32_t cnt = static_cast<int32_t>(r_loot_equipments[eid]);
+		if (cnt <= 0) {
+			continue;
+		}
+		godot::Dictionary row;
+		row["kind"] = "equipment";
+		row["id"] = eid;
+		row["name"] = resolve_loot_display_name(DropItemEntry::REWARD_KIND_EQUIPMENT, eid);
+		row["count"] = cnt;
+		r_loot_display_entries.push_back(row);
 	}
 }
 
@@ -915,6 +1544,7 @@ bool BattleManager::process_followup_queue(
 		if (f_res.succeeded) {
 			battle_exp_rate_modifier += f_action->get_exp_gain_rate_modifier();
 			battle_gold_rate_modifier += f_action->get_gold_gain_rate_modifier();
+			apply_special_skill_effects(p_actor, f_action, f_res);
 			if (f_action->get_cover_type() != COVER_TYPE_NONE) {
 				f_res.applied_cover_summary = apply_cover_effect_from_action(p_actor, f_action, f_targets);
 			}
@@ -930,6 +1560,541 @@ bool BattleManager::process_followup_queue(
 
 	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
 	return party_escaped_by_followup;
+}
+
+bool BattleManager::matches_jammer_element_filter(
+		const godot::Ref<JammerEntry> &p_jammer,
+		const godot::Ref<BattlerState> &p_orig_actor,
+		const godot::Ref<BattleAction> &p_orig_action) const {
+	if (!p_jammer.is_valid() || !p_orig_action.is_valid()) {
+		return false;
+	}
+	const int32_t mode = p_jammer->get_element_filter_mode();
+	if (mode == JAMMER_ELEMENT_ANY) {
+		return true;
+	}
+	if (mode == JAMMER_ELEMENT_PHYSICAL_ALL) {
+		return p_orig_action->get_damage_type() == DAMAGE_TYPE_PHYSICAL;
+	}
+	if (mode == JAMMER_ELEMENT_MAGIC_ALL) {
+		return p_orig_action->get_damage_type() == DAMAGE_TYPE_MAGIC;
+	}
+	if (mode == JAMMER_ELEMENT_SPECIFIC) {
+		const godot::String target_elem = p_jammer->get_target_element_id();
+		if (target_elem.is_empty()) {
+			return false;
+		}
+		if (p_orig_action->get_element_ids().has(target_elem)) {
+			return true;
+		}
+		if (p_orig_action->get_affected_by_weapon() && p_orig_actor.is_valid()) {
+			if (p_orig_actor->get_attack_element_ids().has(target_elem)) {
+				return true;
+			}
+			if (p_orig_actor->get_profile_attack_element_ids().has(target_elem)) {
+				return true;
+			}
+		}
+		return false;
+	}
+	return false;
+}
+
+bool BattleManager::evaluate_jammer_condition(
+		const godot::Ref<JammerEntry> &p_jammer,
+		const godot::Ref<BattlerState> &p_owner,
+		const godot::Ref<SkillData> &p_jammer_skill) const {
+	if (!p_jammer.is_valid() || !p_owner.is_valid()) {
+		return false;
+	}
+	const godot::String cond_id = p_jammer->get_condition_id();
+	if (cond_id.is_empty()) {
+		return true;
+	}
+	if (!condition_database.is_valid()) {
+		return false;
+	}
+	const godot::Dictionary *flags_ptr = runtime_flags.is_empty() ? nullptr : &runtime_flags;
+	const godot::PackedStringArray tags = p_jammer_skill.is_valid()
+			? p_jammer_skill->get_skill_tags()
+			: godot::PackedStringArray();
+	return condition_database->evaluate_condition_raw(
+			cond_id,
+			p_owner.ptr(),
+			std::max(1, turn_number),
+			tag_condition_database,
+			tags,
+			flags_ptr);
+}
+
+bool BattleManager::execute_jammer_action(
+		const godot::Ref<BattlerState> &p_owner,
+		const godot::Ref<JammerEntry> &p_jammer,
+		const godot::PackedInt32Array &p_target_ids,
+		const godot::Ref<BattlerState> &p_subject,
+		bool p_is_interrupt,
+		bool &r_party_escaped) {
+	r_party_escaped = false;
+	if (!p_owner.is_valid() || !p_jammer.is_valid()) {
+		return false;
+	}
+	if (!p_owner->is_alive() || p_owner->is_escaped()) {
+		return false;
+	}
+
+	godot::Ref<BattleAction> j_action;
+	if (p_jammer->is_normal_attack()) {
+		j_action.instantiate();
+		j_action->set_skill_id(godot::String(JAMMER_NORMAL_ATTACK_SKILL_ID));
+		j_action->set_action_type(ACTION_TYPE_ATTACK);
+		j_action->set_damage_type(DAMAGE_TYPE_PHYSICAL);
+		j_action->set_target_scope(TARGET_SCOPE_SINGLE_ENEMY);
+		j_action->set_actor_id(p_owner->get_instance_id());
+		j_action->set_target_ids(p_target_ids);
+		j_action->set_affected_by_weapon(true);
+		j_action->set_repeat_by_weapon_count(true);
+		j_action->set_action_name(godot::String::utf8("通常攻撃"));
+		j_action->set_use_message(godot::String::utf8("%2 の %1！"));
+		j_action->set_power_multiplier(1.0);
+	} else {
+		if (!skill_database.is_valid()) {
+			return false;
+		}
+		const godot::Ref<SkillData> j_skill = skill_database->get_skill_by_id(p_jammer->get_skill_id());
+		if (!j_skill.is_valid() || j_skill->get_action_type() == ACTION_TYPE_PASSIVE) {
+			return false;
+		}
+		j_action = j_skill->to_battle_action(p_owner->get_instance_id(), p_target_ids);
+	}
+	if (!j_action.is_valid()) {
+		return false;
+	}
+
+	// 発動文のフォーマット (%1=スキル名, %2=ジャマー保持者名, %3=対象者名)
+	godot::String formatted_jammer_msg = p_jammer->get_trigger_message();
+	if (!formatted_jammer_msg.is_empty()) {
+		const godot::String subj_name = p_subject.is_valid() ? p_subject->get_display_name() : godot::String();
+		formatted_jammer_msg = formatted_jammer_msg
+				.replace("%1", j_action->get_action_name())
+				.replace("%2", p_owner->get_display_name())
+				.replace("%3", subj_name);
+	}
+
+	// ジャマー実行中フラグを立て、再帰・連鎖を完全に防止する
+	struct ScopedJammerGuard {
+		bool *flag;
+		explicit ScopedJammerGuard(bool *p_flag) : flag(p_flag) { *flag = true; }
+		~ScopedJammerGuard() { *flag = false; }
+	};
+	ScopedJammerGuard guard(&is_executing_jammer);
+
+	ActionExecutionResult j_res;
+	j_res.actor_id = p_owner->get_instance_id();
+	j_res.action_type = j_action->get_action_type();
+	j_res.skill_id = j_action->get_skill_id();
+	j_res.action_name = j_action->get_action_name();
+	j_res.is_jammer = true;
+	j_res.jammer_interrupted = p_is_interrupt;
+	j_res.jammer_trigger_type = p_jammer->get_trigger_type();
+	j_res.jammer_message = formatted_jammer_msg;
+
+	if (j_action->get_is_escape_skill()) {
+		if (p_owner->get_team() == BATTLE_TEAM_ENEMY) {
+			p_owner->set_escaped_from_battle(true);
+			j_res.succeeded = true;
+			j_res.actor_escaped = true;
+			j_res.use_message = p_owner->get_display_name() + godot::String::utf8(" は逃げ出した！");
+			emit_action_result_signals(p_owner, j_res);
+			return true;
+		} else if (can_escape) {
+			if (calculator.roll_chance(get_effective_escape_rate())) {
+				j_res.succeeded = true;
+				j_res.use_message = p_owner->get_display_name() + godot::String::utf8(" は ") + j_action->get_action_name() + godot::String::utf8(" で逃げ出した！");
+				emit_action_result_signals(p_owner, j_res);
+				r_party_escaped = true;
+				return true;
+			}
+			j_res.succeeded = true;
+			j_res.escape_failed = true;
+			j_res.use_message = p_owner->get_display_name() + godot::String::utf8(" は逃げ出そうとした！しかし逃げられなかった！");
+			emit_action_result_signals(p_owner, j_res);
+			return true;
+		}
+		return false;
+	}
+
+	bool j_aoe_expanded = false;
+	const int32_t j_scope = resolve_effective_scope(p_owner, j_action, j_aoe_expanded);
+	const std::vector<godot::Ref<BattlerState>> j_targets = resolve_targets(p_owner, j_action, j_scope);
+
+	ActionExecuteContext j_ctx;
+	j_ctx.element_db = element_database;
+	if (enforce_party_resources) {
+		j_ctx.party_gold = &party_gold;
+		j_ctx.party_inventory = &party_inventory;
+		j_ctx.runtime_int_vars = &runtime_int_vars;
+	}
+	if (!runtime_flags.is_empty()) {
+		j_ctx.runtime_flags = &runtime_flags;
+	}
+	if (p_jammer->get_stat_source() == JAMMER_STAT_SUBJECT && p_subject.is_valid()) {
+		j_ctx.stat_override_battler = p_subject;
+	}
+	j_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
+		return resolve_cover_for_target(p_orig, r_red);
+	};
+
+	j_res = calculator.execute_action(
+			p_owner,
+			j_action,
+			j_targets,
+			status_effect_database,
+			turn_number,
+			condition_database,
+			tag_condition_database,
+			j_scope,
+			j_ctx);
+	j_res.aoe_expanded = j_aoe_expanded;
+	j_res.is_jammer = true;
+	j_res.jammer_interrupted = p_is_interrupt;
+	j_res.jammer_trigger_type = p_jammer->get_trigger_type();
+	j_res.jammer_message = formatted_jammer_msg;
+
+	if (j_res.succeeded) {
+		battle_exp_rate_modifier += j_action->get_exp_gain_rate_modifier();
+		battle_gold_rate_modifier += j_action->get_gold_gain_rate_modifier();
+		apply_special_skill_effects(p_owner, j_action, j_res);
+		if (j_action->get_cover_type() != COVER_TYPE_NONE) {
+			j_res.applied_cover_summary = apply_cover_effect_from_action(p_owner, j_action, j_targets);
+		}
+		register_reserved_skill_if_needed(p_owner, j_action);
+	}
+
+	emit_action_result_signals(p_owner, j_res);
+	return j_res.succeeded;
+}
+
+bool BattleManager::process_interrupt_jammers(
+		const godot::Ref<BattlerState> &p_orig_actor,
+		const godot::Ref<BattleAction> &p_orig_action,
+		const std::vector<godot::Ref<BattlerState>> &p_orig_targets,
+		bool &r_party_escaped) {
+	r_party_escaped = false;
+	if (is_executing_jammer || !p_orig_actor.is_valid() || !p_orig_action.is_valid()) {
+		return false;
+	}
+	if (p_orig_action->get_exclude_from_jammer()) {
+		return false;
+	}
+
+	const int32_t act_type = p_orig_action->get_action_type();
+	const bool is_attack_action = (act_type == ACTION_TYPE_ATTACK ||
+			act_type == ACTION_TYPE_SKILL_PHYSICAL ||
+			act_type == ACTION_TYPE_SKILL_MAGIC);
+	const bool is_item_action = (act_type == ACTION_TYPE_ITEM);
+	if (!is_attack_action && !is_item_action) {
+		return false;
+	}
+
+	const int32_t orig_actor_id = p_orig_actor->get_instance_id();
+	const int32_t orig_actor_team = p_orig_actor->get_team();
+
+	// 登録順・ID順で決定論的に走査し、最初に発動した割り込み処理の時点で元の行動をキャンセル済みとして終了する
+	const std::vector<godot::Ref<BattlerState>> owners = battlers;
+	for (const auto &owner : owners) {
+		if (!owner.is_valid() || !owner->is_alive() || owner->is_escaped()) {
+			continue;
+		}
+		if (owner->get_team() == orig_actor_team) {
+			continue;
+		}
+		const int32_t owner_id = owner->get_instance_id();
+
+		bool owner_is_attacked = false;
+		if (is_attack_action) {
+			for (const auto &t : p_orig_targets) {
+				if (t.is_valid() && t->get_instance_id() == owner_id) {
+					owner_is_attacked = true;
+					break;
+				}
+			}
+		}
+
+		// 評価順: バトラー（共通） → パッシブスキル → 状態異常
+		const std::vector<godot::Ref<JammerEntry>> jammers = owner->collect_active_jammers();
+		for (const auto &jammer : jammers) {
+			if (!jammer.is_valid() || !jammer->is_interrupt_effective()) {
+				continue;
+			}
+			const int32_t trig = jammer->get_trigger_type();
+			const bool match = (trig == JAMMER_TRIGGER_ENEMY_ATTACK && is_attack_action && owner_is_attacked) ||
+					(trig == JAMMER_TRIGGER_ENEMY_ITEM && is_item_action);
+			if (!match) {
+				continue;
+			}
+			if (!matches_jammer_element_filter(jammer, p_orig_actor, p_orig_action)) {
+				continue;
+			}
+			godot::Ref<SkillData> j_skill;
+			if (!jammer->is_normal_attack()) {
+				if (!skill_database.is_valid()) {
+					continue;
+				}
+				j_skill = skill_database->get_skill_by_id(jammer->get_skill_id());
+				if (!j_skill.is_valid() || j_skill->get_action_type() == ACTION_TYPE_PASSIVE) {
+					continue;
+				}
+			}
+			if (!evaluate_jammer_condition(jammer, owner, j_skill)) {
+				continue;
+			}
+			if (!calculator.roll_chance(jammer->get_trigger_rate())) {
+				continue;
+			}
+
+			godot::PackedInt32Array target_ids;
+			target_ids.push_back(orig_actor_id);
+			if (execute_jammer_action(owner, jammer, target_ids, p_orig_actor, true, r_party_escaped)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool BattleManager::process_post_action_jammers(
+		const godot::Ref<BattlerState> &p_orig_actor,
+		const godot::Ref<BattleAction> &p_orig_action,
+		const std::vector<godot::Ref<BattlerState>> &p_orig_targets,
+		const ActionExecutionResult &p_orig_result) {
+	if (is_executing_jammer || !p_orig_actor.is_valid() || !p_orig_action.is_valid()) {
+		return false;
+	}
+	if (p_orig_action->get_exclude_from_jammer()) {
+		return false;
+	}
+
+	const int32_t act_type = p_orig_action->get_action_type();
+	const bool is_attack_action = (act_type == ACTION_TYPE_ATTACK ||
+			act_type == ACTION_TYPE_SKILL_PHYSICAL ||
+			act_type == ACTION_TYPE_SKILL_MAGIC);
+	const bool is_heal_action = (act_type == ACTION_TYPE_HEAL);
+	const bool is_item_action = (act_type == ACTION_TYPE_ITEM);
+	const int32_t orig_actor_id = p_orig_actor->get_instance_id();
+	const int32_t orig_actor_team = p_orig_actor->get_team();
+
+	auto push_unique_id = [](godot::PackedInt32Array &r_arr, int32_t p_id) {
+		if (p_id >= 0 && !r_arr.has(p_id)) {
+			r_arr.push_back(p_id);
+		}
+	};
+
+	bool party_escaped_by_jammer = false;
+	const std::vector<godot::Ref<BattlerState>> owners = battlers;
+	for (const auto &owner : owners) {
+		if (!has_alive_battler_in_team(BATTLE_TEAM_PLAYER) || !has_alive_battler_in_team(BATTLE_TEAM_ENEMY)) {
+			break;
+		}
+		if (!owner.is_valid() || !owner->is_alive() || owner->is_escaped()) {
+			continue;
+		}
+		const int32_t owner_id = owner->get_instance_id();
+		const int32_t owner_team = owner->get_team();
+		const bool actor_is_ally = (orig_actor_team == owner_team);
+		const bool actor_is_enemy = !actor_is_ally;
+
+		// 評価順: バトラー（共通） → パッシブスキル → 状態異常
+		const std::vector<godot::Ref<JammerEntry>> jammers = owner->collect_active_jammers();
+		for (const auto &jammer : jammers) {
+			if (!has_alive_battler_in_team(BATTLE_TEAM_PLAYER) || !has_alive_battler_in_team(BATTLE_TEAM_ENEMY)) {
+				break;
+			}
+			if (!owner->is_alive() || owner->is_escaped()) {
+				break;
+			}
+			if (!jammer.is_valid()) {
+				continue;
+			}
+			// 割り込み有効なジャマーは行動前に判定済みのため行動後には発動させない
+			if (jammer->is_interrupt_effective()) {
+				continue;
+			}
+
+			const int32_t trig = jammer->get_trigger_type();
+			godot::PackedInt32Array target_ids;
+			godot::Ref<BattlerState> subject;
+
+			switch (trig) {
+				case JAMMER_TRIGGER_ALLY_ATTACK: {
+					// 味方が敵を攻撃した時 → 味方が攻撃した敵に対して発動
+					if (!is_attack_action || !actor_is_ally) {
+						continue;
+					}
+					for (const auto &t : p_orig_targets) {
+						if (t.is_valid() && t->get_team() != owner_team && t->is_alive()) {
+							push_unique_id(target_ids, t->get_instance_id());
+							if (!subject.is_valid()) {
+								subject = t;
+							}
+						}
+					}
+					if (target_ids.is_empty()) {
+						continue;
+					}
+					break;
+				}
+				case JAMMER_TRIGGER_ENEMY_ATTACK: {
+					// 敵が自分を攻撃した時 → 攻撃を行った敵に対して発動（非割り込み）
+					if (!is_attack_action || !actor_is_enemy) {
+						continue;
+					}
+					bool hit_owner = false;
+					for (const auto &t : p_orig_targets) {
+						if (t.is_valid() && t->get_instance_id() == owner_id) {
+							hit_owner = true;
+							break;
+						}
+					}
+					if (!hit_owner) {
+						for (const auto &eff : p_orig_result.target_results) {
+							if (!eff.is_skill_reflected && eff.target_id == owner_id) {
+								hit_owner = true;
+								break;
+							}
+						}
+					}
+					if (!hit_owner || !p_orig_actor->is_alive()) {
+						continue;
+					}
+					push_unique_id(target_ids, orig_actor_id);
+					subject = p_orig_actor;
+					break;
+				}
+				case JAMMER_TRIGGER_ALLY_HEAL: {
+					// 味方が味方を回復した時 → 味方が回復した味方に対して発動
+					if (!is_heal_action || !actor_is_ally) {
+						continue;
+					}
+					for (const auto &t : p_orig_targets) {
+						if (t.is_valid() && t->get_team() == owner_team && t->is_alive()) {
+							push_unique_id(target_ids, t->get_instance_id());
+							if (!subject.is_valid()) {
+								subject = t;
+							}
+						}
+					}
+					if (target_ids.is_empty()) {
+						continue;
+					}
+					break;
+				}
+				case JAMMER_TRIGGER_ENEMY_HEAL: {
+					// 敵が敵を回復した時 → 敵が回復させた敵に対して発動
+					if (!is_heal_action || !actor_is_enemy) {
+						continue;
+					}
+					for (const auto &t : p_orig_targets) {
+						if (t.is_valid() && t->get_team() != owner_team && t->is_alive()) {
+							push_unique_id(target_ids, t->get_instance_id());
+							if (!subject.is_valid()) {
+								subject = t;
+							}
+						}
+					}
+					if (target_ids.is_empty()) {
+						continue;
+					}
+					break;
+				}
+				case JAMMER_TRIGGER_ENEMY_BUFF: {
+					// 敵が敵を強化した時（バフ付与） → 敵が強化させた敵に対して発動
+					if (!actor_is_enemy) {
+						continue;
+					}
+					for (const auto &eff : p_orig_result.target_results) {
+						if (!eff.applied_buff_status) {
+							continue;
+						}
+						const godot::Ref<BattlerState> t = find_battler_internal(eff.target_id);
+						if (t.is_valid() && t->get_team() != owner_team && t->is_alive()) {
+							push_unique_id(target_ids, t->get_instance_id());
+							if (!subject.is_valid()) {
+								subject = t;
+							}
+						}
+					}
+					if (target_ids.is_empty()) {
+						continue;
+					}
+					break;
+				}
+				case JAMMER_TRIGGER_ENEMY_DEBUFF: {
+					// 敵が味方を弱体した時（デバフ付与） → 敵が弱体させた味方に対して発動
+					if (!actor_is_enemy) {
+						continue;
+					}
+					for (const auto &eff : p_orig_result.target_results) {
+						if (!eff.applied_debuff_status) {
+							continue;
+						}
+						const godot::Ref<BattlerState> t = find_battler_internal(eff.target_id);
+						if (t.is_valid() && t->get_team() == owner_team && t->is_alive()) {
+							push_unique_id(target_ids, t->get_instance_id());
+							if (!subject.is_valid()) {
+								subject = t;
+							}
+						}
+					}
+					if (target_ids.is_empty()) {
+						continue;
+					}
+					break;
+				}
+				case JAMMER_TRIGGER_ENEMY_ITEM: {
+					// 敵がアイテムを使用した時 → アイテムを使用した敵に対して発動（非割り込み）
+					if (!is_item_action || !actor_is_enemy || !p_orig_actor->is_alive()) {
+						continue;
+					}
+					push_unique_id(target_ids, orig_actor_id);
+					subject = p_orig_actor;
+					break;
+				}
+				default:
+					continue;
+			}
+
+			if (!matches_jammer_element_filter(jammer, p_orig_actor, p_orig_action)) {
+				continue;
+			}
+			godot::Ref<SkillData> j_skill;
+			if (!jammer->is_normal_attack()) {
+				if (!skill_database.is_valid()) {
+					continue;
+				}
+				j_skill = skill_database->get_skill_by_id(jammer->get_skill_id());
+				if (!j_skill.is_valid() || j_skill->get_action_type() == ACTION_TYPE_PASSIVE) {
+					continue;
+				}
+			}
+			if (!evaluate_jammer_condition(jammer, owner, j_skill)) {
+				continue;
+			}
+			if (!calculator.roll_chance(jammer->get_trigger_rate())) {
+				continue;
+			}
+
+			bool escaped_here = false;
+			execute_jammer_action(owner, jammer, target_ids, subject, false, escaped_here);
+			if (escaped_here) {
+				party_escaped_by_jammer = true;
+				break;
+			}
+		}
+		if (party_escaped_by_jammer) {
+			break;
+		}
+	}
+	return party_escaped_by_jammer;
 }
 
 void BattleManager::process_reserved_skills_on_turn_start() {
@@ -1028,6 +2193,7 @@ void BattleManager::process_reserved_skills_on_turn_start() {
 		if (res_exec.succeeded) {
 			battle_exp_rate_modifier += res_action->get_exp_gain_rate_modifier();
 			battle_gold_rate_modifier += res_action->get_gold_gain_rate_modifier();
+			apply_special_skill_effects(actor, res_action, res_exec);
 			if (res_action->get_cover_type() != COVER_TYPE_NONE) {
 				res_exec.applied_cover_summary = apply_cover_effect_from_action(actor, res_action, targets);
 			}
@@ -1540,8 +2706,13 @@ void BattleManager::handle_execute_action() {
 			summoned->initialize_from_data(summon_data, next_instance_id_seq++, BATTLE_TEAM_ENEMY);
 			summoned->set_troop_slot_index(find_first_free_enemy_troop_slot());
 			apply_initial_equipment_and_auto_statuses(summoned, summon_data);
-			const double mult = std::clamp(1.0 - pending_action->get_summon_reward_reduction_rate(), 0.0, 1.0);
-			summoned->set_reward_multiplier(mult);
+			const double exp_mult = std::clamp(1.0 - pending_action->get_summon_exp_reduction_rate(), 0.0, 1.0);
+			const double gold_mult = std::clamp(1.0 - pending_action->get_summon_gold_reduction_rate(), 0.0, 1.0);
+			summoned->set_exp_reward_multiplier(exp_mult);
+			summoned->set_gold_reward_multiplier(gold_mult);
+			summoned->set_drop_disabled(pending_action->get_summon_disable_drop());
+			summoned->set_steal_disabled(pending_action->get_summon_disable_steal());
+			summoned->set_item_morph_disabled(pending_action->get_summon_disable_item_morph());
 			battlers.push_back(summoned);
 			newly_summoned_battler = summoned;
 			exec_result.succeeded = true;
@@ -1572,45 +2743,143 @@ void BattleManager::handle_execute_action() {
 			exec_result.failure_reason = "Transform target not found.";
 		}
 	} else {
-		const int32_t effective_scope = resolve_effective_scope(actor, pending_action, aoe_expanded);
-		executed_targets = resolve_targets(actor, pending_action, effective_scope);
+		// ものまね／捕獲したのを放つ の派生行動解決
+		bool derived_failed = false;
+		bool is_mimic_exec = false;
+		godot::String mimic_source_name;
+		bool is_capture_release_exec = false;
 
-		ActionExecuteContext exec_ctx;
-		exec_ctx.element_db = element_database;
-		if (enforce_party_resources) {
-			exec_ctx.party_gold = &party_gold;
-			exec_ctx.party_inventory = &party_inventory;
-			exec_ctx.runtime_int_vars = &runtime_int_vars;
-		}
-		if (!runtime_flags.is_empty()) {
-			exec_ctx.runtime_flags = &runtime_flags;
-		}
-		exec_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
-			return resolve_cover_for_target(p_orig, r_red);
-		};
-
-		exec_result = calculator.execute_action(
-				actor,
-				pending_action,
-				executed_targets,
-				status_effect_database,
-				turn_number,
-				condition_database,
-				tag_condition_database,
-				effective_scope,
-				exec_ctx);
-		exec_result.aoe_expanded = aoe_expanded;
-
-		// 行動が成功した場合：かばう登録・報酬率操作・発動予約・発動者行動消去を適用
-		if (exec_result.succeeded) {
-			if (pending_action->get_cover_type() != COVER_TYPE_NONE) {
-				exec_result.applied_cover_summary = apply_cover_effect_from_action(actor, pending_action, executed_targets);
+		if (pending_action->is_mimic_skill()) {
+			is_mimic_exec = true;
+			godot::Ref<BattleAction> template_action;
+			if (pending_action->get_mimic_target_action()) {
+				const int32_t pre_scope = resolve_effective_scope(actor, pending_action, aoe_expanded);
+				const std::vector<godot::Ref<BattlerState>> pre_targets = resolve_targets(actor, pending_action, pre_scope);
+				if (!pre_targets.empty() && pre_targets[0].is_valid()) {
+					const auto it = last_mimicable_action_by_battler.find(pre_targets[0]->get_instance_id());
+					if (it != last_mimicable_action_by_battler.end() && it->second.valid && it->second.action.is_valid()) {
+						template_action = it->second.action;
+					}
+				}
 			}
-			battle_exp_rate_modifier += pending_action->get_exp_gain_rate_modifier();
-			battle_gold_rate_modifier += pending_action->get_gold_gain_rate_modifier();
-			register_reserved_skill_if_needed(actor, pending_action);
-			if (pending_action->get_clear_actor_remaining_actions()) {
+			if (!template_action.is_valid() && pending_action->get_mimic_previous_action()) {
+				if (last_mimicable_action_global.valid && last_mimicable_action_global.action.is_valid()) {
+					template_action = last_mimicable_action_global.action;
+				}
+			}
+			if (!template_action.is_valid()) {
+				derived_failed = true;
+				exec_result.actor_id = actor->get_instance_id();
+				exec_result.action_type = act_type;
+				exec_result.skill_id = pending_action->get_skill_id();
+				exec_result.action_name = pending_action->get_action_name();
+				exec_result.is_mimic = true;
+				exec_result.succeeded = false;
+				exec_result.failure_reason = godot::String::utf8("ものまねできる行動がない！");
+			} else {
+				executed_action = clone_action_for_derived_cast(template_action, actor, pending_action, pending_action->get_target_ids());
+				mimic_source_name = executed_action.is_valid() ? executed_action->get_action_name() : godot::String();
+			}
+		} else if (pending_action->get_release_captured_skill()) {
+			is_capture_release_exec = true;
+			const godot::String cap_sid = actor->get_captured_skill_id();
+			godot::Ref<SkillData> cap_skill;
+			if (!cap_sid.is_empty() && skill_database.is_valid()) {
+				cap_skill = skill_database->get_skill_by_id(cap_sid);
+			}
+			if (!cap_skill.is_valid() ||
+					cap_skill->get_action_type() == ACTION_TYPE_PASSIVE ||
+					cap_skill->get_action_type() == ACTION_TYPE_ITEM) {
+				derived_failed = true;
+				exec_result.actor_id = actor->get_instance_id();
+				exec_result.action_type = act_type;
+				exec_result.skill_id = pending_action->get_skill_id();
+				exec_result.action_name = pending_action->get_action_name();
+				exec_result.is_capture_release = true;
+				exec_result.succeeded = false;
+				exec_result.failure_reason = godot::String::utf8("捕獲している敵がいない！");
+			} else {
+				const godot::Ref<BattleAction> cap_tmpl = cap_skill->to_battle_action(actor->get_instance_id(), pending_action->get_target_ids());
+				executed_action = clone_action_for_derived_cast(cap_tmpl, actor, pending_action, pending_action->get_target_ids());
+			}
+		}
+
+		if (!derived_failed && executed_action.is_valid()) {
+			const int32_t effective_scope = resolve_effective_scope(actor, executed_action, aoe_expanded);
+			executed_targets = resolve_targets(actor, executed_action, effective_scope);
+
+			// 行動前割り込みジャマー判定（敵が攻撃時／敵がアイテム使用時 かつ 割り込みフラグ=true）
+			bool escaped_by_interrupt = false;
+			const bool interrupted_by_jammer = process_interrupt_jammers(actor, executed_action, executed_targets, escaped_by_interrupt);
+			if (escaped_by_interrupt) {
+				pending_action.unref();
+				apply_battle_end_status_removals();
+				active_actor_id = -1;
 				remaining_actions_for_actor = 0;
+				change_state(BATTLE_STATE_ESCAPED);
+				emit_signal("battle_ended", BATTLE_STATE_ESCAPED);
+				return;
+			}
+
+			if (interrupted_by_jammer) {
+				exec_result.actor_id = actor->get_instance_id();
+				exec_result.action_type = executed_action->get_action_type();
+				exec_result.skill_id = executed_action->get_skill_id();
+				exec_result.action_name = executed_action->get_action_name();
+				exec_result.succeeded = false;
+				exec_result.jammer_interrupted = true;
+				exec_result.failure_reason = godot::String::utf8("ジャマーにより行動がキャンセルされた");
+				exec_result.use_message = actor->get_display_name() + godot::String::utf8(" の ") + executed_action->get_action_name() + godot::String::utf8(" は妨害された！");
+			} else {
+				ActionExecuteContext exec_ctx;
+				exec_ctx.element_db = element_database;
+				if (enforce_party_resources) {
+					exec_ctx.party_gold = &party_gold;
+					exec_ctx.party_inventory = &party_inventory;
+					exec_ctx.runtime_int_vars = &runtime_int_vars;
+				}
+				if (!runtime_flags.is_empty()) {
+					exec_ctx.runtime_flags = &runtime_flags;
+				}
+				exec_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
+					return resolve_cover_for_target(p_orig, r_red);
+				};
+
+				exec_result = calculator.execute_action(
+						actor,
+						executed_action,
+						executed_targets,
+						status_effect_database,
+						turn_number,
+						condition_database,
+						tag_condition_database,
+						effective_scope,
+						exec_ctx);
+				exec_result.aoe_expanded = aoe_expanded;
+				exec_result.is_mimic = is_mimic_exec;
+				exec_result.mimic_source_action_name = mimic_source_name;
+				exec_result.is_capture_release = is_capture_release_exec;
+
+				// 行動が成功した場合：かばう登録・報酬率操作・特殊スキル効果・発動予約・発動者行動消去・履歴記録を適用
+				if (exec_result.succeeded) {
+					if (executed_action->get_cover_type() != COVER_TYPE_NONE) {
+						exec_result.applied_cover_summary = apply_cover_effect_from_action(actor, executed_action, executed_targets);
+					}
+					battle_exp_rate_modifier += executed_action->get_exp_gain_rate_modifier();
+					battle_gold_rate_modifier += executed_action->get_gold_gain_rate_modifier();
+					apply_special_skill_effects(actor, executed_action, exec_result);
+					register_reserved_skill_if_needed(actor, executed_action);
+					if (executed_action->get_clear_actor_remaining_actions()) {
+						remaining_actions_for_actor = 0;
+					}
+					if (is_capture_release_exec) {
+						// 仕様: 「捕獲したのを放つ」発動後に捕獲済みのスキル状態を初期化する
+						actor->clear_captured_skill();
+					}
+					if (!is_mimic_exec) {
+						record_mimicable_action(actor, executed_action);
+					}
+				}
 			}
 		}
 	}
@@ -1643,6 +2912,26 @@ void BattleManager::handle_execute_action() {
 
 	// 行動結果およびステータス変更を Godot 側へ通知
 	emit_action_result_signals(actor, exec_result, newly_summoned_battler);
+
+	// 行動後ジャマーの判定・発動（キャンセル済み行動および除外スキル・ジャマー自身は反応しない）
+	if (exec_result.succeeded &&
+			!exec_result.jammer_interrupted &&
+			act_type != ACTION_TYPE_ENEMY_ESCAPE &&
+			act_type != ACTION_TYPE_ENEMY_SUMMON &&
+			act_type != ACTION_TYPE_ENEMY_TRANSFORM &&
+			act_type != ACTION_TYPE_GUARD &&
+			act_type != ACTION_TYPE_WAIT &&
+			!executed_action->get_is_escape_skill()) {
+		if (process_post_action_jammers(actor, executed_action, executed_targets, exec_result)) {
+			pending_action.unref();
+			apply_battle_end_status_removals();
+			active_actor_id = -1;
+			remaining_actions_for_actor = 0;
+			change_state(BATTLE_STATE_ESCAPED);
+			emit_signal("battle_ended", BATTLE_STATE_ESCAPED);
+			return;
+		}
+	}
 
 	// 追撃スキル・武器依存追撃スキルの実行（共通 ActionChainGuard で 100回ネスト上限管理）
 	if (exec_result.succeeded &&
@@ -1705,7 +2994,13 @@ void BattleManager::handle_check_battle_end() {
 		const int32_t total_exp = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * std::max(0.0, 1.0 + total_exp_rate))));
 		const int32_t total_gold = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * std::max(0.0, 1.0 + total_gold_rate))));
 
-		if (total_exp > 0 || total_gold > 0) {
+		// 勝利時のみ：ドロップ抽選 ＋ 盗む／アイテム変化の仮獲得分を確定
+		godot::Dictionary loot_items;
+		godot::Dictionary loot_equipments;
+		godot::Array loot_display_entries;
+		roll_victory_drops(loot_items, loot_equipments, loot_display_entries);
+
+		if (total_exp > 0 || total_gold > 0 || !loot_items.is_empty() || !loot_equipments.is_empty()) {
 			godot::Dictionary summary;
 			summary["base_exp"] = base_exp;
 			summary["exp_bonus_rate"] = exp_bonus_rate;
@@ -1715,16 +3010,16 @@ void BattleManager::handle_check_battle_end() {
 			summary["gold_bonus_rate"] = gold_bonus_rate;
 			summary["battle_gold_rate_modifier"] = battle_gold_rate_modifier;
 			summary["total_gold"] = total_gold;
+			summary["battle_drop_rate_modifier"] = battle_drop_rate_modifier;
+			summary["loot_items"] = loot_items;
+			summary["loot_equipments"] = loot_equipments;
+			summary["loot_display_entries"] = loot_display_entries;
 			godot::Array level_ups;
 			for (const auto &battler : battlers) {
 				if (battler.is_valid() && battler->get_team() == BATTLE_TEAM_PLAYER && battler->is_alive()) {
 					const int32_t gained_lv = battler->gain_experience(total_exp);
 					if (gained_lv > 0) {
-						godot::PackedStringArray extra_ids = battler->get_equipment_granted_skill_ids();
-						extra_ids.append_array(battler->get_extra_learned_skill_ids());
-						battler->set_resolved_skills(
-								resolve_skills_for_battler(battler->get_source_data(), battler->get_level(), extra_ids, battler->get_forgotten_skill_ids()),
-								false);
+						rebuild_battler_resolved_skills(battler, false);
 						godot::Dictionary lv_info;
 						lv_info["battler_id"] = battler->get_instance_id();
 						lv_info["display_name"] = battler->get_display_name();
@@ -1859,9 +3154,16 @@ godot::Dictionary BattleManager::convert_execution_result_to_dict(const ActionEx
 	dict["escape_failed"] = p_result.escape_failed;
 	dict["is_followup"] = p_result.is_followup;
 	dict["is_reserved_trigger"] = p_result.is_reserved_trigger;
+	dict["is_jammer"] = p_result.is_jammer;
+	dict["jammer_interrupted"] = p_result.jammer_interrupted;
+	dict["jammer_trigger_type"] = p_result.jammer_trigger_type;
+	dict["jammer_message"] = p_result.jammer_message;
 	dict["chain_limit_exceeded"] = p_result.chain_limit_exceeded;
 	dict["actor_escaped"] = p_result.actor_escaped;
 	dict["chain_depth"] = p_result.chain_depth;
+	dict["is_mimic"] = p_result.is_mimic;
+	dict["mimic_source_action_name"] = p_result.mimic_source_action_name;
+	dict["is_capture_release"] = p_result.is_capture_release;
 	return dict;
 }
 
@@ -1995,6 +3297,18 @@ double BattleManager::get_battle_exp_rate_modifier() const {
 
 double BattleManager::get_battle_gold_rate_modifier() const {
 	return battle_gold_rate_modifier;
+}
+
+double BattleManager::get_battle_drop_rate_modifier() const {
+	return battle_drop_rate_modifier;
+}
+
+godot::Dictionary BattleManager::get_pending_loot_items() const {
+	return pending_loot_items;
+}
+
+godot::Dictionary BattleManager::get_pending_loot_equipments() const {
+	return pending_loot_equipments;
 }
 
 godot::Array BattleManager::get_reserved_skills() const {
@@ -2216,6 +3530,10 @@ bool BattleManager::can_battler_use_skill(int32_t p_battler_id, const godot::Ref
 	if (p_skill->get_is_escape_skill() && battler->get_team() == BATTLE_TEAM_PLAYER && !can_escape) {
 		return false;
 	}
+	// 捕獲したのを放つ：未捕獲時は使用不可
+	if (p_skill->get_release_captured_skill() && !battler->has_captured_skill()) {
+		return false;
+	}
 	if (p_skill->get_usable_in_test_only() && !is_test_battle) {
 		return false;
 	}
@@ -2308,7 +3626,13 @@ void BattleManager::start_battle(
 	reserved_skills.clear();
 	battle_exp_rate_modifier = 0.0;
 	battle_gold_rate_modifier = 0.0;
+	battle_drop_rate_modifier = 0.0;
+	pending_loot_items.clear();
+	pending_loot_equipments.clear();
+	last_mimicable_action_global = MimicActionRecord{};
+	last_mimicable_action_by_battler.clear();
 	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
+	is_executing_jammer = false;
 	battlers.reserve(static_cast<size_t>(p_party.size() + p_enemies.size()));
 	turn_number = 0;
 	active_actor_id = -1;
@@ -2382,7 +3706,13 @@ void BattleManager::start_battle_with_party_states(
 	reserved_skills.clear();
 	battle_exp_rate_modifier = 0.0;
 	battle_gold_rate_modifier = 0.0;
+	battle_drop_rate_modifier = 0.0;
+	pending_loot_items.clear();
+	pending_loot_equipments.clear();
+	last_mimicable_action_global = MimicActionRecord{};
+	last_mimicable_action_by_battler.clear();
 	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
+	is_executing_jammer = false;
 	battlers.reserve(static_cast<size_t>(p_party_states.size() + p_enemies.size()));
 	turn_number = 0;
 	active_actor_id = -1;
@@ -2449,7 +3779,13 @@ void BattleManager::reset_battle() {
 	reserved_skills.clear();
 	battle_exp_rate_modifier = 0.0;
 	battle_gold_rate_modifier = 0.0;
+	battle_drop_rate_modifier = 0.0;
+	pending_loot_items.clear();
+	pending_loot_equipments.clear();
+	last_mimicable_action_global = MimicActionRecord{};
+	last_mimicable_action_by_battler.clear();
 	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
+	is_executing_jammer = false;
 	turn_number = 0;
 	active_actor_id = -1;
 	remaining_actions_for_actor = 0;
@@ -3056,7 +4392,11 @@ godot::Ref<BattleAction> BattleManager::build_enemy_action_from_pattern(
 			action->set_actor_id(actor_id);
 			action->set_action_name(godot::String::utf8("仲間を呼ぶ"));
 			action->set_summon_battler_id(summon_id);
-			action->set_summon_reward_reduction_rate(p_pattern->get_summon_reward_reduction_rate());
+			action->set_summon_exp_reduction_rate(p_pattern->get_summon_exp_reduction_rate());
+			action->set_summon_gold_reduction_rate(p_pattern->get_summon_gold_reduction_rate());
+			action->set_summon_disable_drop(p_pattern->get_summon_disable_drop());
+			action->set_summon_disable_steal(p_pattern->get_summon_disable_steal());
+			action->set_summon_disable_item_morph(p_pattern->get_summon_disable_item_morph());
 			r_executable = true;
 			return action;
 		}

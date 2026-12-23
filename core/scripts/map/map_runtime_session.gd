@@ -979,6 +979,8 @@ func _serialize_actor_state(m: BattlerState) -> Dictionary:
 		"status_effects": m.get_active_status_effects_for_save(),
 		"extra_learned_skill_ids": Array(m.get_extra_learned_skill_ids()),
 		"forgotten_skill_ids": Array(m.get_forgotten_skill_ids()),
+		"captured_skill_id": m.get_captured_skill_id(),
+		"captured_enemy_name": m.get_captured_enemy_name(),
 	}
 
 
@@ -1006,6 +1008,10 @@ func _deserialize_actor_state(p_dict: Dictionary) -> BattlerState:
 		if not s.is_empty() and not forgotten_sids.has(s):
 			forgotten_sids.push_back(s)
 	st.set_forgotten_skill_ids(forgotten_sids)
+	st.set_captured_skill(
+		str(p_dict.get("captured_skill_id", "")),
+		str(p_dict.get("captured_enemy_name", ""))
+	)
 	# 先にレベル・HP/MP/TPを復元してから装備装着（レベル条件付き装備を正しく再装着するため）
 	st.restore_runtime_state(
 		int(p_dict.get("level", st.get_level())),

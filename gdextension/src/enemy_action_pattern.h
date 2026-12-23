@@ -147,7 +147,12 @@ private:
 	int32_t action_kind = ENEMY_ACTION_ATTACK;
 	godot::String skill_id;
 	godot::String summon_battler_id;
-	double summon_reward_reduction_rate = 0.0;
+	double summon_reward_reduction_rate = 0.0; // 旧互換用（exp/gold両減少率へ同期反映）
+	double summon_exp_reduction_rate = 0.0;    // 獲得経験値減少率 (0.0=減少なし, 1.0=経験値0)
+	double summon_gold_reduction_rate = 0.0;   // 獲得金額減少率 (0.0=減少なし, 1.0=金額0)
+	bool summon_disable_drop = false;          // 仲間呼び時ドロップ無効
+	bool summon_disable_steal = false;         // 仲間呼び時盗む無効
+	bool summon_disable_item_morph = false;    // 仲間呼び時アイテム変化無効
 	godot::String transform_battler_id;
 	int32_t transform_hp_mp_mode = TRANSFORM_KEEP_VALUE;
 
@@ -174,6 +179,21 @@ public:
 
 	void set_summon_reward_reduction_rate(double p_rate);
 	double get_summon_reward_reduction_rate() const;
+
+	void set_summon_exp_reduction_rate(double p_rate);
+	double get_summon_exp_reduction_rate() const;
+
+	void set_summon_gold_reduction_rate(double p_rate);
+	double get_summon_gold_reduction_rate() const;
+
+	void set_summon_disable_drop(bool p_disable);
+	bool get_summon_disable_drop() const;
+
+	void set_summon_disable_steal(bool p_disable);
+	bool get_summon_disable_steal() const;
+
+	void set_summon_disable_item_morph(bool p_disable);
+	bool get_summon_disable_item_morph() const;
 
 	void set_transform_battler_id(const godot::String &p_id);
 	godot::String get_transform_battler_id() const;

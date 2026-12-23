@@ -123,6 +123,8 @@ void StatModifierProfile::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "skill_tags"), "set_skill_tags", "get_skill_tags");
 	BIND_FLOAT_PROP(exp_gain_bonus_rate, "-0.9,10.0,0.01");
 	BIND_FLOAT_PROP(gold_gain_bonus_rate, "-0.9,10.0,0.01");
+	BIND_INT_PROP(steal_bonus_count, "0,99,1");
+	BIND_FLOAT_PROP(steal_bonus_rate, "-1.0,10.0,0.01");
 
 	// 9. HP / MP / TP 自動回復率（プラス=回復、マイナス=ダメージ/減少、属性耐性連動）
 	ADD_GROUP("Auto Regeneration / Slip", "");
@@ -376,6 +378,10 @@ void StatModifierProfile::set_exp_gain_bonus_rate(double p_v) { exp_gain_bonus_r
 double StatModifierProfile::get_exp_gain_bonus_rate() const { return exp_gain_bonus_rate; }
 void StatModifierProfile::set_gold_gain_bonus_rate(double p_v) { gold_gain_bonus_rate = std::clamp(p_v, -0.9, 10.0); }
 double StatModifierProfile::get_gold_gain_bonus_rate() const { return gold_gain_bonus_rate; }
+void StatModifierProfile::set_steal_bonus_count(int32_t p_v) { steal_bonus_count = std::clamp(p_v, 0, 99); }
+int32_t StatModifierProfile::get_steal_bonus_count() const { return steal_bonus_count; }
+void StatModifierProfile::set_steal_bonus_rate(double p_v) { steal_bonus_rate = std::clamp(p_v, -1.0, 10.0); }
+double StatModifierProfile::get_steal_bonus_rate() const { return steal_bonus_rate; }
 
 // HP / MP / TP 自動回復率
 void StatModifierProfile::set_hp_regen_flat(int32_t p_v) { hp_regen_flat = p_v; }

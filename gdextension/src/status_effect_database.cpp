@@ -132,6 +132,12 @@ void StatusEffectData::_bind_methods() {
 			"set_stat_changes",
 			"get_stat_changes");
 
+	ADD_GROUP("Jammers", "");
+	ClassDB::bind_method(D_METHOD("set_jammers", "entries"), &StatusEffectData::set_jammers);
+	ClassDB::bind_method(D_METHOD("get_jammers"), &StatusEffectData::get_jammers);
+	const String jammer_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":JammerEntry";
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "jammers", PROPERTY_HINT_ARRAY_TYPE, jammer_hint), "set_jammers", "get_jammers");
+
 	BIND_CONSTANT(INSTANT_DEATH_NONE);
 	BIND_CONSTANT(INSTANT_DEATH_WIPE_STATE);
 	BIND_CONSTANT(INSTANT_DEATH_KO);
@@ -254,6 +260,8 @@ godot::TypedArray<StatusInflictEntry> StatusEffectData::get_on_auto_remove_statu
 
 void StatusEffectData::set_stat_changes(const godot::Ref<StatModifierProfile> &p_profile) { stat_changes = p_profile; }
 godot::Ref<StatModifierProfile> StatusEffectData::get_stat_changes() const { return stat_changes; }
+void StatusEffectData::set_jammers(const godot::TypedArray<JammerEntry> &p_entries) { jammers = p_entries; }
+godot::TypedArray<JammerEntry> StatusEffectData::get_jammers() const { return jammers; }
 
 void StatusEffectDatabase::_bind_methods() {
 	using namespace godot;

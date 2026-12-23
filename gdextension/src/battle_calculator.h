@@ -31,6 +31,7 @@ struct ActionExecuteContext {
 	godot::Dictionary *party_inventory = nullptr;
 	const godot::Dictionary *runtime_flags = nullptr;
 	godot::Dictionary *runtime_int_vars = nullptr;
+	godot::Ref<BattlerState> stat_override_battler;
 	std::function<godot::Ref<BattlerState>(const godot::Ref<BattlerState> &, int32_t &)> resolve_cover_fn;
 };
 
@@ -94,7 +95,9 @@ public:
 			int32_t p_chain_depth = 0,
 			std::vector<godot::String> *p_removed_names = nullptr,
 			bool p_ignore_self_status_resist = false,
-			std::unordered_set<std::string> *p_visited_status_ids = nullptr);
+			std::unordered_set<std::string> *p_visited_status_ids = nullptr,
+			bool *p_applied_buff = nullptr,
+			bool *p_applied_debuff = nullptr);
 
 	void apply_status_remove_list(
 			const godot::Ref<BattlerState> &p_actor,

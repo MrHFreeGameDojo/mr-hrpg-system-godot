@@ -27,6 +27,7 @@ private:
 	double atb_speed_scale = 1.2;
 	bool atb_wait_during_input = true;
 	double guard_damage_reduction_rate = 0.5; // ガード率発動時のダメージ軽減率 (0.5=半減, 1.0=ダメージ無効)
+	bool keep_learned_skills_after_battle = false; // 戦闘終了後スキルラーニング維持（false=戦闘終了時に一時習得スキルを消去）
 	int32_t max_party_members = 4;            // パーティメンバー最大数 (1〜10)
 	int32_t max_possession_count = 99;        // アイテム・装備の既定最大所持数
 	godot::Array game_start_event_commands;   // ゲーム開始時に自動実行されるイベントコマンド配列
@@ -74,6 +75,9 @@ public:
 
 	void set_guard_damage_reduction_rate(double p_rate);
 	double get_guard_damage_reduction_rate() const;
+
+	void set_keep_learned_skills_after_battle(bool p_keep);
+	bool get_keep_learned_skills_after_battle() const;
 
 	void set_max_party_members(int32_t p_count);
 	int32_t get_max_party_members() const;

@@ -409,5 +409,44 @@ icon_pattern_index = 178
 simultaneous_status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_xem58"), SubResource("StatusInflictEntry_ter76"), SubResource("StatusInflictEntry_yij33")])
 stat_changes = SubResource("StatModifierProfile_fa68d")
 
+[sub_resource type="JammerEntry" id="JammerEntry_xem58"]
+trigger_type = 1
+skill_id = "__normal_attack__"
+element_filter_mode = 1
+trigger_message = "%2 の反撃の構え！ %3 へ %1！"
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_ter76"]
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_yij33"]
+status_id = "buff_jammer_counter"
+display_name = "反撃の構え"
+description = "物理攻撃を受けた時、通常攻撃で反撃するジャマー状態。"
+icon_set_id = 0
+icon_pattern_index = 34
+min_duration = 5
+max_duration = 5
+default_duration = 5
+stat_changes = SubResource("StatModifierProfile_ter76")
+jammers = Array[JammerEntry]([SubResource("JammerEntry_xem58")])
+
+[sub_resource type="JammerEntry" id="JammerEntry_fa68d"]
+trigger_type = 1
+skill_id = "jammer_seal_break"
+element_filter_mode = 2
+trigger_message = "%2 の魔封じが発動！ %3 の魔法を打ち消して %1！"
+stat_source = 1
+interrupt_flag = true
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_padhf"]
+
+[sub_resource type="StatusEffectData" id="StatusEffectData_1idpu"]
+status_id = "buff_jammer_magic_seal"
+display_name = "魔封じの結界"
+description = "魔法攻撃を受けた時、対象の能力を参照した「魔封破」で割り込みキャンセルするジャマー状態。"
+icon_set_id = 0
+icon_pattern_index = 36
+stat_changes = SubResource("StatModifierProfile_padhf")
+jammers = Array[JammerEntry]([SubResource("JammerEntry_fa68d")])
+
 [resource]
-status_effects = Array[StatusEffectData]([SubResource("Status_poison"), SubResource("Status_confuse"), SubResource("Status_petrify"), SubResource("Status_atk_up"), SubResource("Status_def_down"), SubResource("Status_haste_combo"), SubResource("Status_regen"), SubResource("Status_auto_revive"), SubResource("Status_provoke"), SubResource("Status_reflect_barrier"), SubResource("Status_invincible"), SubResource("StatusEffectData_ter76"), SubResource("StatusEffectData_fa68d"), SubResource("StatusEffectData_padhf"), SubResource("StatusEffectData_cvd1f"), SubResource("StatusEffectData_kwrsx"), SubResource("StatusEffectData_nkhhb")])
+status_effects = Array[StatusEffectData]([SubResource("Status_poison"), SubResource("Status_confuse"), SubResource("Status_petrify"), SubResource("Status_atk_up"), SubResource("Status_def_down"), SubResource("Status_haste_combo"), SubResource("Status_regen"), SubResource("Status_auto_revive"), SubResource("Status_provoke"), SubResource("Status_reflect_barrier"), SubResource("Status_invincible"), SubResource("StatusEffectData_ter76"), SubResource("StatusEffectData_fa68d"), SubResource("StatusEffectData_padhf"), SubResource("StatusEffectData_cvd1f"), SubResource("StatusEffectData_kwrsx"), SubResource("StatusEffectData_nkhhb"), SubResource("StatusEffectData_yij33"), SubResource("StatusEffectData_1idpu")])

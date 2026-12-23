@@ -213,6 +213,7 @@ void SkillData::_bind_methods() {
 	BIND_BOOL(ignore_guard);
 	BIND_BOOL(ignore_guard_state);
 	BIND_BOOL(ignore_self_status_resistance);
+	BIND_BOOL(exclude_from_jammer);
 	ClassDB::bind_method(D_METHOD("set_damage_rate_override", "mode"), &SkillData::set_damage_rate_override);
 	ClassDB::bind_method(D_METHOD("get_damage_rate_override"), &SkillData::get_damage_rate_override);
 	ADD_PROPERTY(
@@ -253,6 +254,21 @@ void SkillData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_followup_skill_id"), &SkillData::get_followup_skill_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "followup_skill_id"), "set_followup_skill_id", "get_followup_skill_id");
 	BIND_FLOAT_RANGE(followup_skill_chance, "0.0,1.0,0.01");
+
+	ADD_GROUP("Special Actions & Loot", "");
+	BIND_BOOL(mimic_target_action);
+	BIND_BOOL(mimic_previous_action);
+	BIND_BOOL(exclude_from_mimic);
+	BIND_BOOL(intimidate_target);
+	BIND_BOOL(capture_target);
+	BIND_BOOL(release_captured_skill);
+	BIND_BOOL(learn_target_skills);
+	BIND_BOOL(exclude_from_skill_learning);
+	BIND_BOOL(eat_target);
+	BIND_BOOL(morph_target_to_item);
+	BIND_FLOAT_RANGE(drop_rate_modifier, "-1.0,100.0,0.01");
+	BIND_FLOAT_RANGE(steal_trigger_rate, "0.0,1.0,0.01");
+	BIND_FLOAT_RANGE(steal_success_rate_modifier, "-1.0,100.0,0.01");
 
 	ADD_GROUP("Cover", "");
 	ClassDB::bind_method(D_METHOD("set_cover_type", "type"), &SkillData::set_cover_type);
@@ -321,6 +337,10 @@ void SkillData::_bind_methods() {
 			PropertyInfo(Variant::OBJECT, "stat_changes", PROPERTY_HINT_RESOURCE_TYPE, "StatModifierProfile"),
 			"set_stat_changes",
 			"get_stat_changes");
+	ClassDB::bind_method(D_METHOD("set_jammers", "entries"), &SkillData::set_jammers);
+	ClassDB::bind_method(D_METHOD("get_jammers"), &SkillData::get_jammers);
+	const String jammer_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":JammerEntry";
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "jammers", PROPERTY_HINT_ARRAY_TYPE, jammer_array_hint), "set_jammers", "get_jammers");
 	ClassDB::bind_method(D_METHOD("is_passive"), &SkillData::is_passive);
 
 	ADD_GROUP("Elements & Tags", "");
@@ -725,6 +745,8 @@ void SkillData::set_ignore_guard_state(bool p_v) { ignore_guard_state = p_v; }
 bool SkillData::get_ignore_guard_state() const { return ignore_guard_state; }
 void SkillData::set_ignore_self_status_resistance(bool p_v) { ignore_self_status_resistance = p_v; }
 bool SkillData::get_ignore_self_status_resistance() const { return ignore_self_status_resistance; }
+void SkillData::set_exclude_from_jammer(bool p_v) { exclude_from_jammer = p_v; }
+bool SkillData::get_exclude_from_jammer() const { return exclude_from_jammer; }
 void SkillData::set_damage_rate_override(int32_t p_mode) { damage_rate_override = std::clamp(p_mode, 0, 4); }
 int32_t SkillData::get_damage_rate_override() const { return damage_rate_override; }
 void SkillData::set_usable_on_map(bool p_v) { usable_on_map = p_v; }
@@ -761,6 +783,32 @@ void SkillData::set_followup_skill_id(const godot::String &p_id) { followup_skil
 godot::String SkillData::get_followup_skill_id() const { return followup_skill_id; }
 void SkillData::set_followup_skill_chance(double p_v) { followup_skill_chance = std::clamp(p_v, 0.0, 1.0); }
 double SkillData::get_followup_skill_chance() const { return followup_skill_chance; }
+void SkillData::set_mimic_target_action(bool p_v) { mimic_target_action = p_v; }
+bool SkillData::get_mimic_target_action() const { return mimic_target_action; }
+void SkillData::set_mimic_previous_action(bool p_v) { mimic_previous_action = p_v; }
+bool SkillData::get_mimic_previous_action() const { return mimic_previous_action; }
+void SkillData::set_exclude_from_mimic(bool p_v) { exclude_from_mimic = p_v; }
+bool SkillData::get_exclude_from_mimic() const { return exclude_from_mimic; }
+void SkillData::set_intimidate_target(bool p_v) { intimidate_target = p_v; }
+bool SkillData::get_intimidate_target() const { return intimidate_target; }
+void SkillData::set_capture_target(bool p_v) { capture_target = p_v; }
+bool SkillData::get_capture_target() const { return capture_target; }
+void SkillData::set_release_captured_skill(bool p_v) { release_captured_skill = p_v; }
+bool SkillData::get_release_captured_skill() const { return release_captured_skill; }
+void SkillData::set_learn_target_skills(bool p_v) { learn_target_skills = p_v; }
+bool SkillData::get_learn_target_skills() const { return learn_target_skills; }
+void SkillData::set_exclude_from_skill_learning(bool p_v) { exclude_from_skill_learning = p_v; }
+bool SkillData::get_exclude_from_skill_learning() const { return exclude_from_skill_learning; }
+void SkillData::set_eat_target(bool p_v) { eat_target = p_v; }
+bool SkillData::get_eat_target() const { return eat_target; }
+void SkillData::set_morph_target_to_item(bool p_v) { morph_target_to_item = p_v; }
+bool SkillData::get_morph_target_to_item() const { return morph_target_to_item; }
+void SkillData::set_drop_rate_modifier(double p_v) { drop_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double SkillData::get_drop_rate_modifier() const { return drop_rate_modifier; }
+void SkillData::set_steal_trigger_rate(double p_v) { steal_trigger_rate = std::clamp(p_v, 0.0, 1.0); }
+double SkillData::get_steal_trigger_rate() const { return steal_trigger_rate; }
+void SkillData::set_steal_success_rate_modifier(double p_v) { steal_success_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
+double SkillData::get_steal_success_rate_modifier() const { return steal_success_rate_modifier; }
 void SkillData::set_cover_type(int32_t p_type) { cover_type = std::clamp(p_type, 0, 6); }
 int32_t SkillData::get_cover_type() const { return cover_type; }
 void SkillData::set_cover_turns(int32_t p_turns) { cover_turns = std::max(1, p_turns); }
@@ -864,6 +912,8 @@ void SkillData::set_is_hidden(bool p_v) { is_hidden = p_v; }
 bool SkillData::get_is_hidden() const { return is_hidden; }
 void SkillData::set_stat_changes(const godot::Ref<StatModifierProfile> &p_profile) { stat_changes = p_profile; }
 godot::Ref<StatModifierProfile> SkillData::get_stat_changes() const { return stat_changes; }
+void SkillData::set_jammers(const godot::TypedArray<JammerEntry> &p_entries) { jammers = p_entries; }
+godot::TypedArray<JammerEntry> SkillData::get_jammers() const { return jammers; }
 bool SkillData::is_passive() const { return action_type == ACTION_TYPE_PASSIVE; }
 
 void SkillData::set_status_effect_ids(const godot::PackedStringArray &p_ids) { status_effect_ids = p_ids; }
@@ -998,6 +1048,7 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_ignore_guard(ignore_guard);
 	action->set_ignore_guard_state(ignore_guard_state);
 	action->set_ignore_self_status_resistance(ignore_self_status_resistance);
+	action->set_exclude_from_jammer(exclude_from_jammer);
 	action->set_damage_rate_override(damage_rate_override);
 	action->set_cover_type(cover_type);
 	action->set_cover_turns(cover_turns);
@@ -1021,6 +1072,19 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_clear_actor_remaining_actions(clear_actor_remaining_actions);
 	action->set_followup_skill_id(followup_skill_id);
 	action->set_followup_skill_chance(followup_skill_chance);
+	action->set_mimic_target_action(mimic_target_action);
+	action->set_mimic_previous_action(mimic_previous_action);
+	action->set_exclude_from_mimic(exclude_from_mimic);
+	action->set_intimidate_target(intimidate_target);
+	action->set_capture_target(capture_target);
+	action->set_release_captured_skill(release_captured_skill);
+	action->set_learn_target_skills(learn_target_skills);
+	action->set_exclude_from_skill_learning(exclude_from_skill_learning);
+	action->set_eat_target(eat_target);
+	action->set_morph_target_to_item(morph_target_to_item);
+	action->set_drop_rate_modifier(drop_rate_modifier);
+	action->set_steal_trigger_rate(steal_trigger_rate);
+	action->set_steal_success_rate_modifier(steal_success_rate_modifier);
 
 	action->set_element_ids(element_ids);
 	action->set_invert_element_resistance(invert_element_resistance);

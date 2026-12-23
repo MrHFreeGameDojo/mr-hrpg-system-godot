@@ -107,7 +107,15 @@ void EnemyActionPattern::_bind_methods() {
 	BIND_PAT_PROP(Variant::INT, action_kind);
 	BIND_PAT_PROP(Variant::STRING, skill_id);
 	BIND_PAT_PROP(Variant::STRING, summon_battler_id);
-	BIND_PAT_PROP(Variant::FLOAT, summon_reward_reduction_rate);
+	// 旧互換用: 読み込み・スクリプト代入は有効、新規保存時は exp/gold 分割フィールドのみ書き出す
+	ClassDB::bind_method(D_METHOD("set_summon_reward_reduction_rate", "value"), &EnemyActionPattern::set_summon_reward_reduction_rate);
+	ClassDB::bind_method(D_METHOD("get_summon_reward_reduction_rate"), &EnemyActionPattern::get_summon_reward_reduction_rate);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "summon_reward_reduction_rate", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_summon_reward_reduction_rate", "get_summon_reward_reduction_rate");
+	BIND_PAT_PROP(Variant::FLOAT, summon_exp_reduction_rate);
+	BIND_PAT_PROP(Variant::FLOAT, summon_gold_reduction_rate);
+	BIND_PAT_PROP(Variant::BOOL, summon_disable_drop);
+	BIND_PAT_PROP(Variant::BOOL, summon_disable_steal);
+	BIND_PAT_PROP(Variant::BOOL, summon_disable_item_morph);
 	BIND_PAT_PROP(Variant::STRING, transform_battler_id);
 	BIND_PAT_PROP(Variant::INT, transform_hp_mp_mode);
 
@@ -158,9 +166,32 @@ void EnemyActionPattern::set_summon_battler_id(const godot::String &p_id) { summ
 godot::String EnemyActionPattern::get_summon_battler_id() const { return summon_battler_id; }
 
 void EnemyActionPattern::set_summon_reward_reduction_rate(double p_rate) {
-	summon_reward_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+	const double clamped = std::clamp(p_rate, 0.0, 1.0);
+	summon_reward_reduction_rate = clamped;
+	summon_exp_reduction_rate = clamped;
+	summon_gold_reduction_rate = clamped;
 }
-double EnemyActionPattern::get_summon_reward_reduction_rate() const { return summon_reward_reduction_rate; }
+double EnemyActionPattern::get_summon_reward_reduction_rate() const { return summon_exp_reduction_rate; }
+
+void EnemyActionPattern::set_summon_exp_reduction_rate(double p_rate) {
+	summon_exp_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+	summon_reward_reduction_rate = summon_exp_reduction_rate;
+}
+double EnemyActionPattern::get_summon_exp_reduction_rate() const { return summon_exp_reduction_rate; }
+
+void EnemyActionPattern::set_summon_gold_reduction_rate(double p_rate) {
+	summon_gold_reduction_rate = std::clamp(p_rate, 0.0, 1.0);
+}
+double EnemyActionPattern::get_summon_gold_reduction_rate() const { return summon_gold_reduction_rate; }
+
+void EnemyActionPattern::set_summon_disable_drop(bool p_disable) { summon_disable_drop = p_disable; }
+bool EnemyActionPattern::get_summon_disable_drop() const { return summon_disable_drop; }
+
+void EnemyActionPattern::set_summon_disable_steal(bool p_disable) { summon_disable_steal = p_disable; }
+bool EnemyActionPattern::get_summon_disable_steal() const { return summon_disable_steal; }
+
+void EnemyActionPattern::set_summon_disable_item_morph(bool p_disable) { summon_disable_item_morph = p_disable; }
+bool EnemyActionPattern::get_summon_disable_item_morph() const { return summon_disable_item_morph; }
 
 void EnemyActionPattern::set_transform_battler_id(const godot::String &p_id) { transform_battler_id = p_id; }
 godot::String EnemyActionPattern::get_transform_battler_id() const { return transform_battler_id; }

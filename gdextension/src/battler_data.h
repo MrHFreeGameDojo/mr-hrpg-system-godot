@@ -10,7 +10,9 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "drop_item_entry.h"
 #include "enemy_action_pattern.h"
+#include "jammer_entry.h"
 #include "skill_data.h"
 #include "skill_learn_entry.h"
 #include "status_inflict_entry.h"
@@ -141,6 +143,20 @@ private:
 
 	// 敵バトラー専用：行動パターンリスト
 	godot::TypedArray<EnemyActionPattern> action_patterns;
+
+	// 敵バトラー専用：威嚇・捕獲・食べる・盗む・ドロップ・アイテム変化
+	double intimidate_effectiveness = 1.0; // 威嚇有効度（倍率・0.0=無効）
+	godot::String capture_skill_id;        // 捕獲スキル（スキルDB参照：パッシブ・アイテム除く）
+	double capture_rate = 0.0;             // 捕獲率 (0.0〜1.0)
+	godot::String eat_skill_id;            // 食べるスキル（スキルDB参照：パッシブ・アイテム除く）
+	double eat_rate = 0.0;                 // 食べる率 (0.0〜1.0)
+	bool steal_immune = false;             // 盗む無効
+	godot::TypedArray<DropItemEntry> drop_items;
+	godot::TypedArray<DropItemEntry> steal_items;
+	godot::TypedArray<DropItemEntry> item_morph_items;
+
+	// ジャマー設定リスト（バトラー共通：複数登録可）
+	godot::TypedArray<JammerEntry> jammers;
 
 protected:
 	static void _bind_methods();
@@ -349,6 +365,26 @@ public:
 	godot::TypedArray<SkillData> get_skills() const;
 	void set_action_patterns(const godot::TypedArray<EnemyActionPattern> &p_patterns);
 	godot::TypedArray<EnemyActionPattern> get_action_patterns() const;
+	void set_intimidate_effectiveness(double p_v);
+	double get_intimidate_effectiveness() const;
+	void set_capture_skill_id(const godot::String &p_id);
+	godot::String get_capture_skill_id() const;
+	void set_capture_rate(double p_v);
+	double get_capture_rate() const;
+	void set_eat_skill_id(const godot::String &p_id);
+	godot::String get_eat_skill_id() const;
+	void set_eat_rate(double p_v);
+	double get_eat_rate() const;
+	void set_steal_immune(bool p_v);
+	bool get_steal_immune() const;
+	void set_drop_items(const godot::TypedArray<DropItemEntry> &p_entries);
+	godot::TypedArray<DropItemEntry> get_drop_items() const;
+	void set_steal_items(const godot::TypedArray<DropItemEntry> &p_entries);
+	godot::TypedArray<DropItemEntry> get_steal_items() const;
+	void set_item_morph_items(const godot::TypedArray<DropItemEntry> &p_entries);
+	godot::TypedArray<DropItemEntry> get_item_morph_items() const;
+	void set_jammers(const godot::TypedArray<JammerEntry> &p_entries);
+	godot::TypedArray<JammerEntry> get_jammers() const;
 };
 
 } // namespace hrpg

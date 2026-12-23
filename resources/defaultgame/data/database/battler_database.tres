@@ -454,6 +454,10 @@ priority = 8
 status_id = "debuff_poison"
 chance = 0.25
 
+[sub_resource type="DropItemEntry" id="DropItemEntry_vx0nr"]
+target_id = "item_potion"
+chance_denominator = 5
+
 [sub_resource type="BattlerData" id="BattlerData_enemy_goblin"]
 battler_id = "enemy_goblin"
 display_name = "グリーンブロッカ"
@@ -499,6 +503,7 @@ element_resistances = {
 "thunder": -0.5
 }
 action_patterns = Array[EnemyActionPattern]([SubResource("Pat_goblin_atk"), SubResource("Pat_goblin_ps"), SubResource("Pat_goblin_pb"), SubResource("EnemyActionPattern_nbvmv")])
+drop_items = Array[DropItemEntry]([SubResource("DropItemEntry_vx0nr")])
 
 [sub_resource type="EnemyActionPattern" id="Pat_metalslime_atk"]
 
@@ -512,6 +517,10 @@ level_diff_rate = 5.0
 action_kind = 4
 conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_53xg5")])
 priority = 3
+
+[sub_resource type="DropItemEntry" id="DropItemEntry_nbvmv"]
+target_id = "item_potion"
+chance_denominator = 4
 
 [sub_resource type="BattlerData" id="BattlerData_h5450"]
 battler_id = "enemy_metalslime"
@@ -537,6 +546,7 @@ defense_growth = 1.1
 agility_growth = 2.0
 evasion_rate = 0.1
 action_patterns = Array[EnemyActionPattern]([SubResource("Pat_metalslime_atk"), SubResource("EnemyActionPattern_vx0nr")])
+drop_items = Array[DropItemEntry]([SubResource("DropItemEntry_nbvmv")])
 
 [sub_resource type="EnemyActionPattern" id="Pat_orc_atk"]
 
@@ -555,6 +565,10 @@ level_diff_rate = 8.0
 action_kind = 4
 conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_nbvmv")])
 priority = 7
+
+[sub_resource type="DropItemEntry" id="DropItemEntry_h5450"]
+target_id = "item_potion"
+chance_denominator = 2
 
 [sub_resource type="BattlerData" id="BattlerData_enemy_orc"]
 battler_id = "enemy_orc"
@@ -599,6 +613,7 @@ status_resistances = {
 "debuff_poison": 0.3
 }
 action_patterns = Array[EnemyActionPattern]([SubResource("Pat_orc_atk"), SubResource("Pat_orc_ab"), SubResource("EnemyActionPattern_h5450")])
+drop_items = Array[DropItemEntry]([SubResource("DropItemEntry_h5450")])
 
 [sub_resource type="EnemyActionPattern" id="Pat_darkload_atk"]
 
@@ -718,5 +733,82 @@ element_resistances = {
 }
 action_patterns = Array[EnemyActionPattern]([SubResource("Pat_darkdevil_atk"), SubResource("Pat_darkdevil_fb"), SubResource("EnemyActionPattern_rteud")])
 
+[sub_resource type="JammerEntry" id="JammerEntry_vx0nr"]
+trigger_type = 1
+skill_id = "__normal_attack__"
+element_filter_mode = 3
+target_element_id = "fire"
+trigger_message = "%2 の炎迎撃！ %1！"
+interrupt_flag = true
+
+[sub_resource type="JammerEntry" id="JammerEntry_nbvmv"]
+trigger_type = 5
+skill_id = "jammer_blessing_heal"
+trigger_message = "%2 の弱体ケア！ %3 へ %1！"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_yl4w7"]
+skill_id = "passive_jammer_tactician"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_i10eu"]
+skill_id = "jammer_dispel_strike"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_be3d5"]
+skill_id = "jammer_pursuit_slash"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_rfm12"]
+skill_id = "jammer_blessing_heal"
+
+[sub_resource type="BattlerData" id="BattlerData_es52n"]
+battler_id = "hero_jammer_sample"
+display_name = "ジャマー見本ナイト"
+is_ally = true
+battle_start_status_ids = PackedStringArray("buff_jammer_counter")
+walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Yasuro.png"
+level = 3
+initial_level = 3
+max_hp = 220
+max_mp = 60
+attack = 28
+defense = 18
+magic_attack = 18
+magic_defense = 16
+agility = 15
+critical_rate = 0.1
+guard_rate = 0.1
+skill_tags = PackedStringArray("physical", "weapon")
+equipment_tags = PackedStringArray("sword", "shield", "heavy_armor")
+attack_element_ids = PackedStringArray("slash")
+learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_yl4w7"), SubResource("SkillLearnEntry_i10eu"), SubResource("SkillLearnEntry_be3d5"), SubResource("SkillLearnEntry_rfm12")])
+jammers = Array[JammerEntry]([SubResource("JammerEntry_vx0nr"), SubResource("JammerEntry_nbvmv")])
+
+[sub_resource type="JammerEntry" id="JammerEntry_evq33"]
+trigger_type = 1
+skill_id = "__normal_attack__"
+element_filter_mode = 1
+trigger_rate = 0.5
+trigger_message = "%2 の反撃！ %1！"
+
+[sub_resource type="JammerEntry" id="JammerEntry_u4p33"]
+trigger_type = 3
+skill_id = "jammer_seal_break"
+trigger_message = "%2 が回復に反応！ %1！"
+
+[sub_resource type="BattlerData" id="BattlerData_6jfel"]
+battler_id = "enemy_jammer_sample"
+display_name = "ジャマー見本ゴーレム"
+battle_start_status_ids = PackedStringArray("buff_jammer_magic_seal")
+enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_MetalBlocka_ST.png"
+level = 3
+reward_exp = 80
+reward_gold = 120
+max_hp = 320
+max_mp = 80
+attack = 24
+defense = 18
+magic_attack = 20
+magic_defense = 16
+skill_ids = PackedStringArray("passive_jammer_anti_item")
+jammers = Array[JammerEntry]([SubResource("JammerEntry_evq33"), SubResource("JammerEntry_u4p33")])
+
 [resource]
-battlers = Array[BattlerData]([SubResource("BattlerData_hero_warrior"), SubResource("BattlerData_e4pat"), SubResource("BattlerData_53xg5"), SubResource("BattlerData_hero_mage"), SubResource("BattlerData_h71b3"), SubResource("BattlerData_2u0mn"), SubResource("BattlerData_nbvmv"), SubResource("BattlerData_enemy_goblin"), SubResource("BattlerData_h5450"), SubResource("BattlerData_enemy_orc"), SubResource("BattlerData_rteud"), SubResource("BattlerData_vx0nr")])
+battlers = Array[BattlerData]([SubResource("BattlerData_hero_warrior"), SubResource("BattlerData_e4pat"), SubResource("BattlerData_53xg5"), SubResource("BattlerData_hero_mage"), SubResource("BattlerData_h71b3"), SubResource("BattlerData_2u0mn"), SubResource("BattlerData_nbvmv"), SubResource("BattlerData_enemy_goblin"), SubResource("BattlerData_h5450"), SubResource("BattlerData_enemy_orc"), SubResource("BattlerData_rteud"), SubResource("BattlerData_vx0nr"), SubResource("BattlerData_es52n"), SubResource("BattlerData_6jfel")])

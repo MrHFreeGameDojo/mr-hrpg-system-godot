@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 #include <godot_cpp/classes/node.hpp>
@@ -61,9 +62,22 @@ private:
 	godot::Dictionary runtime_flags;
 	godot::Dictionary runtime_int_vars;
 
-	// 戦闘中にスキル等で蓄積される経験値・金額獲得率操作（基準値 0.0、倍率 = 1.0 + 値）
+	// 戦闘中にスキル等で蓄積される経験値・金額・ドロップ獲得率操作（基準値 0.0、倍率 = 1.0 + 値）
 	double battle_exp_rate_modifier = 0.0;
 	double battle_gold_rate_modifier = 0.0;
+	double battle_drop_rate_modifier = 0.0;
+
+	// 戦闘中に盗む・アイテム変化で仮獲得したアイテム・装備（勝利時のみ確定、逃走・敗北時は破棄）
+	godot::Dictionary pending_loot_items;
+	godot::Dictionary pending_loot_equipments;
+
+	// ものまね用の行動履歴（戦闘全体の直前行動 ＆ バトラーごとの最終行動）
+	struct MimicActionRecord {
+		godot::Ref<BattleAction> action;
+		bool valid = false;
+	};
+	MimicActionRecord last_mimicable_action_global;
+	std::unordered_map<int32_t, MimicActionRecord> last_mimicable_action_by_battler;
 
 	// 発動予約スキルキュー（指定ターン数経過後に自動発動）
 	struct ReservedSkillEntry {
@@ -76,6 +90,8 @@ private:
 
 	// 追撃・武器依存追撃・将来のカウンター／ジャマー等で共通利用するネスト上限カウンタ
 	ActionChainGuard action_chain_guard;
+	// ジャマーの連鎖（無限ループ）防止フラグ
+	bool is_executing_jammer = false;
 
 	// アクティブなかばう効果
 	struct ActiveCoverEffect {
@@ -124,6 +140,24 @@ private:
 	void apply_initial_equipment_and_auto_statuses(const godot::Ref<BattlerState> &p_state, const godot::Ref<BattlerData> &p_data);
 	void apply_battle_start_statuses_and_cooldowns(const godot::Ref<BattlerState> &p_state);
 	void apply_battle_end_status_removals();
+	void rebuild_battler_resolved_skills(const godot::Ref<BattlerState> &p_state, bool p_refill = false) const;
+	void finalize_temp_learned_skills_on_battle_end();
+	void record_mimicable_action(const godot::Ref<BattlerState> &p_actor, const godot::Ref<BattleAction> &p_action);
+	godot::Ref<BattleAction> clone_action_for_derived_cast(
+			const godot::Ref<BattleAction> &p_template,
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_cost_source,
+			const godot::PackedInt32Array &p_preferred_targets) const;
+	godot::String resolve_loot_display_name(int32_t p_reward_kind, const godot::String &p_target_id) const;
+	void add_pending_loot(int32_t p_reward_kind, const godot::String &p_target_id, int32_t p_count);
+	void apply_special_skill_effects(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<BattleAction> &p_action,
+			ActionExecutionResult &r_exec_result);
+	void roll_victory_drops(
+			godot::Dictionary &r_loot_items,
+			godot::Dictionary &r_loot_equipments,
+			godot::Array &r_loot_display_entries);
 	godot::String apply_cover_effect_from_action(
 			const godot::Ref<BattlerState> &p_actor,
 			const godot::Ref<BattleAction> &p_action,
@@ -145,6 +179,31 @@ private:
 			const godot::Ref<BattleAction> &p_initial_action,
 			const std::vector<godot::Ref<BattlerState>> &p_initial_targets,
 			ActionExecutionResult &r_initial_result);
+	bool matches_jammer_element_filter(
+			const godot::Ref<JammerEntry> &p_jammer,
+			const godot::Ref<BattlerState> &p_orig_actor,
+			const godot::Ref<BattleAction> &p_orig_action) const;
+	bool evaluate_jammer_condition(
+			const godot::Ref<JammerEntry> &p_jammer,
+			const godot::Ref<BattlerState> &p_owner,
+			const godot::Ref<SkillData> &p_jammer_skill) const;
+	bool execute_jammer_action(
+			const godot::Ref<BattlerState> &p_owner,
+			const godot::Ref<JammerEntry> &p_jammer,
+			const godot::PackedInt32Array &p_target_ids,
+			const godot::Ref<BattlerState> &p_subject,
+			bool p_is_interrupt,
+			bool &r_party_escaped);
+	bool process_interrupt_jammers(
+			const godot::Ref<BattlerState> &p_orig_actor,
+			const godot::Ref<BattleAction> &p_orig_action,
+			const std::vector<godot::Ref<BattlerState>> &p_orig_targets,
+			bool &r_party_escaped);
+	bool process_post_action_jammers(
+			const godot::Ref<BattlerState> &p_orig_actor,
+			const godot::Ref<BattleAction> &p_orig_action,
+			const std::vector<godot::Ref<BattlerState>> &p_orig_targets,
+			const ActionExecutionResult &p_orig_result);
 	void process_reserved_skills_on_turn_start();
 	int32_t find_first_free_enemy_troop_slot() const;
 	godot::Ref<BattlerState> find_battler_internal(int32_t p_battler_id) const;
@@ -228,6 +287,9 @@ public:
 
 	double get_battle_exp_rate_modifier() const;
 	double get_battle_gold_rate_modifier() const;
+	double get_battle_drop_rate_modifier() const;
+	godot::Dictionary get_pending_loot_items() const;
+	godot::Dictionary get_pending_loot_equipments() const;
 	godot::Array get_reserved_skills() const;
 	int32_t get_action_chain_depth() const;
 	int32_t get_max_action_chain_depth() const;

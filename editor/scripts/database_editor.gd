@@ -91,6 +91,28 @@ const DAMAGE_TYPE_OPTIONS := [
 	{ "id": 2, "label": "魔法 (Magic)" },
 ]
 
+const JAMMER_TRIGGER_OPTIONS := [
+	{ "id": 0, "label": "味方が攻撃時発動スキル（対象：味方が攻撃した敵）" },
+	{ "id": 1, "label": "敵が攻撃時発動スキル（対象：攻撃した敵・割り込み可）" },
+	{ "id": 2, "label": "味方が回復時発動スキル（対象：回復された味方）" },
+	{ "id": 3, "label": "敵が回復時発動スキル（対象：回復された敵）" },
+	{ "id": 4, "label": "敵が強化時発動スキル（対象：強化された敵）" },
+	{ "id": 5, "label": "敵が弱体時発動スキル（対象：弱体された味方）" },
+	{ "id": 6, "label": "敵がアイテム使用時発動スキル（対象：使用した敵・割り込み可）" },
+]
+
+const JAMMER_ELEMENT_FILTER_OPTIONS := [
+	{ "id": 0, "label": "条件なし" },
+	{ "id": 1, "label": "物理攻撃すべて" },
+	{ "id": 2, "label": "魔法攻撃すべて" },
+	{ "id": 3, "label": "属性DBの特定属性" },
+]
+
+const JAMMER_STAT_SOURCE_OPTIONS := [
+	{ "id": 0, "label": "発動者（ジャマー保持者）" },
+	{ "id": 1, "label": "対象者（トリガーを引いた側／元の対象）" },
+]
+
 const EXTRA_SKILL_TYPE_OPTIONS := [
 	{ "id": 0, "label": "なし (None)" },
 	{ "id": 1, "label": "スキル種別1 (SkillType1)" },
@@ -2560,6 +2582,14 @@ func _rebuild_battler_detail() -> void:
 		"_rebuild_battler_detail"
 	)
 
+	_build_jammer_list_section(
+		_battler_rates_box,
+		"ジャマー（カウンター／追撃／割り込み・複数登録可）",
+		b,
+		"jammers",
+		"_rebuild_battler_detail"
+	)
+
 	var elem_res_grid := _create_section_grid(_battler_rates_box, "属性耐性（複数設定可: 0.5=半減, 1.0=無効, -0.5=弱点）", 2)
 	_add_dictionary_rate_fields(elem_res_grid, b, "element_resistances", _get_element_entries(), -2.0, 3.0)
 
@@ -2574,6 +2604,20 @@ func _rebuild_battler_detail() -> void:
 	else:
 		var skill_grid := _create_section_grid(_battler_rates_box, "習得パッシブ（パッシブスキルのみ・複数選択可）", 3)
 		_add_string_array_checkboxes(skill_grid, b, "skill_ids", _get_passive_skill_entries())
+
+		var special_skill_entries := _get_non_passive_non_item_skill_entries()
+		var enemy_spec_grid := _create_section_grid(_battler_rates_box, "敵専用：威嚇・捕獲・食べる・盗む設定", 2)
+		_add_float_field(enemy_spec_grid, "威嚇有効度（倍率 / 0.0=無効）", b, "intimidate_effectiveness", 0.0, 10.0, 0.05)
+		_add_bool_field(enemy_spec_grid, "盗む無効", b, "steal_immune")
+		_add_string_option_field_stacked(enemy_spec_grid, "捕獲スキル（パッシブ・アイテム除く）", b, "capture_skill_id", special_skill_entries, "なし（捕獲不可）")
+		_add_float_field(enemy_spec_grid, "捕獲率 (0.0〜1.0)", b, "capture_rate", 0.0, 1.0, 0.01)
+		_add_string_option_field_stacked(enemy_spec_grid, "食べるスキル（パッシブ・アイテム除く）", b, "eat_skill_id", special_skill_entries, "なし")
+		_add_float_field(enemy_spec_grid, "食べる率 (0.0〜1.0 / HP10%以下で最大5倍)", b, "eat_rate", 0.0, 1.0, 0.01)
+
+		_build_drop_item_list_section(_battler_rates_box, "ドロップアイテム（撃破時抽選）", b, "drop_items", true, "_rebuild_battler_detail")
+		_build_drop_item_list_section(_battler_rates_box, "盗むアイテム（未設定時はドロップアイテムを参照）", b, "steal_items", false, "_rebuild_battler_detail")
+		_build_drop_item_list_section(_battler_rates_box, "アイテム変化（未設定時はドロップアイテムを参照）", b, "item_morph_items", false, "_rebuild_battler_detail")
+
 		_build_enemy_action_patterns_section(_battler_rates_box, b)
 
 	_is_rebuilding = false
@@ -2993,6 +3037,14 @@ func _rebuild_skill_detail() -> void:
 		var p_tag_grid := _create_section_grid(_skill_detail_box, "スキルタグ（汎用条件判定等で使用）", 1)
 		_add_tags_field(p_tag_grid, "スキルタグ（カンマ区切り）", s, "skill_tags")
 
+		_build_jammer_list_section(
+			_skill_detail_box,
+			"ジャマー（カウンター／追撃／割り込み・複数登録可）",
+			s,
+			"jammers",
+			"_rebuild_skill_detail"
+		)
+
 		var passive_note := Label.new()
 		passive_note.text = "※パッシブスキルはスキル画面から使用できませんが、習得していて発動条件を満たす間は常時効果が発動します。\n※パッシブの具体的な効果は上の「ステータス変化」タブ（状態異常・装備と同一定義）で設定してください。"
 		passive_note.modulate = Color(0.55, 0.88, 0.72)
@@ -3010,6 +3062,7 @@ func _rebuild_skill_detail() -> void:
 	_add_enum_field(beh_grid, "ダメージタイプ", s, "damage_type", DAMAGE_TYPE_OPTIONS)
 	_add_enum_field(beh_grid, "ターゲット範囲（全14種）", s, "target_scope", TARGET_SCOPE_OPTIONS)
 	_add_int_field(beh_grid, "行動優先度（素早さより優先）", s, "action_priority", -999, 999)
+	_add_bool_field(beh_grid, "ジャマー除外（ON時はいかなるジャマーも反応しない）", s, "exclude_from_jammer")
 
 	_build_stat_reference_list_section(
 		_skill_detail_box,
@@ -3158,6 +3211,21 @@ func _rebuild_skill_detail() -> void:
 	_add_string_option_field_stacked(priority_grid, "追撃スキル（使用後に確率で連続発動）", s, "followup_skill_id", skill_entries, "なし（追撃なし）")
 	_add_float_field(priority_grid, "追撃率 (0.0～1.0 / 100回ネスト上限あり)", s, "followup_skill_chance", 0.0, 1.0, 0.01)
 
+	var special_grid := _create_section_grid(_skill_detail_box, "ものまね・威嚇・捕獲・ラーニング・食べる・アイテム変化・ドロップ/盗む", 2)
+	_add_bool_field(special_grid, "対象の行動をものまね", s, "mimic_target_action")
+	_add_bool_field(special_grid, "直前の行動をものまね", s, "mimic_previous_action")
+	_add_bool_field(special_grid, "ものまね除外（ものまね対象外にする）", s, "exclude_from_mimic")
+	_add_bool_field(special_grid, "対象を威嚇（敵のみ強制逃走・報酬なし）", s, "intimidate_target")
+	_add_bool_field(special_grid, "対象を捕獲（敵のみ・捕獲スキル保持・報酬なし）", s, "capture_target")
+	_add_bool_field(special_grid, "捕獲したのを放つ（発動後に捕獲状態を初期化）", s, "release_captured_skill")
+	_add_bool_field(special_grid, "対象のスキルを覚える（敵のみ・スキルラーニング）", s, "learn_target_skills")
+	_add_bool_field(special_grid, "スキルラーニング除外（ラーニング不可にする）", s, "exclude_from_skill_learning")
+	_add_bool_field(special_grid, "対象を食べる（敵のみ・HP低下で最大5倍・報酬なし）", s, "eat_target")
+	_add_bool_field(special_grid, "対象をアイテム変化（敵のみ・報酬なし）", s, "morph_target_to_item")
+	_add_float_field(special_grid, "ドロップ率操作（0.0=変化なし, -0.5=半減, 1.0=2倍）", s, "drop_rate_modifier", -1.0, 100.0, 0.05)
+	_add_float_field(special_grid, "盗み発生率 (0.0～1.0)", s, "steal_trigger_rate", 0.0, 1.0, 0.01)
+	_add_float_field(special_grid, "盗み成功率補正値（0.0=変化なし, 1.0=2倍）", s, "steal_success_rate_modifier", -1.0, 100.0, 0.05)
+
 	var anim_entries_section := _create_section_grid(_skill_detail_box, "アニメーション（Effekseer / アニメーションセット参照）", 1)
 	_build_skill_animation_list_section(anim_entries_section, "アニメーション（複数設定可）", s, "animations", true)
 	_build_skill_animation_list_section(anim_entries_section, "発動時発動側アニメーション（複数設定可）", s, "cast_actor_animations", false)
@@ -3186,14 +3254,15 @@ func _rebuild_skill_detail() -> void:
 	_add_string_option_field_stacked(cond_grid, "命中条件（対象者非合致で失敗）", s, "hit_condition_id", cond_entries, "なし")
 	_add_string_option_field_stacked(cond_grid, "使用条件（発動者非合致で使用不可）", s, "use_condition_id", cond_entries, "なし")
 	_add_string_option_field_stacked(cond_grid, "反射条件（対象者合致で反射）", s, "reflect_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "発動者属性耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_element_resist_actor_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "対象者属性耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_element_resist_target_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "発動者属性弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_element_weakness_actor_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "対象者属性弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_element_weakness_target_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "発動者状態耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_status_resist_actor_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "対象者状態耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_status_resist_target_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "発動者状態弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_status_weakness_actor_condition_id", cond_entries, "なし")
-	_add_string_option_field_stacked(cond_grid, "対象者状態弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_status_weakness_target_condition_id", cond_entries, "なし")
+	var always_on_cond_id: String = ConditionDatabase.get_always_on_condition_id()
+	_add_string_option_field_stacked(cond_grid, "発動者属性耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_element_resist_actor_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
+	_add_string_option_field_stacked(cond_grid, "対象者属性耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_element_resist_target_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
+	_add_string_option_field_stacked(cond_grid, "発動者属性弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_element_weakness_actor_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
+	_add_string_option_field_stacked(cond_grid, "対象者属性弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_element_weakness_target_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
+	_add_string_option_field_stacked(cond_grid, "発動者状態耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_status_resist_actor_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
+	_add_string_option_field_stacked(cond_grid, "対象者状態耐性無視（耐性のみ無視・弱点は影響）", s, "ignore_status_resist_target_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
+	_add_string_option_field_stacked(cond_grid, "発動者状態弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_status_weakness_actor_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
+	_add_string_option_field_stacked(cond_grid, "対象者状態弱点無視（弱点のみ無視・耐性は影響）", s, "ignore_status_weakness_target_condition_id", cond_entries, "なし", always_on_cond_id, "無条件ON")
 
 	var tag_grid := _create_section_grid(_skill_detail_box, "スキルタグ（使用可否・命中可否判定用）", 1)
 	_add_tags_field(tag_grid, "スキルタグ（カンマ区切り）", s, "skill_tags")
@@ -3632,6 +3701,14 @@ func _rebuild_status_detail() -> void:
 		"状態解除時付与状態（自動解除時 / 0=基本値使用）",
 		st,
 		"on_auto_remove_status_inflicts",
+		"_rebuild_status_detail"
+	)
+
+	_build_jammer_list_section(
+		_status_basic_box,
+		"ジャマー（カウンター／追撃／割り込み・複数登録可）",
+		st,
+		"jammers",
 		"_rebuild_status_detail"
 	)
 
@@ -4723,6 +4800,7 @@ func _rebuild_system_detail() -> void:
 	_add_enum_field(grid, "戦闘進行方式（ターン制 / ATB制）", _system_db, "battle_mode", BATTLE_MODE_OPTIONS)
 	_add_float_field(grid, "ATB ゲージ速度倍率", _system_db, "atb_speed_scale", 0.1, 10.0, 0.1)
 	_add_float_field(grid, "ガード率発動時ダメージ軽減率（0.5=半減, 1.0=無効）", _system_db, "guard_damage_reduction_rate", 0.0, 1.0, 0.05)
+	_add_bool_field(grid, "戦闘終了後スキルラーニング維持（ONで永続習得・セーブ対象）", _system_db, "keep_learned_skills_after_battle")
 
 	var party_grid := _create_section_grid(_system_detail_box, "パーティ・アイテム・ゲーム開始時イベント設定", 1)
 	_add_int_field(party_grid, "パーティメンバー最大数 (1〜10人)", _system_db, "max_party_members", 1, 10)
@@ -5488,6 +5566,165 @@ func _build_status_overlap_list_section(
 		row.add_child(del_btn)
 
 
+func _build_jammer_list_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "ジャマーを追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := JammerEntry.new()
+		entry.skill_id = JammerEntry.get_normal_attack_skill_id()
+		entry.trigger_rate = 1.0
+		var arr: Array = target.get(prop_name).duplicate()
+		arr.append(entry)
+		target.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	header_row.add_child(add_btn)
+
+	var note := Label.new()
+	note.text = "  ※ 評価順: バトラー（共通） → パッシブスキル → 状態異常（各リスト先頭から評価）。割り込みは「敵が攻撃時」「敵がアイテム使用時」のみ有効です。ジャマーで発動したスキルは連鎖しません。"
+	note.modulate = Color(0.72, 0.84, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(note)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	panel.add_child(vbox)
+
+	var entries: Array = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	var skill_entries := _get_active_skill_entries()
+	var jammer_skill_entries: Array = [
+		{ "id": JammerEntry.get_normal_attack_skill_id(), "name": "通常攻撃" },
+	]
+	jammer_skill_entries.append_array(skill_entries)
+	var elem_entries := _get_element_entries()
+	var cond_entries := _get_condition_entries()
+
+	for i in range(entries.size()):
+		var entry: JammerEntry = entries[i]
+		if entry == null:
+			continue
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vbox.add_child(card)
+
+		var card_box := VBoxContainer.new()
+		card_box.add_theme_constant_override("separation", 6)
+		card.add_child(card_box)
+
+		var top_bar := HBoxContainer.new()
+		top_bar.add_theme_constant_override("separation", 6)
+		card_box.add_child(top_bar)
+
+		var idx_lbl := Label.new()
+		idx_lbl.text = "#%d ジャマー設定" % (i + 1)
+		idx_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		idx_lbl.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45))
+		top_bar.add_child(idx_lbl)
+
+		var row_idx := i
+		var up_btn := Button.new()
+		up_btn.text = "↑"
+		up_btn.disabled = (i == 0)
+		up_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if row_idx > 0 and row_idx < arr.size():
+				var tmp: Variant = arr[row_idx - 1]
+				arr[row_idx - 1] = arr[row_idx]
+				arr[row_idx] = tmp
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		top_bar.add_child(up_btn)
+
+		var down_btn := Button.new()
+		down_btn.text = "↓"
+		down_btn.disabled = (i >= entries.size() - 1)
+		down_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if row_idx >= 0 and row_idx < arr.size() - 1:
+				var tmp: Variant = arr[row_idx + 1]
+				arr[row_idx + 1] = arr[row_idx]
+				arr[row_idx] = tmp
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		top_bar.add_child(down_btn)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if row_idx >= 0 and row_idx < arr.size():
+				arr.remove_at(row_idx)
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		top_bar.add_child(del_btn)
+
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 6)
+		card_box.add_child(grid)
+
+		_add_enum_field(grid, "トリガー種別", entry, "trigger_type", JAMMER_TRIGGER_OPTIONS, func() -> void:
+			call_deferred(rebuild_method)
+		)
+		_add_string_option_field_stacked(grid, "発動スキル（通常攻撃 / スキルDB）", entry, "skill_id", jammer_skill_entries, "（未設定）")
+		_add_enum_field(grid, "対象属性", entry, "element_filter_mode", JAMMER_ELEMENT_FILTER_OPTIONS, func() -> void:
+			call_deferred(rebuild_method)
+		)
+		if entry.element_filter_mode == 3:
+			_add_string_option_field_stacked(grid, "対象属性（属性DB）", entry, "target_element_id", elem_entries, "（未設定）")
+		else:
+			var spacer := Control.new()
+			grid.add_child(spacer)
+
+		_add_string_option_field_stacked(grid, "発動条件（汎用条件DB）", entry, "condition_id", cond_entries, "なし（常時可）")
+		_add_float_field(grid, "発動率 (0.0～1.0)", entry, "trigger_rate", 0.0, 1.0, 0.05)
+		_add_enum_field(grid, "参照能力（スキルに使用する能力）", entry, "stat_source", JAMMER_STAT_SOURCE_OPTIONS)
+		if entry.supports_interrupt():
+			_add_bool_field(grid, "割り込みフラグ（元の行動前にキャンセルして発動）", entry, "interrupt_flag")
+		else:
+			var spacer2 := Control.new()
+			grid.add_child(spacer2)
+
+		var msg_grid := GridContainer.new()
+		msg_grid.columns = 1
+		msg_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_box.add_child(msg_grid)
+		_add_text_field_stacked(msg_grid, "発動文（%1=スキル名, %2=保持者名, %3=対象者名 / 空文字可）", entry, "trigger_message", Callable(), "例: %2 の反撃！ %1！")
+
+
 func _add_tags_field(
 		parent_grid: GridContainer,
 		label_text: String,
@@ -6092,23 +6329,82 @@ func _build_enemy_action_patterns_section(parent: VBoxContainer, b: BattlerData)
 			)
 			sum_row.add_child(sum_opt)
 
-			var red_lbl := Label.new()
-			red_lbl.text = "報酬減少率 (0.0=減少なし, 1.0=報酬0):"
-			sum_row.add_child(red_lbl)
+			var sum_reward_row := HBoxContainer.new()
+			sum_reward_row.add_theme_constant_override("separation", 8)
+			card_vb.add_child(sum_reward_row)
 
-			var red_spin := SpinBox.new()
-			red_spin.min_value = 0.0
-			red_spin.max_value = 1.0
-			red_spin.step = 0.05
-			red_spin.custom_minimum_size = Vector2(85, 0)
-			red_spin.value = pat.summon_reward_reduction_rate
-			red_spin.value_changed.connect(func(v: float) -> void:
+			var exp_red_lbl := Label.new()
+			exp_red_lbl.text = "獲得経験値減少率 (0.0〜1.0):"
+			sum_reward_row.add_child(exp_red_lbl)
+
+			var exp_red_spin := SpinBox.new()
+			exp_red_spin.min_value = 0.0
+			exp_red_spin.max_value = 1.0
+			exp_red_spin.step = 0.05
+			exp_red_spin.custom_minimum_size = Vector2(85, 0)
+			exp_red_spin.value = pat.summon_exp_reduction_rate
+			exp_red_spin.value_changed.connect(func(v: float) -> void:
 				if _is_rebuilding:
 					return
-				pat.summon_reward_reduction_rate = v
+				pat.summon_exp_reduction_rate = v
 				_mark_dirty()
 			)
-			sum_row.add_child(red_spin)
+			sum_reward_row.add_child(exp_red_spin)
+
+			var gold_red_lbl := Label.new()
+			gold_red_lbl.text = "獲得金額減少率 (0.0〜1.0):"
+			sum_reward_row.add_child(gold_red_lbl)
+
+			var gold_red_spin := SpinBox.new()
+			gold_red_spin.min_value = 0.0
+			gold_red_spin.max_value = 1.0
+			gold_red_spin.step = 0.05
+			gold_red_spin.custom_minimum_size = Vector2(85, 0)
+			gold_red_spin.value = pat.summon_gold_reduction_rate
+			gold_red_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				pat.summon_gold_reduction_rate = v
+				_mark_dirty()
+			)
+			sum_reward_row.add_child(gold_red_spin)
+
+			var sum_flag_row := HBoxContainer.new()
+			sum_flag_row.add_theme_constant_override("separation", 12)
+			card_vb.add_child(sum_flag_row)
+
+			var dis_drop_cb := CheckBox.new()
+			dis_drop_cb.text = "仲間呼び時ドロップ無効"
+			dis_drop_cb.button_pressed = pat.summon_disable_drop
+			dis_drop_cb.toggled.connect(func(pressed: bool) -> void:
+				if _is_rebuilding:
+					return
+				pat.summon_disable_drop = pressed
+				_mark_dirty()
+			)
+			sum_flag_row.add_child(dis_drop_cb)
+
+			var dis_steal_cb := CheckBox.new()
+			dis_steal_cb.text = "仲間呼び時盗む無効"
+			dis_steal_cb.button_pressed = pat.summon_disable_steal
+			dis_steal_cb.toggled.connect(func(pressed: bool) -> void:
+				if _is_rebuilding:
+					return
+				pat.summon_disable_steal = pressed
+				_mark_dirty()
+			)
+			sum_flag_row.add_child(dis_steal_cb)
+
+			var dis_morph_cb := CheckBox.new()
+			dis_morph_cb.text = "仲間呼び時アイテム変化無効"
+			dis_morph_cb.button_pressed = pat.summon_disable_item_morph
+			dis_morph_cb.toggled.connect(func(pressed: bool) -> void:
+				if _is_rebuilding:
+					return
+				pat.summon_disable_item_morph = pressed
+				_mark_dirty()
+			)
+			sum_flag_row.add_child(dis_morph_cb)
 
 		elif pat.action_kind == EnemyActionPattern.ENEMY_ACTION_TRANSFORM:
 			var tr_row := HBoxContainer.new()
@@ -6818,7 +7114,9 @@ func _add_string_option_field_stacked(
 		target: Object,
 		prop_name: String,
 		entries: Array,
-		empty_label: String = "なし") -> void:
+		empty_label: String = "なし",
+		unconditional_on_value: String = "",
+		unconditional_on_label: String = "無条件ON") -> void:
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 3)
@@ -6835,12 +7133,20 @@ func _add_string_option_field_stacked(
 	var ids: PackedStringArray = PackedStringArray([""])
 	opt.add_item(empty_label, 0)
 	var sel := 0
+	var next_idx := 1
+	if not unconditional_on_value.is_empty():
+		ids.push_back(unconditional_on_value)
+		opt.add_item(unconditional_on_label, next_idx)
+		if current_id == unconditional_on_value:
+			sel = next_idx
+		next_idx += 1
 	for i in range(entries.size()):
 		var eid: String = entries[i]["id"]
 		ids.push_back(eid)
-		opt.add_item("%s (%s)" % [entries[i]["name"], eid], i + 1)
+		opt.add_item("%s (%s)" % [entries[i]["name"], eid], next_idx)
 		if eid == current_id:
-			sel = i + 1
+			sel = next_idx
+		next_idx += 1
 	opt.select(sel)
 	opt.item_selected.connect(func(idx: int) -> void:
 		if _is_rebuilding:
@@ -6945,6 +7251,183 @@ func _get_item_skill_entries() -> Array:
 			if s != null and s.action_type == 7:
 				list.append({ "id": s.skill_id, "name": s.display_name })
 	return list
+
+
+func _get_non_passive_non_item_skill_entries() -> Array:
+	var list: Array = []
+	if _skill_db != null:
+		for s in _skill_db.skills:
+			if s != null and s.action_type != SkillData.ACTION_TYPE_PASSIVE and s.action_type != 7:
+				list.append({ "id": s.skill_id, "name": s.display_name })
+	return list
+
+
+func _get_equipment_entries() -> Array:
+	var list: Array = []
+	if _equipment_db != null:
+		for eq in _equipment_db.equipments:
+			if eq != null:
+				list.append({ "id": eq.equipment_id, "name": eq.display_name })
+	return list
+
+
+func _build_drop_item_list_section(
+		parent: VBoxContainer,
+		title: String,
+		obj: Object,
+		prop_name: String,
+		show_disable_steal_bonus: bool,
+		rebuild_method: String) -> void:
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	parent.add_child(header)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	panel.add_child(vb)
+
+	var entries: Array = obj.get(prop_name)
+	var item_entries := _get_item_skill_entries()
+	var equip_entries := _get_equipment_entries()
+
+	for i in range(entries.size()):
+		var entry: DropItemEntry = entries[i]
+		if entry == null:
+			continue
+		var card_vb := VBoxContainer.new()
+		card_vb.add_theme_constant_override("separation", 4)
+		vb.add_child(card_vb)
+
+		var row1 := HBoxContainer.new()
+		row1.add_theme_constant_override("separation", 8)
+		card_vb.add_child(row1)
+
+		var kind_opt := OptionButton.new()
+		kind_opt.add_item("アイテム", DropItemEntry.REWARD_KIND_ITEM)
+		kind_opt.add_item("装備", DropItemEntry.REWARD_KIND_EQUIPMENT)
+		kind_opt.select(1 if entry.reward_kind == DropItemEntry.REWARD_KIND_EQUIPMENT else 0)
+		kind_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			var next_kind := kind_opt.get_item_id(sel_idx)
+			entry.reward_kind = next_kind
+			var next_list := equip_entries if next_kind == DropItemEntry.REWARD_KIND_EQUIPMENT else item_entries
+			entry.target_id = str(next_list[0]["id"]) if not next_list.is_empty() else ""
+			_mark_dirty()
+			call_deferred(rebuild_method)
+		)
+		row1.add_child(kind_opt)
+
+		var target_opt := OptionButton.new()
+		_configure_wrapping_option_button(target_opt, true)
+		var cand_list := equip_entries if entry.reward_kind == DropItemEntry.REWARD_KIND_EQUIPMENT else item_entries
+		var sel_idx := 0
+		for j in range(cand_list.size()):
+			var it = cand_list[j]
+			target_opt.add_item("%s (%s)" % [it["name"], it["id"]], j)
+			target_opt.set_item_metadata(j, it["id"])
+			if str(it["id"]) == entry.target_id:
+				sel_idx = j
+		if not cand_list.is_empty():
+			target_opt.select(sel_idx)
+			if entry.target_id.is_empty():
+				entry.target_id = str(cand_list[sel_idx]["id"])
+		target_opt.item_selected.connect(func(idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.target_id = str(target_opt.get_item_metadata(idx))
+			_mark_dirty()
+		)
+		row1.add_child(target_opt)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var row_idx := i
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = obj.get(prop_name).duplicate()
+			if row_idx >= 0 and row_idx < arr.size():
+				arr.remove_at(row_idx)
+				obj.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row1.add_child(del_btn)
+
+		var row2 := HBoxContainer.new()
+		row2.add_theme_constant_override("separation", 8)
+		card_vb.add_child(row2)
+
+		var num_lbl := Label.new()
+		num_lbl.text = "確率分子:"
+		row2.add_child(num_lbl)
+
+		var num_spin := SpinBox.new()
+		num_spin.min_value = 0
+		num_spin.max_value = 1000000
+		num_spin.step = 1
+		num_spin.value = entry.chance_numerator
+		num_spin.value_changed.connect(func(val: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.chance_numerator = int(val)
+			_mark_dirty()
+		)
+		row2.add_child(num_spin)
+
+		var slash_lbl := Label.new()
+		slash_lbl.text = "/ 分母:"
+		row2.add_child(slash_lbl)
+
+		var den_spin := SpinBox.new()
+		den_spin.min_value = 1
+		den_spin.max_value = 1000000
+		den_spin.step = 1
+		den_spin.value = entry.chance_denominator
+		den_spin.value_changed.connect(func(val: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.chance_denominator = int(val)
+			_mark_dirty()
+		)
+		row2.add_child(den_spin)
+
+		if show_disable_steal_bonus:
+			var dis_cb := CheckBox.new()
+			dis_cb.text = "盗むスキル追加個数無効"
+			dis_cb.button_pressed = entry.disable_steal_bonus_count
+			dis_cb.toggled.connect(func(pressed: bool) -> void:
+				if _is_rebuilding:
+					return
+				entry.disable_steal_bonus_count = pressed
+				_mark_dirty()
+			)
+			row2.add_child(dis_cb)
+
+	var add_btn := Button.new()
+	add_btn.text = "+ エントリを追加"
+	add_btn.pressed.connect(func() -> void:
+		var arr: Array = obj.get(prop_name).duplicate()
+		var ne := DropItemEntry.new()
+		if not item_entries.is_empty():
+			ne.reward_kind = DropItemEntry.REWARD_KIND_ITEM
+			ne.target_id = str(item_entries[0]["id"])
+		elif not equip_entries.is_empty():
+			ne.reward_kind = DropItemEntry.REWARD_KIND_EQUIPMENT
+			ne.target_id = str(equip_entries[0]["id"])
+		ne.chance_numerator = 1
+		ne.chance_denominator = 4
+		arr.append(ne)
+		obj.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	vb.add_child(add_btn)
 
 
 func _get_flag_entries() -> Array:

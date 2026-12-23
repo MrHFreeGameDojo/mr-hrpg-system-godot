@@ -51,5 +51,11 @@ display_name = "ダークデビル総統"
 enemy_ids = PackedStringArray("enemy_darkdevil")
 enemy_spawn_rates = PackedFloat64Array(1)
 
+[sub_resource type="EnemyTroopData" id="EnemyTroopData_yc4hy"]
+troop_id = "troop_8"
+display_name = "敵グループ 8"
+enemy_ids = PackedStringArray("enemy_jammer_sample")
+enemy_spawn_rates = PackedFloat64Array(1)
+
 [resource]
-troops = Array[EnemyTroopData]([SubResource("EnemyTroopData_imaqx"), SubResource("EnemyTroopData_1"), SubResource("EnemyTroopData_fpfu7"), SubResource("EnemyTroopData_ssatx"), SubResource("EnemyTroopData_2"), SubResource("EnemyTroopData_taxa4"), SubResource("EnemyTroopData_defar")])
+troops = Array[EnemyTroopData]([SubResource("EnemyTroopData_imaqx"), SubResource("EnemyTroopData_1"), SubResource("EnemyTroopData_fpfu7"), SubResource("EnemyTroopData_ssatx"), SubResource("EnemyTroopData_2"), SubResource("EnemyTroopData_taxa4"), SubResource("EnemyTroopData_defar"), SubResource("EnemyTroopData_yc4hy")])

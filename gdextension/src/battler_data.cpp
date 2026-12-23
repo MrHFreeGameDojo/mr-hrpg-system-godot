@@ -199,6 +199,39 @@ void BattlerData::_bind_methods() {
 	const String pattern_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":EnemyActionPattern";
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "action_patterns", PROPERTY_HINT_ARRAY_TYPE, pattern_array_hint), "set_action_patterns", "get_action_patterns");
 
+	ADD_GROUP("Enemy Special & Drops", "");
+	BIND_FLOAT_PROP(intimidate_effectiveness, "0.0,10.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_capture_skill_id", "id"), &BattlerData::set_capture_skill_id);
+	ClassDB::bind_method(D_METHOD("get_capture_skill_id"), &BattlerData::get_capture_skill_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "capture_skill_id"), "set_capture_skill_id", "get_capture_skill_id");
+	BIND_FLOAT_PROP(capture_rate, "0.0,1.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_eat_skill_id", "id"), &BattlerData::set_eat_skill_id);
+	ClassDB::bind_method(D_METHOD("get_eat_skill_id"), &BattlerData::get_eat_skill_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "eat_skill_id"), "set_eat_skill_id", "get_eat_skill_id");
+	BIND_FLOAT_PROP(eat_rate, "0.0,1.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_steal_immune", "immune"), &BattlerData::set_steal_immune);
+	ClassDB::bind_method(D_METHOD("get_steal_immune"), &BattlerData::get_steal_immune);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "steal_immune"), "set_steal_immune", "get_steal_immune");
+
+	const String drop_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":DropItemEntry";
+	ClassDB::bind_method(D_METHOD("set_drop_items", "entries"), &BattlerData::set_drop_items);
+	ClassDB::bind_method(D_METHOD("get_drop_items"), &BattlerData::get_drop_items);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "drop_items", PROPERTY_HINT_ARRAY_TYPE, drop_array_hint), "set_drop_items", "get_drop_items");
+
+	ClassDB::bind_method(D_METHOD("set_steal_items", "entries"), &BattlerData::set_steal_items);
+	ClassDB::bind_method(D_METHOD("get_steal_items"), &BattlerData::get_steal_items);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "steal_items", PROPERTY_HINT_ARRAY_TYPE, drop_array_hint), "set_steal_items", "get_steal_items");
+
+	ClassDB::bind_method(D_METHOD("set_item_morph_items", "entries"), &BattlerData::set_item_morph_items);
+	ClassDB::bind_method(D_METHOD("get_item_morph_items"), &BattlerData::get_item_morph_items);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "item_morph_items", PROPERTY_HINT_ARRAY_TYPE, drop_array_hint), "set_item_morph_items", "get_item_morph_items");
+
+	ADD_GROUP("Jammers", "");
+	ClassDB::bind_method(D_METHOD("set_jammers", "entries"), &BattlerData::set_jammers);
+	ClassDB::bind_method(D_METHOD("get_jammers"), &BattlerData::get_jammers);
+	const String jammer_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":JammerEntry";
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "jammers", PROPERTY_HINT_ARRAY_TYPE, jammer_array_hint), "set_jammers", "get_jammers");
+
 #undef BIND_INT_PROP
 #undef BIND_FLOAT_PROP
 }
@@ -417,5 +450,25 @@ void BattlerData::set_skills(const godot::TypedArray<SkillData> &p_skills) { ski
 godot::TypedArray<SkillData> BattlerData::get_skills() const { return skills; }
 void BattlerData::set_action_patterns(const godot::TypedArray<EnemyActionPattern> &p_patterns) { action_patterns = p_patterns; }
 godot::TypedArray<EnemyActionPattern> BattlerData::get_action_patterns() const { return action_patterns; }
+void BattlerData::set_intimidate_effectiveness(double p_v) { intimidate_effectiveness = std::clamp(p_v, 0.0, 10.0); }
+double BattlerData::get_intimidate_effectiveness() const { return intimidate_effectiveness; }
+void BattlerData::set_capture_skill_id(const godot::String &p_id) { capture_skill_id = p_id.strip_edges(); }
+godot::String BattlerData::get_capture_skill_id() const { return capture_skill_id; }
+void BattlerData::set_capture_rate(double p_v) { capture_rate = std::clamp(p_v, 0.0, 1.0); }
+double BattlerData::get_capture_rate() const { return capture_rate; }
+void BattlerData::set_eat_skill_id(const godot::String &p_id) { eat_skill_id = p_id.strip_edges(); }
+godot::String BattlerData::get_eat_skill_id() const { return eat_skill_id; }
+void BattlerData::set_eat_rate(double p_v) { eat_rate = std::clamp(p_v, 0.0, 1.0); }
+double BattlerData::get_eat_rate() const { return eat_rate; }
+void BattlerData::set_steal_immune(bool p_v) { steal_immune = p_v; }
+bool BattlerData::get_steal_immune() const { return steal_immune; }
+void BattlerData::set_drop_items(const godot::TypedArray<DropItemEntry> &p_entries) { drop_items = p_entries; }
+godot::TypedArray<DropItemEntry> BattlerData::get_drop_items() const { return drop_items; }
+void BattlerData::set_steal_items(const godot::TypedArray<DropItemEntry> &p_entries) { steal_items = p_entries; }
+godot::TypedArray<DropItemEntry> BattlerData::get_steal_items() const { return steal_items; }
+void BattlerData::set_item_morph_items(const godot::TypedArray<DropItemEntry> &p_entries) { item_morph_items = p_entries; }
+godot::TypedArray<DropItemEntry> BattlerData::get_item_morph_items() const { return item_morph_items; }
+void BattlerData::set_jammers(const godot::TypedArray<JammerEntry> &p_entries) { jammers = p_entries; }
+godot::TypedArray<JammerEntry> BattlerData::get_jammers() const { return jammers; }
 
 } // namespace hrpg

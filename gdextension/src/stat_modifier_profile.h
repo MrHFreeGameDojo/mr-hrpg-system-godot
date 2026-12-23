@@ -97,10 +97,12 @@ private:
 	// 属性弱点影響減少率（弱点時のみ影響を減少、マイナスで増加、耐性時は変化なし）
 	double element_weakness_reduction_rate = 0.0;
 
-	// --- スキルタグ & 報酬倍率 ---
+	// --- スキルタグ & 報酬倍率 & 盗む補正 ---
 	godot::PackedStringArray skill_tags;
 	double exp_gain_bonus_rate = 0.0;
 	double gold_gain_bonus_rate = 0.0;
+	int32_t steal_bonus_count = 0; // 盗むスキル追加個数（追加分だけ盗み・ドロップ獲得個数が増加）
+	double steal_bonus_rate = 0.0; // 盗むスキル追加率（盗む確率補正へ加算）
 
 	// --- HP / MP / TP 自動回復率（プラス=回復、マイナス=ダメージ/減少、属性耐性で軽減） ---
 	int32_t hp_regen_flat = 0;
@@ -318,6 +320,10 @@ public:
 	double get_exp_gain_bonus_rate() const;
 	void set_gold_gain_bonus_rate(double p_v);
 	double get_gold_gain_bonus_rate() const;
+	void set_steal_bonus_count(int32_t p_v);
+	int32_t get_steal_bonus_count() const;
+	void set_steal_bonus_rate(double p_v);
+	double get_steal_bonus_rate() const;
 
 	// HP / MP / TP 自動回復率（属性付き）
 	void set_hp_regen_flat(int32_t p_v);

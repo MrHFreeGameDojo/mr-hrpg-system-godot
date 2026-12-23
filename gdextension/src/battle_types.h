@@ -124,6 +124,37 @@ enum ActionRestriction : int32_t {
 	ACTION_RESTRICTION_CANNOT_ACT = 5
 };
 
+// ジャマーのトリガー種別（全7種・「味方」「敵」はジャマー保持者から見た相対陣営）
+enum JammerTriggerType : int32_t {
+	JAMMER_TRIGGER_ALLY_ATTACK = 0, // 味方が敵を攻撃した時（対象：味方が攻撃した敵）
+	JAMMER_TRIGGER_ENEMY_ATTACK = 1, // 敵が自分を攻撃した時（対象：攻撃した敵・割り込み可）
+	JAMMER_TRIGGER_ALLY_HEAL = 2,   // 味方が味方を回復した時（対象：回復された味方）
+	JAMMER_TRIGGER_ENEMY_HEAL = 3,  // 敵が敵を回復した時（対象：回復された敵）
+	JAMMER_TRIGGER_ENEMY_BUFF = 4,  // 敵が敵を強化した時（対象：強化された敵）
+	JAMMER_TRIGGER_ENEMY_DEBUFF = 5, // 敵が味方を弱体した時（対象：弱体された味方）
+	JAMMER_TRIGGER_ENEMY_ITEM = 6   // 敵がアイテムを使用した時（対象：使用した敵・割り込み可）
+};
+
+// ジャマーの対象属性フィルタ種別
+enum JammerElementFilterMode : int32_t {
+	JAMMER_ELEMENT_ANY = 0,          // 条件なし
+	JAMMER_ELEMENT_PHYSICAL_ALL = 1, // 物理攻撃すべて
+	JAMMER_ELEMENT_MAGIC_ALL = 2,    // 魔法攻撃すべて
+	JAMMER_ELEMENT_SPECIFIC = 3      // 属性DBの特定属性
+};
+
+// ジャマースキル計算時の参照能力ソース
+enum JammerStatSource : int32_t {
+	JAMMER_STAT_OWNER = 0,   // 発動者（ジャマー保持者）
+	JAMMER_STAT_SUBJECT = 1  // 対象者（トリガーを引いた側／元の対象）
+};
+
+// ジャマーの発動スキルで「通常攻撃」を指定するための予約ID
+static constexpr const char *JAMMER_NORMAL_ATTACK_SKILL_ID = "__normal_attack__";
+
+// 弱点/耐性無視系8種の条件設定で「無条件ON」を指定するための予約ID
+static constexpr const char *CONDITION_ID_ALWAYS_ON = "__always_on__";
+
 // スキル・行動のターゲット範囲（全14種）
 enum TargetScope : int32_t {
 	TARGET_SCOPE_SINGLE_ENEMY = 0,            // 敵単体
@@ -233,12 +264,23 @@ struct TargetEffectResult {
 	int32_t on_hit_mp_delta = 0;
 	double on_hit_tp_delta = 0.0;
 	bool modifier_applied = false;
+	bool applied_buff_status = false;
+	bool applied_debuff_status = false;
 	godot::String applied_modifier_name;
 	int32_t applied_modifier_turns = 0;
 	std::vector<godot::String> applied_status_names;
 	std::vector<int32_t> applied_status_turns;
 	std::vector<godot::String> removed_status_names;
 	std::vector<godot::String> status_messages;
+	bool intimidated = false;
+	bool captured = false;
+	godot::String captured_skill_name;
+	bool eaten = false;
+	godot::String eaten_learned_skill_name;
+	bool morphed_to_item = false;
+	godot::String morphed_item_name;
+	std::vector<godot::String> learned_skill_names;
+	std::vector<godot::String> stolen_item_names;
 
 	godot::Dictionary to_dictionary() const {
 		godot::Dictionary dict;
@@ -295,6 +337,23 @@ struct TargetEffectResult {
 			msg_arr.push_back(m);
 		}
 		dict["status_messages"] = msg_arr;
+		dict["intimidated"] = intimidated;
+		dict["captured"] = captured;
+		dict["captured_skill_name"] = captured_skill_name;
+		dict["eaten"] = eaten;
+		dict["eaten_learned_skill_name"] = eaten_learned_skill_name;
+		dict["morphed_to_item"] = morphed_to_item;
+		dict["morphed_item_name"] = morphed_item_name;
+		godot::Array learned_arr;
+		for (const auto &sn : learned_skill_names) {
+			learned_arr.push_back(sn);
+		}
+		dict["learned_skills"] = learned_arr;
+		godot::Array stolen_arr;
+		for (const auto &it : stolen_item_names) {
+			stolen_arr.push_back(it);
+		}
+		dict["stolen_items"] = stolen_arr;
 		return dict;
 	}
 };
@@ -332,9 +391,16 @@ struct ActionExecutionResult {
 	bool escape_failed = false;
 	bool is_followup = false;
 	bool is_reserved_trigger = false;
+	bool is_jammer = false;
+	bool jammer_interrupted = false;
+	int32_t jammer_trigger_type = -1;
+	godot::String jammer_message;
 	bool chain_limit_exceeded = false;
 	bool actor_escaped = false;
 	int32_t chain_depth = 0;
+	bool is_mimic = false;
+	godot::String mimic_source_action_name;
+	bool is_capture_release = false;
 };
 
 // 追撃・武器依存追撃・将来のカウンター／ジャマー等で共通利用する連鎖ネスト上限ガード。

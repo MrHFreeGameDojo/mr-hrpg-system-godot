@@ -11,6 +11,7 @@
 #include <godot_cpp/variant/typed_array.hpp>
 
 #include "battle_types.h"
+#include "jammer_entry.h"
 #include "stat_modifier_profile.h"
 #include "status_inflict_entry.h"
 #include "status_overlap_entry.h"
@@ -88,6 +89,9 @@ private:
 
 	// ステータス変化タブ（将来の装備アイテム等と同一の StatModifierProfile 構造を共有）
 	godot::Ref<StatModifierProfile> stat_changes;
+
+	// ジャマー設定リスト（複数登録可）
+	godot::TypedArray<JammerEntry> jammers;
 
 protected:
 	static void _bind_methods();
@@ -215,6 +219,9 @@ public:
 
 	void set_stat_changes(const godot::Ref<StatModifierProfile> &p_profile);
 	godot::Ref<StatModifierProfile> get_stat_changes() const;
+
+	void set_jammers(const godot::TypedArray<JammerEntry> &p_entries);
+	godot::TypedArray<JammerEntry> get_jammers() const;
 };
 
 // 全状態異常を単一ファイル (resources/defaultgame/data/database/status_effect_database.tres) で管理するデータベース Resource

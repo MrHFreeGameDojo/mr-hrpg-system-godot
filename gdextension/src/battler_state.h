@@ -21,6 +21,7 @@
 #include "condition_database.h"
 #include "element_database.h"
 #include "equipment_database.h"
+#include "jammer_entry.h"
 #include "skill_data.h"
 #include "stat_modifier_profile.h"
 #include "stat_reference_entry.h"
@@ -61,7 +62,10 @@ private:
 	godot::Ref<BattlerData> source_data;
 	godot::TypedArray<SkillData> resolved_skills;
 	godot::PackedStringArray extra_learned_skill_ids;
+	godot::PackedStringArray temp_learned_skill_ids; // 戦闘中スキルラーニングによる一時習得スキルID
 	godot::PackedStringArray forgotten_skill_ids;
+	godot::String captured_skill_id;                 // 捕獲済みスキルID（キャラごと1枠・戦闘終了後も維持）
+	godot::String captured_enemy_name;               // 捕獲した敵の表示名
 	int32_t instance_id = -1;
 	int32_t team = BATTLE_TEAM_PLAYER;
 
@@ -76,7 +80,13 @@ private:
 	bool is_guarding = false;
 	bool has_acted_this_turn = false;
 	bool escaped_from_battle = false;
-	double reward_multiplier = 1.0;
+	double reward_multiplier = 1.0;      // 旧互換（exp_reward_multiplierと同期）
+	double exp_reward_multiplier = 1.0;  // 獲得経験値倍率 (1.0 - 減少率)
+	double gold_reward_multiplier = 1.0; // 獲得金額倍率 (1.0 - 減少率)
+	bool drop_disabled = false;          // 仲間呼び時ドロップ無効
+	bool steal_disabled = false;         // 仲間呼び時盗む無効
+	bool item_morph_disabled = false;    // 仲間呼び時アイテム変化無効
+	bool has_been_stolen = false;        // 盗み済みフラグ（1体につき盗み成功1回まで）
 	int32_t troop_slot_index = -1;
 
 	// 単体モディファイア（後方互換）
@@ -319,6 +329,16 @@ public:
 	godot::TypedArray<SkillData> get_skills() const;
 	void set_extra_learned_skill_ids(const godot::PackedStringArray &p_ids);
 	godot::PackedStringArray get_extra_learned_skill_ids() const;
+	void set_temp_learned_skill_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_temp_learned_skill_ids() const;
+	bool add_temp_learned_skill_id(const godot::String &p_skill_id);
+	void commit_temp_learned_skills();
+	void clear_temp_learned_skills();
+	void set_captured_skill(const godot::String &p_skill_id, const godot::String &p_enemy_name = godot::String());
+	void clear_captured_skill();
+	godot::String get_captured_skill_id() const;
+	godot::String get_captured_enemy_name() const;
+	bool has_captured_skill() const;
 	void set_forgotten_skill_ids(const godot::PackedStringArray &p_ids);
 	godot::PackedStringArray get_forgotten_skill_ids() const;
 	bool learn_skill_by_id(const godot::String &p_skill_id);
@@ -498,6 +518,8 @@ public:
 	int32_t get_effective_reward_gold() const;
 	double get_effective_exp_gain_bonus_rate() const;
 	double get_effective_gold_gain_bonus_rate() const;
+	int32_t get_effective_steal_bonus_count() const;
+	double get_effective_steal_bonus_rate() const;
 
 	// 無敵・全滅状態・防御フラグ・回避係数・行動制限
 	bool is_invincible() const;
@@ -509,6 +531,8 @@ public:
 	void get_effective_action_restriction(int32_t &r_mode, double &r_chance) const;
 	std::vector<godot::Ref<StatusEffectData>> get_active_status_data_list() const;
 	std::vector<godot::Ref<StatusEffectData>> get_removable_status_data_list() const;
+	// 有効なジャマーを「バトラー（共通） → パッシブスキル → 状態異常」の決定論的順序で収集する
+	std::vector<godot::Ref<JammerEntry>> collect_active_jammers() const;
 	godot::String format_status_message(const godot::String &p_template, const godot::String &p_status_name) const;
 
 	// 装備プロファイル（将来拡張用）
@@ -574,6 +598,18 @@ public:
 	bool is_knocked_out() const;
 	void set_reward_multiplier(double p_mult);
 	double get_reward_multiplier() const;
+	void set_exp_reward_multiplier(double p_mult);
+	double get_exp_reward_multiplier() const;
+	void set_gold_reward_multiplier(double p_mult);
+	double get_gold_reward_multiplier() const;
+	void set_drop_disabled(bool p_disabled);
+	bool is_drop_disabled() const;
+	void set_steal_disabled(bool p_disabled);
+	bool is_steal_disabled() const;
+	void set_item_morph_disabled(bool p_disabled);
+	bool is_item_morph_disabled() const;
+	void set_has_been_stolen(bool p_stolen);
+	bool get_has_been_stolen() const;
 	void set_troop_slot_index(int32_t p_slot_index);
 	int32_t get_troop_slot_index() const;
 	void transform_to(

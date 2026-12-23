@@ -298,6 +298,9 @@ public:
 			const godot::Ref<TagConditionDatabase> &p_tag_db,
 			const godot::PackedStringArray &p_extra_tags = godot::PackedStringArray(),
 			const godot::Dictionary *p_flags_override = nullptr) const;
+
+	// 弱点/耐性無視系8種の条件設定で「無条件ON」を指定するための予約IDを返す
+	static godot::String get_always_on_condition_id();
 };
 
 } // namespace hrpg

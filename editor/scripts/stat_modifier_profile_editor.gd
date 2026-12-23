@@ -151,12 +151,14 @@ func _rebuild_ui() -> void:
 	var status_res_grid := _create_section_grid("状態異常耐性（不利な状態異常のみ影響: 0.5=半減, 1.0=無効, -0.5=弱点）", 2)
 	_build_dictionary_rate_fields(status_res_grid, "status_resistances", _get_debuff_status_entries(), -2.0, 1.0)
 
-	# 8. 属性弱点影響減少・スキルタグ・取得報酬増加率
-	var extra_grid := _create_section_grid("属性弱点影響減少・スキルタグ・取得経験値/金額増加率", 2)
+	# 8. 属性弱点影響減少・スキルタグ・取得報酬増加率・盗む補正
+	var extra_grid := _create_section_grid("属性弱点影響減少・スキルタグ・取得経験値/金額増加率・盗む補正", 2)
 	_add_float_field(extra_grid, "属性弱点影響減少率（弱点時のみ有効・負で増加）", "element_weakness_reduction_rate", -5.0, 1.0, 0.05)
 	_add_tags_field(extra_grid, "スキルタグ（カンマ区切り）", "skill_tags")
 	_add_float_field(extra_grid, "取得経験値増加率", "exp_gain_bonus_rate", -0.9, 10.0, 0.05)
 	_add_float_field(extra_grid, "取得金額増加率", "gold_gain_bonus_rate", -0.9, 10.0, 0.05)
+	_add_int_field(extra_grid, "盗むスキル追加個数（ドロップ・盗む獲得個数増加）", "steal_bonus_count", 0, 99)
+	_add_float_field(extra_grid, "盗むスキル追加率（盗み成功率補正へ加算）", "steal_bonus_rate", -1.0, 10.0, 0.05)
 
 	# 9. HP / MP / TP 自動回復率（属性耐性連動）
 	var regen_grid := _create_section_grid("HP / MP / TP 自動回復率（プラス=回復、マイナス=ダメージ、属性耐性で軽減）", 2)

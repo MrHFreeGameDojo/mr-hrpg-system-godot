@@ -673,5 +673,104 @@ hp_max_damage = 9999
 element_ids = PackedStringArray("fire")
 status_inflicts = Array[StatusInflictEntry]([SubResource("StatusInflictEntry_w787f")])
 
+[sub_resource type="SkillData" id="SkillData_eihfn"]
+skill_id = "jammer_pursuit_slash"
+display_name = "連携追撃斬"
+description = "味方の攻撃に追撃するジャマー用物理スキル。"
+icon_set_id = 0
+icon_pattern_index = 193
+defense_power_multiplier = 0.5
+base_power = 15
+tp_gain = 5.0
+element_ids = PackedStringArray("slash")
+
+[sub_resource type="SkillData" id="SkillData_1qudm"]
+skill_id = "jammer_seal_break"
+display_name = "魔封破"
+description = "魔法や強化行動に対して反応するジャマー用魔法スキル。"
+icon_set_id = 0
+icon_pattern_index = 199
+action_type = 2
+damage_type = 2
+defense_power_multiplier = 0.5
+base_power = 20
+tp_gain = 5.0
+affected_by_hit_rate = false
+can_critical = false
+element_ids = PackedStringArray("holy")
+
+[sub_resource type="SkillData" id="SkillData_21pej"]
+skill_id = "jammer_blessing_heal"
+display_name = "追癒の祈り"
+description = "味方回復時・弱体被弾時に発動するジャマー用回復スキル。"
+icon_set_id = 0
+icon_pattern_index = 211
+action_type = 3
+damage_type = 0
+target_scope = 2
+attack_power_multiplier = 0.5
+base_power = 30
+tp_gain = 0.0
+affected_by_hit_rate = false
+can_critical = false
+element_ids = PackedStringArray("holy")
+
+[sub_resource type="SkillData" id="SkillData_78css"]
+skill_id = "jammer_dispel_strike"
+display_name = "封脈の一撃"
+description = "ジャマー除外フラグONのサンプル攻撃スキル（いかなるジャマーも反応しない）。"
+icon_set_id = 0
+icon_pattern_index = 196
+attack_power_multiplier = 1.1
+defense_power_multiplier = 0.5
+base_power = 25
+tp_gain = 8.0
+exclude_from_jammer = true
+element_ids = PackedStringArray("slash")
+
+[sub_resource type="JammerEntry" id="JammerEntry_f56nu"]
+skill_id = "jammer_pursuit_slash"
+trigger_message = "%2 の連携追撃！ %1！"
+
+[sub_resource type="JammerEntry" id="JammerEntry_2kt5y"]
+trigger_type = 2
+skill_id = "jammer_blessing_heal"
+trigger_message = "%2 の追癒が発動！ %3 へ %1！"
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_a2wcg"]
+
+[sub_resource type="SkillData" id="SkillData_w787f"]
+skill_id = "passive_jammer_tactician"
+display_name = "ジャマー戦術"
+description = "味方の攻撃に「連携追撃斬」で追撃し、味方の回復に「追癒の祈り」を重ねるパッシブ。"
+icon_set_id = 0
+icon_pattern_index = 193
+action_type = 8
+stat_changes = SubResource("StatModifierProfile_a2wcg")
+jammers = Array[JammerEntry]([SubResource("JammerEntry_f56nu"), SubResource("JammerEntry_2kt5y")])
+
+[sub_resource type="JammerEntry" id="JammerEntry_2s47g"]
+trigger_type = 6
+skill_id = "jammer_dispel_strike"
+trigger_message = "%2 が %3 のアイテム使用を妨害！ %1！"
+interrupt_flag = true
+
+[sub_resource type="JammerEntry" id="JammerEntry_71cst"]
+trigger_type = 4
+skill_id = "jammer_seal_break"
+trigger_message = "%2 が %3 の強化に反応！ %1！"
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_55sb4"]
+
+[sub_resource type="SkillData" id="SkillData_dlh0g"]
+skill_id = "passive_jammer_anti_item"
+display_name = "アイテム妨害"
+description = "敵のアイテム使用を「封脈の一撃」で割り込み妨害し、敵の強化に「魔封破」で反応するパッシブ。"
+icon_set_id = 0
+icon_pattern_index = 196
+action_type = 8
+stat_changes = SubResource("StatModifierProfile_55sb4")
+jammers = Array[JammerEntry]([SubResource("JammerEntry_2s47g"), SubResource("JammerEntry_71cst")])
+
 [resource]
-skills = Array[SkillData]([SubResource("SkillData_heal"), SubResource("SkillData_revive"), SubResource("SkillData_fireball"), SubResource("SkillData_icj40"), SubResource("SkillData_wooq7"), SubResource("SkillData_6p51j"), SubResource("SkillData_nteje"), SubResource("SkillData_mfdwv"), SubResource("SkillData_we1y3"), SubResource("SkillData_1w4mj"), SubResource("SkillData_gewf7"), SubResource("SkillData_4bmme"), SubResource("SkillData_haste"), SubResource("SkillData_reflect_barrier"), SubResource("SkillData_power_slash"), SubResource("SkillData_flame_slash"), SubResource("SkillData_armor_break"), SubResource("SkillData_battle_cry"), SubResource("SkillData_poison_blade"), SubResource("SkillData_passive_warrior_spirit"), SubResource("SkillData_item_potion"), SubResource("SkillData_m068v"), SubResource("SkillData_n8ckw"), SubResource("SkillData_md2hc"), SubResource("SkillData_jjl7n"), SubResource("SkillData_f56nu"), SubResource("SkillData_s7sof"), SubResource("SkillData_2s47g")])
+skills = Array[SkillData]([SubResource("SkillData_heal"), SubResource("SkillData_revive"), SubResource("SkillData_fireball"), SubResource("SkillData_icj40"), SubResource("SkillData_wooq7"), SubResource("SkillData_6p51j"), SubResource("SkillData_nteje"), SubResource("SkillData_mfdwv"), SubResource("SkillData_we1y3"), SubResource("SkillData_1w4mj"), SubResource("SkillData_gewf7"), SubResource("SkillData_4bmme"), SubResource("SkillData_haste"), SubResource("SkillData_reflect_barrier"), SubResource("SkillData_power_slash"), SubResource("SkillData_flame_slash"), SubResource("SkillData_armor_break"), SubResource("SkillData_battle_cry"), SubResource("SkillData_poison_blade"), SubResource("SkillData_passive_warrior_spirit"), SubResource("SkillData_item_potion"), SubResource("SkillData_m068v"), SubResource("SkillData_n8ckw"), SubResource("SkillData_md2hc"), SubResource("SkillData_jjl7n"), SubResource("SkillData_f56nu"), SubResource("SkillData_s7sof"), SubResource("SkillData_2s47g"), SubResource("SkillData_eihfn"), SubResource("SkillData_1qudm"), SubResource("SkillData_21pej"), SubResource("SkillData_78css"), SubResource("SkillData_w787f"), SubResource("SkillData_dlh0g")])

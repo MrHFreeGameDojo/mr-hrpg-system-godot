@@ -45,6 +45,16 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_skills"), &BattlerState::get_skills);
 	ClassDB::bind_method(D_METHOD("set_extra_learned_skill_ids", "ids"), &BattlerState::set_extra_learned_skill_ids);
 	ClassDB::bind_method(D_METHOD("get_extra_learned_skill_ids"), &BattlerState::get_extra_learned_skill_ids);
+	ClassDB::bind_method(D_METHOD("set_temp_learned_skill_ids", "ids"), &BattlerState::set_temp_learned_skill_ids);
+	ClassDB::bind_method(D_METHOD("get_temp_learned_skill_ids"), &BattlerState::get_temp_learned_skill_ids);
+	ClassDB::bind_method(D_METHOD("add_temp_learned_skill_id", "skill_id"), &BattlerState::add_temp_learned_skill_id);
+	ClassDB::bind_method(D_METHOD("commit_temp_learned_skills"), &BattlerState::commit_temp_learned_skills);
+	ClassDB::bind_method(D_METHOD("clear_temp_learned_skills"), &BattlerState::clear_temp_learned_skills);
+	ClassDB::bind_method(D_METHOD("set_captured_skill", "skill_id", "enemy_name"), &BattlerState::set_captured_skill, DEFVAL(godot::String()));
+	ClassDB::bind_method(D_METHOD("clear_captured_skill"), &BattlerState::clear_captured_skill);
+	ClassDB::bind_method(D_METHOD("get_captured_skill_id"), &BattlerState::get_captured_skill_id);
+	ClassDB::bind_method(D_METHOD("get_captured_enemy_name"), &BattlerState::get_captured_enemy_name);
+	ClassDB::bind_method(D_METHOD("has_captured_skill"), &BattlerState::has_captured_skill);
 	ClassDB::bind_method(D_METHOD("set_forgotten_skill_ids", "ids"), &BattlerState::set_forgotten_skill_ids);
 	ClassDB::bind_method(D_METHOD("get_forgotten_skill_ids"), &BattlerState::get_forgotten_skill_ids);
 	ClassDB::bind_method(D_METHOD("learn_skill_by_id", "skill_id"), &BattlerState::learn_skill_by_id);
@@ -130,6 +140,8 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_effective_reward_gold"), &BattlerState::get_effective_reward_gold);
 	ClassDB::bind_method(D_METHOD("get_effective_exp_gain_bonus_rate"), &BattlerState::get_effective_exp_gain_bonus_rate);
 	ClassDB::bind_method(D_METHOD("get_effective_gold_gain_bonus_rate"), &BattlerState::get_effective_gold_gain_bonus_rate);
+	ClassDB::bind_method(D_METHOD("get_effective_steal_bonus_count"), &BattlerState::get_effective_steal_bonus_count);
+	ClassDB::bind_method(D_METHOD("get_effective_steal_bonus_rate"), &BattlerState::get_effective_steal_bonus_rate);
 
 	ClassDB::bind_method(D_METHOD("add_equipment_profile", "profile"), &BattlerState::add_equipment_profile);
 	ClassDB::bind_method(D_METHOD("clear_equipment_profiles"), &BattlerState::clear_equipment_profiles);
@@ -176,6 +188,12 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_escaped"), &BattlerState::is_escaped);
 	ClassDB::bind_method(D_METHOD("is_knocked_out"), &BattlerState::is_knocked_out);
 	ClassDB::bind_method(D_METHOD("get_reward_multiplier"), &BattlerState::get_reward_multiplier);
+	ClassDB::bind_method(D_METHOD("get_exp_reward_multiplier"), &BattlerState::get_exp_reward_multiplier);
+	ClassDB::bind_method(D_METHOD("get_gold_reward_multiplier"), &BattlerState::get_gold_reward_multiplier);
+	ClassDB::bind_method(D_METHOD("is_drop_disabled"), &BattlerState::is_drop_disabled);
+	ClassDB::bind_method(D_METHOD("is_steal_disabled"), &BattlerState::is_steal_disabled);
+	ClassDB::bind_method(D_METHOD("is_item_morph_disabled"), &BattlerState::is_item_morph_disabled);
+	ClassDB::bind_method(D_METHOD("get_has_been_stolen"), &BattlerState::get_has_been_stolen);
 	ClassDB::bind_method(D_METHOD("set_troop_slot_index", "slot_index"), &BattlerState::set_troop_slot_index);
 	ClassDB::bind_method(D_METHOD("get_troop_slot_index"), &BattlerState::get_troop_slot_index);
 	ClassDB::bind_method(D_METHOD("is_invincible"), &BattlerState::is_invincible);
@@ -426,6 +444,15 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 	has_acted_this_turn = false;
 	escaped_from_battle = false;
 	reward_multiplier = 1.0;
+	exp_reward_multiplier = 1.0;
+	gold_reward_multiplier = 1.0;
+	drop_disabled = false;
+	steal_disabled = false;
+	item_morph_disabled = false;
+	has_been_stolen = false;
+	temp_learned_skill_ids.clear();
+	captured_skill_id = godot::String();
+	captured_enemy_name = godot::String();
 }
 
 godot::Ref<BattlerData> BattlerState::get_source_data() const { return source_data; }
@@ -582,6 +609,13 @@ void BattlerState::prepare_for_battle_start(int32_t p_instance_id) {
 	has_acted_this_turn = false;
 	escaped_from_battle = false;
 	reward_multiplier = 1.0;
+	exp_reward_multiplier = 1.0;
+	gold_reward_multiplier = 1.0;
+	drop_disabled = false;
+	steal_disabled = false;
+	item_morph_disabled = false;
+	has_been_stolen = false;
+	temp_learned_skill_ids.clear();
 	active_modifiers.clear();
 	skill_cooldowns.clear();
 	tag_cooldowns.clear();
@@ -627,6 +661,59 @@ void BattlerState::set_extra_learned_skill_ids(const godot::PackedStringArray &p
 
 godot::PackedStringArray BattlerState::get_extra_learned_skill_ids() const {
 	return extra_learned_skill_ids;
+}
+
+void BattlerState::set_temp_learned_skill_ids(const godot::PackedStringArray &p_ids) {
+	temp_learned_skill_ids = p_ids;
+}
+
+godot::PackedStringArray BattlerState::get_temp_learned_skill_ids() const {
+	return temp_learned_skill_ids;
+}
+
+bool BattlerState::add_temp_learned_skill_id(const godot::String &p_skill_id) {
+	const godot::String sid = p_skill_id.strip_edges();
+	if (sid.is_empty()) {
+		return false;
+	}
+	if (temp_learned_skill_ids.has(sid) || extra_learned_skill_ids.has(sid)) {
+		return false;
+	}
+	temp_learned_skill_ids.push_back(sid);
+	return true;
+}
+
+void BattlerState::commit_temp_learned_skills() {
+	for (int64_t i = 0; i < temp_learned_skill_ids.size(); ++i) {
+		learn_skill_by_id(temp_learned_skill_ids[i]);
+	}
+	temp_learned_skill_ids.clear();
+}
+
+void BattlerState::clear_temp_learned_skills() {
+	temp_learned_skill_ids.clear();
+}
+
+void BattlerState::set_captured_skill(const godot::String &p_skill_id, const godot::String &p_enemy_name) {
+	captured_skill_id = p_skill_id.strip_edges();
+	captured_enemy_name = captured_skill_id.is_empty() ? godot::String() : p_enemy_name.strip_edges();
+}
+
+void BattlerState::clear_captured_skill() {
+	captured_skill_id = godot::String();
+	captured_enemy_name = godot::String();
+}
+
+godot::String BattlerState::get_captured_skill_id() const {
+	return captured_skill_id;
+}
+
+godot::String BattlerState::get_captured_enemy_name() const {
+	return captured_enemy_name;
+}
+
+bool BattlerState::has_captured_skill() const {
+	return !captured_skill_id.is_empty();
 }
 
 void BattlerState::set_forgotten_skill_ids(const godot::PackedStringArray &p_ids) {
@@ -2045,7 +2132,7 @@ int32_t BattlerState::get_effective_reward_exp() const {
 		return 0;
 	}
 	const int32_t base_exp = source_data->calculate_reward_exp(current_level);
-	return std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * reward_multiplier)));
+	return std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * exp_reward_multiplier)));
 }
 
 int32_t BattlerState::get_effective_reward_gold() const {
@@ -2053,7 +2140,7 @@ int32_t BattlerState::get_effective_reward_gold() const {
 		return 0;
 	}
 	const int32_t base_gold = source_data->calculate_reward_gold(current_level);
-	return std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * reward_multiplier)));
+	return std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * gold_reward_multiplier)));
 }
 
 double BattlerState::get_effective_exp_gain_bonus_rate() const {
@@ -2070,6 +2157,22 @@ double BattlerState::get_effective_gold_gain_bonus_rate() const {
 		sum += p->get_gold_gain_bonus_rate();
 	});
 	return std::clamp(sum, -0.9, 10.0);
+}
+
+int32_t BattlerState::get_effective_steal_bonus_count() const {
+	int32_t sum = 0;
+	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+		sum += p->get_steal_bonus_count();
+	});
+	return std::max(0, sum);
+}
+
+double BattlerState::get_effective_steal_bonus_rate() const {
+	double sum = 0.0;
+	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+		sum += p->get_steal_bonus_rate();
+	});
+	return std::clamp(sum, -1.0, 10.0);
 }
 
 void BattlerState::add_equipment_profile(const godot::Ref<StatModifierProfile> &p_profile) {
@@ -2348,6 +2451,39 @@ std::vector<godot::Ref<StatusEffectData>> BattlerState::get_removable_status_dat
 			list.push_back(status.data);
 		}
 	}
+	return list;
+}
+
+std::vector<godot::Ref<JammerEntry>> BattlerState::collect_active_jammers() const {
+	// 評価順: 1. バトラー（共通） → 2. パッシブスキル → 3. 状態異常（それぞれ配列順・登録順で決定論的）
+	std::vector<godot::Ref<JammerEntry>> list;
+	auto append_array = [&list](const godot::TypedArray<JammerEntry> &p_entries) {
+		for (int64_t i = 0; i < p_entries.size(); ++i) {
+			const godot::Ref<JammerEntry> entry = p_entries[i];
+			if (entry.is_valid() && !entry->get_skill_id().is_empty()) {
+				list.push_back(entry);
+			}
+		}
+	};
+
+	if (source_data.is_valid()) {
+		append_array(source_data->get_jammers());
+	}
+
+	for (int64_t i = 0; i < resolved_skills.size(); ++i) {
+		const godot::Ref<SkillData> skill = resolved_skills[i];
+		if (skill.is_valid() && skill->get_action_type() == ACTION_TYPE_PASSIVE && is_passive_skill_active(skill)) {
+			append_array(skill->get_jammers());
+		}
+	}
+
+	const std::vector<godot::Ref<StatusEffectData>> active_statuses = get_active_status_data_list();
+	for (const auto &st : active_statuses) {
+		if (st.is_valid()) {
+			append_array(st->get_jammers());
+		}
+	}
+
 	return list;
 }
 
@@ -2833,8 +2969,30 @@ void BattlerState::set_escaped_from_battle(bool p_escaped) {
 	}
 }
 bool BattlerState::is_knocked_out() const { return current_hp <= 0 && !escaped_from_battle; }
-void BattlerState::set_reward_multiplier(double p_mult) { reward_multiplier = std::clamp(p_mult, 0.0, 1.0); }
-double BattlerState::get_reward_multiplier() const { return reward_multiplier; }
+void BattlerState::set_reward_multiplier(double p_mult) {
+	const double clamped = std::clamp(p_mult, 0.0, 1.0);
+	reward_multiplier = clamped;
+	exp_reward_multiplier = clamped;
+	gold_reward_multiplier = clamped;
+}
+double BattlerState::get_reward_multiplier() const { return exp_reward_multiplier; }
+void BattlerState::set_exp_reward_multiplier(double p_mult) {
+	exp_reward_multiplier = std::clamp(p_mult, 0.0, 1.0);
+	reward_multiplier = exp_reward_multiplier;
+}
+double BattlerState::get_exp_reward_multiplier() const { return exp_reward_multiplier; }
+void BattlerState::set_gold_reward_multiplier(double p_mult) {
+	gold_reward_multiplier = std::clamp(p_mult, 0.0, 1.0);
+}
+double BattlerState::get_gold_reward_multiplier() const { return gold_reward_multiplier; }
+void BattlerState::set_drop_disabled(bool p_disabled) { drop_disabled = p_disabled; }
+bool BattlerState::is_drop_disabled() const { return drop_disabled; }
+void BattlerState::set_steal_disabled(bool p_disabled) { steal_disabled = p_disabled; }
+bool BattlerState::is_steal_disabled() const { return steal_disabled; }
+void BattlerState::set_item_morph_disabled(bool p_disabled) { item_morph_disabled = p_disabled; }
+bool BattlerState::is_item_morph_disabled() const { return item_morph_disabled; }
+void BattlerState::set_has_been_stolen(bool p_stolen) { has_been_stolen = p_stolen; }
+bool BattlerState::get_has_been_stolen() const { return has_been_stolen; }
 void BattlerState::set_troop_slot_index(int32_t p_slot_index) { troop_slot_index = p_slot_index; }
 int32_t BattlerState::get_troop_slot_index() const { return troop_slot_index; }
 
@@ -3279,7 +3437,11 @@ godot::Dictionary BattlerState::to_snapshot_dictionary() const {
 	dict["is_guarding"] = is_guarding;
 	dict["is_alive"] = is_alive();
 	dict["is_escaped"] = escaped_from_battle;
-	dict["reward_multiplier"] = reward_multiplier;
+	dict["reward_multiplier"] = exp_reward_multiplier;
+	dict["exp_reward_multiplier"] = exp_reward_multiplier;
+	dict["gold_reward_multiplier"] = gold_reward_multiplier;
+	dict["captured_skill_id"] = captured_skill_id;
+	dict["captured_enemy_name"] = captured_enemy_name;
 	dict["is_metal_body"] = is_metal_body();
 	dict["modifiers"] = get_active_modifiers();
 	return dict;

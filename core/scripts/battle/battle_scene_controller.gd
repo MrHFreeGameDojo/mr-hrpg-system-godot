@@ -16,6 +16,8 @@ signal battle_log_emitted(message: String)
 signal battle_finished(result_state: int)
 ## 戦闘勝利時の獲得ゴールド通知（マップセッション反映用）
 signal reward_gold_earned(total_gold: int)
+## 戦闘勝利時の獲得アイテム・装備通知（ドロップ／盗む／アイテム変化の確定分・マップセッション反映用）
+signal reward_loot_earned(loot_items: Dictionary, loot_equipments: Dictionary)
 ## 戦闘中のスキル消費による所持金・アイテム変動通知（マップセッション反映用）
 signal party_resources_changed(gold_delta: int, consumed_items: Dictionary)
 ## 戦闘中のスキル消費による通常変数変動通知（マップセッション反映用）
@@ -421,20 +423,37 @@ func _on_action_executed(result: Dictionary) -> void:
 	var wait_frames := 0
 	var delayed_logs := PackedStringArray()
 	if not result.get("succeeded", false):
-		battle_log_emitted.emit("%s の %s は失敗した（%s）" % [actor_name, action_name, result.get("failure_reason", "")])
+		if bool(result.get("jammer_interrupted", false)):
+			var int_msg: String = str(result.get("use_message", ""))
+			if not int_msg.is_empty():
+				battle_log_emitted.emit("[割り込みキャンセル] %s" % int_msg)
+			else:
+				battle_log_emitted.emit("[割り込みキャンセル] %s の %s はキャンセルされた！" % [actor_name, action_name])
+		else:
+			battle_log_emitted.emit("%s の %s は失敗した（%s）" % [actor_name, action_name, result.get("failure_reason", "")])
 	else:
 		wait_frames = compute_action_animation_wait_frames(result)
 		action_animation_requested.emit(result)
 		var use_msg: String = result.get("use_message", "")
+		var jammer_msg: String = str(result.get("jammer_message", ""))
+		var is_jammer: bool = bool(result.get("is_jammer", false))
 		var act_count: int = result.get("activation_count", 1)
 		var count_suffix := "（%d回発動）" % act_count if act_count > 1 else ""
 		var aoe_suffix := " [全体化!]" if result.get("aoe_expanded", false) else ""
 		var prefix := ""
-		if bool(result.get("is_reserved_trigger", false)):
+		if is_jammer:
+			prefix = "[割り込み] " if bool(result.get("jammer_interrupted", false)) else "[ジャマー] "
+		elif bool(result.get("is_reserved_trigger", false)):
 			prefix = "[予約発動] "
 		elif bool(result.get("is_followup", false)):
 			prefix = "[追撃] "
-		if not use_msg.is_empty():
+		elif bool(result.get("is_mimic", false)):
+			prefix = "[ものまね] "
+		elif bool(result.get("is_capture_release", false)):
+			prefix = "[放つ] "
+		if is_jammer and not jammer_msg.is_empty():
+			battle_log_emitted.emit("%s%s%s%s" % [prefix, jammer_msg, count_suffix, aoe_suffix])
+		elif not use_msg.is_empty():
 			battle_log_emitted.emit("%s%s%s%s" % [prefix, use_msg, count_suffix, aoe_suffix])
 		else:
 			battle_log_emitted.emit("%s%s の %s！%s%s" % [prefix, actor_name, action_name, count_suffix, aoe_suffix])
@@ -608,6 +627,40 @@ func _on_action_executed(result: Dictionary) -> void:
 			for smsg in entry.get("status_messages", []):
 				emit_target_log.call("  %s" % str(smsg))
 
+			var stolen_items: Array = entry.get("stolen_items", [])
+			if not stolen_items.is_empty():
+				var st_labels := PackedStringArray()
+				for s_it in stolen_items:
+					st_labels.push_back(str(s_it))
+				emit_target_log.call("  [盗む] %s から %s を盗んだ！" % [target_name, ", ".join(st_labels)])
+
+			var learned_skills: Array = entry.get("learned_skills", [])
+			if not learned_skills.is_empty():
+				var lrn_labels := PackedStringArray()
+				for l_sk in learned_skills:
+					lrn_labels.push_back(str(l_sk))
+				emit_target_log.call("  [ラーニング] %s は %s を覚えた！" % [actor_name, ", ".join(lrn_labels)])
+
+			if entry.get("intimidated", false):
+				emit_target_log.call("  [威嚇] %s は怯えて逃げ出した！" % target_name)
+
+			if entry.get("captured", false):
+				var cap_sk_name := str(entry.get("captured_skill_name", ""))
+				if cap_sk_name.is_empty():
+					emit_target_log.call("  [捕獲] %s を捕獲した！" % target_name)
+				else:
+					emit_target_log.call("  [捕獲] %s を捕獲した！（放つ: %s）" % [target_name, cap_sk_name])
+
+			if entry.get("eaten", false):
+				emit_target_log.call("  [食べる] %s を食べた！" % target_name)
+				var eat_sk_name := str(entry.get("eaten_learned_skill_name", ""))
+				if not eat_sk_name.is_empty():
+					emit_target_log.call("  [習得] %s は %s を覚えた！" % [actor_name, eat_sk_name])
+
+			if entry.get("morphed_to_item", false):
+				var morph_name := str(entry.get("morphed_item_name", ""))
+				emit_target_log.call("  [アイテム変化] %s は %s に変化した！" % [target_name, morph_name])
+
 			if entry.get("defeated", false):
 				emit_target_log.call("  %s は倒れた！" % target_name)
 
@@ -679,9 +732,28 @@ func _on_atb_updated(battler_ids: PackedInt32Array, gauges: PackedFloat64Array) 
 func _on_experience_awarded(summary: Dictionary) -> void:
 	var total_exp: int = summary.get("total_exp", 0)
 	var total_gold: int = summary.get("total_gold", 0)
+	var loot_items: Dictionary = summary.get("loot_items", {})
+	var loot_equipments: Dictionary = summary.get("loot_equipments", {})
 	if total_gold > 0:
 		reward_gold_earned.emit(total_gold)
-	battle_log_emitted.emit("[報酬] 生存味方は %d EXP と %d G を獲得した！" % [total_exp, total_gold])
+	if not loot_items.is_empty() or not loot_equipments.is_empty():
+		reward_loot_earned.emit(loot_items, loot_equipments)
+	if total_exp > 0 or total_gold > 0:
+		battle_log_emitted.emit("[報酬] 生存味方は %d EXP と %d G を獲得した！" % [total_exp, total_gold])
+	var loot_entries: Array = summary.get("loot_display_entries", [])
+	if not loot_entries.is_empty():
+		var parts := PackedStringArray()
+		for row in loot_entries:
+			if typeof(row) != TYPE_DICTIONARY:
+				continue
+			var lname := str(row.get("name", ""))
+			var lcnt := int(row.get("count", 0))
+			if lcnt > 1:
+				parts.push_back("%s×%d" % [lname, lcnt])
+			elif lcnt == 1:
+				parts.push_back(lname)
+		if not parts.is_empty():
+			battle_log_emitted.emit("[獲得品] %s を手に入れた！" % ", ".join(parts))
 	var level_ups: Array = summary.get("level_ups", [])
 	for lv_info in level_ups:
 		battle_log_emitted.emit("  [LEVEL UP!] %s は Lv.%d に上がった！" % [lv_info.get("display_name", ""), lv_info.get("new_level", 1)])

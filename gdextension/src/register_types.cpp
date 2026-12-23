@@ -12,6 +12,7 @@
 #include "battler_database.h"
 #include "battler_state.h"
 #include "condition_database.h"
+#include "drop_item_entry.h"
 #include "element_database.h"
 #include "enemy_action_pattern.h"
 #include "enemy_troop_database.h"
@@ -21,6 +22,7 @@
 #include "game_system_database.h"
 #include "icon_set_database.h"
 #include "item_cost_entry.h"
+#include "jammer_entry.h"
 #include "menu_skill_item_list_model.h"
 #include "midi_soundfont_stream.h"
 #include "named_variable_database.h"
@@ -77,6 +79,8 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::StatModifierProfile);
 	GDREGISTER_CLASS(hrpg::StatResistanceCalculator);
 	GDREGISTER_CLASS(hrpg::ItemCostEntry);
+	GDREGISTER_CLASS(hrpg::DropItemEntry);
+	GDREGISTER_CLASS(hrpg::JammerEntry);
 	GDREGISTER_CLASS(hrpg::StatusInflictEntry);
 	GDREGISTER_CLASS(hrpg::StatusOverlapEntry);
 	GDREGISTER_CLASS(hrpg::StatusRemoveEntry);

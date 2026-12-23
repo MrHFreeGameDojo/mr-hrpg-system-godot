@@ -7,9 +7,9 @@ class_name AppVersion
 ## アプリ名
 const APP_NAME := "MrHRPGSystem"
 ## タイトル画面表示用のアプリバージョン
-const DISPLAY_VERSION := "Ver.0.0.6"
+const DISPLAY_VERSION := "Ver.0.0.7"
 ## 内部識別・ビルド管理用のバージョン (例: 0.0.0.1)
-const IDENTIFIER_VERSION := "0.0.0.6"
+const IDENTIFIER_VERSION := "0.0.0.7"
 
 
 ## タイトル画面表示用のアプリバージョン文字列を返す。
