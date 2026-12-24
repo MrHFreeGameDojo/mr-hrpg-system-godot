@@ -33,6 +33,7 @@ struct ActionExecuteContext {
 	godot::Dictionary *runtime_int_vars = nullptr;
 	godot::Ref<BattlerState> stat_override_battler;
 	std::function<godot::Ref<BattlerState>(const godot::Ref<BattlerState> &, int32_t &)> resolve_cover_fn;
+	std::function<void(int32_t)> on_atb_reset_fn;
 };
 
 // ダメージ・属性・反射・無効・回復・蘇生・状態付与/解除・多段発動・クールタイム・汎用条件を担う純粋 C++ クラス。
@@ -42,9 +43,15 @@ private:
 	double critical_multiplier = 1.5;
 	double guard_damage_multiplier = 0.5;
 	double variance_ratio = 0.1;
+	std::function<void(int32_t)> active_atb_reset_fn;
 
 	double roll_variance();
 	double roll_variance(double p_ratio);
+	static void compute_status_effect_snapshot(
+			const godot::Ref<BattlerState> &p_actor,
+			const godot::Ref<StatusEffectData> &p_status,
+			int32_t &r_target_stat,
+			double &r_value);
 
 public:
 	int32_t roll_int_range(int32_t p_min, int32_t p_max);
@@ -97,7 +104,8 @@ public:
 			bool p_ignore_self_status_resist = false,
 			std::unordered_set<std::string> *p_visited_status_ids = nullptr,
 			bool *p_applied_buff = nullptr,
-			bool *p_applied_debuff = nullptr);
+			bool *p_applied_debuff = nullptr,
+			bool *p_atb_reset = nullptr);
 
 	void apply_status_remove_list(
 			const godot::Ref<BattlerState> &p_actor,

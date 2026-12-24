@@ -68,6 +68,18 @@ void BattleManager::_bind_methods() {
 			"get_escape_affected_by_enemy_level");
 
 	ClassDB::bind_method(D_METHOD("get_effective_escape_rate"), &BattleManager::get_effective_escape_rate);
+	ClassDB::bind_method(D_METHOD("is_escape_allowed"), &BattleManager::is_escape_allowed);
+
+	ClassDB::bind_method(D_METHOD("set_preemptive_mode", "mode"), &BattleManager::set_preemptive_mode);
+	ClassDB::bind_method(D_METHOD("get_preemptive_mode"), &BattleManager::get_preemptive_mode);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "preemptive_mode", PROPERTY_HINT_ENUM, "None:0,Random:1,ForcePreemptive:2,ForceSurprise:3"),
+			"set_preemptive_mode",
+			"get_preemptive_mode");
+	ClassDB::bind_method(D_METHOD("get_battle_initiative_result"), &BattleManager::get_battle_initiative_result);
+	ClassDB::bind_method(D_METHOD("is_surprise_escape_locked"), &BattleManager::is_surprise_escape_locked);
+	ClassDB::bind_method(D_METHOD("get_effective_preemptive_rate"), &BattleManager::get_effective_preemptive_rate);
+	ClassDB::bind_method(D_METHOD("get_effective_surprise_rate"), &BattleManager::get_effective_surprise_rate);
 
 	ClassDB::bind_method(D_METHOD("set_is_test_battle", "is_test_battle"), &BattleManager::set_is_test_battle);
 	ClassDB::bind_method(D_METHOD("get_is_test_battle"), &BattleManager::get_is_test_battle);
@@ -257,8 +269,21 @@ void BattleManager::_bind_methods() {
 	BIND_CONSTANT(JAMMER_STAT_OWNER);
 	BIND_CONSTANT(JAMMER_STAT_SUBJECT);
 
+	BIND_CONSTANT(PREEMPTIVE_MODE_NONE);
+	BIND_CONSTANT(PREEMPTIVE_MODE_RANDOM);
+	BIND_CONSTANT(PREEMPTIVE_MODE_FORCE_PREEMPTIVE);
+	BIND_CONSTANT(PREEMPTIVE_MODE_FORCE_SURPRISE);
+
+	BIND_CONSTANT(INITIATIVE_NORMAL);
+	BIND_CONSTANT(INITIATIVE_PREEMPTIVE);
+	BIND_CONSTANT(INITIATIVE_SURPRISE);
+
 	// Signal 定義（Godot UI・演出層との疎結合インターフェース）
 	ADD_SIGNAL(MethodInfo("battle_started", PropertyInfo(Variant::INT, "mode")));
+	ADD_SIGNAL(MethodInfo(
+			"battle_initiative_determined",
+			PropertyInfo(Variant::INT, "initiative"),
+			PropertyInfo(Variant::BOOL, "escape_locked")));
 	ADD_SIGNAL(MethodInfo(
 			"state_changed",
 			PropertyInfo(Variant::INT, "old_state"),
@@ -450,12 +475,214 @@ void BattleManager::apply_battle_end_status_removals() {
 	pending_loot_equipments.clear();
 	for (const auto &b : battlers) {
 		if (b.is_valid()) {
+			// 戦闘終了時（勝利・逃走・敗北を問わず）に戦闘回数クールタイムを1減算
+			b->tick_battle_cooldowns_on_battle_end();
 			const godot::PackedStringArray removed = b->remove_statuses_on_battle_end();
 			if (!removed.is_empty()) {
 				emit_signal("battler_status_changed", b->get_instance_id(), b);
 			}
 		}
 	}
+}
+
+void BattleManager::notify_battler_atb_reset(int32_t p_battler_id) {
+	if (p_battler_id < 0) {
+		return;
+	}
+	// 現在行動中のアクター自身は行動完了時に on_action_completed でリセットされるため、
+	// それ以外の行動待機キューに入っているバトラーをタイムラインから除外してゲージ0から再蓄積させる
+	if (timeline && p_battler_id != active_actor_id) {
+		timeline->on_battler_atb_reset(p_battler_id);
+	}
+	if (battle_mode == BATTLE_MODE_ATB) {
+		emit_atb_update();
+	}
+}
+
+double BattleManager::get_effective_preemptive_rate() const {
+	if (!game_system_database.is_valid()) {
+		return 0.0;
+	}
+	const double base_rate = std::clamp(game_system_database->get_base_preemptive_rate(), 0.0, 1.0);
+	if (base_rate <= 0.0) {
+		return 0.0;
+	}
+	const double party_avg = std::max(1.0, get_player_party_average_level());
+	const double enemy_avg = std::max(1.0, get_enemy_party_average_level());
+	double enemy_bonus_sum = 0.0;
+	double ally_preemptive_bonus_sum = 0.0;
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || !b->is_alive()) {
+			continue;
+		}
+		if (b->get_team() == BATTLE_TEAM_ENEMY) {
+			const godot::Ref<BattlerData> src = b->get_source_data();
+			if (src.is_valid()) {
+				enemy_bonus_sum += src->get_preemptive_rate_bonus();
+			}
+		} else if (b->get_team() == BATTLE_TEAM_PLAYER) {
+			ally_preemptive_bonus_sum += b->get_effective_preemptive_bonus_rate();
+		}
+	}
+	const double enemy_factor = std::max(0.01, 1.0 + enemy_bonus_sum);
+	const double ally_factor = std::max(0.0, 1.0 + ally_preemptive_bonus_sum);
+	const double rate = base_rate * (party_avg / enemy_avg) / enemy_factor * ally_factor;
+	return std::clamp(rate, 0.0, 1.0);
+}
+
+double BattleManager::get_effective_surprise_rate() const {
+	if (!game_system_database.is_valid()) {
+		return 0.0;
+	}
+	const double base_rate = std::clamp(game_system_database->get_base_surprise_rate(), 0.0, 1.0);
+	if (base_rate <= 0.0) {
+		return 0.0;
+	}
+	const double party_avg = std::max(1.0, get_player_party_average_level());
+	const double enemy_avg = std::max(1.0, get_enemy_party_average_level());
+	double enemy_bonus_sum = 0.0;
+	double ally_surprise_reduction_sum = 0.0;
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || !b->is_alive()) {
+			continue;
+		}
+		if (b->get_team() == BATTLE_TEAM_ENEMY) {
+			const godot::Ref<BattlerData> src = b->get_source_data();
+			if (src.is_valid()) {
+				enemy_bonus_sum += src->get_preemptive_rate_bonus();
+			}
+		} else if (b->get_team() == BATTLE_TEAM_PLAYER) {
+			ally_surprise_reduction_sum += b->get_effective_surprise_reduction_rate();
+		}
+	}
+	if (ally_surprise_reduction_sum >= 1.0 - 1e-9) {
+		return 0.0;
+	}
+	const double enemy_factor = std::max(0.0, 1.0 + enemy_bonus_sum);
+	const double ally_factor = std::max(0.0, 1.0 - ally_surprise_reduction_sum);
+	const double rate = base_rate * (enemy_avg / party_avg) * enemy_factor * ally_factor;
+	return std::clamp(rate, 0.0, 1.0);
+}
+
+void BattleManager::evaluate_and_apply_battle_initiative() {
+	battle_initiative_result = INITIATIVE_NORMAL;
+	surprise_escape_locked = false;
+
+	if (preemptive_mode == PREEMPTIVE_MODE_FORCE_PREEMPTIVE) {
+		battle_initiative_result = INITIATIVE_PREEMPTIVE;
+	} else if (preemptive_mode == PREEMPTIVE_MODE_FORCE_SURPRISE) {
+		battle_initiative_result = INITIATIVE_SURPRISE;
+	} else if (preemptive_mode == PREEMPTIVE_MODE_RANDOM) {
+		if (game_system_database.is_valid() && game_system_database->get_preemptive_strike_enabled()) {
+			const double pre_rate = get_effective_preemptive_rate();
+			if (pre_rate > 0.0 && calculator.roll_chance(pre_rate)) {
+				battle_initiative_result = INITIATIVE_PREEMPTIVE;
+			} else {
+				const double sur_rate = get_effective_surprise_rate();
+				if (sur_rate > 0.0 && calculator.roll_chance(sur_rate)) {
+					battle_initiative_result = INITIATIVE_SURPRISE;
+				}
+			}
+		}
+	}
+
+	if (battle_initiative_result == INITIATIVE_PREEMPTIVE) {
+		if (battle_mode == BATTLE_MODE_ATB) {
+			for (const auto &b : battlers) {
+				if (!b.is_valid()) {
+					continue;
+				}
+				if (b->get_team() == BATTLE_TEAM_PLAYER && b->is_alive()) {
+					b->set_atb_gauge_full();
+				} else {
+					b->reset_atb();
+				}
+			}
+			if (timeline) {
+				timeline->initialize(battlers);
+			}
+			emit_atb_update();
+		} else if (timeline) {
+			timeline->set_first_round_allowed_team(BATTLE_TEAM_PLAYER);
+		}
+	} else if (battle_initiative_result == INITIATIVE_SURPRISE) {
+		if (game_system_database.is_valid() && game_system_database->get_disable_escape_on_surprise()) {
+			surprise_escape_locked = true;
+		}
+		if (battle_mode == BATTLE_MODE_ATB) {
+			for (const auto &b : battlers) {
+				if (!b.is_valid()) {
+					continue;
+				}
+				if (b->get_team() == BATTLE_TEAM_ENEMY && b->is_alive()) {
+					b->set_atb_gauge_full();
+				} else {
+					b->reset_atb();
+				}
+			}
+			if (timeline) {
+				timeline->initialize(battlers);
+			}
+			emit_atb_update();
+		} else if (timeline) {
+			timeline->set_first_round_allowed_team(BATTLE_TEAM_ENEMY);
+		}
+	}
+}
+
+godot::Dictionary BattleManager::build_scan_data_for_battler(const godot::Ref<BattlerState> &p_target) const {
+	godot::Dictionary data;
+	if (!p_target.is_valid()) {
+		return data;
+	}
+	data["battler_id"] = p_target->get_instance_id();
+	data["display_name"] = p_target->get_display_name();
+	data["level"] = p_target->get_level();
+	data["current_hp"] = p_target->get_current_hp();
+	data["max_hp"] = p_target->get_max_hp();
+	data["current_shield"] = p_target->get_current_shield();
+	data["max_shield"] = p_target->get_max_shield();
+
+	godot::Array elem_arr;
+	if (element_database.is_valid()) {
+		const godot::TypedArray<ElementData> elems = element_database->get_elements();
+		for (int64_t i = 0; i < elems.size(); ++i) {
+			const godot::Ref<ElementData> el = elems[i];
+			if (!el.is_valid() || el->get_element_id().is_empty()) {
+				continue;
+			}
+			const godot::String eid = el->get_element_id();
+			const double res = p_target->get_element_resistance(eid);
+			const double dmg_mult = p_target->get_element_damage_multiplier(eid);
+			godot::Dictionary row;
+			row["id"] = eid;
+			row["name"] = el->get_display_name().is_empty() ? eid : el->get_display_name();
+			row["resistance"] = res;
+			row["damage_multiplier"] = dmg_mult;
+			elem_arr.push_back(row);
+		}
+	}
+	data["element_resistances"] = elem_arr;
+
+	godot::Array status_arr;
+	if (status_effect_database.is_valid()) {
+		const godot::TypedArray<StatusEffectData> statuses = status_effect_database->get_status_effects();
+		for (int64_t i = 0; i < statuses.size(); ++i) {
+			const godot::Ref<StatusEffectData> st = statuses[i];
+			if (!st.is_valid() || st->get_status_id().is_empty() || st->get_is_hidden()) {
+				continue;
+			}
+			const godot::String sid = st->get_status_id();
+			const double res = p_target->get_status_resistance(sid);
+			godot::Dictionary row;
+			row["id"] = sid;
+			row["name"] = st->get_display_name().is_empty() ? sid : st->get_display_name();
+			row["resistance"] = res;
+			status_arr.push_back(row);
+		}
+	}
+	data["status_resistances"] = status_arr;
+	return data;
 }
 
 void BattleManager::rebuild_battler_resolved_skills(const godot::Ref<BattlerState> &p_state, bool p_refill) const {
@@ -621,6 +848,9 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 		copy->set_drop_rate_modifier(p_template->get_drop_rate_modifier());
 		copy->set_steal_trigger_rate(p_template->get_steal_trigger_rate());
 		copy->set_steal_success_rate_modifier(p_template->get_steal_success_rate_modifier());
+		copy->set_steal_gold_min(p_template->get_steal_gold_min());
+		copy->set_steal_gold_max(p_template->get_steal_gold_max());
+		copy->set_scan_target(p_template->get_scan_target());
 		copy->set_cover_type(p_template->get_cover_type());
 		copy->set_cover_turns(p_template->get_cover_turns());
 		copy->set_cover_hp_condition_id(p_template->get_cover_hp_condition_id());
@@ -689,6 +919,7 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 		copy->set_ignore_mp_cost_rate(p_cost_source->get_ignore_mp_cost_rate());
 		copy->set_ignore_tp_cost_rate(p_cost_source->get_ignore_tp_cost_rate());
 		copy->set_cooldown_turns(p_cost_source->get_cooldown_turns());
+		copy->set_battle_cooldown(p_cost_source->get_battle_cooldown());
 		copy->set_cooldown_tag(p_cost_source->get_cooldown_tag());
 		copy->set_use_condition_id(p_cost_source->get_use_condition_id());
 	}
@@ -774,8 +1005,12 @@ void BattleManager::apply_special_skill_effects(
 	const bool do_morph = p_action->get_morph_target_to_item();
 	const double steal_trigger = p_action->get_steal_trigger_rate();
 	const bool do_steal = (steal_trigger > 0.0);
+	const int32_t steal_gold_min = p_action->get_steal_gold_min();
+	const int32_t steal_gold_max = p_action->get_steal_gold_max();
+	const bool do_steal_gold = (p_actor->get_team() == BATTLE_TEAM_ENEMY && (steal_gold_min > 0 || steal_gold_max > 0));
+	const bool do_scan = p_action->get_scan_target();
 
-	if (!do_intimidate && !do_capture && !do_learn && !do_eat && !do_morph && !do_steal) {
+	if (!do_intimidate && !do_capture && !do_learn && !do_eat && !do_morph && !do_steal && !do_steal_gold && !do_scan) {
 		return;
 	}
 
@@ -787,6 +1022,32 @@ void BattleManager::apply_special_skill_effects(
 		if (!target.is_valid()) {
 			continue;
 		}
+
+		// 敵専用：お金を奪う（敵キャラが味方キャラに対して使用した場合のみ有効）
+		if (do_steal_gold && target->get_team() == BATTLE_TEAM_PLAYER) {
+			const int32_t lo = std::max(0, steal_gold_min);
+			const int32_t hi = std::max(lo, steal_gold_max);
+			const int32_t rolled = calculator.roll_int_range(lo, hi);
+			const int32_t actual = std::min(std::max(0, party_gold), std::max(0, rolled));
+			if (actual > 0) {
+				party_gold = std::max(0, party_gold - actual);
+				p_actor->add_stolen_gold(actual);
+				effect.stolen_gold += actual;
+				r_exec_result.total_stolen_gold += actual;
+			}
+		}
+
+		// みやぶる（敵対象かつ「みやぶる禁止」OFFのみ有効。味方対象や禁止ONの敵には無効）
+		if (do_scan) {
+			const godot::Ref<BattlerData> scan_target_data = target->get_source_data();
+			if (target->get_team() != BATTLE_TEAM_ENEMY || (scan_target_data.is_valid() && scan_target_data->get_scan_immune())) {
+				effect.scan_failed = true;
+			} else {
+				effect.scanned = true;
+				effect.scan_data = build_scan_data_for_battler(target);
+			}
+		}
+
 		// 威嚇・捕獲・ラーニング・食べる・盗む・アイテム変化はいずれも敵キャラにのみ有効
 		if (target->get_team() != BATTLE_TEAM_ENEMY) {
 			continue;
@@ -1333,6 +1594,23 @@ void BattleManager::finish_actor_turn(const godot::Ref<BattlerState> &p_actor, A
 					0);
 		}
 		p_actor->tick_cooldowns_on_turn_end();
+		// 敵専用：HP自動全回復ターン周期判定（複数回行動でも行動終了時に1のみ加算）
+		if (p_actor->get_team() == BATTLE_TEAM_ENEMY && p_actor->is_alive()) {
+			bool fh_triggered = false;
+			bool fh_blocked = false;
+			int32_t fh_amount = 0;
+			p_actor->advance_enemy_full_heal_turn(fh_triggered, fh_blocked, fh_amount);
+			if (fh_triggered) {
+				r_exec_result.enemy_full_heal_triggered = true;
+				r_exec_result.enemy_full_heal_amount = fh_amount;
+				const godot::Ref<BattlerData> src = p_actor->get_source_data();
+				if (src.is_valid()) {
+					r_exec_result.enemy_full_heal_animation_set_id = src->get_enemy_full_heal_animation_set_id();
+				}
+			} else if (fh_blocked) {
+				r_exec_result.enemy_full_heal_blocked = true;
+			}
+		}
 	}
 	tick_covers_on_actor_turn_end(p_actor->get_instance_id());
 	if (timeline) {
@@ -1525,6 +1803,9 @@ bool BattleManager::process_followup_queue(
 		}
 		f_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
 			return resolve_cover_for_target(p_orig, r_red);
+		};
+		f_ctx.on_atb_reset_fn = [this](int32_t p_bid) {
+			notify_battler_atb_reset(p_bid);
 		};
 
 		f_res = calculator.execute_action(
@@ -1742,6 +2023,9 @@ bool BattleManager::execute_jammer_action(
 	}
 	j_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
 		return resolve_cover_for_target(p_orig, r_red);
+	};
+	j_ctx.on_atb_reset_fn = [this](int32_t p_bid) {
+		notify_battler_atb_reset(p_bid);
 	};
 
 	j_res = calculator.execute_action(
@@ -2175,6 +2459,9 @@ void BattleManager::process_reserved_skills_on_turn_start() {
 		}
 		exec_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
 			return resolve_cover_for_target(p_orig, r_red);
+		};
+		exec_ctx.on_atb_reset_fn = [this](int32_t p_bid) {
+			notify_battler_atb_reset(p_bid);
 		};
 
 		res_exec = calculator.execute_action(
@@ -2674,8 +2961,8 @@ void BattleManager::handle_execute_action() {
 			exec_result.actor_escaped = true;
 			exec_result.use_message = actor->get_display_name() + godot::String::utf8(" は逃げ出した！");
 		} else {
-			// 味方側：逃走可能フラグが有効な戦闘のみ逃走処理を実行
-			if (!can_escape) {
+			// 味方側：逃走可能フラグが有効かつ不意打ち逃走禁止でない戦闘のみ逃走処理を実行
+			if (!is_escape_allowed()) {
 				exec_result.succeeded = false;
 				exec_result.escape_failed = true;
 				exec_result.failure_reason = godot::String::utf8("この戦闘からは逃げられない！");
@@ -2844,6 +3131,9 @@ void BattleManager::handle_execute_action() {
 				exec_ctx.resolve_cover_fn = [this](const godot::Ref<BattlerState> &p_orig, int32_t &r_red) {
 					return resolve_cover_for_target(p_orig, r_red);
 				};
+				exec_ctx.on_atb_reset_fn = [this](int32_t p_bid) {
+					notify_battler_atb_reset(p_bid);
+				};
 
 				exec_result = calculator.execute_action(
 						actor,
@@ -2971,12 +3261,15 @@ void BattleManager::handle_check_battle_end() {
 
 	if (!enemy_alive) {
 		// 勝利時：逃走していない敵のレベル成長込み獲得経験値・獲得金額（仲間呼び減少率込み）を集計し、味方の増加率を適用して配分
+		// 奪われたお金は撃破した敵個体の分のみ獲得金額増加率を適用せず実額返却する
 		int32_t base_exp = 0;
 		int32_t base_gold = 0;
+		int32_t recovered_gold = 0;
 		for (const auto &battler : battlers) {
 			if (battler.is_valid() && battler->get_team() == BATTLE_TEAM_ENEMY && !battler->is_escaped()) {
 				base_exp += battler->get_effective_reward_exp();
 				base_gold += battler->get_effective_reward_gold();
+				recovered_gold += battler->get_stolen_gold_amount();
 			}
 		}
 
@@ -2992,7 +3285,8 @@ void BattleManager::handle_check_battle_end() {
 		const double total_exp_rate = exp_bonus_rate + battle_exp_rate_modifier;
 		const double total_gold_rate = gold_bonus_rate + battle_gold_rate_modifier;
 		const int32_t total_exp = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * std::max(0.0, 1.0 + total_exp_rate))));
-		const int32_t total_gold = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * std::max(0.0, 1.0 + total_gold_rate))));
+		const int32_t reward_gold_scaled = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * std::max(0.0, 1.0 + total_gold_rate))));
+		const int32_t total_gold = reward_gold_scaled + std::max(0, recovered_gold);
 
 		// 勝利時のみ：ドロップ抽選 ＋ 盗む／アイテム変化の仮獲得分を確定
 		godot::Dictionary loot_items;
@@ -3000,7 +3294,7 @@ void BattleManager::handle_check_battle_end() {
 		godot::Array loot_display_entries;
 		roll_victory_drops(loot_items, loot_equipments, loot_display_entries);
 
-		if (total_exp > 0 || total_gold > 0 || !loot_items.is_empty() || !loot_equipments.is_empty()) {
+		if (total_exp > 0 || total_gold > 0 || recovered_gold > 0 || !loot_items.is_empty() || !loot_equipments.is_empty()) {
 			godot::Dictionary summary;
 			summary["base_exp"] = base_exp;
 			summary["exp_bonus_rate"] = exp_bonus_rate;
@@ -3009,6 +3303,7 @@ void BattleManager::handle_check_battle_end() {
 			summary["base_gold"] = base_gold;
 			summary["gold_bonus_rate"] = gold_bonus_rate;
 			summary["battle_gold_rate_modifier"] = battle_gold_rate_modifier;
+			summary["recovered_gold"] = recovered_gold;
 			summary["total_gold"] = total_gold;
 			summary["battle_drop_rate_modifier"] = battle_drop_rate_modifier;
 			summary["loot_items"] = loot_items;
@@ -3164,6 +3459,11 @@ godot::Dictionary BattleManager::convert_execution_result_to_dict(const ActionEx
 	dict["is_mimic"] = p_result.is_mimic;
 	dict["mimic_source_action_name"] = p_result.mimic_source_action_name;
 	dict["is_capture_release"] = p_result.is_capture_release;
+	dict["total_stolen_gold"] = p_result.total_stolen_gold;
+	dict["enemy_full_heal_triggered"] = p_result.enemy_full_heal_triggered;
+	dict["enemy_full_heal_blocked"] = p_result.enemy_full_heal_blocked;
+	dict["enemy_full_heal_amount"] = p_result.enemy_full_heal_amount;
+	dict["enemy_full_heal_animation_set_id"] = p_result.enemy_full_heal_animation_set_id;
 	return dict;
 }
 
@@ -3258,6 +3558,26 @@ double BattleManager::get_effective_escape_rate() const {
 	}
 	const double party_avg = std::max(0.0, get_player_party_average_level());
 	return std::clamp(base_rate * (party_avg / enemy_avg), 0.0, 1.0);
+}
+
+bool BattleManager::is_escape_allowed() const {
+	return can_escape && !surprise_escape_locked;
+}
+
+void BattleManager::set_preemptive_mode(int32_t p_mode) {
+	preemptive_mode = std::clamp(p_mode, static_cast<int32_t>(PREEMPTIVE_MODE_NONE), static_cast<int32_t>(PREEMPTIVE_MODE_FORCE_SURPRISE));
+}
+
+int32_t BattleManager::get_preemptive_mode() const {
+	return preemptive_mode;
+}
+
+int32_t BattleManager::get_battle_initiative_result() const {
+	return battle_initiative_result;
+}
+
+bool BattleManager::is_surprise_escape_locked() const {
+	return surprise_escape_locked;
 }
 
 void BattleManager::set_is_test_battle(bool p_is_test) {
@@ -3673,7 +3993,11 @@ void BattleManager::start_battle(
 	current_actor_action_ordinal = 1;
 
 	rebuild_timeline();
+	evaluate_and_apply_battle_initiative();
 	emit_signal("battle_started", battle_mode);
+	if (battle_initiative_result != INITIATIVE_NORMAL) {
+		emit_signal("battle_initiative_determined", battle_initiative_result, surprise_escape_locked);
+	}
 
 	if (!has_alive_battler_in_team(BATTLE_TEAM_PLAYER) || !has_alive_battler_in_team(BATTLE_TEAM_ENEMY)) {
 		change_state(BATTLE_STATE_CHECK_BATTLE_END);
@@ -3763,7 +4087,11 @@ void BattleManager::start_battle_with_party_states(
 	current_actor_action_ordinal = 1;
 
 	rebuild_timeline();
+	evaluate_and_apply_battle_initiative();
 	emit_signal("battle_started", battle_mode);
+	if (battle_initiative_result != INITIATIVE_NORMAL) {
+		emit_signal("battle_initiative_determined", battle_initiative_result, surprise_escape_locked);
+	}
 
 	if (!has_alive_battler_in_team(BATTLE_TEAM_PLAYER) || !has_alive_battler_in_team(BATTLE_TEAM_ENEMY)) {
 		change_state(BATTLE_STATE_CHECK_BATTLE_END);
@@ -3780,6 +4108,8 @@ void BattleManager::reset_battle() {
 	battle_exp_rate_modifier = 0.0;
 	battle_gold_rate_modifier = 0.0;
 	battle_drop_rate_modifier = 0.0;
+	battle_initiative_result = INITIATIVE_NORMAL;
+	surprise_escape_locked = false;
 	pending_loot_items.clear();
 	pending_loot_equipments.clear();
 	last_mimicable_action_global = MimicActionRecord{};
@@ -4505,7 +4835,7 @@ bool BattleManager::execute_enemy_ai_turn(int32_t p_actor_id) {
 }
 
 bool BattleManager::attempt_escape(int32_t p_actor_id) {
-	if (current_state != BATTLE_STATE_WAIT_FOR_COMMAND || !can_escape) {
+	if (current_state != BATTLE_STATE_WAIT_FOR_COMMAND || !is_escape_allowed()) {
 		return false;
 	}
 	if (p_actor_id >= 0 && p_actor_id != active_actor_id) {

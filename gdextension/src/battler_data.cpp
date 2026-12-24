@@ -226,6 +226,25 @@ void BattlerData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_item_morph_items"), &BattlerData::get_item_morph_items);
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "item_morph_items", PROPERTY_HINT_ARRAY_TYPE, drop_array_hint), "set_item_morph_items", "get_item_morph_items");
 
+	ADD_GROUP("Enemy Full Heal, Shield, Scan & Initiative", "");
+	BIND_INT_PROP(enemy_auto_full_heal_interval, "0,999,1");
+	BIND_INT_PROP(enemy_full_heal_block_base, "0,99999999,1");
+	BIND_FLOAT_PROP(enemy_full_heal_block_growth, "0.0,999999.0,0.1");
+	ClassDB::bind_method(D_METHOD("set_enemy_full_heal_animation_set_id", "id"), &BattlerData::set_enemy_full_heal_animation_set_id);
+	ClassDB::bind_method(D_METHOD("get_enemy_full_heal_animation_set_id"), &BattlerData::get_enemy_full_heal_animation_set_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "enemy_full_heal_animation_set_id"), "set_enemy_full_heal_animation_set_id", "get_enemy_full_heal_animation_set_id");
+	ClassDB::bind_method(D_METHOD("set_enemy_shield_break_status_id", "id"), &BattlerData::set_enemy_shield_break_status_id);
+	ClassDB::bind_method(D_METHOD("get_enemy_shield_break_status_id"), &BattlerData::get_enemy_shield_break_status_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "enemy_shield_break_status_id"), "set_enemy_shield_break_status_id", "get_enemy_shield_break_status_id");
+	BIND_INT_PROP(enemy_shield_max, "0,999,1");
+	ClassDB::bind_method(D_METHOD("set_enemy_shield_break_animation_set_id", "id"), &BattlerData::set_enemy_shield_break_animation_set_id);
+	ClassDB::bind_method(D_METHOD("get_enemy_shield_break_animation_set_id"), &BattlerData::get_enemy_shield_break_animation_set_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "enemy_shield_break_animation_set_id"), "set_enemy_shield_break_animation_set_id", "get_enemy_shield_break_animation_set_id");
+	ClassDB::bind_method(D_METHOD("set_scan_immune", "immune"), &BattlerData::set_scan_immune);
+	ClassDB::bind_method(D_METHOD("get_scan_immune"), &BattlerData::get_scan_immune);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "scan_immune"), "set_scan_immune", "get_scan_immune");
+	BIND_FLOAT_PROP(preemptive_rate_bonus, "-10.0,10.0,0.01");
+
 	ADD_GROUP("Jammers", "");
 	ClassDB::bind_method(D_METHOD("set_jammers", "entries"), &BattlerData::set_jammers);
 	ClassDB::bind_method(D_METHOD("get_jammers"), &BattlerData::get_jammers);
@@ -468,6 +487,24 @@ void BattlerData::set_steal_items(const godot::TypedArray<DropItemEntry> &p_entr
 godot::TypedArray<DropItemEntry> BattlerData::get_steal_items() const { return steal_items; }
 void BattlerData::set_item_morph_items(const godot::TypedArray<DropItemEntry> &p_entries) { item_morph_items = p_entries; }
 godot::TypedArray<DropItemEntry> BattlerData::get_item_morph_items() const { return item_morph_items; }
+void BattlerData::set_enemy_auto_full_heal_interval(int32_t p_turns) { enemy_auto_full_heal_interval = std::max(0, p_turns); }
+int32_t BattlerData::get_enemy_auto_full_heal_interval() const { return enemy_auto_full_heal_interval; }
+void BattlerData::set_enemy_full_heal_block_base(int32_t p_v) { enemy_full_heal_block_base = std::max(0, p_v); }
+int32_t BattlerData::get_enemy_full_heal_block_base() const { return enemy_full_heal_block_base; }
+void BattlerData::set_enemy_full_heal_block_growth(double p_v) { enemy_full_heal_block_growth = std::max(0.0, p_v); }
+double BattlerData::get_enemy_full_heal_block_growth() const { return enemy_full_heal_block_growth; }
+void BattlerData::set_enemy_full_heal_animation_set_id(const godot::String &p_id) { enemy_full_heal_animation_set_id = p_id.strip_edges(); }
+godot::String BattlerData::get_enemy_full_heal_animation_set_id() const { return enemy_full_heal_animation_set_id; }
+void BattlerData::set_enemy_shield_break_status_id(const godot::String &p_id) { enemy_shield_break_status_id = p_id.strip_edges(); }
+godot::String BattlerData::get_enemy_shield_break_status_id() const { return enemy_shield_break_status_id; }
+void BattlerData::set_enemy_shield_max(int32_t p_v) { enemy_shield_max = std::max(0, p_v); }
+int32_t BattlerData::get_enemy_shield_max() const { return enemy_shield_max; }
+void BattlerData::set_enemy_shield_break_animation_set_id(const godot::String &p_id) { enemy_shield_break_animation_set_id = p_id.strip_edges(); }
+godot::String BattlerData::get_enemy_shield_break_animation_set_id() const { return enemy_shield_break_animation_set_id; }
+void BattlerData::set_scan_immune(bool p_v) { scan_immune = p_v; }
+bool BattlerData::get_scan_immune() const { return scan_immune; }
+void BattlerData::set_preemptive_rate_bonus(double p_v) { preemptive_rate_bonus = std::clamp(p_v, -10.0, 10.0); }
+double BattlerData::get_preemptive_rate_bonus() const { return preemptive_rate_bonus; }
 void BattlerData::set_jammers(const godot::TypedArray<JammerEntry> &p_entries) { jammers = p_entries; }
 godot::TypedArray<JammerEntry> BattlerData::get_jammers() const { return jammers; }
 

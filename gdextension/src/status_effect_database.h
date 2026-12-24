@@ -35,10 +35,12 @@ private:
 	int32_t icon_set_id = -1;
 	int32_t icon_pattern_index = 0;
 
-	// 持続ターン（最低/最大分離 + 永久持続フラグ）
+	// 持続ターン（最低/最大分離 + 永久持続フラグ + ターン計算方式/加算上限）
 	int32_t min_duration = 3;
 	int32_t max_duration = 3;
 	bool is_permanent = false; // true: 基本永久持続（付与側でduration_override>=1指定時は有限持続）
+	int32_t duration_calc_mode = STATUS_DURATION_OVERWRITE;
+	int32_t duration_add_max = 99; // 0以下指定時は99扱い、最大99
 
 	// 文章設定（%1=対象名, %2=状態名）
 	godot::String apply_message_ally;
@@ -73,8 +75,12 @@ private:
 	bool remove_on_battle_end = false;
 	bool remove_on_death = true;
 
-	// 付与時オプション（ATB初期化・同時付与状態）
+	// 付与時オプション（ATB初期化・シールド減少無効・状態効果量代入・同時付与状態）
 	bool reset_atb_on_apply = false;
+	bool disable_shield_reduction = false;
+	int32_t effect_value_source_stat = DEP_STAT_NONE;
+	double effect_value_source_rate = 0.0;
+	int32_t effect_value_target_stat = DEP_STAT_NONE;
 	godot::TypedArray<StatusInflictEntry> simultaneous_status_inflicts;
 
 	// 戦闘不能時自動蘇生（固定値 + 最大HP割合 + レベル倍率、発動時にこの状態を解除）
@@ -121,6 +127,13 @@ public:
 
 	void set_is_permanent(bool p_v);
 	bool get_is_permanent() const;
+
+	void set_duration_calc_mode(int32_t p_mode);
+	int32_t get_duration_calc_mode() const;
+
+	void set_duration_add_max(int32_t p_max);
+	int32_t get_duration_add_max() const;
+	int32_t get_effective_duration_add_max() const;
 
 	void set_is_debuff(bool p_is_debuff);
 	bool get_is_debuff() const;
@@ -198,6 +211,14 @@ public:
 	// 付与時オプション
 	void set_reset_atb_on_apply(bool p_v);
 	bool get_reset_atb_on_apply() const;
+	void set_disable_shield_reduction(bool p_v);
+	bool get_disable_shield_reduction() const;
+	void set_effect_value_source_stat(int32_t p_stat);
+	int32_t get_effect_value_source_stat() const;
+	void set_effect_value_source_rate(double p_rate);
+	double get_effect_value_source_rate() const;
+	void set_effect_value_target_stat(int32_t p_stat);
+	int32_t get_effect_value_target_stat() const;
 	void set_simultaneous_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
 	godot::TypedArray<StatusInflictEntry> get_simultaneous_status_inflicts() const;
 

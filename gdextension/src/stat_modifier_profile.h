@@ -10,6 +10,7 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "stat_dependent_modifier_entry.h"
 #include "status_inflict_entry.h"
 
 namespace hrpg {
@@ -167,6 +168,13 @@ private:
 	double weapon_followup_skill_chance = 0.0; // 武器依存追撃率 (0.0～1.0)
 	godot::PackedStringArray auto_status_ids;
 	godot::PackedStringArray weapon_equipable_slot_ids;
+
+	// --- 能力値依存能力値増減・敵全回復阻止/シールド減少耐性・先制/不意打ち補正 ---
+	godot::TypedArray<StatDependentModifierEntry> stat_dependent_modifiers;
+	double full_heal_block_resistance = 0.0; // HP全回復阻止耐性 (0.0基準, -0.5=1.5倍, 1.0=無効)
+	double shield_damage_resistance = 0.0;   // シールド値減少耐性 (0.0基準, -0.5=1.5倍, 1.0=無効)
+	double surprise_reduction_rate = 0.0;    // 不意打ち減少率 (0.0基準, -0.5=1.5倍, 1.0=無効)
+	double preemptive_bonus_rate = 0.0;      // 先制攻撃増加率 (0.0基準, -0.5=半減, 1.0=2倍)
 
 protected:
 	static void _bind_methods();
@@ -438,6 +446,18 @@ public:
 	godot::PackedStringArray get_auto_status_ids() const;
 	void set_weapon_equipable_slot_ids(const godot::PackedStringArray &p_slot_ids);
 	godot::PackedStringArray get_weapon_equipable_slot_ids() const;
+
+	// 能力値依存能力値増減・敵全回復阻止/シールド減少耐性・先制/不意打ち補正
+	void set_stat_dependent_modifiers(const godot::TypedArray<StatDependentModifierEntry> &p_entries);
+	godot::TypedArray<StatDependentModifierEntry> get_stat_dependent_modifiers() const;
+	void set_full_heal_block_resistance(double p_v);
+	double get_full_heal_block_resistance() const;
+	void set_shield_damage_resistance(double p_v);
+	double get_shield_damage_resistance() const;
+	void set_surprise_reduction_rate(double p_v);
+	double get_surprise_reduction_rate() const;
+	void set_preemptive_bonus_rate(double p_v);
+	double get_preemptive_bonus_rate() const;
 };
 
 } // namespace hrpg

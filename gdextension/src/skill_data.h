@@ -183,6 +183,9 @@ private:
 	double drop_rate_modifier = 0.0;
 	double steal_trigger_rate = 0.0;
 	double steal_success_rate_modifier = 0.0;
+	int32_t steal_gold_min = 0; // お金を奪う（敵のみ）最小値
+	int32_t steal_gold_max = 0; // お金を奪う（敵のみ）最大値
+	bool scan_target = false;   // 対象をみやぶる
 	int32_t min_activations = 1;
 	int32_t max_activations = 1;
 	int32_t extra_activation_skill_type = 0; // 0=なし, 1..3
@@ -221,9 +224,10 @@ private:
 	godot::TypedArray<StatusInflictEntry> self_status_inflicts;
 	godot::TypedArray<StatusRemoveEntry> self_status_removes;
 
-	// クールタイム・開始時クールタイム・クールタイムタグ
+	// クールタイム・開始時クールタイム・戦闘回数クールタイム・クールタイムタグ
 	int32_t cooldown_turns = 0;
 	int32_t initial_cooldown_turns = 0;
+	int32_t battle_cooldown = 0; // 0〜9（戦闘回数単位のクールタイム、0以下=なし）
 	godot::String cooldown_tag;
 
 	// 汎用条件連携（空欄=条件なし）
@@ -549,6 +553,12 @@ public:
 	double get_steal_trigger_rate() const;
 	void set_steal_success_rate_modifier(double p_v);
 	double get_steal_success_rate_modifier() const;
+	void set_steal_gold_min(int32_t p_v);
+	int32_t get_steal_gold_min() const;
+	void set_steal_gold_max(int32_t p_v);
+	int32_t get_steal_gold_max() const;
+	void set_scan_target(bool p_v);
+	bool get_scan_target() const;
 	void set_cover_type(int32_t p_type);
 	int32_t get_cover_type() const;
 	void set_cover_turns(int32_t p_turns);
@@ -616,6 +626,8 @@ public:
 	int32_t get_cooldown_turns() const;
 	void set_initial_cooldown_turns(int32_t p_turns);
 	int32_t get_initial_cooldown_turns() const;
+	void set_battle_cooldown(int32_t p_battles);
+	int32_t get_battle_cooldown() const;
 	void set_cooldown_tag(const godot::String &p_tag);
 	godot::String get_cooldown_tag() const;
 

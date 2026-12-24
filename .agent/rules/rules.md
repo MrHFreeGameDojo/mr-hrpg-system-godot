@@ -34,7 +34,7 @@ C++コードやGDScript・シーンファイル（`.cpp`, `.hpp`, `.h`, `.gd`, `
    プロジェクトルートのビルド設定（`SConstruct` 等）を確認し、ビルドコマンド（例: `scons platform=windows target=template_debug`）を実行してコンパイルエラーがないことを確認する。
 2. **起動・構文チェック（ヘッドレス実行）**:
    ```bash
-   "C:\変えるな危険\Godot_v4.7.2-stable_win64.exe" --headless --path . --quit-after 3
+   'C:\変えるな危険\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --quit-after 3
    ```
 3. **エラー時の自己修復**:
    出力に SCRIPT ERROR、ERROR:、またはC++のコンパイルエラーが含まれる場合は、ユーザーへ報告する前に原因を特定して修正し、エラーが消えるまで再検証すること（最大3回まで自動リトライ）。

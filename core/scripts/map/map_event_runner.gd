@@ -335,6 +335,7 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				battle_audio["max_enemy_count"] = max_enemy_cnt
 				battle_audio["escape_success_rate"] = esc_rate
 				battle_audio["escape_affected_by_enemy_level"] = esc_lv_affected
+				battle_audio["preemptive_mode"] = str(cmd.get("preemptive_mode", "none"))
 				if battle_with_audio_requested.get_connections().is_empty():
 					battle_requested.emit(eids, can_escape, continue_on_lose)
 				else:

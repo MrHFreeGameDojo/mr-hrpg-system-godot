@@ -60,6 +60,34 @@ void GameSystemDatabase::_bind_methods() {
 			"set_keep_learned_skills_after_battle",
 			"get_keep_learned_skills_after_battle");
 
+	ClassDB::bind_method(D_METHOD("set_preemptive_strike_enabled", "enabled"), &GameSystemDatabase::set_preemptive_strike_enabled);
+	ClassDB::bind_method(D_METHOD("get_preemptive_strike_enabled"), &GameSystemDatabase::get_preemptive_strike_enabled);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::BOOL, "preemptive_strike_enabled"),
+			"set_preemptive_strike_enabled",
+			"get_preemptive_strike_enabled");
+
+	ClassDB::bind_method(D_METHOD("set_disable_escape_on_surprise", "enabled"), &GameSystemDatabase::set_disable_escape_on_surprise);
+	ClassDB::bind_method(D_METHOD("get_disable_escape_on_surprise"), &GameSystemDatabase::get_disable_escape_on_surprise);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::BOOL, "disable_escape_on_surprise"),
+			"set_disable_escape_on_surprise",
+			"get_disable_escape_on_surprise");
+
+	ClassDB::bind_method(D_METHOD("set_base_preemptive_rate", "rate"), &GameSystemDatabase::set_base_preemptive_rate);
+	ClassDB::bind_method(D_METHOD("get_base_preemptive_rate"), &GameSystemDatabase::get_base_preemptive_rate);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::FLOAT, "base_preemptive_rate", PROPERTY_HINT_RANGE, "0.0,1.0,0.0001"),
+			"set_base_preemptive_rate",
+			"get_base_preemptive_rate");
+
+	ClassDB::bind_method(D_METHOD("set_base_surprise_rate", "rate"), &GameSystemDatabase::set_base_surprise_rate);
+	ClassDB::bind_method(D_METHOD("get_base_surprise_rate"), &GameSystemDatabase::get_base_surprise_rate);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::FLOAT, "base_surprise_rate", PROPERTY_HINT_RANGE, "0.0,1.0,0.0001"),
+			"set_base_surprise_rate",
+			"get_base_surprise_rate");
+
 	ADD_GROUP("Party & Startup Event", "");
 
 	ClassDB::bind_method(D_METHOD("set_max_party_members", "count"), &GameSystemDatabase::set_max_party_members);
@@ -215,6 +243,38 @@ void GameSystemDatabase::set_keep_learned_skills_after_battle(bool p_keep) {
 
 bool GameSystemDatabase::get_keep_learned_skills_after_battle() const {
 	return keep_learned_skills_after_battle;
+}
+
+void GameSystemDatabase::set_preemptive_strike_enabled(bool p_enabled) {
+	preemptive_strike_enabled = p_enabled;
+}
+
+bool GameSystemDatabase::get_preemptive_strike_enabled() const {
+	return preemptive_strike_enabled;
+}
+
+void GameSystemDatabase::set_disable_escape_on_surprise(bool p_enabled) {
+	disable_escape_on_surprise = p_enabled;
+}
+
+bool GameSystemDatabase::get_disable_escape_on_surprise() const {
+	return disable_escape_on_surprise;
+}
+
+void GameSystemDatabase::set_base_preemptive_rate(double p_rate) {
+	base_preemptive_rate = std::clamp(p_rate, 0.0, 1.0);
+}
+
+double GameSystemDatabase::get_base_preemptive_rate() const {
+	return base_preemptive_rate;
+}
+
+void GameSystemDatabase::set_base_surprise_rate(double p_rate) {
+	base_surprise_rate = std::clamp(p_rate, 0.0, 1.0);
+}
+
+double GameSystemDatabase::get_base_surprise_rate() const {
+	return base_surprise_rate;
 }
 
 void GameSystemDatabase::set_max_party_members(int32_t p_count) {

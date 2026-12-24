@@ -26,6 +26,10 @@ signal runtime_int_vars_changed(var_key: String, delta: int)
 signal action_animation_requested(result: Dictionary)
 ## アニメーションセットのウェイト経過後、ダメージポップアップ等の後続処理を開始するシグナル
 signal action_popup_ready(result: Dictionary)
+## 「みやぶる」発動時に解析結果を UI モーダルへ渡すシグナル
+signal scan_results_ready(scan_entries: Array)
+## 先制攻撃・不意打ちの判定結果を UI へ通知するシグナル
+signal battle_initiative_announced(initiative: int, escape_locked: bool)
 
 const ANIM_WAIT_FPS := 60.0
 
@@ -58,6 +62,7 @@ func _ready() -> void:
 
 func _connect_battle_signals() -> void:
 	battle_manager.battle_started.connect(_on_battle_started)
+	battle_manager.battle_initiative_determined.connect(_on_battle_initiative_determined)
 	battle_manager.state_changed.connect(_on_state_changed)
 	battle_manager.turn_started.connect(_on_turn_started)
 	battle_manager.command_requested.connect(_on_command_requested)
@@ -85,6 +90,7 @@ func restart_initial_encounter() -> void:
 	battle_manager.is_test_battle = true
 	battle_manager.escape_success_rate = 1.0
 	battle_manager.escape_affected_by_enemy_level = false
+	battle_manager.preemptive_mode = BattleManager.PREEMPTIVE_MODE_NONE
 	battle_manager.max_enemy_count = EnemyTroopData.MAX_TROOP_ENEMIES
 	battle_manager.clear_party_resources()
 	battle_manager.set_runtime_flags({})
@@ -114,6 +120,20 @@ func restart_initial_encounter() -> void:
 	start_encounter(initial_party, initial_enemies)
 
 
+static func parse_preemptive_mode(mode_value: Variant) -> int:
+	if typeof(mode_value) == TYPE_INT:
+		return clampi(int(mode_value), BattleManager.PREEMPTIVE_MODE_NONE, BattleManager.PREEMPTIVE_MODE_FORCE_SURPRISE)
+	match str(mode_value).strip_edges().to_lower():
+		"random":
+			return BattleManager.PREEMPTIVE_MODE_RANDOM
+		"preemptive":
+			return BattleManager.PREEMPTIVE_MODE_FORCE_PREEMPTIVE
+		"surprise":
+			return BattleManager.PREEMPTIVE_MODE_FORCE_SURPRISE
+		_:
+			return BattleManager.PREEMPTIVE_MODE_NONE
+
+
 ## イベントコマンド「バトルの実行」用：現在パーティの BattlerState を引き継いで戦闘を開始する
 func start_event_encounter(
 		party_states: Array[BattlerState],
@@ -123,7 +143,8 @@ func start_event_encounter(
 		max_enemy_count: int = 10,
 		escape_success_rate: float = 1.0,
 		escape_affected_by_enemy_level: bool = false,
-		enemy_slot_indices: PackedInt32Array = PackedInt32Array()) -> void:
+		enemy_slot_indices: PackedInt32Array = PackedInt32Array(),
+		preemptive_mode_value: Variant = "none") -> void:
 	if battle_manager == null:
 		return
 
@@ -131,6 +152,7 @@ func start_event_encounter(
 	battle_manager.can_escape = can_escape
 	battle_manager.escape_success_rate = clampf(escape_success_rate, 0.0, 1.0)
 	battle_manager.escape_affected_by_enemy_level = escape_affected_by_enemy_level
+	battle_manager.preemptive_mode = parse_preemptive_mode(preemptive_mode_value)
 	battle_manager.is_test_battle = false
 	battle_manager.max_enemy_count = clampi(max_enemy_count, 1, EnemyTroopData.MAX_TROOP_ENEMIES)
 	if session != null:
@@ -165,6 +187,7 @@ func start_custom_test_encounter(
 	battle_manager.can_escape = true
 	battle_manager.escape_success_rate = clampf(escape_success_rate, 0.0, 1.0)
 	battle_manager.escape_affected_by_enemy_level = escape_affected_by_enemy_level
+	battle_manager.preemptive_mode = BattleManager.PREEMPTIVE_MODE_NONE
 	battle_manager.is_test_battle = true
 	battle_manager.max_enemy_count = clampi(max_enemy_count, 1, EnemyTroopData.MAX_TROOP_ENEMIES)
 	battle_manager.clear_party_resources()
@@ -199,8 +222,11 @@ func _resolve_enemy_battler_list(enemy_ids: PackedStringArray) -> Array[BattlerD
 func submit_player_escape(actor_id: int) -> bool:
 	if battle_manager == null:
 		return false
-	if not battle_manager.can_escape:
-		battle_log_emitted.emit("[逃走不可] この戦闘からは逃げられない！")
+	if not battle_manager.is_escape_allowed():
+		if battle_manager.is_surprise_escape_locked():
+			battle_log_emitted.emit("[逃走不可] 不意打ちのためこの戦闘からは逃げられない！")
+		else:
+			battle_log_emitted.emit("[逃走不可] この戦闘からは逃げられない！")
 		return false
 	return battle_manager.attempt_escape(actor_id)
 
@@ -267,6 +293,18 @@ func finish_presentation() -> void:
 func _on_battle_started(mode: int) -> void:
 	var mode_label := "ATB" if mode == BattleManager.BATTLE_MODE_ATB else "ターン制"
 	battle_log_emitted.emit("========== 戦闘開始（モード: %s） ==========" % mode_label)
+	battle_ui_refresh_requested.emit()
+
+
+func _on_battle_initiative_determined(initiative: int, escape_locked: bool) -> void:
+	if initiative == BattleManager.INITIATIVE_PREEMPTIVE:
+		battle_log_emitted.emit("★ 先制攻撃！ 味方の先手を取った！")
+	elif initiative == BattleManager.INITIATIVE_SURPRISE:
+		if escape_locked:
+			battle_log_emitted.emit("⚠ 不意打ちを受けた！（この戦闘は逃走不可）")
+		else:
+			battle_log_emitted.emit("⚠ 不意打ちを受けた！ 敵に先手を取られた！")
+	battle_initiative_announced.emit(initiative, escape_locked)
 	battle_ui_refresh_requested.emit()
 
 
@@ -405,6 +443,17 @@ func compute_action_animation_wait_frames(result: Dictionary) -> int:
 		for sid: String in normal_set_ids:
 			set_ids.push_back(sid)
 
+	# シールド破壊アニメおよび敵HP自動全回復アニメのウェイトも合算
+	for t_entry in result.get("targets", []):
+		if typeof(t_entry) == TYPE_DICTIONARY and bool(t_entry.get("shield_broken", false)):
+			var sb_id := str(t_entry.get("shield_break_animation_set_id", "")).strip_edges()
+			if not sb_id.is_empty():
+				set_ids.push_back(sb_id)
+	if bool(result.get("enemy_full_heal_triggered", false)):
+		var fh_id := str(result.get("enemy_full_heal_animation_set_id", "")).strip_edges()
+		if not fh_id.is_empty():
+			set_ids.push_back(fh_id)
+
 	var total_wait := 0
 	for sid: String in set_ids:
 		var anim_set: AnimationSetData = battle_manager.animation_set_database.get_set_by_id(sid)
@@ -483,6 +532,9 @@ func _on_action_executed(result: Dictionary) -> void:
 			battle_log_emitted.emit("  [アイテム消費] %s を消費した。" % ", ".join(item_parts))
 		if actor_gold_delta != 0 or not consumed_items.is_empty():
 			party_resources_changed.emit(actor_gold_delta, consumed_items)
+		var total_stolen_gold: int = int(result.get("total_stolen_gold", 0))
+		if total_stolen_gold > 0:
+			party_resources_changed.emit(-total_stolen_gold, {})
 		var actor_var_key: String = str(result.get("actor_var_cost_key", ""))
 		var actor_var_delta: int = int(result.get("actor_var_cost_delta", 0))
 		if not actor_var_key.is_empty() and actor_var_delta != 0:
@@ -499,6 +551,7 @@ func _on_action_executed(result: Dictionary) -> void:
 			else:
 				battle_log_emitted.emit(msg)
 
+		var scan_entries: Array = []
 		var targets: Array = result.get("targets", [])
 		for entry in targets:
 			var target_id: int = entry.get("target_id", -1)
@@ -661,8 +714,36 @@ func _on_action_executed(result: Dictionary) -> void:
 				var morph_name := str(entry.get("morphed_item_name", ""))
 				emit_target_log.call("  [アイテム変化] %s は %s に変化した！" % [target_name, morph_name])
 
+			var stolen_gold_amt: int = int(entry.get("stolen_gold", 0))
+			if stolen_gold_amt > 0:
+				emit_target_log.call("  [金奪取] %s は %s から %d G を奪った！" % [actor_name, target_name, stolen_gold_amt])
+
+			if entry.get("atb_reset", false):
+				emit_target_log.call("  [ATB初期化] %s の ATBゲージが初期化された！" % target_name)
+
+			var shield_red: int = int(entry.get("shield_reduced", 0))
+			if shield_red > 0:
+				if entry.get("shield_broken", false):
+					var sb_st := str(entry.get("shield_break_status_name", ""))
+					if sb_st.is_empty():
+						emit_target_log.call("  [シールド破壊!] %s のシールドを破壊した！" % target_name)
+					else:
+						emit_target_log.call("  [シールド破壊!] %s のシールドを破壊し [%s] を付与した！" % [target_name, sb_st])
+				else:
+					emit_target_log.call("  [シールド] %s のシールドが %d 減少（残り %d）" % [target_name, shield_red, int(entry.get("shield_remaining", 0))])
+
+			if entry.get("scanned", false):
+				var sdata: Dictionary = entry.get("scan_data", {})
+				scan_entries.append(sdata)
+				emit_target_log.call(_format_scan_log_summary(sdata))
+			elif entry.get("scan_failed", false):
+				emit_target_log.call("  [みやぶる] %s には効かなかった！" % target_name)
+
 			if entry.get("defeated", false):
 				emit_target_log.call("  %s は倒れた！" % target_name)
+
+		if not scan_entries.is_empty():
+			scan_results_ready.emit(scan_entries)
 
 		var self_removed: Array = result.get("self_removed_statuses", [])
 		for rem_name in self_removed:
@@ -701,6 +782,12 @@ func _on_action_executed(result: Dictionary) -> void:
 		for expired_name in expired:
 			battle_log_emitted.emit("  %s の [%s] の効果が切れた。" % [actor_name, str(expired_name)])
 
+		if bool(result.get("enemy_full_heal_triggered", false)):
+			var fh_amt: int = int(result.get("enemy_full_heal_amount", 0))
+			battle_log_emitted.emit("  [自動全回復!] %s の HP が全回復した！（+%d）" % [actor_name, fh_amt])
+		elif bool(result.get("enemy_full_heal_blocked", false)):
+			battle_log_emitted.emit("  [全回復阻止!] %s の HP自動全回復を阻止した！" % actor_name)
+
 	if result.get("succeeded", false):
 		if wait_frames > 0:
 			_pending_action_followups.append({
@@ -732,12 +819,15 @@ func _on_atb_updated(battler_ids: PackedInt32Array, gauges: PackedFloat64Array) 
 func _on_experience_awarded(summary: Dictionary) -> void:
 	var total_exp: int = summary.get("total_exp", 0)
 	var total_gold: int = summary.get("total_gold", 0)
+	var recovered_gold: int = summary.get("recovered_gold", 0)
 	var loot_items: Dictionary = summary.get("loot_items", {})
 	var loot_equipments: Dictionary = summary.get("loot_equipments", {})
 	if total_gold > 0:
 		reward_gold_earned.emit(total_gold)
 	if not loot_items.is_empty() or not loot_equipments.is_empty():
 		reward_loot_earned.emit(loot_items, loot_equipments)
+	if recovered_gold > 0:
+		battle_log_emitted.emit("[奪還] 奪われていた %d G を取り返した！" % recovered_gold)
 	if total_exp > 0 or total_gold > 0:
 		battle_log_emitted.emit("[報酬] 生存味方は %d EXP と %d G を獲得した！" % [total_exp, total_gold])
 	var loot_entries: Array = summary.get("loot_display_entries", [])
@@ -768,3 +858,31 @@ func _on_battle_ended(result_state: int) -> void:
 		battle_log_emitted.emit("========== 全滅してしまった…… ==========")
 	battle_ui_refresh_requested.emit()
 	battle_finished.emit(result_state)
+
+
+func _format_scan_log_summary(sdata: Dictionary) -> String:
+	var dname := str(sdata.get("display_name", "敵"))
+	var hp := int(sdata.get("current_hp", 0))
+	var mhp := int(sdata.get("max_hp", 0))
+	var weak_parts := PackedStringArray()
+	var res_parts := PackedStringArray()
+	for row in sdata.get("element_resistances", []):
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var ename := str(row.get("name", ""))
+		var mult := float(row.get("damage_multiplier", 1.0))
+		if mult > 1.01:
+			weak_parts.push_back("%s(%.0f%%)" % [ename, mult * 100.0])
+		elif mult < 0.0:
+			res_parts.push_back("%s(吸収)" % ename)
+		elif is_zero_approx(mult):
+			res_parts.push_back("%s(無効)" % ename)
+		elif mult < 0.99:
+			res_parts.push_back("%s(%.0f%%)" % [ename, mult * 100.0])
+	var detail_parts := PackedStringArray()
+	detail_parts.push_back("HP %d/%d" % [hp, mhp])
+	if not weak_parts.is_empty():
+		detail_parts.push_back("弱点:" + ", ".join(weak_parts))
+	if not res_parts.is_empty():
+		detail_parts.push_back("耐性:" + ", ".join(res_parts))
+	return "  [みやぶる] %s (%s)" % [dname, " / ".join(detail_parts)]

@@ -250,6 +250,15 @@ func apply_encounter_rate_modifier(modifier_value: float, duration_steps: int) -
 	encounter_rate_modifier_steps_remaining = maxi(0, duration_steps)
 
 
+## 戦闘終了時（勝利・逃走・敗北を問わず）に控えメンバーの残り戦闘回数クールタイムを1減算する。
+## （戦闘参加メンバーは BattleManager 側で減算済みのため、控えのみ減算して二重減算を防止する）
+func tick_reserve_battle_cooldowns_on_battle_end() -> void:
+	for aid in reserve_actors.keys():
+		var rm = reserve_actors[aid]
+		if rm is BattlerState:
+			(rm as BattlerState).tick_battle_cooldowns_on_battle_end()
+
+
 ## マップ上でプレイヤーが1歩移動した際の処理（移動時解除フラグONの状態異常・エンカウント率操作歩数減算）
 func on_player_map_step() -> PackedStringArray:
 	var messages: PackedStringArray = PackedStringArray()
@@ -981,6 +990,7 @@ func _serialize_actor_state(m: BattlerState) -> Dictionary:
 		"forgotten_skill_ids": Array(m.get_forgotten_skill_ids()),
 		"captured_skill_id": m.get_captured_skill_id(),
 		"captured_enemy_name": m.get_captured_enemy_name(),
+		"battle_cooldowns": m.get_battle_cooldowns_for_save(),
 	}
 
 
@@ -1037,7 +1047,13 @@ func _deserialize_actor_state(p_dict: Dictionary) -> BattlerState:
 			var st_data: StatusEffectData = status_db.get_status_effect_by_id(sid)
 			if st_data != null:
 				var rem_turns := int(entry.get("remaining_turns", -1 if st_data.is_permanent else maxi(1, int(st_data.min_duration))))
-				st.add_or_refresh_status_effect(st_data, rem_turns, false)
+				var snap_stat := int(entry.get("snapshot_target_stat", 0))
+				var snap_val := float(entry.get("snapshot_value", 0.0))
+				st.add_or_refresh_status_effect_ex(st_data, rem_turns, false, snap_stat, snap_val)
+	# 戦闘をまたぐ残り戦闘回数クールタイムの復元（既存セーブ未記載時は空）
+	var saved_bcd = p_dict.get("battle_cooldowns", {})
+	if typeof(saved_bcd) == TYPE_DICTIONARY:
+		st.restore_battle_cooldowns(saved_bcd)
 	# 装備・状態異常補正適用後に現在値を再同期
 	st.restore_runtime_state(
 		int(p_dict.get("level", st.get_level())),

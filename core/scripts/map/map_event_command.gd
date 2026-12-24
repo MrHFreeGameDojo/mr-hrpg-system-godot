@@ -284,6 +284,7 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"enemy_ids": ["enemy_goblin"],
 				"can_escape": true,
 				"continue_on_lose": false,
+				"preemptive_mode": "none", # "none" | "random" | "preemptive" | "surprise"
 				"battle_bgm_id": "",   # 空=デフォルト, "__none__"=なし
 				"victory_me_id": "",   # 空=デフォルト, "__none__"=なし
 				"victory_bgm_id": "",  # 空=デフォルト, "__none__"=なし
@@ -631,7 +632,16 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 				enemy_desc = "敵=%s" % (", ".join(PackedStringArray(eids)) if not eids.is_empty() else "既定敵")
 			var esc := "逃走可" if bool(cmd.get("can_escape", true)) else "逃走不可"
 			var lose := "敗北続行" if bool(cmd.get("continue_on_lose", false)) else "敗北時GO"
-			return "◆バトル: %s (%s / %s)" % [enemy_desc, esc, lose]
+			var pre_mode := str(cmd.get("preemptive_mode", "none"))
+			var pre_label := ""
+			match pre_mode:
+				"random":
+					pre_label = " / 先制:確率"
+				"preemptive":
+					pre_label = " / 先制確定"
+				"surprise":
+					pre_label = " / 不意打ち確定"
+			return "◆バトル: %s (%s / %s%s)" % [enemy_desc, esc, lose, pre_label]
 		TYPE_SHOP:
 			var goods: Array = cmd.get("goods", [])
 			var mode := "購入のみ" if bool(cmd.get("purchase_only", false)) else "売買可"

@@ -63,6 +63,45 @@ const ACTION_RESTRICTION_OPTIONS := [
 	{ "id": 5, "label": "行動不能" },
 ]
 
+const STATUS_DURATION_CALC_MODE_OPTIONS := [
+	{ "id": 0, "label": "上書き（既存ターンを上書き）" },
+	{ "id": 1, "label": "加算（既存ターンに加算・上限クランプ）" },
+]
+
+const DEP_STAT_SOURCE_OPTIONS := [
+	{ "id": 0, "label": "なし（無効）" },
+	{ "id": 1, "label": "最大HP" },
+	{ "id": 2, "label": "最大MP" },
+	{ "id": 3, "label": "攻撃力" },
+	{ "id": 4, "label": "防御力" },
+	{ "id": 5, "label": "魔法力" },
+	{ "id": 6, "label": "抵抗力" },
+	{ "id": 7, "label": "敏捷性" },
+	{ "id": 8, "label": "カスタム1" },
+	{ "id": 9, "label": "カスタム2" },
+	{ "id": 10, "label": "カスタム3" },
+	{ "id": 11, "label": "カスタム4" },
+	{ "id": 12, "label": "カスタム5" },
+]
+
+const DEP_STAT_TARGET_OPTIONS := [
+	{ "id": 0, "label": "なし（無効）" },
+	{ "id": 1, "label": "最大HP" },
+	{ "id": 2, "label": "最大MP" },
+	{ "id": 3, "label": "攻撃力" },
+	{ "id": 4, "label": "防御力" },
+	{ "id": 5, "label": "魔法力" },
+	{ "id": 6, "label": "抵抗力" },
+	{ "id": 7, "label": "敏捷性" },
+	{ "id": 8, "label": "カスタム1" },
+	{ "id": 9, "label": "カスタム2" },
+	{ "id": 10, "label": "カスタム3" },
+	{ "id": 11, "label": "カスタム4" },
+	{ "id": 12, "label": "カスタム5" },
+	{ "id": 13, "label": "HP自動回復（固定値）" },
+	{ "id": 14, "label": "MP自動回復（固定値）" },
+]
+
 const TAG_DEFAULT_VAL_OPTIONS := [
 	{ "id": 0, "label": "0（タグ無しは失敗）" },
 	{ "id": 1, "label": "1（タグ無しは成功）" },
@@ -2613,6 +2652,19 @@ func _rebuild_battler_detail() -> void:
 		_add_float_field(enemy_spec_grid, "捕獲率 (0.0〜1.0)", b, "capture_rate", 0.0, 1.0, 0.01)
 		_add_string_option_field_stacked(enemy_spec_grid, "食べるスキル（パッシブ・アイテム除く）", b, "eat_skill_id", special_skill_entries, "なし")
 		_add_float_field(enemy_spec_grid, "食べる率 (0.0〜1.0 / HP10%以下で最大5倍)", b, "eat_rate", 0.0, 1.0, 0.01)
+		_add_bool_field(enemy_spec_grid, "みやぶる禁止（ONで「みやぶる」無効）", b, "scan_immune")
+		_add_float_field(enemy_spec_grid, "先制攻撃率増加値（±% / 0.1=+10%, -0.1=-10%）", b, "preemptive_rate_bonus", -10.0, 10.0, 0.01)
+
+		var enemy_fh_sh_grid := _create_section_grid(_battler_rates_box, "敵専用：自動全回復 / シールド値設定", 2)
+		var anim_set_entries := _get_anim_set_entries()
+		var all_status_entries := _get_status_entries()
+		_add_int_field(enemy_fh_sh_grid, "敵HP自動全回復ターン間隔（0以下=無効）", b, "enemy_auto_full_heal_interval", 0, 999)
+		_add_int_field(enemy_fh_sh_grid, "阻止値基本（全回復阻止ダメージ閾値）", b, "enemy_full_heal_block_base", 0, 99999999)
+		_add_float_field(enemy_fh_sh_grid, "阻止値成長（1Lvあたり成長値）", b, "enemy_full_heal_block_growth", 0.0, 999999.0, 0.5)
+		_add_string_option_field_stacked(enemy_fh_sh_grid, "敵HP全回復アニメ", b, "enemy_full_heal_animation_set_id", anim_set_entries, "なし（未設定）")
+		_add_int_field(enemy_fh_sh_grid, "シールド値（0以下=シールドなし）", b, "enemy_shield_max", 0, 999)
+		_add_string_option_field_stacked(enemy_fh_sh_grid, "敵シールド破壊時付与状態（耐性無視・確定付与）", b, "enemy_shield_break_status_id", all_status_entries, "なし（付与なし）")
+		_add_string_option_field_stacked(enemy_fh_sh_grid, "シールド破壊アニメ", b, "enemy_shield_break_animation_set_id", anim_set_entries, "なし（未設定）")
 
 		_build_drop_item_list_section(_battler_rates_box, "ドロップアイテム（撃破時抽選）", b, "drop_items", true, "_rebuild_battler_detail")
 		_build_drop_item_list_section(_battler_rates_box, "盗むアイテム（未設定時はドロップアイテムを参照）", b, "steal_items", false, "_rebuild_battler_detail")
@@ -3225,6 +3277,56 @@ func _rebuild_skill_detail() -> void:
 	_add_float_field(special_grid, "ドロップ率操作（0.0=変化なし, -0.5=半減, 1.0=2倍）", s, "drop_rate_modifier", -1.0, 100.0, 0.05)
 	_add_float_field(special_grid, "盗み発生率 (0.0～1.0)", s, "steal_trigger_rate", 0.0, 1.0, 0.01)
 	_add_float_field(special_grid, "盗み成功率補正値（0.0=変化なし, 1.0=2倍）", s, "steal_success_rate_modifier", -1.0, 100.0, 0.05)
+	if s.action_type != SkillData.ACTION_TYPE_PASSIVE and s.action_type != SkillData.ACTION_TYPE_ITEM:
+		var sg_min_row := HBoxContainer.new()
+		sg_min_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		special_grid.add_child(sg_min_row)
+		var sg_min_lbl := Label.new()
+		sg_min_lbl.text = "お金を奪う（敵のみ）最小値 (G)"
+		_configure_wrapping_label(sg_min_lbl)
+		sg_min_row.add_child(sg_min_lbl)
+		var sg_min_spin := SpinBox.new()
+		sg_min_spin.min_value = 0
+		sg_min_spin.max_value = 99999999
+		sg_min_spin.step = 1
+		sg_min_spin.rounded = true
+		sg_min_spin.custom_minimum_size = Vector2(96, 0)
+		sg_min_spin.value = s.steal_gold_min
+		sg_min_row.add_child(sg_min_spin)
+
+		var sg_max_row := HBoxContainer.new()
+		sg_max_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		special_grid.add_child(sg_max_row)
+		var sg_max_lbl := Label.new()
+		sg_max_lbl.text = "お金を奪う（敵のみ）最大値 (G)"
+		_configure_wrapping_label(sg_max_lbl)
+		sg_max_row.add_child(sg_max_lbl)
+		var sg_max_spin := SpinBox.new()
+		sg_max_spin.min_value = 0
+		sg_max_spin.max_value = 99999999
+		sg_max_spin.step = 1
+		sg_max_spin.rounded = true
+		sg_max_spin.custom_minimum_size = Vector2(96, 0)
+		sg_max_spin.value = s.steal_gold_max
+		sg_max_row.add_child(sg_max_spin)
+
+		sg_min_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			s.steal_gold_min = int(round(v))
+			if int(round(sg_max_spin.value)) != s.steal_gold_max:
+				sg_max_spin.set_value_no_signal(s.steal_gold_max)
+			_mark_dirty()
+		)
+		sg_max_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			s.steal_gold_max = int(round(v))
+			if int(round(sg_min_spin.value)) != s.steal_gold_min:
+				sg_min_spin.set_value_no_signal(s.steal_gold_min)
+			_mark_dirty()
+		)
+		_add_bool_field(special_grid, "対象をみやぶる（敵のみ・HP/属性耐性/状態耐性を表示）", s, "scan_target")
 
 	var anim_entries_section := _create_section_grid(_skill_detail_box, "アニメーション（Effekseer / アニメーションセット参照）", 1)
 	_build_skill_animation_list_section(anim_entries_section, "アニメーション（複数設定可）", s, "animations", true)
@@ -3246,6 +3348,8 @@ func _rebuild_skill_detail() -> void:
 	var cd_grid := _create_section_grid(_skill_detail_box, "クールタイム（タグ一致で一括適用・空欄で個別適用）", 2)
 	_add_int_field(cd_grid, "クールタイム（ターン数）", s, "cooldown_turns", 0, 99)
 	_add_int_field(cd_grid, "開始時クールタイム（戦闘開始時ターン数）", s, "initial_cooldown_turns", 0, 99)
+	if s.action_type != SkillData.ACTION_TYPE_PASSIVE and s.action_type != SkillData.ACTION_TYPE_ITEM:
+		_add_int_field(cd_grid, "クールタイム（戦闘回数 / 0=なし, 1=1戦闘1回, 2〜9=N戦闘に1回）", s, "battle_cooldown", 0, 9)
 	_add_text_field_stacked(cd_grid, "クールタイムタグ", s, "cooldown_tag", Callable(), "例: heavy_slash（空欄=個別）")
 
 	# 要望: 汎用条件連携系の項目名12種は1行目に項目名、2行目にプルダウンの2段表示
@@ -3630,6 +3734,8 @@ func _rebuild_status_detail() -> void:
 	_add_int_field(grid, "最低持続ターン", st, "min_duration", 1, 99)
 	_add_int_field(grid, "最大持続ターン", st, "max_duration", 1, 99)
 	_add_bool_field(grid, "永久持続（付与側で1以上指定時は有限持続）", st, "is_permanent")
+	_add_enum_field(grid, "ターン計算方式（重複付与時）", st, "duration_calc_mode", STATUS_DURATION_CALC_MODE_OPTIONS)
+	_add_int_field(grid, "持続ターン加算上限（0以下=99扱い / 最大99）", st, "duration_add_max", 0, 99)
 	_add_icon_reference_section(_status_basic_box, st)
 
 	var msg_grid := _create_section_grid(_status_basic_box, "文章設定（%1=対象名, %2=状態名）", 2)
@@ -3672,8 +3778,12 @@ func _rebuild_status_detail() -> void:
 	_add_bool_field(rem_grid, "戦闘終了時解除フラグ（戦闘終了で解除）", st, "remove_on_battle_end")
 	_add_bool_field(rem_grid, "戦闘不能で解除する", st, "remove_on_death")
 
-	var apply_opt_grid := _create_section_grid(_status_basic_box, "付与時オプション", 1)
+	var apply_opt_grid := _create_section_grid(_status_basic_box, "付与時オプション・状態効果量代入", 2)
 	_add_bool_field(apply_opt_grid, "付与時ATB初期化（付与された瞬間にATBゲージを0にリセット）", st, "reset_atb_on_apply")
+	_add_bool_field(apply_opt_grid, "シールド値減少無効フラグ（付与中はシールド減少を無効化）", st, "disable_shield_reduction")
+	_add_enum_field(apply_opt_grid, "状態効果量代入元 発動側能力値", st, "effect_value_source_stat", DEP_STAT_SOURCE_OPTIONS)
+	_add_float_field(apply_opt_grid, "状態効果量代入元 割合（マイナス値可）", st, "effect_value_source_rate", -100.0, 100.0, 0.01)
+	_add_enum_field(apply_opt_grid, "状態効果量代入先 対象側能力値", st, "effect_value_target_stat", DEP_STAT_TARGET_OPTIONS)
 	_build_status_inflict_list_section(
 		_status_basic_box,
 		"同時付与状態（この状態が付与された際、同時に付与する別状態と持続ターン / 0=基本値）",
@@ -4801,6 +4911,10 @@ func _rebuild_system_detail() -> void:
 	_add_float_field(grid, "ATB ゲージ速度倍率", _system_db, "atb_speed_scale", 0.1, 10.0, 0.1)
 	_add_float_field(grid, "ガード率発動時ダメージ軽減率（0.5=半減, 1.0=無効）", _system_db, "guard_damage_reduction_rate", 0.0, 1.0, 0.05)
 	_add_bool_field(grid, "戦闘終了後スキルラーニング維持（ONで永続習得・セーブ対象）", _system_db, "keep_learned_skills_after_battle")
+	_add_bool_field(grid, "先制攻撃判定有効化（OFFで判定なし / ONで確率判定あり）", _system_db, "preemptive_strike_enabled")
+	_add_bool_field(grid, "不意打ち時逃走禁止有効化（不意打ちを受けた戦闘は逃走不可）", _system_db, "disable_escape_on_surprise")
+	_add_float_field(grid, "基礎先制攻撃率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_preemptive_rate", 0.0, 1.0, 0.0001)
+	_add_float_field(grid, "基礎不意打ち率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_surprise_rate", 0.0, 1.0, 0.0001)
 
 	var party_grid := _create_section_grid(_system_detail_box, "パーティ・アイテム・ゲーム開始時イベント設定", 1)
 	_add_int_field(party_grid, "パーティメンバー最大数 (1〜10人)", _system_db, "max_party_members", 1, 10)

@@ -167,6 +167,9 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::FLOAT, drop_rate_modifier);
 	BIND_PROP(Variant::FLOAT, steal_trigger_rate);
 	BIND_PROP(Variant::FLOAT, steal_success_rate_modifier);
+	BIND_PROP(Variant::INT, steal_gold_min);
+	BIND_PROP(Variant::INT, steal_gold_max);
+	BIND_PROP(Variant::BOOL, scan_target);
 
 	BIND_PROP(Variant::PACKED_STRING_ARRAY, element_ids);
 	BIND_PROP(Variant::BOOL, invert_element_resistance);
@@ -206,6 +209,7 @@ void BattleAction::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "self_status_removes", PROPERTY_HINT_ARRAY_TYPE, remove_hint), "set_self_status_removes", "get_self_status_removes");
 
 	BIND_PROP(Variant::INT, cooldown_turns);
+	BIND_PROP(Variant::INT, battle_cooldown);
 	BIND_PROP(Variant::STRING, cooldown_tag);
 
 	// 汎用条件連携
@@ -583,6 +587,22 @@ void BattleAction::set_steal_trigger_rate(double p_v) { steal_trigger_rate = std
 double BattleAction::get_steal_trigger_rate() const { return steal_trigger_rate; }
 void BattleAction::set_steal_success_rate_modifier(double p_v) { steal_success_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
 double BattleAction::get_steal_success_rate_modifier() const { return steal_success_rate_modifier; }
+void BattleAction::set_steal_gold_min(int32_t p_v) {
+	steal_gold_min = std::max(0, p_v);
+	if (steal_gold_max < steal_gold_min) {
+		steal_gold_max = steal_gold_min;
+	}
+}
+int32_t BattleAction::get_steal_gold_min() const { return steal_gold_min; }
+void BattleAction::set_steal_gold_max(int32_t p_v) {
+	steal_gold_max = std::max(0, p_v);
+	if (steal_gold_max < steal_gold_min) {
+		steal_gold_min = steal_gold_max;
+	}
+}
+int32_t BattleAction::get_steal_gold_max() const { return steal_gold_max; }
+void BattleAction::set_scan_target(bool p_v) { scan_target = p_v; }
+bool BattleAction::get_scan_target() const { return scan_target; }
 
 void BattleAction::set_element_ids(const godot::PackedStringArray &p_elements) { element_ids = p_elements; }
 godot::PackedStringArray BattleAction::get_element_ids() const { return element_ids; }
@@ -624,6 +644,8 @@ godot::TypedArray<StatusRemoveEntry> BattleAction::get_self_status_removes() con
 
 void BattleAction::set_cooldown_turns(int32_t p_turns) { cooldown_turns = std::max(0, p_turns); }
 int32_t BattleAction::get_cooldown_turns() const { return cooldown_turns; }
+void BattleAction::set_battle_cooldown(int32_t p_battles) { battle_cooldown = std::clamp(p_battles, 0, 9); }
+int32_t BattleAction::get_battle_cooldown() const { return battle_cooldown; }
 void BattleAction::set_cooldown_tag(const godot::String &p_tag) { cooldown_tag = p_tag; }
 godot::String BattleAction::get_cooldown_tag() const { return cooldown_tag; }
 

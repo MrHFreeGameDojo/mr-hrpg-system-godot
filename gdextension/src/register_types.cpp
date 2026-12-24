@@ -30,6 +30,7 @@
 #include "skill_data.h"
 #include "skill_database.h"
 #include "skill_learn_entry.h"
+#include "stat_dependent_modifier_entry.h"
 #include "stat_modifier_profile.h"
 #include "stat_reference_entry.h"
 #include "stat_resistance_calculator.h"
@@ -76,6 +77,7 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::ConditionDatabase);
 	GDREGISTER_CLASS(hrpg::ElementData);
 	GDREGISTER_CLASS(hrpg::ElementDatabase);
+	GDREGISTER_CLASS(hrpg::StatDependentModifierEntry);
 	GDREGISTER_CLASS(hrpg::StatModifierProfile);
 	GDREGISTER_CLASS(hrpg::StatResistanceCalculator);
 	GDREGISTER_CLASS(hrpg::ItemCostEntry);

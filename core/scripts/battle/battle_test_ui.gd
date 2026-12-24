@@ -121,6 +121,17 @@ var _timeline_resize_queued: bool = false
 var _enemy_field_resize_queued: bool = false
 var _animation_player: Node2D = null
 var _popup_layer: Control = null
+var _scan_overlay: Control = null
+var _scan_entries: Array = []
+var _scan_page_idx: int = 0
+var _scan_show_normal: bool = false
+var _scan_title_lbl: Label = null
+var _scan_hp_lbl: Label = null
+var _scan_content_vbox: VBoxContainer = null
+var _scan_prev_btn: Button = null
+var _scan_next_btn: Button = null
+var _scan_page_lbl: Label = null
+var _scan_close_btn: Button = null
 var _cached_se_db: AudioDatabase = null
 const _BattleAnimationPlayer := preload("res://core/scripts/battle/battle_animation_player.gd")
 const _BattlePopupLayer := preload("res://core/scripts/battle/battle_popup_layer.gd")
@@ -145,6 +156,8 @@ func _ready() -> void:
 	controller.runtime_int_vars_changed.connect(_on_runtime_int_vars_changed)
 	controller.action_animation_requested.connect(_on_action_animation_requested)
 	controller.action_popup_ready.connect(_on_action_popup_ready)
+	controller.scan_results_ready.connect(_on_scan_results_ready)
+	controller.battle_initiative_announced.connect(_on_battle_initiative_announced)
 
 	_animation_player = _BattleAnimationPlayer.new()
 	_animation_player.name = "BattleAnimationPlayer"
@@ -236,6 +249,7 @@ func start_event_battle(
 	var max_enemies := int(audio_config.get("max_enemy_count", EnemyTroopData.MAX_TROOP_ENEMIES))
 	var esc_rate := float(audio_config.get("escape_success_rate", 1.0))
 	var esc_lv_affected := bool(audio_config.get("escape_affected_by_enemy_level", false))
+	var pre_mode_val: Variant = audio_config.get("preemptive_mode", "none")
 	var slot_indices := PackedInt32Array()
 	var raw_slots: Variant = audio_config.get("enemy_slot_indices", PackedInt32Array())
 	if raw_slots is PackedInt32Array:
@@ -243,7 +257,7 @@ func start_event_battle(
 	elif raw_slots is Array:
 		for sv in raw_slots:
 			slot_indices.push_back(int(sv))
-	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected, slot_indices)
+	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected, slot_indices, pre_mode_val)
 	_refresh_all_ui()
 
 
@@ -322,8 +336,9 @@ func _on_battle_finished(result_state: int) -> void:
 	_clear_command_buttons()
 
 	if _is_event_battle:
-		# パーティの習得スキル（レベルアップ反映分含む）を再同期
+		# パーティの習得スキル（レベルアップ反映分含む）を再同期 ＆ 控えメンバーの戦闘回数CTを1減算
 		if _event_session != null:
+			_event_session.tick_reserve_battle_cooldowns_on_battle_end()
 			for m: BattlerState in _event_session.party:
 				if m != null:
 					_event_session.refresh_member_skills(m, false)
@@ -1065,7 +1080,8 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 
 	var name_lbl := Label.new()
 	var base_name := _get_battler_display_with_suffix(state)
-	name_lbl.text = base_name
+	var max_sh: int = state.get_max_shield()
+	name_lbl.text = ("%s [盾:%d]" % [base_name, state.get_current_shield()]) if (max_sh > 0 and alive) else base_name
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.add_theme_font_size_override("font_size", 12)
 	name_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
@@ -2096,12 +2112,18 @@ func _rebuild_command_buttons() -> void:
 		_on_guard_pressed()
 	)
 
-	var can_esc := controller.battle_manager.can_escape if controller.battle_manager != null else true
+	var can_esc := controller.battle_manager.is_escape_allowed() if controller.battle_manager != null else true
+	var esc_locked_by_surprise := controller.battle_manager.is_surprise_escape_locked() if controller.battle_manager != null else false
 	var escape_btn := Button.new()
 	escape_btn.name = "CommandEscapeButton"
 	escape_btn.text = "逃げる" if can_esc else "逃げる (不可)"
 	escape_btn.disabled = not can_esc
-	escape_btn.tooltip_text = "戦闘から逃走します。" if can_esc else "この戦闘からは逃げられません。"
+	if can_esc:
+		escape_btn.tooltip_text = "戦闘から逃走します。"
+	elif esc_locked_by_surprise:
+		escape_btn.tooltip_text = "不意打ちを受けたため、この戦闘からは逃げられません。"
+	else:
+		escape_btn.tooltip_text = "この戦闘からは逃げられません。"
 	escape_btn.pressed.connect(func() -> void:
 		AudioManager.play_system_ok()
 		_main_command_cursor_idx = 4
@@ -2821,7 +2843,27 @@ func _sync_skill_item_state_from_view() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible or command_panel == null or not command_panel.visible:
+	if not visible:
+		return
+	if _scan_overlay != null and _scan_overlay.visible:
+		if event.is_action_pressed("ui_cancel", false) or event.is_action_pressed("ui_accept", false):
+			AudioManager.play_system_cancel()
+			_close_scan_overlay()
+			get_viewport().set_input_as_handled()
+			return
+		if _scan_entries.size() > 1:
+			if event.is_action_pressed("ui_left", false):
+				_scan_page_idx = posmod(_scan_page_idx - 1, _scan_entries.size())
+				_render_scan_overlay()
+				get_viewport().set_input_as_handled()
+				return
+			if event.is_action_pressed("ui_right", false):
+				_scan_page_idx = posmod(_scan_page_idx + 1, _scan_entries.size())
+				_render_scan_overlay()
+				get_viewport().set_input_as_handled()
+				return
+		return
+	if command_panel == null or not command_panel.visible:
 		return
 	if _active_player_id < 0:
 		return
@@ -3079,6 +3121,7 @@ func _collect_skill_entries() -> Array[Dictionary]:
 		var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(skill)
 		var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(skill, cur_gold)
 		var rem_cd := _active_player_state.get_skill_remaining_cooldown(skill)
+		var rem_bcd := _active_player_state.get_skill_remaining_battle_cooldown(skill)
 		var cost_parts: PackedStringArray = PackedStringArray()
 		if effective_hp > 0:
 			cost_parts.push_back("HP:%d" % effective_hp)
@@ -3097,6 +3140,8 @@ func _collect_skill_entries() -> Array[Dictionary]:
 			cost_parts.push_back("ｱｲﾃﾑ:%d種" % skill.item_costs.size())
 		if rem_cd > 0:
 			cost_parts.push_back("CT:%d" % rem_cd)
+		if rem_bcd > 0:
+			cost_parts.push_back("戦闘CT:%d" % rem_bcd)
 		var cost_text := " ".join(cost_parts)
 		var label_text := "%s (%s)" % [skill.display_name, cost_text] if not cost_text.is_empty() else skill.display_name
 		var can_use: bool = bm.can_battler_use_skill(_active_player_id, skill) if bm != null else _active_player_state.can_use_skill(skill)
@@ -3172,3 +3217,253 @@ func _collect_item_entries() -> Array[Dictionary]:
 
 # エントリ収集（_collect_skill_entries / _collect_item_entries）はそのまま維持し、
 # 下部のページング描画メソッドを共通コンポーネント委譲へ置き換える
+
+
+func _on_battle_initiative_announced(initiative: int, escape_locked: bool) -> void:
+	if actor_prompt_label == null:
+		return
+	if initiative == BattleManager.INITIATIVE_PREEMPTIVE:
+		actor_prompt_label.text = "★ 先制攻撃！ 味方の先手！"
+	elif initiative == BattleManager.INITIATIVE_SURPRISE:
+		actor_prompt_label.text = "⚠ 不意打ち！（逃走不可）" if escape_locked else "⚠ 不意打ち！ 敵の先手！"
+
+
+func _on_scan_results_ready(scan_entries: Array) -> void:
+	if scan_entries.is_empty():
+		return
+	_scan_entries = scan_entries.duplicate(true)
+	_scan_page_idx = 0
+	_ensure_scan_overlay()
+	_render_scan_overlay()
+	_scan_overlay.visible = true
+	if _scan_close_btn != null:
+		_scan_close_btn.grab_focus()
+
+
+func _ensure_scan_overlay() -> void:
+	if _scan_overlay != null:
+		return
+	var backdrop := ColorRect.new()
+	backdrop.name = "ScanResultOverlay"
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.0, 0.0, 0.0, 0.58)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	backdrop.z_index = 90
+	backdrop.visible = false
+	add_child(backdrop)
+	_scan_overlay = backdrop
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(640, 440)
+	WindowSkinHelper.apply_window_style(panel, 10.0, 8.0, 10.0, 8.0)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	panel.add_child(margin)
+
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", 8)
+	margin.add_child(root_vb)
+
+	var header_hb := HBoxContainer.new()
+	root_vb.add_child(header_hb)
+
+	_scan_title_lbl = Label.new()
+	_scan_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scan_title_lbl.add_theme_font_size_override("font_size", 18)
+	_scan_title_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.62))
+	header_hb.add_child(_scan_title_lbl)
+
+	var show_all_cb := CheckBox.new()
+	show_all_cb.text = "通常耐性も表示"
+	show_all_cb.button_pressed = _scan_show_normal
+	show_all_cb.toggled.connect(func(pressed: bool) -> void:
+		_scan_show_normal = pressed
+		_render_scan_overlay()
+	)
+	header_hb.add_child(show_all_cb)
+
+	_scan_hp_lbl = Label.new()
+	_scan_hp_lbl.add_theme_font_size_override("font_size", 15)
+	_scan_hp_lbl.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+	root_vb.add_child(_scan_hp_lbl)
+
+	var sep := HSeparator.new()
+	root_vb.add_child(sep)
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.custom_minimum_size = Vector2(0, 280)
+	root_vb.add_child(sc)
+
+	_scan_content_vbox = VBoxContainer.new()
+	_scan_content_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scan_content_vbox.add_theme_constant_override("separation", 8)
+	sc.add_child(_scan_content_vbox)
+
+	var footer_hb := HBoxContainer.new()
+	footer_hb.add_theme_constant_override("separation", 8)
+	root_vb.add_child(footer_hb)
+
+	_scan_prev_btn = Button.new()
+	_scan_prev_btn.text = "◀ 前の敵"
+	_scan_prev_btn.pressed.connect(func() -> void:
+		if _scan_entries.size() > 1:
+			_scan_page_idx = posmod(_scan_page_idx - 1, _scan_entries.size())
+			_render_scan_overlay()
+	)
+	footer_hb.add_child(_scan_prev_btn)
+
+	_scan_page_lbl = Label.new()
+	_scan_page_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scan_page_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer_hb.add_child(_scan_page_lbl)
+
+	_scan_next_btn = Button.new()
+	_scan_next_btn.text = "次の敵 ▶"
+	_scan_next_btn.pressed.connect(func() -> void:
+		if _scan_entries.size() > 1:
+			_scan_page_idx = posmod(_scan_page_idx + 1, _scan_entries.size())
+			_render_scan_overlay()
+	)
+	footer_hb.add_child(_scan_next_btn)
+
+	_scan_close_btn = Button.new()
+	_scan_close_btn.text = "閉じる (決定/キャンセル)"
+	_scan_close_btn.custom_minimum_size = Vector2(180, 36)
+	_scan_close_btn.pressed.connect(_close_scan_overlay)
+	footer_hb.add_child(_scan_close_btn)
+
+
+func _render_scan_overlay() -> void:
+	if _scan_content_vbox == null or _scan_entries.is_empty():
+		return
+	for ch in _scan_content_vbox.get_children():
+		_scan_content_vbox.remove_child(ch)
+		ch.queue_free()
+
+	var idx := clampi(_scan_page_idx, 0, _scan_entries.size() - 1)
+	var data: Dictionary = _scan_entries[idx]
+	var dname := str(data.get("display_name", "敵"))
+	var lv := int(data.get("level", 1))
+	var cur_hp := int(data.get("current_hp", 0))
+	var max_hp := int(data.get("max_hp", 0))
+	var cur_sh := int(data.get("current_shield", 0))
+	var max_sh := int(data.get("max_shield", 0))
+
+	_scan_title_lbl.text = "【みやぶる】%s  Lv.%d" % [dname, lv]
+	var hp_text := "残りHP: %d / %d" % [cur_hp, max_hp]
+	if max_sh > 0:
+		hp_text += "    シールド: %d / %d" % [cur_sh, max_sh]
+	_scan_hp_lbl.text = hp_text
+
+	var multi := _scan_entries.size() > 1
+	_scan_prev_btn.visible = multi
+	_scan_next_btn.visible = multi
+	_scan_page_lbl.text = ("%d / %d 体" % [idx + 1, _scan_entries.size()]) if multi else ""
+
+	# 属性耐性セクション
+	var elem_header := Label.new()
+	elem_header.text = "■ 属性耐性"
+	elem_header.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	_scan_content_vbox.add_child(elem_header)
+
+	var elem_grid := GridContainer.new()
+	elem_grid.columns = 2
+	elem_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	elem_grid.add_theme_constant_override("h_separation", 18)
+	elem_grid.add_theme_constant_override("v_separation", 4)
+	_scan_content_vbox.add_child(elem_grid)
+
+	var elem_added := 0
+	for row in data.get("element_resistances", []):
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var ename := str(row.get("name", ""))
+		var mult := float(row.get("damage_multiplier", 1.0))
+		var is_normal := absf(mult - 1.0) <= 0.005
+		if is_normal and not _scan_show_normal:
+			continue
+		var tag_str := "通常 (100%)"
+		var col := Color(0.82, 0.84, 0.88)
+		if mult > 1.005:
+			tag_str = "弱点 (%.0f%%)" % (mult * 100.0)
+			col = Color(1.0, 0.48, 0.42)
+		elif mult < -0.005:
+			tag_str = "吸収 (%.0f%%)" % (absf(mult) * 100.0)
+			col = Color(0.45, 0.95, 0.62)
+		elif absf(mult) <= 0.005:
+			tag_str = "無効 (0%)"
+			col = Color(0.68, 0.72, 0.78)
+		elif mult < 0.995:
+			tag_str = "耐性 (%.0f%%)" % (mult * 100.0)
+			col = Color(0.50, 0.78, 1.0)
+		var lbl := Label.new()
+		lbl.text = "%s: %s" % [ename, tag_str]
+		lbl.add_theme_color_override("font_color", col)
+		elem_grid.add_child(lbl)
+		elem_added += 1
+	if elem_added == 0:
+		var empty_el := Label.new()
+		empty_el.text = "（弱点・耐性なし／すべて通常）"
+		empty_el.add_theme_color_override("font_color", Color(0.70, 0.74, 0.80))
+		elem_grid.add_child(empty_el)
+
+	# 状態異常耐性セクション
+	var st_header := Label.new()
+	st_header.text = "■ 状態耐性"
+	st_header.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	_scan_content_vbox.add_child(st_header)
+
+	var st_grid := GridContainer.new()
+	st_grid.columns = 2
+	st_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_grid.add_theme_constant_override("h_separation", 18)
+	st_grid.add_theme_constant_override("v_separation", 4)
+	_scan_content_vbox.add_child(st_grid)
+
+	var st_added := 0
+	for row in data.get("status_resistances", []):
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var sname := str(row.get("name", ""))
+		var res := float(row.get("resistance", 0.0))
+		var is_normal := absf(res) <= 0.005
+		if is_normal and not _scan_show_normal:
+			continue
+		var tag_str := "通常 (0%)"
+		var col := Color(0.82, 0.84, 0.88)
+		if res < -0.005:
+			tag_str = "弱点 (%.0f%%)" % ((1.0 - res) * 100.0)
+			col = Color(1.0, 0.48, 0.42)
+		elif res >= 0.995:
+			tag_str = "無効 (100%)"
+			col = Color(0.68, 0.72, 0.78)
+		elif res > 0.005:
+			tag_str = "耐性 (+%.0f%%)" % (res * 100.0)
+			col = Color(0.50, 0.78, 1.0)
+		var lbl := Label.new()
+		lbl.text = "%s: %s" % [sname, tag_str]
+		lbl.add_theme_color_override("font_color", col)
+		st_grid.add_child(lbl)
+		st_added += 1
+	if st_added == 0:
+		var empty_st := Label.new()
+		empty_st.text = "（弱点・耐性なし／すべて通常）"
+		empty_st.add_theme_color_override("font_color", Color(0.70, 0.74, 0.80))
+		st_grid.add_child(empty_st)
+
+
+func _close_scan_overlay() -> void:
+	if _scan_overlay != null:
+		_scan_overlay.visible = false
+	_scan_entries.clear()

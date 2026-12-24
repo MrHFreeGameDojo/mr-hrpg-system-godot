@@ -341,6 +341,7 @@ commands = [{
 "enemy_troop_id": "troop_darkdevil",
 "escape_commands": [],
 "lose_commands": [],
+"preemptive_mode": "surprise",
 "type": "battle",
 "win_commands": []
 }],
@@ -468,6 +469,7 @@ commands = [{
 "enemy_troop_id": "troop_darkdevil",
 "escape_commands": [],
 "lose_commands": [],
+"preemptive_mode": "surprise",
 "type": "battle",
 "win_commands": []
 }],

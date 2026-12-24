@@ -35,6 +35,8 @@ struct ActiveStatusEffect {
 	godot::Ref<StatusEffectData> data;
 	int32_t remaining_turns = 1;
 	bool just_applied = false;
+	int32_t snapshot_target_stat = DEP_STAT_NONE;
+	double snapshot_value = 0.0;
 };
 
 // 行動回数追加の1プロファイル分の確率判定スペック
@@ -88,6 +90,11 @@ private:
 	bool item_morph_disabled = false;    // 仲間呼び時アイテム変化無効
 	bool has_been_stolen = false;        // 盗み済みフラグ（1体につき盗み成功1回まで）
 	int32_t troop_slot_index = -1;
+	int32_t stolen_gold_amount = 0;          // 敵専用：この個体が味方から奪った累計金額
+	int32_t full_heal_turn_counter = 0;      // 敵専用：HP自動全回復の経過行動ターン数
+	double full_heal_block_damage_accum = 0.0; // 敵専用：全回復阻止のための蓄積ダメージ
+	int32_t current_shield = 0;              // 敵専用：現在シールド値
+	int32_t max_shield = 0;                  // 敵専用：初期（最大）シールド値
 
 	// 単体モディファイア（後方互換）
 	std::vector<StatusModifier> active_modifiers;
@@ -109,16 +116,19 @@ private:
 	mutable bool is_evaluating_passive_condition = false;
 	mutable bool is_evaluating_equip_condition = false;
 	mutable bool is_evaluating_auto_status = false;
+	mutable bool is_evaluating_dependent_stats = false;
 	mutable bool weapon_filter_active = false;
 	mutable godot::Ref<EquipmentData> active_weapon_filter;
 
-	// クールタイム管理（個別スキルID用・クールタイムタグ共有用）
+	// クールタイム管理（個別スキルID用・クールタイムタグ共有用 / ターン単位 ＆ 戦闘回数単位）
 	struct CooldownEntry {
 		int32_t remaining = 0;
 		bool just_set = false;
 	};
 	std::unordered_map<std::string, CooldownEntry> skill_cooldowns;
 	std::unordered_map<std::string, CooldownEntry> tag_cooldowns;
+	std::unordered_map<std::string, int32_t> skill_battle_cooldowns;
+	std::unordered_map<std::string, int32_t> tag_battle_cooldowns;
 
 	struct PrioritizedProfile {
 		int32_t priority = 0;
@@ -148,17 +158,21 @@ private:
 			double p_min_value,
 			double p_max_value) const;
 
+	double get_dependent_source_stat_base_value(int32_t p_dep_stat) const;
+	double collect_dependent_and_snapshot_bonus_for_stat(int32_t p_target_dep_stat) const;
+
 	template <typename RateFn, typename FlatFn>
 	int32_t compute_prioritized_stat(
 			int32_t p_base_value,
 			int32_t p_stat_type,
 			RateFn &&p_rate_fn,
 			FlatFn &&p_flat_fn,
-			int32_t p_min_value) const {
+			int32_t p_min_value,
+			int32_t p_dep_target_stat = DEP_STAT_NONE) const {
 		// 性質ごとの計算フェーズへ分離し、適用順序による結果の差異（非可換性）をなくす
 		const std::vector<PrioritizedProfile> sorted = collect_sorted_profiles();
 		std::vector<StatModifierEntry> modifiers;
-		modifiers.reserve(sorted.size() + active_modifiers.size());
+		modifiers.reserve(sorted.size() + active_modifiers.size() + 1);
 
 		for (const auto &entry : sorted) {
 			if (entry.profile.is_valid()) {
@@ -175,6 +189,14 @@ private:
 				if (mod.flat_bonus != 0) {
 					modifiers.push_back(StatModifierEntry::from_flat(static_cast<double>(mod.flat_bonus)));
 				}
+			}
+		}
+
+		// 2パス方式：能力値依存能力値増減および状態効果量代入を固定値フェーズへ加算
+		if (!is_evaluating_dependent_stats && p_dep_target_stat != DEP_STAT_NONE) {
+			const double dep_bonus = collect_dependent_and_snapshot_bonus_for_stat(p_dep_target_stat);
+			if (dep_bonus != 0.0) {
+				modifiers.push_back(StatModifierEntry::from_flat(dep_bonus));
 			}
 		}
 
@@ -441,6 +463,7 @@ public:
 	int32_t get_effective_skill_mp_cost(const godot::Ref<SkillData> &p_skill) const;
 	double get_effective_skill_tp_cost(const godot::Ref<SkillData> &p_skill) const;
 	double get_stat_value_by_type(int32_t p_stat_type) const;
+	double get_dependent_stat_value(int32_t p_dep_stat) const;
 	double evaluate_stat_references(const godot::TypedArray<StatReferenceEntry> &p_refs) const;
 
 	// 武器依存HP/MP吸収・攻撃時異常無解除率・自動行動キャンセル率・メタル系・自動付与状態
@@ -453,6 +476,11 @@ public:
 	bool is_metal_body() const;
 	int32_t get_effective_metal_bonus_damage() const;
 	double get_effective_encounter_reduction_rate() const;
+	double get_effective_full_heal_block_resistance() const;
+	double get_effective_shield_damage_resistance() const;
+	double get_effective_surprise_reduction_rate() const;
+	double get_effective_preemptive_bonus_rate() const;
+	bool has_disable_shield_reduction_status() const;
 	godot::PackedStringArray get_auto_status_ids_from_passives_and_equipment() const;
 	std::vector<godot::Ref<StatusEffectData>> get_active_auto_status_data_list() const;
 
@@ -541,6 +569,12 @@ public:
 
 	// 状態異常・単体モディファイア・クールタイム管理
 	void add_or_refresh_status_effect(const godot::Ref<StatusEffectData> &p_status, int32_t p_turns, bool p_just_applied = false);
+	void add_or_refresh_status_effect_ex(
+			const godot::Ref<StatusEffectData> &p_status,
+			int32_t p_turns,
+			bool p_just_applied = false,
+			int32_t p_snapshot_target_stat = DEP_STAT_NONE,
+			double p_snapshot_value = 0.0);
 	bool has_status_effect(const godot::String &p_status_id) const;
 	bool remove_status_effect(const godot::String &p_status_id);
 	bool remove_status_effect_with_name(const godot::String &p_status_id, godot::String &r_removed_name);
@@ -551,6 +585,12 @@ public:
 	void apply_cooldown(const godot::String &p_skill_id, const godot::String &p_cooldown_tag, int32_t p_turns, bool p_just_set = true);
 	int32_t get_action_remaining_cooldown(const godot::String &p_skill_id, const godot::String &p_cooldown_tag) const;
 	int32_t get_skill_remaining_cooldown(const godot::Ref<SkillData> &p_skill) const;
+	void apply_battle_cooldown(const godot::String &p_skill_id, const godot::String &p_cooldown_tag, int32_t p_battles);
+	int32_t get_action_remaining_battle_cooldown(const godot::String &p_skill_id, const godot::String &p_cooldown_tag) const;
+	int32_t get_skill_remaining_battle_cooldown(const godot::Ref<SkillData> &p_skill) const;
+	void tick_battle_cooldowns_on_battle_end();
+	godot::Dictionary get_battle_cooldowns_for_save() const;
+	void restore_battle_cooldowns(const godot::Dictionary &p_dict);
 	bool can_use_skill(const godot::Ref<SkillData> &p_skill) const;
 	void tick_cooldowns_on_turn_end();
 	void add_or_refresh_modifier(const StatusModifier &p_modifier);
@@ -612,6 +652,17 @@ public:
 	bool get_has_been_stolen() const;
 	void set_troop_slot_index(int32_t p_slot_index);
 	int32_t get_troop_slot_index() const;
+	void add_stolen_gold(int32_t p_amount);
+	int32_t get_stolen_gold_amount() const;
+	int32_t get_current_shield() const;
+	int32_t get_max_shield() const;
+	void set_current_shield(int32_t p_v);
+	void reset_shield_to_max();
+	int32_t get_full_heal_block_threshold() const;
+	int32_t get_full_heal_turn_counter() const;
+	double get_full_heal_block_damage_accum() const;
+	void record_full_heal_block_damage(int32_t p_hp_damage);
+	void advance_enemy_full_heal_turn(bool &r_triggered, bool &r_blocked, int32_t &r_healed_amount);
 	void transform_to(
 			const godot::Ref<BattlerData> &p_new_data,
 			int32_t p_hp_mp_mode,
@@ -654,6 +705,7 @@ public:
 	bool is_atb_ready() const;
 	void advance_atb(double p_delta, double p_speed_scale);
 	void reset_atb();
+	void set_atb_gauge_full();
 
 	// UI 同期スナップショット
 	godot::Dictionary to_snapshot_dictionary() const;

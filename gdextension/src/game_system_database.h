@@ -28,6 +28,10 @@ private:
 	bool atb_wait_during_input = true;
 	double guard_damage_reduction_rate = 0.5; // ガード率発動時のダメージ軽減率 (0.5=半減, 1.0=ダメージ無効)
 	bool keep_learned_skills_after_battle = false; // 戦闘終了後スキルラーニング維持（false=戦闘終了時に一時習得スキルを消去）
+	bool preemptive_strike_enabled = false;   // 先制攻撃判定有効化（OFFで判定なし、ONで判定あり）
+	bool disable_escape_on_surprise = false;  // 不意打ち時逃走禁止有効化
+	double base_preemptive_rate = 0.05;       // 基礎先制攻撃率（小数点4桁単位、デフォルト 5.00%）
+	double base_surprise_rate = 0.05;         // 基礎不意打ち率（小数点4桁単位、デフォルト 5.00%）
 	int32_t max_party_members = 4;            // パーティメンバー最大数 (1〜10)
 	int32_t max_possession_count = 99;        // アイテム・装備の既定最大所持数
 	godot::Array game_start_event_commands;   // ゲーム開始時に自動実行されるイベントコマンド配列
@@ -78,6 +82,18 @@ public:
 
 	void set_keep_learned_skills_after_battle(bool p_keep);
 	bool get_keep_learned_skills_after_battle() const;
+
+	void set_preemptive_strike_enabled(bool p_enabled);
+	bool get_preemptive_strike_enabled() const;
+
+	void set_disable_escape_on_surprise(bool p_enabled);
+	bool get_disable_escape_on_surprise() const;
+
+	void set_base_preemptive_rate(double p_rate);
+	double get_base_preemptive_rate() const;
+
+	void set_base_surprise_rate(double p_rate);
+	double get_base_surprise_rate() const;
 
 	void set_max_party_members(int32_t p_count);
 	int32_t get_max_party_members() const;

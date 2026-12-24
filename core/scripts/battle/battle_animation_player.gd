@@ -251,6 +251,30 @@ func play_for_action_result(
 		for set_id: String in normal_set_ids:
 			queue.append({ "set_id": set_id, "targets": target_states })
 
+	# シールド破壊アニメーション（破壊された敵個体ごと）
+	var result_targets: Array = result.get("targets", [])
+	for t_entry in result_targets:
+		if typeof(t_entry) != TYPE_DICTIONARY:
+			continue
+		if bool(t_entry.get("shield_broken", false)):
+			var sb_set_id: String = str(t_entry.get("shield_break_animation_set_id", "")).strip_edges()
+			if not sb_set_id.is_empty():
+				var tid: int = int(t_entry.get("target_id", -1))
+				var matched_target: Array[BattlerState] = []
+				for ts: BattlerState in target_states:
+					if ts != null and ts.get_instance_id() == tid:
+						matched_target.append(ts)
+						break
+				if not matched_target.is_empty():
+					queue.append({ "set_id": sb_set_id, "targets": matched_target })
+
+	# 敵HP自動全回復アニメーション
+	if bool(result.get("enemy_full_heal_triggered", false)):
+		var fh_set_id: String = str(result.get("enemy_full_heal_animation_set_id", "")).strip_edges()
+		if not fh_set_id.is_empty():
+			var actor_only_fh: Array[BattlerState] = [actor_state]
+			queue.append({ "set_id": fh_set_id, "targets": actor_only_fh })
+
 	for q: Dictionary in queue:
 		var sid: String = str(q["set_id"])
 		var anim_set: AnimationSetData = anim_set_db.get_set_by_id(sid)

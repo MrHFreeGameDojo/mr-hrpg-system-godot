@@ -229,6 +229,13 @@ func _rebuild_ui() -> void:
 	_add_float_field(drain_grid, "エンカウント減少率（0.5=50%減, 1.0以上=無効, 負で増加）", "encounter_reduction_rate", -5.0, 5.0, 0.05)
 	_add_skill_select_field(drain_grid, "武器依存追撃スキル（1装備につき1回のみ適用）", "weapon_followup_skill_id")
 	_add_float_field(drain_grid, "武器依存追撃率 (0.0～1.0)", "weapon_followup_skill_chance", 0.0, 1.0, 0.01)
+	_add_float_field(drain_grid, "HP全回復阻止耐性（0.0基準 / -0.5=1.5倍, 1.0=無効）", "full_heal_block_resistance", -10.0, 10.0, 0.05)
+	_add_float_field(drain_grid, "シールド値減少耐性（0.0基準 / -0.5=1.5倍, 1.0=無効）", "shield_damage_resistance", -10.0, 10.0, 0.05)
+	_add_float_field(drain_grid, "不意打ち減少率（0.0基準 / -0.5=1.5倍, 1.0=無効）", "surprise_reduction_rate", -10.0, 10.0, 0.05)
+	_add_float_field(drain_grid, "先制攻撃増加率（0.0基準 / -0.5=半減, 1.0=2倍）", "preemptive_bonus_rate", -10.0, 10.0, 0.05)
+
+	# 14b. 能力値依存能力値増減（複数設定可）
+	_build_stat_dependent_modifiers_section()
 
 	# 15. 自動付与状態 ＆ 武器欄装備可能スロット解放（スキル(パッシブ)と装備のみ）
 	if _allow_auto_status:
@@ -567,6 +574,164 @@ func _build_string_array_checkboxes(parent_grid: GridContainer, prop_name: Strin
 			modified.emit()
 		)
 		parent_grid.add_child(cb)
+
+
+func _build_stat_dependent_modifiers_section() -> void:
+	const DEP_SOURCE_OPTIONS := [
+		{ "id": 1, "label": "最大HP" },
+		{ "id": 2, "label": "最大MP" },
+		{ "id": 3, "label": "攻撃力" },
+		{ "id": 4, "label": "防御力" },
+		{ "id": 5, "label": "魔法力" },
+		{ "id": 6, "label": "抵抗力" },
+		{ "id": 7, "label": "敏捷性" },
+		{ "id": 8, "label": "カスタム1" },
+		{ "id": 9, "label": "カスタム2" },
+		{ "id": 10, "label": "カスタム3" },
+		{ "id": 11, "label": "カスタム4" },
+		{ "id": 12, "label": "カスタム5" },
+	]
+	const DEP_TARGET_OPTIONS := [
+		{ "id": 1, "label": "最大HP" },
+		{ "id": 2, "label": "最大MP" },
+		{ "id": 3, "label": "攻撃力" },
+		{ "id": 4, "label": "防御力" },
+		{ "id": 5, "label": "魔法力" },
+		{ "id": 6, "label": "抵抗力" },
+		{ "id": 7, "label": "敏捷性" },
+		{ "id": 8, "label": "カスタム1" },
+		{ "id": 9, "label": "カスタム2" },
+		{ "id": 10, "label": "カスタム3" },
+		{ "id": 11, "label": "カスタム4" },
+		{ "id": 12, "label": "カスタム5" },
+		{ "id": 13, "label": "HP自動回復（固定値）" },
+		{ "id": 14, "label": "MP自動回復（固定値）" },
+	]
+
+	var header_row := HBoxContainer.new()
+	_root_vbox.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ 能力値依存能力値増減（変化量 = 依存する能力値 × 割合 / 複数設定可・マイナス可）"
+	header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "依存増減を追加"
+	add_btn.pressed.connect(func() -> void:
+		if _profile == null:
+			return
+		var entry := StatDependentModifierEntry.new()
+		entry.source_stat = StatDependentModifierEntry.DEP_STAT_ATTACK
+		entry.target_stat = StatDependentModifierEntry.DEP_STAT_DEFENSE
+		entry.rate = 0.1
+		var arr: Array = _profile.stat_dependent_modifiers.duplicate()
+		arr.append(entry)
+		_profile.stat_dependent_modifiers = arr
+		modified.emit()
+		call_deferred("_rebuild_ui")
+	)
+	header_row.add_child(add_btn)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_root_vbox.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = _profile.stat_dependent_modifiers
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	for i in range(entries.size()):
+		var entry: StatDependentModifierEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		vbox.add_child(row)
+
+		var src_lbl := Label.new()
+		src_lbl.text = "依存元:"
+		row.add_child(src_lbl)
+
+		var src_opt := OptionButton.new()
+		src_opt.custom_minimum_size = Vector2(120, 0)
+		var src_sel := 0
+		for oi in range(DEP_SOURCE_OPTIONS.size()):
+			var opt_def: Dictionary = DEP_SOURCE_OPTIONS[oi]
+			src_opt.add_item(str(opt_def["label"]), int(opt_def["id"]))
+			if int(opt_def["id"]) == entry.source_stat:
+				src_sel = oi
+		src_opt.select(src_sel)
+		src_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.source_stat = src_opt.get_item_id(sel_idx)
+			modified.emit()
+		)
+		row.add_child(src_opt)
+
+		var dst_lbl := Label.new()
+		dst_lbl.text = "→ 変化先:"
+		row.add_child(dst_lbl)
+
+		var dst_opt := OptionButton.new()
+		dst_opt.custom_minimum_size = Vector2(165, 0)
+		var dst_sel := 0
+		for oi in range(DEP_TARGET_OPTIONS.size()):
+			var opt_def: Dictionary = DEP_TARGET_OPTIONS[oi]
+			dst_opt.add_item(str(opt_def["label"]), int(opt_def["id"]))
+			if int(opt_def["id"]) == entry.target_stat:
+				dst_sel = oi
+		dst_opt.select(dst_sel)
+		dst_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.target_stat = dst_opt.get_item_id(sel_idx)
+			modified.emit()
+		)
+		row.add_child(dst_opt)
+
+		var rate_lbl := Label.new()
+		rate_lbl.text = "割合:"
+		row.add_child(rate_lbl)
+
+		var rate_spin := SpinBox.new()
+		rate_spin.min_value = -100.0
+		rate_spin.max_value = 100.0
+		rate_spin.step = 0.01
+		rate_spin.custom_minimum_size = Vector2(90, 0)
+		rate_spin.value = entry.rate
+		rate_spin.value_changed.connect(func(v: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.rate = v
+			modified.emit()
+		)
+		row.add_child(rate_spin)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		var del_idx := i
+		del_btn.pressed.connect(func() -> void:
+			if _profile == null:
+				return
+			var arr: Array = _profile.stat_dependent_modifiers.duplicate()
+			if del_idx >= 0 and del_idx < arr.size():
+				arr.remove_at(del_idx)
+				_profile.stat_dependent_modifiers = arr
+				modified.emit()
+				call_deferred("_rebuild_ui")
+		)
+		row.add_child(del_btn)
 
 
 func _build_attack_status_inflicts_section() -> void:

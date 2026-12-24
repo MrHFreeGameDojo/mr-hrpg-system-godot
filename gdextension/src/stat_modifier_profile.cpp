@@ -229,6 +229,17 @@ void StatModifierProfile::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_weapon_equipable_slot_ids"), &StatModifierProfile::get_weapon_equipable_slot_ids);
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "weapon_equipable_slot_ids"), "set_weapon_equipable_slot_ids", "get_weapon_equipable_slot_ids");
 
+	// 13. 能力値依存能力値増減・敵全回復阻止/シールド減少耐性・先制/不意打ち補正
+	ADD_GROUP("Stat Dependent & Battle Modifiers", "");
+	const String dep_mod_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatDependentModifierEntry";
+	ClassDB::bind_method(D_METHOD("set_stat_dependent_modifiers", "entries"), &StatModifierProfile::set_stat_dependent_modifiers);
+	ClassDB::bind_method(D_METHOD("get_stat_dependent_modifiers"), &StatModifierProfile::get_stat_dependent_modifiers);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "stat_dependent_modifiers", PROPERTY_HINT_ARRAY_TYPE, dep_mod_hint), "set_stat_dependent_modifiers", "get_stat_dependent_modifiers");
+	BIND_FLOAT_PROP(full_heal_block_resistance, "-10.0,10.0,0.01");
+	BIND_FLOAT_PROP(shield_damage_resistance, "-10.0,10.0,0.01");
+	BIND_FLOAT_PROP(surprise_reduction_rate, "-10.0,10.0,0.01");
+	BIND_FLOAT_PROP(preemptive_bonus_rate, "-10.0,10.0,0.01");
+
 #undef BIND_FLOAT_PROP
 #undef BIND_INT_PROP
 #undef BIND_BOOL_PROP
@@ -495,5 +506,16 @@ void StatModifierProfile::set_auto_status_ids(const godot::PackedStringArray &p_
 godot::PackedStringArray StatModifierProfile::get_auto_status_ids() const { return auto_status_ids; }
 void StatModifierProfile::set_weapon_equipable_slot_ids(const godot::PackedStringArray &p_slot_ids) { weapon_equipable_slot_ids = p_slot_ids; }
 godot::PackedStringArray StatModifierProfile::get_weapon_equipable_slot_ids() const { return weapon_equipable_slot_ids; }
+
+void StatModifierProfile::set_stat_dependent_modifiers(const godot::TypedArray<StatDependentModifierEntry> &p_entries) { stat_dependent_modifiers = p_entries; }
+godot::TypedArray<StatDependentModifierEntry> StatModifierProfile::get_stat_dependent_modifiers() const { return stat_dependent_modifiers; }
+void StatModifierProfile::set_full_heal_block_resistance(double p_v) { full_heal_block_resistance = std::clamp(p_v, -10.0, 10.0); }
+double StatModifierProfile::get_full_heal_block_resistance() const { return full_heal_block_resistance; }
+void StatModifierProfile::set_shield_damage_resistance(double p_v) { shield_damage_resistance = std::clamp(p_v, -10.0, 10.0); }
+double StatModifierProfile::get_shield_damage_resistance() const { return shield_damage_resistance; }
+void StatModifierProfile::set_surprise_reduction_rate(double p_v) { surprise_reduction_rate = std::clamp(p_v, -10.0, 10.0); }
+double StatModifierProfile::get_surprise_reduction_rate() const { return surprise_reduction_rate; }
+void StatModifierProfile::set_preemptive_bonus_rate(double p_v) { preemptive_bonus_rate = std::clamp(p_v, -10.0, 10.0); }
+double StatModifierProfile::get_preemptive_bonus_rate() const { return preemptive_bonus_rate; }
 
 } // namespace hrpg

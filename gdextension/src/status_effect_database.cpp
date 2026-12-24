@@ -45,6 +45,13 @@ void StatusEffectData::_bind_methods() {
 	BIND_INT(min_duration, "1,99,1");
 	BIND_INT(max_duration, "1,99,1");
 	BIND_BOOL(is_permanent);
+	ClassDB::bind_method(D_METHOD("set_duration_calc_mode", "mode"), &StatusEffectData::set_duration_calc_mode);
+	ClassDB::bind_method(D_METHOD("get_duration_calc_mode"), &StatusEffectData::get_duration_calc_mode);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "duration_calc_mode", PROPERTY_HINT_ENUM, "Overwrite:0,Add:1"),
+			"set_duration_calc_mode",
+			"get_duration_calc_mode");
+	BIND_INT(duration_add_max, "0,99,1");
 
 	// 旧 default_duration 互換（既存 .tres のデシリアライズ互換維持）
 	ClassDB::bind_method(D_METHOD("set_default_duration", "turns"), &StatusEffectData::set_default_duration);
@@ -104,6 +111,28 @@ void StatusEffectData::_bind_methods() {
 
 	ADD_GROUP("On-Apply Options", "");
 	BIND_BOOL(reset_atb_on_apply);
+	BIND_BOOL(disable_shield_reduction);
+	ClassDB::bind_method(D_METHOD("set_effect_value_source_stat", "stat"), &StatusEffectData::set_effect_value_source_stat);
+	ClassDB::bind_method(D_METHOD("get_effect_value_source_stat"), &StatusEffectData::get_effect_value_source_stat);
+	ADD_PROPERTY(
+			PropertyInfo(
+					Variant::INT,
+					"effect_value_source_stat",
+					PROPERTY_HINT_ENUM,
+					"None:0,MaxHP:1,MaxMP:2,Attack:3,Defense:4,MagicAttack:5,MagicDefense:6,Agility:7,Custom1:8,Custom2:9,Custom3:10,Custom4:11,Custom5:12"),
+			"set_effect_value_source_stat",
+			"get_effect_value_source_stat");
+	BIND_FLOAT(effect_value_source_rate, "-100.0,100.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_effect_value_target_stat", "stat"), &StatusEffectData::set_effect_value_target_stat);
+	ClassDB::bind_method(D_METHOD("get_effect_value_target_stat"), &StatusEffectData::get_effect_value_target_stat);
+	ADD_PROPERTY(
+			PropertyInfo(
+					Variant::INT,
+					"effect_value_target_stat",
+					PROPERTY_HINT_ENUM,
+					"None:0,MaxHP:1,MaxMP:2,Attack:3,Defense:4,MagicAttack:5,MagicDefense:6,Agility:7,Custom1:8,Custom2:9,Custom3:10,Custom4:11,Custom5:12,HpRegenFlat:13,MpRegenFlat:14"),
+			"set_effect_value_target_stat",
+			"get_effect_value_target_stat");
 	const String sim_inflict_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatusInflictEntry";
 	ClassDB::bind_method(D_METHOD("set_simultaneous_status_inflicts", "entries"), &StatusEffectData::set_simultaneous_status_inflicts);
 	ClassDB::bind_method(D_METHOD("get_simultaneous_status_inflicts"), &StatusEffectData::get_simultaneous_status_inflicts);
@@ -148,6 +177,9 @@ void StatusEffectData::_bind_methods() {
 	BIND_CONSTANT(ACTION_RESTRICTION_ATTACK_ALLY);
 	BIND_CONSTANT(ACTION_RESTRICTION_ATTACK_SELF);
 	BIND_CONSTANT(ACTION_RESTRICTION_CANNOT_ACT);
+
+	BIND_CONSTANT(STATUS_DURATION_OVERWRITE);
+	BIND_CONSTANT(STATUS_DURATION_ADD);
 
 #undef BIND_STR
 #undef BIND_BOOL
@@ -241,6 +273,31 @@ bool StatusEffectData::get_remove_on_death() const { return remove_on_death; }
 
 void StatusEffectData::set_reset_atb_on_apply(bool p_v) { reset_atb_on_apply = p_v; }
 bool StatusEffectData::get_reset_atb_on_apply() const { return reset_atb_on_apply; }
+void StatusEffectData::set_disable_shield_reduction(bool p_v) { disable_shield_reduction = p_v; }
+bool StatusEffectData::get_disable_shield_reduction() const { return disable_shield_reduction; }
+void StatusEffectData::set_duration_calc_mode(int32_t p_mode) {
+	duration_calc_mode = (p_mode == STATUS_DURATION_ADD) ? STATUS_DURATION_ADD : STATUS_DURATION_OVERWRITE;
+}
+int32_t StatusEffectData::get_duration_calc_mode() const { return duration_calc_mode; }
+void StatusEffectData::set_duration_add_max(int32_t p_max) {
+	duration_add_max = (p_max <= 0) ? 99 : std::clamp(p_max, 1, 99);
+}
+int32_t StatusEffectData::get_duration_add_max() const { return duration_add_max; }
+int32_t StatusEffectData::get_effective_duration_add_max() const {
+	return (duration_add_max <= 0) ? 99 : std::clamp(duration_add_max, 1, 99);
+}
+void StatusEffectData::set_effect_value_source_stat(int32_t p_stat) {
+	effect_value_source_stat = std::clamp(p_stat, static_cast<int32_t>(DEP_STAT_NONE), static_cast<int32_t>(DEP_STAT_CUSTOM_5));
+}
+int32_t StatusEffectData::get_effect_value_source_stat() const { return effect_value_source_stat; }
+void StatusEffectData::set_effect_value_source_rate(double p_rate) {
+	effect_value_source_rate = std::clamp(p_rate, -100.0, 100.0);
+}
+double StatusEffectData::get_effect_value_source_rate() const { return effect_value_source_rate; }
+void StatusEffectData::set_effect_value_target_stat(int32_t p_stat) {
+	effect_value_target_stat = std::clamp(p_stat, static_cast<int32_t>(DEP_STAT_NONE), static_cast<int32_t>(DEP_STAT_MP_REGEN_FLAT));
+}
+int32_t StatusEffectData::get_effect_value_target_stat() const { return effect_value_target_stat; }
 void StatusEffectData::set_simultaneous_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { simultaneous_status_inflicts = p_entries; }
 godot::TypedArray<StatusInflictEntry> StatusEffectData::get_simultaneous_status_inflicts() const { return simultaneous_status_inflicts; }
 

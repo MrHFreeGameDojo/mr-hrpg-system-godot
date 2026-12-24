@@ -155,6 +155,17 @@ private:
 	godot::TypedArray<DropItemEntry> steal_items;
 	godot::TypedArray<DropItemEntry> item_morph_items;
 
+	// 敵バトラー専用：敵全回復 / シールド値 / みやぶる禁止 / 先制攻撃率増加値
+	int32_t enemy_auto_full_heal_interval = 0;         // 敵HP自動全回復ターン間隔（0以下=無効）
+	int32_t enemy_full_heal_block_base = 0;            // 阻止値基本
+	double enemy_full_heal_block_growth = 0.0;         // 阻止値成長（1Lvあたり）
+	godot::String enemy_full_heal_animation_set_id;    // 全回復アニメ（アニメーションセットDB参照）
+	godot::String enemy_shield_break_status_id;        // 敵シールド破壊時付与状態（状態異常DB参照）
+	int32_t enemy_shield_max = 0;                      // シールド値（0以下=無効）
+	godot::String enemy_shield_break_animation_set_id; // シールド破壊アニメ（アニメーションセットDB参照）
+	bool scan_immune = false;                          // みやぶる禁止
+	double preemptive_rate_bonus = 0.0;                // 先制攻撃率増加値（±%、例: 0.1=+10%）
+
 	// ジャマー設定リスト（バトラー共通：複数登録可）
 	godot::TypedArray<JammerEntry> jammers;
 
@@ -383,6 +394,24 @@ public:
 	godot::TypedArray<DropItemEntry> get_steal_items() const;
 	void set_item_morph_items(const godot::TypedArray<DropItemEntry> &p_entries);
 	godot::TypedArray<DropItemEntry> get_item_morph_items() const;
+	void set_enemy_auto_full_heal_interval(int32_t p_turns);
+	int32_t get_enemy_auto_full_heal_interval() const;
+	void set_enemy_full_heal_block_base(int32_t p_v);
+	int32_t get_enemy_full_heal_block_base() const;
+	void set_enemy_full_heal_block_growth(double p_v);
+	double get_enemy_full_heal_block_growth() const;
+	void set_enemy_full_heal_animation_set_id(const godot::String &p_id);
+	godot::String get_enemy_full_heal_animation_set_id() const;
+	void set_enemy_shield_break_status_id(const godot::String &p_id);
+	godot::String get_enemy_shield_break_status_id() const;
+	void set_enemy_shield_max(int32_t p_v);
+	int32_t get_enemy_shield_max() const;
+	void set_enemy_shield_break_animation_set_id(const godot::String &p_id);
+	godot::String get_enemy_shield_break_animation_set_id() const;
+	void set_scan_immune(bool p_v);
+	bool get_scan_immune() const;
+	void set_preemptive_rate_bonus(double p_v);
+	double get_preemptive_rate_bonus() const;
 	void set_jammers(const godot::TypedArray<JammerEntry> &p_entries);
 	godot::TypedArray<JammerEntry> get_jammers() const;
 };

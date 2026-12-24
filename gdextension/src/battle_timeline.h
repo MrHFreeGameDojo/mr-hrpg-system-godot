@@ -38,6 +38,12 @@ public:
 	// 行動完了時の後処理（ATBゲージリセット、行動済みフラグ更新など）
 	virtual void on_action_completed(const godot::Ref<BattlerState> &p_actor) = 0;
 
+	// ATBゲージが強制リセットされたバトラーを待機キューから除外する
+	virtual void on_battler_atb_reset(int32_t /*p_battler_id*/) {}
+
+	// 先制攻撃・不意打ち用：次ラウンドで行動許可する陣営を指定 (-1=全陣営許可)
+	virtual void set_first_round_allowed_team(int32_t /*p_team*/) {}
+
 	// 現在のラウンドが完了したか（ターン制では全生存者が行動済み、ATBは連続進行のため false）
 	virtual bool is_round_finished(const std::vector<godot::Ref<BattlerState>> &p_battlers) const = 0;
 
@@ -53,6 +59,7 @@ public:
 class TurnBasedTimeline : public IBattleTimeline {
 private:
 	std::deque<int32_t> turn_queue;
+	int32_t first_round_allowed_team = -1;
 
 	static godot::Ref<BattlerState> find_battler(const std::vector<godot::Ref<BattlerState>> &p_battlers, int32_t p_id);
 	void prune_invalid_entries(const std::vector<godot::Ref<BattlerState>> &p_battlers);
@@ -64,6 +71,7 @@ public:
 	bool has_ready_battler(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	int32_t pop_next_ready_battler_id(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	void on_action_completed(const godot::Ref<BattlerState> &p_actor) override;
+	void set_first_round_allowed_team(int32_t p_team) override;
 	bool is_round_finished(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;
 	godot::PackedInt32Array get_preview_order(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;
 	int32_t get_mode() const override;
@@ -86,6 +94,7 @@ public:
 	bool has_ready_battler(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	int32_t pop_next_ready_battler_id(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	void on_action_completed(const godot::Ref<BattlerState> &p_actor) override;
+	void on_battler_atb_reset(int32_t p_battler_id) override;
 	bool is_round_finished(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;
 	godot::PackedInt32Array get_preview_order(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;
 	int32_t get_mode() const override;

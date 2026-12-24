@@ -441,6 +441,26 @@ void BattleCalculator::handle_removed_statuses(
 	}
 }
 
+void BattleCalculator::compute_status_effect_snapshot(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<StatusEffectData> &p_status,
+		int32_t &r_target_stat,
+		double &r_value) {
+	r_target_stat = DEP_STAT_NONE;
+	r_value = 0.0;
+	if (!p_actor.is_valid() || !p_status.is_valid()) {
+		return;
+	}
+	const int32_t src_stat = p_status->get_effect_value_source_stat();
+	const int32_t dst_stat = p_status->get_effect_value_target_stat();
+	const double rate = p_status->get_effect_value_source_rate();
+	if (src_stat == DEP_STAT_NONE || dst_stat == DEP_STAT_NONE || rate == 0.0) {
+		return;
+	}
+	r_target_stat = dst_stat;
+	r_value = p_actor->get_dependent_stat_value(src_stat) * rate;
+}
+
 void BattleCalculator::apply_status_inflict_list(
 		const godot::Ref<BattlerState> &p_actor,
 		const godot::Ref<BattlerState> &p_target,
@@ -459,7 +479,8 @@ void BattleCalculator::apply_status_inflict_list(
 		bool p_ignore_self_status_resist,
 		std::unordered_set<std::string> *p_visited_status_ids,
 		bool *p_applied_buff,
-		bool *p_applied_debuff) {
+		bool *p_applied_debuff,
+		bool *p_atb_reset) {
 	if (!p_status_db.is_valid() || !p_target.is_valid() || !p_target->is_alive() || p_entries.is_empty()) {
 		return;
 	}
@@ -672,12 +693,21 @@ void BattleCalculator::apply_status_inflict_list(
 				if (result_turns == 0) {
 					continue;
 				}
+				int32_t snap_stat = DEP_STAT_NONE;
+				double snap_val = 0.0;
+				compute_status_effect_snapshot(p_actor, result_st, snap_stat, snap_val);
 				{
 					BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-					p_target->add_or_refresh_status_effect(result_st, result_turns, is_self);
+					p_target->add_or_refresh_status_effect_ex(result_st, result_turns, is_self, snap_stat, snap_val);
 				}
 				if (result_st->get_reset_atb_on_apply()) {
 					p_target->reset_atb();
+					if (active_atb_reset_fn) {
+						active_atb_reset_fn(p_target->get_instance_id());
+					}
+					if (p_atb_reset != nullptr) {
+						*p_atb_reset = true;
+					}
 				}
 				r_applied_names.push_back(result_st->get_display_name());
 				r_applied_turns.push_back(result_turns);
@@ -716,7 +746,8 @@ void BattleCalculator::apply_status_inflict_list(
 							p_ignore_self_status_resist,
 							visited,
 							p_applied_buff,
-							p_applied_debuff);
+							p_applied_debuff,
+							p_atb_reset);
 				}
 			}
 		}
@@ -767,12 +798,21 @@ void BattleCalculator::apply_status_inflict_list(
 			continue;
 		}
 
+		int32_t snap_stat = DEP_STAT_NONE;
+		double snap_val = 0.0;
+		compute_status_effect_snapshot(p_actor, status_data, snap_stat, snap_val);
 		{
 			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-			p_target->add_or_refresh_status_effect(status_data, final_turns, is_self);
+			p_target->add_or_refresh_status_effect_ex(status_data, final_turns, is_self, snap_stat, snap_val);
 		}
 		if (status_data->get_reset_atb_on_apply()) {
 			p_target->reset_atb();
+			if (active_atb_reset_fn) {
+				active_atb_reset_fn(p_target->get_instance_id());
+			}
+			if (p_atb_reset != nullptr) {
+				*p_atb_reset = true;
+			}
 		}
 		r_applied_names.push_back(status_data->get_display_name());
 		r_applied_turns.push_back(final_turns);
@@ -810,7 +850,8 @@ void BattleCalculator::apply_status_inflict_list(
 					p_ignore_self_status_resist,
 					visited,
 					p_applied_buff,
-					p_applied_debuff);
+					p_applied_debuff,
+					p_atb_reset);
 		}
 	}
 }
@@ -1406,12 +1447,28 @@ ActionExecutionResult BattleCalculator::execute_action(
 		return result;
 	}
 
-	// クールタイム確認
-	if (p_actor->get_action_remaining_cooldown(p_action->get_skill_id(), p_action->get_cooldown_tag()) > 0) {
+	// クールタイム確認（ターン単位および戦闘回数単位）
+	if (p_actor->get_action_remaining_cooldown(p_action->get_skill_id(), p_action->get_cooldown_tag()) > 0 ||
+			(p_action->get_action_type() != ACTION_TYPE_PASSIVE &&
+					p_action->get_action_type() != ACTION_TYPE_ITEM &&
+					p_actor->get_action_remaining_battle_cooldown(p_action->get_skill_id(), p_action->get_cooldown_tag()) > 0)) {
 		result.succeeded = false;
 		result.failure_reason = "Skill is on cooldown.";
 		return result;
 	}
+
+	struct ScopedAtbResetCallback {
+		std::function<void(int32_t)> &slot;
+		std::function<void(int32_t)> prev;
+		ScopedAtbResetCallback(std::function<void(int32_t)> &p_slot, const std::function<void(int32_t)> &p_next)
+				: slot(p_slot), prev(p_slot) {
+			slot = p_next;
+		}
+		~ScopedAtbResetCallback() {
+			slot = prev;
+		}
+	};
+	ScopedAtbResetCallback scoped_atb_cb(active_atb_reset_fn, p_ctx.on_atb_reset_fn);
 
 	// 割合・最低/最大・消費ポイント減少タグ・消費率無視込みの実効消費HP/MP/TP/所持金/アイテムを算出
 	const int32_t effective_hp_cost = p_actor->calculate_effective_hp_cost(
@@ -1552,9 +1609,14 @@ ActionExecutionResult BattleCalculator::execute_action(
 		}
 	}
 
-	// クールタイム適用（タグあり=同一タグ一括、タグなし=個別）
+	// クールタイム適用（タグあり=同一タグ一括、タグなし=個別 / ターン単位 ＆ 戦闘回数単位）
 	if (p_action->get_cooldown_turns() > 0) {
 		p_actor->apply_cooldown(p_action->get_skill_id(), p_action->get_cooldown_tag(), p_action->get_cooldown_turns());
+	}
+	if (p_action->get_battle_cooldown() > 0 &&
+			p_action->get_action_type() != ACTION_TYPE_PASSIVE &&
+			p_action->get_action_type() != ACTION_TYPE_ITEM) {
+		p_actor->apply_battle_cooldown(p_action->get_skill_id(), p_action->get_cooldown_tag(), p_action->get_battle_cooldown());
 	}
 
 	const int32_t act_type = p_action->get_action_type();
@@ -1893,7 +1955,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					{
 						BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 						apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
-						apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status);
+						apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
 						try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
 					}
 				}
@@ -1901,7 +1963,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 				if (target->is_alive()) {
 					BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
-					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status);
+					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
 					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
 				}
 			} else if (act_type == ACTION_TYPE_ITEM) {
@@ -1942,6 +2004,9 @@ ActionExecutionResult BattleCalculator::execute_action(
 								effect.defeated = !target->is_alive();
 								if (item_applied_damage > 0) {
 									actor_dealt_any_damage = true;
+									if (target->get_team() == BATTLE_TEAM_ENEMY) {
+										target->record_full_heal_block_damage(item_applied_damage);
+									}
 								}
 								handle_removed_statuses(p_actor, target, auto_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
 							}
@@ -1956,7 +2021,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 				if (target->is_alive() && allow_item_additional_effects) {
 					BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
-					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status);
+					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
 					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
 				}
 			} else {
@@ -2037,6 +2102,9 @@ ActionExecutionResult BattleCalculator::execute_action(
 						effect.hp_delta = -applied_damage;
 						if (applied_damage > 0) {
 							actor_dealt_any_damage = true;
+							if (target->get_team() == BATTLE_TEAM_ENEMY) {
+								target->record_full_heal_block_damage(applied_damage);
+							}
 						}
 					}
 				} else if (damage < 0) {
@@ -2265,7 +2333,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					{
 						BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 						apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
-						apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status);
+						apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
 						try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
 						// 武器影響ON時：キャラ自身（BattlerData）および装備・状態異常・パッシブ由来の攻撃時状態付与を適用
 						if (affected_by_weapon) {
@@ -2287,7 +2355,8 @@ ActionExecutionResult BattleCalculator::execute_action(
 									ignore_self_status_res,
 									nullptr,
 									&effect.applied_buff_status,
-									&effect.applied_debuff_status);
+									&effect.applied_debuff_status,
+									&effect.atb_reset);
 							apply_status_inflict_list(
 									p_actor,
 									target,
@@ -2306,10 +2375,100 @@ ActionExecutionResult BattleCalculator::execute_action(
 									ignore_self_status_res,
 									nullptr,
 									&effect.applied_buff_status,
-									&effect.applied_debuff_status);
+									&effect.applied_debuff_status,
+									&effect.atb_reset);
 						}
 					}
 					effect.defeated = !target->is_alive();
+				}
+
+				// 敵シールド減少・破壊判定（1ヒットにつき1回のみ判定：クリティカルまたは弱点で減少、同時発生でも1回扱い）
+				if (target->is_alive() &&
+						target->get_team() == BATTLE_TEAM_ENEMY &&
+						target->get_current_shield() > 0 &&
+						!target->has_disable_shield_reduction_status() &&
+						(is_crit || elem_resist_mult > 1.0 + 1e-6)) {
+					const double shield_res = target->get_effective_shield_damage_resistance();
+					const int32_t shield_dec = static_cast<int32_t>(std::lround(std::max(0.0, 1.0 - shield_res)));
+					if (shield_dec > 0) {
+						const int32_t next_shield = std::max(0, target->get_current_shield() - shield_dec);
+						target->set_current_shield(next_shield);
+						effect.shield_reduced = shield_dec;
+						effect.shield_remaining = next_shield;
+						if (next_shield == 0) {
+							effect.shield_broken = true;
+							const godot::Ref<BattlerData> tdata = target->get_source_data();
+							if (tdata.is_valid()) {
+								effect.shield_break_animation_set_id = tdata->get_enemy_shield_break_animation_set_id();
+								const godot::String break_st_id = tdata->get_enemy_shield_break_status_id();
+								if (!break_st_id.is_empty() && p_status_db.is_valid()) {
+									const godot::Ref<StatusEffectData> break_st = p_status_db->get_status_effect_by_id(break_st_id);
+									if (break_st.is_valid()) {
+										// シールド破壊時付与状態は状態耐性無視・確定付与
+										effect.shield_break_status_name = break_st->get_display_name();
+										if (break_st->get_instant_death_mode() == INSTANT_DEATH_KO) {
+											effect.applied_status_names.push_back(break_st->get_display_name());
+											effect.applied_status_turns.push_back(0);
+											bool ko_rev = false;
+											std::vector<godot::Ref<StatusEffectData>> ko_rem;
+											target->force_knockout(ko_rev, ko_rem);
+											if (ko_rev) {
+												effect.auto_revived = true;
+											}
+											handle_removed_statuses(p_actor, target, ko_rem, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 1);
+										} else {
+											const int32_t break_turns = break_st->get_is_permanent()
+													? -1
+													: std::max(1, roll_int_range(break_st->get_min_duration(), break_st->get_max_duration()));
+											int32_t snap_stat = DEP_STAT_NONE;
+											double snap_val = 0.0;
+											compute_status_effect_snapshot(p_actor, break_st, snap_stat, snap_val);
+											target->add_or_refresh_status_effect_ex(break_st, break_turns, false, snap_stat, snap_val);
+											if (break_st->get_reset_atb_on_apply()) {
+												target->reset_atb();
+												if (active_atb_reset_fn) {
+													active_atb_reset_fn(target->get_instance_id());
+												}
+												effect.atb_reset = true;
+											}
+											effect.applied_status_names.push_back(break_st->get_display_name());
+											effect.applied_status_turns.push_back(break_turns);
+											const godot::String msg_tmpl = break_st->get_apply_message_enemy();
+											if (!msg_tmpl.is_empty()) {
+												effect.status_messages.push_back(target->format_status_message(msg_tmpl, break_st->get_display_name()));
+											}
+											if (target->is_alive() && !break_st->get_simultaneous_status_inflicts().is_empty()) {
+												apply_status_inflict_list(
+														p_actor,
+														target,
+														break_st->get_simultaneous_status_inflicts(),
+														p_status_db,
+														effect.applied_status_names,
+														effect.applied_status_turns,
+														effect.status_messages,
+														effect.auto_revived,
+														true,
+														false,
+														true,
+														false,
+														1,
+														&effect.removed_status_names,
+														false,
+														nullptr,
+														&effect.applied_buff_status,
+														&effect.applied_debuff_status,
+														&effect.atb_reset);
+											}
+										}
+									}
+								}
+							}
+							// 付与後、シールド値は初期値にリセットされる
+							target->reset_shield_to_max();
+							effect.shield_remaining = target->get_current_shield();
+							effect.defeated = !target->is_alive();
+						}
+					}
 				}
 			}
 

@@ -1137,6 +1137,17 @@ func _build_battle_detail(cmd: Dictionary) -> void:
 	)
 	_detail_box.add_child(lose_check)
 
+	var pre_opts: Array = [
+		{ "id": "none", "label": "なし（判定を行わない）" },
+		{ "id": "random", "label": "確率（先制→不意打ちの順で確率判定）" },
+		{ "id": "preemptive", "label": "先制攻撃確定" },
+		{ "id": "surprise", "label": "不意打ち確定" },
+	]
+	_add_labeled_option("先制攻撃の判定:", pre_opts, str(cmd.get("preemptive_mode", "none")), func(val: String) -> void:
+		cmd["preemptive_mode"] = val
+		_refresh_list()
+	)
+
 	# 敵グループDBからの選択（任意・指定時は敵グループDBを優先使用）
 	var troop_opts: Array = [{ "id": "", "label": "（敵グループを使わず下の個別敵リストを使用）" }]
 	if _enemy_troop_db != null:

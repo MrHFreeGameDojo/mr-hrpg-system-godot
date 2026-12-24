@@ -269,6 +269,9 @@ void SkillData::_bind_methods() {
 	BIND_FLOAT_RANGE(drop_rate_modifier, "-1.0,100.0,0.01");
 	BIND_FLOAT_RANGE(steal_trigger_rate, "0.0,1.0,0.01");
 	BIND_FLOAT_RANGE(steal_success_rate_modifier, "-1.0,100.0,0.01");
+	BIND_INT_RANGE(steal_gold_min, "0,99999999,1");
+	BIND_INT_RANGE(steal_gold_max, "0,99999999,1");
+	BIND_BOOL(scan_target);
 
 	ADD_GROUP("Cover", "");
 	ClassDB::bind_method(D_METHOD("set_cover_type", "type"), &SkillData::set_cover_type);
@@ -303,6 +306,7 @@ void SkillData::_bind_methods() {
 	ADD_GROUP("Cooldown", "");
 	BIND_INT_RANGE(cooldown_turns, "0,99,1");
 	BIND_INT_RANGE(initial_cooldown_turns, "0,99,1");
+	BIND_INT_RANGE(battle_cooldown, "0,9,1");
 	ClassDB::bind_method(D_METHOD("set_cooldown_tag", "tag"), &SkillData::set_cooldown_tag);
 	ClassDB::bind_method(D_METHOD("get_cooldown_tag"), &SkillData::get_cooldown_tag);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "cooldown_tag"), "set_cooldown_tag", "get_cooldown_tag");
@@ -809,6 +813,22 @@ void SkillData::set_steal_trigger_rate(double p_v) { steal_trigger_rate = std::c
 double SkillData::get_steal_trigger_rate() const { return steal_trigger_rate; }
 void SkillData::set_steal_success_rate_modifier(double p_v) { steal_success_rate_modifier = std::clamp(p_v, -1.0, 100.0); }
 double SkillData::get_steal_success_rate_modifier() const { return steal_success_rate_modifier; }
+void SkillData::set_steal_gold_min(int32_t p_v) {
+	steal_gold_min = std::max(0, p_v);
+	if (steal_gold_max < steal_gold_min) {
+		steal_gold_max = steal_gold_min;
+	}
+}
+int32_t SkillData::get_steal_gold_min() const { return steal_gold_min; }
+void SkillData::set_steal_gold_max(int32_t p_v) {
+	steal_gold_max = std::max(0, p_v);
+	if (steal_gold_max < steal_gold_min) {
+		steal_gold_min = steal_gold_max;
+	}
+}
+int32_t SkillData::get_steal_gold_max() const { return steal_gold_max; }
+void SkillData::set_scan_target(bool p_v) { scan_target = p_v; }
+bool SkillData::get_scan_target() const { return scan_target; }
 void SkillData::set_cover_type(int32_t p_type) { cover_type = std::clamp(p_type, 0, 6); }
 int32_t SkillData::get_cover_type() const { return cover_type; }
 void SkillData::set_cover_turns(int32_t p_turns) { cover_turns = std::max(1, p_turns); }
@@ -876,6 +896,8 @@ void SkillData::set_cooldown_turns(int32_t p_turns) { cooldown_turns = std::max(
 int32_t SkillData::get_cooldown_turns() const { return cooldown_turns; }
 void SkillData::set_initial_cooldown_turns(int32_t p_turns) { initial_cooldown_turns = std::max(0, p_turns); }
 int32_t SkillData::get_initial_cooldown_turns() const { return initial_cooldown_turns; }
+void SkillData::set_battle_cooldown(int32_t p_battles) { battle_cooldown = std::clamp(p_battles, 0, 9); }
+int32_t SkillData::get_battle_cooldown() const { return battle_cooldown; }
 void SkillData::set_cooldown_tag(const godot::String &p_tag) { cooldown_tag = p_tag; }
 godot::String SkillData::get_cooldown_tag() const { return cooldown_tag; }
 
@@ -1085,6 +1107,9 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_drop_rate_modifier(drop_rate_modifier);
 	action->set_steal_trigger_rate(steal_trigger_rate);
 	action->set_steal_success_rate_modifier(steal_success_rate_modifier);
+	action->set_steal_gold_min(steal_gold_min);
+	action->set_steal_gold_max(steal_gold_max);
+	action->set_scan_target(scan_target);
 
 	action->set_element_ids(element_ids);
 	action->set_invert_element_resistance(invert_element_resistance);
@@ -1106,6 +1131,7 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_self_status_removes(self_status_removes);
 
 	action->set_cooldown_turns(cooldown_turns);
+	action->set_battle_cooldown(battle_cooldown);
 	action->set_cooldown_tag(cooldown_tag);
 
 	action->set_aoe_condition_id(aoe_condition_id);

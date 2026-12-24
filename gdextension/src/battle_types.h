@@ -113,6 +113,46 @@ enum InstantDeathMode : int32_t {
 	INSTANT_DEATH_KO = 2          // 付与されたらHPを0にして戦闘不能にする
 };
 
+// 状態異常の持続ターン計算方式
+enum StatusDurationCalcMode : int32_t {
+	STATUS_DURATION_OVERWRITE = 0, // 上書き（既存仕様）
+	STATUS_DURATION_ADD = 1        // 加算（上限でクランプ）
+};
+
+// 能力値依存能力値変化・状態効果量代入で参照・代入可能な能力値種別
+enum DependentStatType : int32_t {
+	DEP_STAT_NONE = 0,
+	DEP_STAT_MAX_HP = 1,
+	DEP_STAT_MAX_MP = 2,
+	DEP_STAT_ATTACK = 3,
+	DEP_STAT_DEFENSE = 4,
+	DEP_STAT_MAGIC_ATTACK = 5,
+	DEP_STAT_MAGIC_DEFENSE = 6,
+	DEP_STAT_AGILITY = 7,
+	DEP_STAT_CUSTOM_1 = 8,
+	DEP_STAT_CUSTOM_2 = 9,
+	DEP_STAT_CUSTOM_3 = 10,
+	DEP_STAT_CUSTOM_4 = 11,
+	DEP_STAT_CUSTOM_5 = 12,
+	DEP_STAT_HP_REGEN_FLAT = 13, // 代入先のみ（HP自動回復・固定値）
+	DEP_STAT_MP_REGEN_FLAT = 14  // 代入先のみ（MP自動回復・固定値）
+};
+
+// 先制攻撃・不意打ちの判定モード
+enum PreemptiveMode : int32_t {
+	PREEMPTIVE_MODE_NONE = 0,             // なし（判定を行わない）
+	PREEMPTIVE_MODE_RANDOM = 1,           // 確率判定
+	PREEMPTIVE_MODE_FORCE_PREEMPTIVE = 2, // 先制攻撃確定
+	PREEMPTIVE_MODE_FORCE_SURPRISE = 3    // 不意打ち確定
+};
+
+// 戦闘開始時の先制・不意打ち結果
+enum BattleInitiativeResult : int32_t {
+	INITIATIVE_NORMAL = 0,     // 通常開始
+	INITIATIVE_PREEMPTIVE = 1, // 先制攻撃
+	INITIATIVE_SURPRISE = 2    // 不意打ち
+};
+
 // 状態異常の行動制限種別（数値が大きいほど優先度が高く上書きする）
 // 行動不能 > 自分を攻撃 > 味方を攻撃 > 敵味方を攻撃 > 敵を攻撃 > 制限なし
 enum ActionRestriction : int32_t {
@@ -281,6 +321,16 @@ struct TargetEffectResult {
 	godot::String morphed_item_name;
 	std::vector<godot::String> learned_skill_names;
 	std::vector<godot::String> stolen_item_names;
+	int32_t stolen_gold = 0;
+	int32_t shield_reduced = 0;
+	int32_t shield_remaining = 0;
+	bool shield_broken = false;
+	godot::String shield_break_status_name;
+	godot::String shield_break_animation_set_id;
+	bool scanned = false;
+	bool scan_failed = false;
+	godot::Dictionary scan_data;
+	bool atb_reset = false;
 
 	godot::Dictionary to_dictionary() const {
 		godot::Dictionary dict;
@@ -354,6 +404,16 @@ struct TargetEffectResult {
 			stolen_arr.push_back(it);
 		}
 		dict["stolen_items"] = stolen_arr;
+		dict["stolen_gold"] = stolen_gold;
+		dict["shield_reduced"] = shield_reduced;
+		dict["shield_remaining"] = shield_remaining;
+		dict["shield_broken"] = shield_broken;
+		dict["shield_break_status_name"] = shield_break_status_name;
+		dict["shield_break_animation_set_id"] = shield_break_animation_set_id;
+		dict["scanned"] = scanned;
+		dict["scan_failed"] = scan_failed;
+		dict["scan_data"] = scan_data;
+		dict["atb_reset"] = atb_reset;
 		return dict;
 	}
 };
@@ -401,6 +461,11 @@ struct ActionExecutionResult {
 	bool is_mimic = false;
 	godot::String mimic_source_action_name;
 	bool is_capture_release = false;
+	int32_t total_stolen_gold = 0;
+	bool enemy_full_heal_triggered = false;
+	bool enemy_full_heal_blocked = false;
+	int32_t enemy_full_heal_amount = 0;
+	godot::String enemy_full_heal_animation_set_id;
 };
 
 // 追撃・武器依存追撃・将来のカウンター／ジャマー等で共通利用する連鎖ネスト上限ガード。

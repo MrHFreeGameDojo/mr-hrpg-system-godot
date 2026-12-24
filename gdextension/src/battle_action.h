@@ -168,6 +168,9 @@ private:
 	double drop_rate_modifier = 0.0;
 	double steal_trigger_rate = 0.0;
 	double steal_success_rate_modifier = 0.0;
+	int32_t steal_gold_min = 0;
+	int32_t steal_gold_max = 0;
+	bool scan_target = false;
 	int32_t cover_type = COVER_TYPE_NONE;
 	int32_t cover_turns = 1;
 	godot::String cover_hp_condition_id;
@@ -200,8 +203,9 @@ private:
 	godot::TypedArray<StatusInflictEntry> self_status_inflicts;
 	godot::TypedArray<StatusRemoveEntry> self_status_removes;
 
-	// クールタイム・クールタイムタグ
+	// クールタイム・戦闘回数クールタイム・クールタイムタグ
 	int32_t cooldown_turns = 0;
+	int32_t battle_cooldown = 0;
 	godot::String cooldown_tag;
 
 	// 汎用条件連携（空欄=条件なし）
@@ -563,6 +567,12 @@ public:
 	double get_steal_trigger_rate() const;
 	void set_steal_success_rate_modifier(double p_v);
 	double get_steal_success_rate_modifier() const;
+	void set_steal_gold_min(int32_t p_v);
+	int32_t get_steal_gold_min() const;
+	void set_steal_gold_max(int32_t p_v);
+	int32_t get_steal_gold_max() const;
+	void set_scan_target(bool p_v);
+	bool get_scan_target() const;
 
 	void set_element_ids(const godot::PackedStringArray &p_elements);
 	godot::PackedStringArray get_element_ids() const;
@@ -610,6 +620,9 @@ public:
 
 	void set_cooldown_turns(int32_t p_turns);
 	int32_t get_cooldown_turns() const;
+
+	void set_battle_cooldown(int32_t p_battles);
+	int32_t get_battle_cooldown() const;
 
 	void set_cooldown_tag(const godot::String &p_tag);
 	godot::String get_cooldown_tag() const;

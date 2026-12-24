@@ -52,6 +52,9 @@ private:
 	bool can_escape = true;
 	double escape_success_rate = 1.0;
 	bool escape_affected_by_enemy_level = false;
+	int32_t preemptive_mode = PREEMPTIVE_MODE_NONE;
+	int32_t battle_initiative_result = INITIATIVE_NORMAL;
+	bool surprise_escape_locked = false;
 	bool is_test_battle = false;
 	int32_t max_enemy_count = EnemyTroopData::MAX_TROOP_ENEMIES;
 
@@ -140,6 +143,9 @@ private:
 	void apply_initial_equipment_and_auto_statuses(const godot::Ref<BattlerState> &p_state, const godot::Ref<BattlerData> &p_data);
 	void apply_battle_start_statuses_and_cooldowns(const godot::Ref<BattlerState> &p_state);
 	void apply_battle_end_status_removals();
+	void evaluate_and_apply_battle_initiative();
+	void notify_battler_atb_reset(int32_t p_battler_id);
+	godot::Dictionary build_scan_data_for_battler(const godot::Ref<BattlerState> &p_target) const;
 	void rebuild_battler_resolved_skills(const godot::Ref<BattlerState> &p_state, bool p_refill = false) const;
 	void finalize_temp_learned_skills_on_battle_end();
 	void record_mimicable_action(const godot::Ref<BattlerState> &p_actor, const godot::Ref<BattleAction> &p_action);
@@ -277,6 +283,14 @@ public:
 	bool get_escape_affected_by_enemy_level() const;
 
 	double get_effective_escape_rate() const;
+	bool is_escape_allowed() const;
+
+	void set_preemptive_mode(int32_t p_mode);
+	int32_t get_preemptive_mode() const;
+	int32_t get_battle_initiative_result() const;
+	bool is_surprise_escape_locked() const;
+	double get_effective_preemptive_rate() const;
+	double get_effective_surprise_rate() const;
 
 	void set_is_test_battle(bool p_is_test);
 	bool get_is_test_battle() const;

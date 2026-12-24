@@ -34,6 +34,7 @@ void TurnBasedTimeline::prune_invalid_entries(const std::vector<godot::Ref<Battl
 
 void TurnBasedTimeline::initialize(const std::vector<godot::Ref<BattlerState>> &p_battlers) {
 	turn_queue.clear();
+	first_round_allowed_team = -1;
 	for (const auto &battler : p_battlers) {
 		if (battler.is_valid()) {
 			battler->set_has_acted_this_turn(false);
@@ -41,8 +42,15 @@ void TurnBasedTimeline::initialize(const std::vector<godot::Ref<BattlerState>> &
 	}
 }
 
+void TurnBasedTimeline::set_first_round_allowed_team(int32_t p_team) {
+	first_round_allowed_team = p_team;
+}
+
 void TurnBasedTimeline::start_round(const std::vector<godot::Ref<BattlerState>> &p_battlers) {
 	turn_queue.clear();
+
+	const int32_t allowed_team = first_round_allowed_team;
+	first_round_allowed_team = -1;
 
 	// 生存バトラーを抽出し、素早さ降順（同値は instance_id 昇順）で決定論的にソート
 	std::vector<godot::Ref<BattlerState>> alive_battlers;
@@ -51,6 +59,10 @@ void TurnBasedTimeline::start_round(const std::vector<godot::Ref<BattlerState>> 
 	for (const auto &battler : p_battlers) {
 		if (battler.is_valid() && battler->is_alive()) {
 			battler->set_has_acted_this_turn(false);
+			if (allowed_team >= 0 && battler->get_team() != allowed_team) {
+				battler->set_has_acted_this_turn(true);
+				continue;
+			}
 			alive_battlers.push_back(battler);
 		}
 	}
@@ -149,12 +161,22 @@ void AtbTimeline::prune_invalid_entries(const std::vector<godot::Ref<BattlerStat
 	while (!ready_queue.empty()) {
 		const int32_t front_id = ready_queue.front();
 		const godot::Ref<BattlerState> front_battler = find_battler(p_battlers, front_id);
-		if (front_battler.is_valid() && front_battler->is_alive()) {
+		if (front_battler.is_valid() && front_battler->is_alive() && front_battler->is_atb_ready()) {
 			break;
 		}
 		ready_queue.pop_front();
 		queued_ids.erase(front_id);
 	}
+}
+
+void AtbTimeline::on_battler_atb_reset(int32_t p_battler_id) {
+	if (p_battler_id < 0) {
+		return;
+	}
+	ready_queue.erase(
+			std::remove(ready_queue.begin(), ready_queue.end(), p_battler_id),
+			ready_queue.end());
+	queued_ids.erase(p_battler_id);
 }
 
 void AtbTimeline::initialize(const std::vector<godot::Ref<BattlerState>> &p_battlers) {

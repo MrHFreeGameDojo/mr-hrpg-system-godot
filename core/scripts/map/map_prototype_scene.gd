@@ -825,6 +825,7 @@ func _start_encounter_battle(
 		"max_enemy_count": max_enemy_count,
 		"escape_success_rate": escape_success_rate,
 		"escape_affected_by_enemy_level": escape_affected_by_enemy_level,
+		"preemptive_mode": "random",
 	}
 	if _runtime_session != null:
 		audio_cfg = {
@@ -836,6 +837,7 @@ func _start_encounter_battle(
 			"max_enemy_count": max_enemy_count,
 			"escape_success_rate": escape_success_rate,
 			"escape_affected_by_enemy_level": escape_affected_by_enemy_level,
+			"preemptive_mode": "random",
 		}
 	event_battle.start_event_battle(_runtime_session, enemy_ids, true, false, audio_cfg)
 
