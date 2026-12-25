@@ -1,7 +1,7 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene format=3 uid="uid://gm8ms1j62ogj"]
 
-[ext_resource type="Script" path="res://core/scripts/battle/battle_test_ui.gd" id="1_ui"]
-[ext_resource type="Script" path="res://core/scripts/battle/battle_scene_controller.gd" id="2_ctrl"]
+[ext_resource type="Script" uid="uid://c4su2il7vtm67" path="res://core/scripts/battle/battle_test_ui.gd" id="1_ui"]
+[ext_resource type="Script" uid="uid://c7yj2v2uo6qe1" path="res://core/scripts/battle/battle_scene_controller.gd" id="2_ctrl"]
 [ext_resource type="SkillDatabase" path="res://resources/defaultgame/data/database/skill_database.tres" id="3_skill_db"]
 [ext_resource type="BattlerDatabase" path="res://resources/defaultgame/data/database/battler_database.tres" id="4_battler_db"]
 [ext_resource type="ElementDatabase" path="res://resources/defaultgame/data/database/element_database.tres" id="5_elem_db"]
@@ -12,7 +12,7 @@
 [ext_resource type="EquipmentDatabase" path="res://resources/defaultgame/data/database/equipment_database.tres" id="10_equip_db"]
 [ext_resource type="EquipmentSlotDatabase" path="res://resources/defaultgame/data/database/equipment_slot_database.tres" id="11_slot_db"]
 
-[node name="BattleTestScene" type="Control"]
+[node name="BattleTestScene" type="Control" unique_id=1447540114]
 clip_contents = true
 layout_mode = 3
 anchors_preset = 15
@@ -22,7 +22,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_ui")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="ColorRect" parent="." unique_id=590552188]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -31,19 +31,15 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.07, 0.09, 0.14, 1)
 
-[node name="BattleSceneController" type="Node" parent="." node_paths=PackedStringArray("battle_manager")]
+[node name="BattleSceneController" type="Node" parent="." unique_id=1823058844 node_paths=PackedStringArray("battle_manager")]
 script = ExtResource("2_ctrl")
 battle_manager = NodePath("BattleManager")
 initial_party_ids = PackedStringArray("hero_warrior", "hero_mage")
 initial_enemy_ids = PackedStringArray("enemy_goblin", "enemy_orc")
-auto_start_on_ready = false
 fallback_presentation_duration = 0.35
 
-[node name="BattleManager" type="BattleManager" parent="BattleSceneController"]
-battle_mode = 0
+[node name="BattleManager" type="BattleManager" parent="BattleSceneController" unique_id=1264871417]
 atb_speed_scale = 1.2
-atb_wait_during_input = true
-auto_finish_presentation = false
 skill_database = ExtResource("3_skill_db")
 battler_database = ExtResource("4_battler_db")
 element_database = ExtResource("5_elem_db")
@@ -54,7 +50,7 @@ tag_condition_database = ExtResource("9_tag_db")
 equipment_database = ExtResource("10_equip_db")
 equipment_slot_database = ExtResource("11_slot_db")
 
-[node name="MarginContainer" type="MarginContainer" parent="."]
+[node name="MarginContainer" type="MarginContainer" parent="." unique_id=491995744]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -66,39 +62,39 @@ theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 8
 
-[node name="RootVBox" type="VBoxContainer" parent="MarginContainer"]
+[node name="RootVBox" type="VBoxContainer" parent="MarginContainer" unique_id=1524532425]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="HeaderBar" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+[node name="HeaderBar" type="HBoxContainer" parent="MarginContainer/RootVBox" unique_id=1131956053]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="ModeLabel" type="Label" parent="MarginContainer/RootVBox/HeaderBar"]
+[node name="ModeLabel" type="Label" parent="MarginContainer/RootVBox/HeaderBar" unique_id=147187693]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "ターン: 0"
 
-[node name="RestartButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+[node name="RestartButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar" unique_id=355106270]
 layout_mode = 2
 text = "再戦"
 
-[node name="BackToTitleButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar"]
+[node name="BackToTitleButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar" unique_id=15164083]
 layout_mode = 2
 text = "タイトルへ戻る"
 
-[node name="TurnOrderBar" type="PanelContainer" parent="MarginContainer/RootVBox"]
+[node name="TurnOrderBar" type="PanelContainer" parent="MarginContainer/RootVBox" unique_id=754879405]
 custom_minimum_size = Vector2(0, 60)
 clip_contents = true
 layout_mode = 2
 
-[node name="TurnOrderClip" type="Control" parent="MarginContainer/RootVBox/TurnOrderBar"]
+[node name="TurnOrderClip" type="Control" parent="MarginContainer/RootVBox/TurnOrderBar" unique_id=1535140657]
 clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="TurnOrderHBox" type="HBoxContainer" parent="MarginContainer/RootVBox/TurnOrderBar/TurnOrderClip"]
+[node name="TurnOrderHBox" type="HBoxContainer" parent="MarginContainer/RootVBox/TurnOrderBar/TurnOrderClip" unique_id=1795976099]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -107,73 +103,73 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 6
 
-[node name="EnemyFieldArea" type="Control" parent="MarginContainer/RootVBox"]
+[node name="EnemyFieldArea" type="Control" parent="MarginContainer/RootVBox" unique_id=542753993]
 clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="BottomArea" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+[node name="BottomArea" type="HBoxContainer" parent="MarginContainer/RootVBox" unique_id=1170332675]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="PartyGrid" type="GridContainer" parent="MarginContainer/RootVBox/BottomArea"]
+[node name="PartyGrid" type="GridContainer" parent="MarginContainer/RootVBox/BottomArea" unique_id=878964726]
 layout_mode = 2
 size_flags_vertical = 8
-columns = 5
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
+columns = 5
 
-[node name="LogPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea"]
+[node name="LogPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea" unique_id=977713139]
 custom_minimum_size = Vector2(190, 120)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="LogVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/BottomArea/LogPanel"]
+[node name="LogVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/BottomArea/LogPanel" unique_id=183126919]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="TargetDetailLabel" type="Label" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox"]
+[node name="TargetDetailLabel" type="Label" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox" unique_id=926602579]
 layout_mode = 2
 text = "ターゲット: -"
 clip_text = true
 text_overrun_behavior = 3
 
-[node name="BattleLog" type="RichTextLabel" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox"]
+[node name="BattleLog" type="RichTextLabel" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox" unique_id=1672681501]
 layout_mode = 2
 size_flags_vertical = 3
 scroll_following = true
 
-[node name="CommandPanel" type="PanelContainer" parent="."]
+[node name="CommandPanel" type="PanelContainer" parent="." unique_id=1171516877]
 visible = false
+z_index = 20
 clip_contents = true
 layout_mode = 0
 offset_left = 16.0
 offset_top = 260.0
 offset_right = 376.0
 offset_bottom = 480.0
-z_index = 20
 
-[node name="CommandVBox" type="VBoxContainer" parent="CommandPanel"]
+[node name="CommandVBox" type="VBoxContainer" parent="CommandPanel" unique_id=1070901559]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ActorPromptLabel" type="Label" parent="CommandPanel/CommandVBox"]
+[node name="ActorPromptLabel" type="Label" parent="CommandPanel/CommandVBox" unique_id=1307302165]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "待機中..."
 autowrap_mode = 3
 
-[node name="CommandScroll" type="ScrollContainer" parent="CommandPanel/CommandVBox"]
+[node name="CommandScroll" type="ScrollContainer" parent="CommandPanel/CommandVBox" unique_id=1149463130]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CommandButtons" type="GridContainer" parent="CommandPanel/CommandVBox/CommandScroll"]
+[node name="CommandButtons" type="GridContainer" parent="CommandPanel/CommandVBox/CommandScroll" unique_id=2085977690]
 layout_mode = 2
 size_flags_horizontal = 3
-columns = 3
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
+columns = 3

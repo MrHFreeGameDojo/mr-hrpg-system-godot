@@ -52,6 +52,12 @@ void StatusEffectData::_bind_methods() {
 			"set_duration_calc_mode",
 			"get_duration_calc_mode");
 	BIND_INT(duration_add_max, "0,99,1");
+	ClassDB::bind_method(D_METHOD("set_end_timing", "timing"), &StatusEffectData::set_end_timing);
+	ClassDB::bind_method(D_METHOD("get_end_timing"), &StatusEffectData::get_end_timing);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "end_timing", PROPERTY_HINT_ENUM, "TurnStart:0,BeforeAction:1,AfterAction:2,TurnEnd:3"),
+			"set_end_timing",
+			"get_end_timing");
 
 	// 旧 default_duration 互換（既存 .tres のデシリアライズ互換維持）
 	ClassDB::bind_method(D_METHOD("set_default_duration", "turns"), &StatusEffectData::set_default_duration);
@@ -102,7 +108,13 @@ void StatusEffectData::_bind_methods() {
 	BIND_FLOAT(remove_on_physical_damage_chance, "0.0,1.0,0.01");
 	BIND_FLOAT(remove_on_magic_damage_chance, "0.0,1.0,0.01");
 	BIND_FLOAT(remove_on_other_damage_chance, "0.0,1.0,0.01");
-	BIND_FLOAT(remove_on_evade_chance, "0.0,1.0,0.01");
+	BIND_FLOAT(remove_on_physical_evade_chance, "0.0,1.0,0.01");
+	BIND_FLOAT(remove_on_magic_evade_chance, "0.0,1.0,0.01");
+	BIND_FLOAT(remove_on_other_evade_chance, "0.0,1.0,0.01");
+	// 旧 remove_on_evade_chance 互換（既存 .tres のデシリアライズ互換＋3区分自動移行のみ）
+	ClassDB::bind_method(D_METHOD("set_remove_on_evade_chance", "value"), &StatusEffectData::set_remove_on_evade_chance);
+	ClassDB::bind_method(D_METHOD("get_remove_on_evade_chance"), &StatusEffectData::get_remove_on_evade_chance);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "remove_on_evade_chance", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_remove_on_evade_chance", "get_remove_on_evade_chance");
 	BIND_FLOAT(remove_on_deal_damage_chance, "0.0,1.0,0.01");
 	BIND_FLOAT(remove_on_guard_chance, "0.0,1.0,0.01");
 	BIND_BOOL(remove_on_map_move);
@@ -112,27 +124,22 @@ void StatusEffectData::_bind_methods() {
 	ADD_GROUP("On-Apply Options", "");
 	BIND_BOOL(reset_atb_on_apply);
 	BIND_BOOL(disable_shield_reduction);
+	const String assign_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatusEffectValueAssignEntry";
+	ClassDB::bind_method(D_METHOD("set_effect_value_assignments", "entries"), &StatusEffectData::set_effect_value_assignments);
+	ClassDB::bind_method(D_METHOD("get_effect_value_assignments"), &StatusEffectData::get_effect_value_assignments);
+	ClassDB::bind_method(D_METHOD("get_effective_effect_value_assignments"), &StatusEffectData::get_effective_effect_value_assignments);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "effect_value_assignments", PROPERTY_HINT_ARRAY_TYPE, assign_hint), "set_effect_value_assignments", "get_effect_value_assignments");
+
+	// 旧単一指定互換（既存 .tres のデシリアライズ互換のみ維持）
 	ClassDB::bind_method(D_METHOD("set_effect_value_source_stat", "stat"), &StatusEffectData::set_effect_value_source_stat);
 	ClassDB::bind_method(D_METHOD("get_effect_value_source_stat"), &StatusEffectData::get_effect_value_source_stat);
-	ADD_PROPERTY(
-			PropertyInfo(
-					Variant::INT,
-					"effect_value_source_stat",
-					PROPERTY_HINT_ENUM,
-					"None:0,MaxHP:1,MaxMP:2,Attack:3,Defense:4,MagicAttack:5,MagicDefense:6,Agility:7,Custom1:8,Custom2:9,Custom3:10,Custom4:11,Custom5:12"),
-			"set_effect_value_source_stat",
-			"get_effect_value_source_stat");
-	BIND_FLOAT(effect_value_source_rate, "-100.0,100.0,0.01");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "effect_value_source_stat", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_effect_value_source_stat", "get_effect_value_source_stat");
+	ClassDB::bind_method(D_METHOD("set_effect_value_source_rate", "rate"), &StatusEffectData::set_effect_value_source_rate);
+	ClassDB::bind_method(D_METHOD("get_effect_value_source_rate"), &StatusEffectData::get_effect_value_source_rate);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "effect_value_source_rate", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_effect_value_source_rate", "get_effect_value_source_rate");
 	ClassDB::bind_method(D_METHOD("set_effect_value_target_stat", "stat"), &StatusEffectData::set_effect_value_target_stat);
 	ClassDB::bind_method(D_METHOD("get_effect_value_target_stat"), &StatusEffectData::get_effect_value_target_stat);
-	ADD_PROPERTY(
-			PropertyInfo(
-					Variant::INT,
-					"effect_value_target_stat",
-					PROPERTY_HINT_ENUM,
-					"None:0,MaxHP:1,MaxMP:2,Attack:3,Defense:4,MagicAttack:5,MagicDefense:6,Agility:7,Custom1:8,Custom2:9,Custom3:10,Custom4:11,Custom5:12,HpRegenFlat:13,MpRegenFlat:14"),
-			"set_effect_value_target_stat",
-			"get_effect_value_target_stat");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "effect_value_target_stat", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_effect_value_target_stat", "get_effect_value_target_stat");
 	const String sim_inflict_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatusInflictEntry";
 	ClassDB::bind_method(D_METHOD("set_simultaneous_status_inflicts", "entries"), &StatusEffectData::set_simultaneous_status_inflicts);
 	ClassDB::bind_method(D_METHOD("get_simultaneous_status_inflicts"), &StatusEffectData::get_simultaneous_status_inflicts);
@@ -180,6 +187,11 @@ void StatusEffectData::_bind_methods() {
 
 	BIND_CONSTANT(STATUS_DURATION_OVERWRITE);
 	BIND_CONSTANT(STATUS_DURATION_ADD);
+
+	BIND_CONSTANT(STATUS_END_TIMING_TURN_START);
+	BIND_CONSTANT(STATUS_END_TIMING_BEFORE_ACTION);
+	BIND_CONSTANT(STATUS_END_TIMING_AFTER_ACTION);
+	BIND_CONSTANT(STATUS_END_TIMING_TURN_END);
 
 #undef BIND_STR
 #undef BIND_BOOL
@@ -258,7 +270,25 @@ void StatusEffectData::set_remove_on_magic_damage_chance(double p_v) { remove_on
 double StatusEffectData::get_remove_on_magic_damage_chance() const { return remove_on_magic_damage_chance; }
 void StatusEffectData::set_remove_on_other_damage_chance(double p_v) { remove_on_other_damage_chance = std::clamp(p_v, 0.0, 1.0); }
 double StatusEffectData::get_remove_on_other_damage_chance() const { return remove_on_other_damage_chance; }
-void StatusEffectData::set_remove_on_evade_chance(double p_v) { remove_on_evade_chance = std::clamp(p_v, 0.0, 1.0); }
+void StatusEffectData::set_remove_on_physical_evade_chance(double p_v) { remove_on_physical_evade_chance = std::clamp(p_v, 0.0, 1.0); }
+double StatusEffectData::get_remove_on_physical_evade_chance() const { return remove_on_physical_evade_chance; }
+void StatusEffectData::set_remove_on_magic_evade_chance(double p_v) { remove_on_magic_evade_chance = std::clamp(p_v, 0.0, 1.0); }
+double StatusEffectData::get_remove_on_magic_evade_chance() const { return remove_on_magic_evade_chance; }
+void StatusEffectData::set_remove_on_other_evade_chance(double p_v) { remove_on_other_evade_chance = std::clamp(p_v, 0.0, 1.0); }
+double StatusEffectData::get_remove_on_other_evade_chance() const { return remove_on_other_evade_chance; }
+void StatusEffectData::set_remove_on_evade_chance(double p_v) {
+	const double clamped = std::clamp(p_v, 0.0, 1.0);
+	remove_on_evade_chance = clamped;
+	// 旧 .tres 読み込み時に3区分がすべて0であれば自動移行する
+	if (clamped > 0.0 &&
+			remove_on_physical_evade_chance == 0.0 &&
+			remove_on_magic_evade_chance == 0.0 &&
+			remove_on_other_evade_chance == 0.0) {
+		remove_on_physical_evade_chance = clamped;
+		remove_on_magic_evade_chance = clamped;
+		remove_on_other_evade_chance = clamped;
+	}
+}
 double StatusEffectData::get_remove_on_evade_chance() const { return remove_on_evade_chance; }
 void StatusEffectData::set_remove_on_deal_damage_chance(double p_v) { remove_on_deal_damage_chance = std::clamp(p_v, 0.0, 1.0); }
 double StatusEffectData::get_remove_on_deal_damage_chance() const { return remove_on_deal_damage_chance; }
@@ -285,6 +315,33 @@ void StatusEffectData::set_duration_add_max(int32_t p_max) {
 int32_t StatusEffectData::get_duration_add_max() const { return duration_add_max; }
 int32_t StatusEffectData::get_effective_duration_add_max() const {
 	return (duration_add_max <= 0) ? 99 : std::clamp(duration_add_max, 1, 99);
+}
+void StatusEffectData::set_end_timing(int32_t p_timing) {
+	end_timing = std::clamp(p_timing, static_cast<int32_t>(STATUS_END_TIMING_TURN_START), static_cast<int32_t>(STATUS_END_TIMING_TURN_END));
+}
+int32_t StatusEffectData::get_end_timing() const { return end_timing; }
+void StatusEffectData::set_effect_value_assignments(const godot::TypedArray<StatusEffectValueAssignEntry> &p_entries) {
+	effect_value_assignments = p_entries;
+}
+godot::TypedArray<StatusEffectValueAssignEntry> StatusEffectData::get_effect_value_assignments() const {
+	return effect_value_assignments;
+}
+godot::TypedArray<StatusEffectValueAssignEntry> StatusEffectData::get_effective_effect_value_assignments() const {
+	if (!effect_value_assignments.is_empty()) {
+		return effect_value_assignments;
+	}
+	godot::TypedArray<StatusEffectValueAssignEntry> fallback;
+	if (effect_value_source_stat != DEP_STAT_NONE &&
+			effect_value_target_stat != DEP_STAT_NONE &&
+			effect_value_source_rate != 0.0) {
+		godot::Ref<StatusEffectValueAssignEntry> entry;
+		entry.instantiate();
+		entry->set_source_stat(effect_value_source_stat);
+		entry->set_source_rate(effect_value_source_rate);
+		entry->set_target_stat(effect_value_target_stat);
+		fallback.push_back(entry);
+	}
+	return fallback;
 }
 void StatusEffectData::set_effect_value_source_stat(int32_t p_stat) {
 	effect_value_source_stat = std::clamp(p_stat, static_cast<int32_t>(DEP_STAT_NONE), static_cast<int32_t>(DEP_STAT_CUSTOM_5));

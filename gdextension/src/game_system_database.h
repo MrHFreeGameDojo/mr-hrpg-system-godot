@@ -32,6 +32,8 @@ private:
 	bool disable_escape_on_surprise = false;  // 不意打ち時逃走禁止有効化
 	double base_preemptive_rate = 0.05;       // 基礎先制攻撃率（小数点4桁単位、デフォルト 5.00%）
 	double base_surprise_rate = 0.05;         // 基礎不意打ち率（小数点4桁単位、デフォルト 5.00%）
+	double ko_member_exp_rate = 0.0;          // 戦闘不能メンバーの経験値獲得率（割合、1.0=等倍）
+	double reserve_member_exp_rate = 0.0;     // 控えメンバーの経験値獲得率（割合、1.0=等倍）
 	int32_t max_party_members = 4;            // パーティメンバー最大数 (1〜10)
 	int32_t max_possession_count = 99;        // アイテム・装備の既定最大所持数
 	godot::Array game_start_event_commands;   // ゲーム開始時に自動実行されるイベントコマンド配列
@@ -94,6 +96,12 @@ public:
 
 	void set_base_surprise_rate(double p_rate);
 	double get_base_surprise_rate() const;
+
+	void set_ko_member_exp_rate(double p_rate);
+	double get_ko_member_exp_rate() const;
+
+	void set_reserve_member_exp_rate(double p_rate);
+	double get_reserve_member_exp_rate() const;
 
 	void set_max_party_members(int32_t p_count);
 	int32_t get_max_party_members() const;

@@ -152,6 +152,15 @@ void BattlerState::_bind_methods() {
 			DEFVAL(false),
 			DEFVAL(static_cast<int32_t>(DEP_STAT_NONE)),
 			DEFVAL(0.0));
+	ClassDB::bind_method(
+			D_METHOD("add_or_refresh_status_effect_snapshots_array", "status", "turns", "just_applied", "snapshots"),
+			&BattlerState::add_or_refresh_status_effect_snapshots_array,
+			DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("add_permanent_stat_bonus", "dep_stat", "delta"), &BattlerState::add_permanent_stat_bonus);
+	ClassDB::bind_method(D_METHOD("get_permanent_stat_bonus", "dep_stat"), &BattlerState::get_permanent_stat_bonus);
+	ClassDB::bind_method(D_METHOD("get_permanent_stat_bonuses_for_save"), &BattlerState::get_permanent_stat_bonuses_for_save);
+	ClassDB::bind_method(D_METHOD("restore_permanent_stat_bonuses", "dict"), &BattlerState::restore_permanent_stat_bonuses);
+	ClassDB::bind_static_method("BattlerState", D_METHOD("get_dependent_stat_display_name", "dep_stat"), &BattlerState::get_dependent_stat_display_name);
 	ClassDB::bind_method(D_METHOD("has_status_effect", "status_id"), &BattlerState::has_status_effect);
 	ClassDB::bind_method(D_METHOD("remove_status_effect", "status_id"), &BattlerState::remove_status_effect);
 	ClassDB::bind_method(D_METHOD("get_skill_remaining_cooldown", "skill"), &BattlerState::get_skill_remaining_cooldown);
@@ -1571,12 +1580,15 @@ double BattlerState::collect_dependent_and_snapshot_bonus_for_stat(int32_t p_tar
 		}
 	});
 
-	// 2. 付与中状態異常インスタンスに保存された状態効果量代入値
+	// 2. 付与中状態異常インスタンスに保存された状態効果量代入値（複数対応）
 	for (const auto &status : active_status_effects) {
-		if (status.remaining_turns != 0 &&
-				status.snapshot_target_stat == p_target_dep_stat &&
-				status.snapshot_value != 0.0) {
-			total += status.snapshot_value;
+		if (status.remaining_turns == 0) {
+			continue;
+		}
+		for (const auto &snap : status.snapshots) {
+			if (snap.target_stat == p_target_dep_stat && snap.value != 0.0) {
+				total += snap.value;
+			}
 		}
 	}
 
@@ -2363,12 +2375,120 @@ void BattlerState::add_or_refresh_status_effect(
 	add_or_refresh_status_effect_ex(p_status, p_turns, p_just_applied, DEP_STAT_NONE, 0.0);
 }
 
+int32_t BattlerState::add_permanent_stat_bonus(int32_t p_dep_stat, int32_t p_delta) {
+	if (p_dep_stat < DEP_STAT_MAX_HP || p_dep_stat > DEP_STAT_CUSTOM_5 || p_delta == 0) {
+		return 0;
+	}
+	const int64_t next_val = std::clamp<int64_t>(
+			static_cast<int64_t>(permanent_stat_bonuses[p_dep_stat]) + static_cast<int64_t>(p_delta),
+			-999999999LL,
+			999999999LL);
+	const int32_t actual_delta = static_cast<int32_t>(next_val) - permanent_stat_bonuses[p_dep_stat];
+	if (next_val == 0) {
+		permanent_stat_bonuses.erase(p_dep_stat);
+	} else {
+		permanent_stat_bonuses[p_dep_stat] = static_cast<int32_t>(next_val);
+	}
+	clamp_resources_to_max(true);
+	return actual_delta;
+}
+
+int32_t BattlerState::get_permanent_stat_bonus(int32_t p_dep_stat) const {
+	if (p_dep_stat < DEP_STAT_MAX_HP || p_dep_stat > DEP_STAT_CUSTOM_5) {
+		return 0;
+	}
+	const auto it = permanent_stat_bonuses.find(p_dep_stat);
+	return (it != permanent_stat_bonuses.end()) ? it->second : 0;
+}
+
+godot::Dictionary BattlerState::get_permanent_stat_bonuses_for_save() const {
+	godot::Dictionary dict;
+	for (const auto &kv : permanent_stat_bonuses) {
+		if (kv.second != 0) {
+			dict[godot::String::num_int64(kv.first)] = kv.second;
+		}
+	}
+	return dict;
+}
+
+void BattlerState::restore_permanent_stat_bonuses(const godot::Dictionary &p_dict) {
+	permanent_stat_bonuses.clear();
+	const godot::Array keys = p_dict.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const int32_t stat_key = static_cast<int32_t>(godot::String(keys[i]).to_int());
+		const int32_t val = static_cast<int32_t>(p_dict[keys[i]]);
+		if (stat_key >= DEP_STAT_MAX_HP && stat_key <= DEP_STAT_CUSTOM_5 && val != 0) {
+			permanent_stat_bonuses[stat_key] = val;
+		}
+	}
+	clamp_resources_to_max(true);
+}
+
+godot::String BattlerState::get_dependent_stat_display_name(int32_t p_dep_stat) {
+	switch (p_dep_stat) {
+		case DEP_STAT_MAX_HP: return godot::String::utf8("最大HP");
+		case DEP_STAT_MAX_MP: return godot::String::utf8("最大MP");
+		case DEP_STAT_ATTACK: return godot::String::utf8("攻撃力");
+		case DEP_STAT_DEFENSE: return godot::String::utf8("防御力");
+		case DEP_STAT_MAGIC_ATTACK: return godot::String::utf8("魔法力");
+		case DEP_STAT_MAGIC_DEFENSE: return godot::String::utf8("抵抗力");
+		case DEP_STAT_AGILITY: return godot::String::utf8("敏捷性");
+		case DEP_STAT_CUSTOM_1: return godot::String::utf8("カスタム1");
+		case DEP_STAT_CUSTOM_2: return godot::String::utf8("カスタム2");
+		case DEP_STAT_CUSTOM_3: return godot::String::utf8("カスタム3");
+		case DEP_STAT_CUSTOM_4: return godot::String::utf8("カスタム4");
+		case DEP_STAT_CUSTOM_5: return godot::String::utf8("カスタム5");
+		default: return godot::String();
+	}
+}
+
 void BattlerState::add_or_refresh_status_effect_ex(
 		const godot::Ref<StatusEffectData> &p_status,
 		int32_t p_turns,
 		bool p_just_applied,
 		int32_t p_snapshot_target_stat,
 		double p_snapshot_value) {
+	std::vector<StatusEffectSnapshot> snaps;
+	if (p_snapshot_target_stat != DEP_STAT_NONE && p_snapshot_value != 0.0) {
+		StatusEffectSnapshot s;
+		s.target_stat = p_snapshot_target_stat;
+		s.value = p_snapshot_value;
+		s.rate = p_status.is_valid() ? p_status->get_effect_value_source_rate() : 0.0;
+		snaps.push_back(s);
+	}
+	add_or_refresh_status_effect_snapshots(p_status, p_turns, p_just_applied, snaps);
+}
+
+void BattlerState::add_or_refresh_status_effect_snapshots_array(
+		const godot::Ref<StatusEffectData> &p_status,
+		int32_t p_turns,
+		bool p_just_applied,
+		const godot::Array &p_snapshots) {
+	std::vector<StatusEffectSnapshot> snaps;
+	for (int64_t i = 0; i < p_snapshots.size(); ++i) {
+		if (p_snapshots[i].get_type() != godot::Variant::DICTIONARY) {
+			continue;
+		}
+		const godot::Dictionary d = p_snapshots[i];
+		const int32_t target_stat = d.has("target_stat") ? static_cast<int32_t>(d["target_stat"]) : static_cast<int32_t>(DEP_STAT_NONE);
+		const double value = d.has("value") ? static_cast<double>(d["value"]) : 0.0;
+		const double rate = d.has("rate") ? static_cast<double>(d["rate"]) : 0.0;
+		if (target_stat != DEP_STAT_NONE && value != 0.0) {
+			StatusEffectSnapshot s;
+			s.target_stat = target_stat;
+			s.value = value;
+			s.rate = rate;
+			snaps.push_back(s);
+		}
+	}
+	add_or_refresh_status_effect_snapshots(p_status, p_turns, p_just_applied, snaps);
+}
+
+void BattlerState::add_or_refresh_status_effect_snapshots(
+		const godot::Ref<StatusEffectData> &p_status,
+		int32_t p_turns,
+		bool p_just_applied,
+		const std::vector<StatusEffectSnapshot> &p_snapshots) {
 	// p_turns == -1 は永久持続を表す
 	if (!is_alive() || !p_status.is_valid() || p_turns == 0) {
 		return;
@@ -2387,19 +2507,28 @@ void BattlerState::add_or_refresh_status_effect_ex(
 				existing.remaining_turns = p_turns;
 			}
 			existing.just_applied = p_just_applied;
-			// 重複付与時は重複前と重複後の発動者能力値が高い方の保存値を採用
-			if (p_snapshot_target_stat != DEP_STAT_NONE) {
-				if (existing.snapshot_target_stat == DEP_STAT_NONE) {
-					existing.snapshot_target_stat = p_snapshot_target_stat;
-					existing.snapshot_value = p_snapshot_value;
+			// 重複付与時はエントリごとに重複前と重複後の発動者能力値が高い方（負割合時はより低い値）を採用
+			if (!p_snapshots.empty()) {
+				if (existing.snapshots.empty()) {
+					existing.snapshots = p_snapshots;
 				} else {
-					const double rate = p_status->get_effect_value_source_rate();
-					const bool new_is_higher_source = (rate < 0.0)
-							? (p_snapshot_value < existing.snapshot_value)
-							: (p_snapshot_value > existing.snapshot_value);
-					if (new_is_higher_source) {
-						existing.snapshot_target_stat = p_snapshot_target_stat;
-						existing.snapshot_value = p_snapshot_value;
+					for (size_t i = 0; i < p_snapshots.size(); ++i) {
+						const auto &ns = p_snapshots[i];
+						if (ns.target_stat == DEP_STAT_NONE) {
+							continue;
+						}
+						if (i < existing.snapshots.size() && existing.snapshots[i].target_stat == ns.target_stat) {
+							const bool new_is_higher_source = (ns.rate < 0.0)
+									? (ns.value < existing.snapshots[i].value)
+									: (ns.value > existing.snapshots[i].value);
+							if (new_is_higher_source) {
+								existing.snapshots[i] = ns;
+							}
+						} else if (i >= existing.snapshots.size()) {
+							existing.snapshots.push_back(ns);
+						} else {
+							existing.snapshots[i] = ns;
+						}
 					}
 				}
 			}
@@ -2412,8 +2541,7 @@ void BattlerState::add_or_refresh_status_effect_ex(
 	entry.data = p_status;
 	entry.remaining_turns = p_turns;
 	entry.just_applied = p_just_applied;
-	entry.snapshot_target_stat = p_snapshot_target_stat;
-	entry.snapshot_value = p_snapshot_value;
+	entry.snapshots = p_snapshots;
 	active_status_effects.push_back(entry);
 	clamp_resources_to_max();
 }
@@ -2967,26 +3095,52 @@ std::vector<godot::String> BattlerState::tick_modifiers_on_turn_end_detailed(
 					[](const StatusModifier &mod) { return mod.remaining_turns <= 0; }),
 			active_modifiers.end());
 
-	// 状態異常データベース由来の状態異常の経過（remaining_turns < 0 は永久持続）
+	// 状態異常データベース由来の状態異常のうち「自分の行動が終わった時」のみ経過
+	std::vector<godot::String> status_expired = tick_status_effects_for_timing(
+			STATUS_END_TIMING_AFTER_ACTION,
+			r_expired_statuses,
+			r_persist_messages);
+	for (const auto &sn : status_expired) {
+		expired_names.push_back(sn);
+	}
+
+	clamp_resources_to_max();
+	return expired_names;
+}
+
+std::vector<godot::String> BattlerState::tick_status_effects_for_timing(
+		int32_t p_end_timing,
+		std::vector<godot::Ref<StatusEffectData>> &r_expired_statuses,
+		std::vector<godot::String> &r_persist_messages) {
+	std::vector<godot::String> expired_names;
+	r_expired_statuses.clear();
+	r_persist_messages.clear();
+
 	for (auto &status : active_status_effects) {
+		if (!status.data.is_valid()) {
+			continue;
+		}
+		if (status.data->get_end_timing() != p_end_timing) {
+			continue;
+		}
 		if (status.remaining_turns < 0) {
-			if (status.data.is_valid() && !status.data->get_persist_message().is_empty()) {
+			if (!status.data->get_persist_message().is_empty()) {
 				r_persist_messages.push_back(format_status_message(status.data->get_persist_message(), status.data->get_display_name()));
 			}
 			continue;
 		}
 		if (status.just_applied) {
 			status.just_applied = false;
-			if (status.data.is_valid() && !status.data->get_persist_message().is_empty()) {
+			if (!status.data->get_persist_message().is_empty()) {
 				r_persist_messages.push_back(format_status_message(status.data->get_persist_message(), status.data->get_display_name()));
 			}
 			continue;
 		}
 		--status.remaining_turns;
-		if (status.remaining_turns <= 0 && status.data.is_valid()) {
+		if (status.remaining_turns <= 0) {
 			expired_names.push_back(status.data->get_display_name());
 			r_expired_statuses.push_back(status.data);
-		} else if (status.remaining_turns > 0 && status.data.is_valid() && !status.data->get_persist_message().is_empty()) {
+		} else if (!status.data->get_persist_message().is_empty()) {
 			r_persist_messages.push_back(format_status_message(status.data->get_persist_message(), status.data->get_display_name()));
 		}
 	}
@@ -3486,9 +3640,24 @@ godot::Array BattlerState::get_active_status_effects_for_save() const {
 			godot::Dictionary d;
 			d["status_id"] = status.data->get_status_id();
 			d["remaining_turns"] = status.remaining_turns;
-			if (status.snapshot_target_stat != DEP_STAT_NONE && status.snapshot_value != 0.0) {
-				d["snapshot_target_stat"] = status.snapshot_target_stat;
-				d["snapshot_value"] = status.snapshot_value;
+			if (!status.snapshots.empty()) {
+				godot::Array snap_arr;
+				for (const auto &snap : status.snapshots) {
+					if (snap.target_stat != DEP_STAT_NONE && snap.value != 0.0) {
+						godot::Dictionary sd;
+						sd["target_stat"] = snap.target_stat;
+						sd["value"] = snap.value;
+						sd["rate"] = snap.rate;
+						snap_arr.push_back(sd);
+					}
+				}
+				if (!snap_arr.is_empty()) {
+					d["snapshots"] = snap_arr;
+					// 旧セーブ互換フィールド（1件目のみミラー出力）
+					const godot::Dictionary first = snap_arr[0];
+					d["snapshot_target_stat"] = first["target_stat"];
+					d["snapshot_value"] = first["value"];
+				}
 			}
 			result.push_back(d);
 		}

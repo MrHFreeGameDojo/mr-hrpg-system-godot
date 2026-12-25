@@ -16,6 +16,7 @@
 #include "battle_types.h"
 #include "item_cost_entry.h"
 #include "jammer_entry.h"
+#include "stat_growth_entry.h"
 #include "stat_modifier_profile.h"
 #include "stat_reference_entry.h"
 #include "status_inflict_entry.h"
@@ -33,7 +34,12 @@ private:
 	godot::String description;
 	godot::String use_message = godot::String::utf8("%2 の %1！"); // %1=スキル名, %2=発動者
 	int32_t price = 50;                      // アイテム等のショップ標準価格 (G)
+	int32_t sell_price = -1;                 // 売却価格 (-1以下=既存の標準売却価格計算を使用)
 	int32_t max_possession_count = 0;        // 最大所持数（アイテム種別のみ・0以下=システムDB側を参照）
+	int32_t transform_after_use_mode = ITEM_TRANSFORM_DISAPPEAR; // 発動後に変化するか（既定=消滅: 従来互換）
+	godot::String transform_after_use_id;    // 変化先ID（アイテムID または 装備ID）
+	godot::PackedStringArray learn_skill_ids; // 使用時スキル習得（通常スキル・パッシブのみ）
+	godot::TypedArray<StatGrowthEntry> stat_change_entries; // 使用時能力値変化（複数設定可）
 	int32_t icon_set_id = -1;                // アイコン設定ID (-1=未設定)
 	int32_t icon_pattern_index = 0;          // アイコンパターン番号 (0始まり)
 
@@ -210,8 +216,10 @@ private:
 	godot::PackedStringArray boost_weakness_element_ids;
 	godot::PackedStringArray skill_tags;
 
-	// 対象への状態付与・状態解除・無解除時無効
+	// 対象への状態付与・条件付き状態付与・状態解除・無解除時無効
 	godot::TypedArray<StatusInflictEntry> status_inflicts;
+	godot::TypedArray<StatusInflictEntry> critical_status_inflicts;
+	godot::TypedArray<StatusInflictEntry> weakness_status_inflicts;
 	godot::TypedArray<StatusRemoveEntry> status_removes;
 	bool invalid_if_no_status_removed = false;
 
@@ -281,8 +289,18 @@ public:
 	godot::String get_use_message() const;
 	void set_price(int32_t p_price);
 	int32_t get_price() const;
+	void set_sell_price(int32_t p_sell_price);
+	int32_t get_sell_price() const;
 	void set_max_possession_count(int32_t p_count);
 	int32_t get_max_possession_count() const;
+	void set_transform_after_use_mode(int32_t p_mode);
+	int32_t get_transform_after_use_mode() const;
+	void set_transform_after_use_id(const godot::String &p_id);
+	godot::String get_transform_after_use_id() const;
+	void set_learn_skill_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_learn_skill_ids() const;
+	void set_stat_change_entries(const godot::TypedArray<StatGrowthEntry> &p_entries);
+	godot::TypedArray<StatGrowthEntry> get_stat_change_entries() const;
 	void set_icon_set_id(int32_t p_id);
 	int32_t get_icon_set_id() const;
 	void set_icon_pattern_index(int32_t p_index);
@@ -605,6 +623,10 @@ public:
 
 	void set_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
 	godot::TypedArray<StatusInflictEntry> get_status_inflicts() const;
+	void set_critical_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_critical_status_inflicts() const;
+	void set_weakness_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_weakness_status_inflicts() const;
 	void set_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries);
 	godot::TypedArray<StatusRemoveEntry> get_status_removes() const;
 	void set_invalid_if_no_status_removed(bool p_v);

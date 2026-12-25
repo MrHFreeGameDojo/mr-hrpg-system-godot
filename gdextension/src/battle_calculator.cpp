@@ -441,24 +441,32 @@ void BattleCalculator::handle_removed_statuses(
 	}
 }
 
-void BattleCalculator::compute_status_effect_snapshot(
+std::vector<StatusEffectSnapshot> BattleCalculator::compute_status_effect_snapshots(
 		const godot::Ref<BattlerState> &p_actor,
-		const godot::Ref<StatusEffectData> &p_status,
-		int32_t &r_target_stat,
-		double &r_value) {
-	r_target_stat = DEP_STAT_NONE;
-	r_value = 0.0;
+		const godot::Ref<StatusEffectData> &p_status) {
+	std::vector<StatusEffectSnapshot> snapshots;
 	if (!p_actor.is_valid() || !p_status.is_valid()) {
-		return;
+		return snapshots;
 	}
-	const int32_t src_stat = p_status->get_effect_value_source_stat();
-	const int32_t dst_stat = p_status->get_effect_value_target_stat();
-	const double rate = p_status->get_effect_value_source_rate();
-	if (src_stat == DEP_STAT_NONE || dst_stat == DEP_STAT_NONE || rate == 0.0) {
-		return;
+	const godot::TypedArray<StatusEffectValueAssignEntry> assigns = p_status->get_effective_effect_value_assignments();
+	for (int64_t i = 0; i < assigns.size(); ++i) {
+		const godot::Ref<StatusEffectValueAssignEntry> entry = assigns[i];
+		if (!entry.is_valid()) {
+			continue;
+		}
+		const int32_t src_stat = entry->get_source_stat();
+		const int32_t dst_stat = entry->get_target_stat();
+		const double rate = entry->get_source_rate();
+		if (src_stat == DEP_STAT_NONE || dst_stat == DEP_STAT_NONE || rate == 0.0) {
+			continue;
+		}
+		StatusEffectSnapshot snap;
+		snap.target_stat = dst_stat;
+		snap.rate = rate;
+		snap.value = p_actor->get_dependent_stat_value(src_stat) * rate;
+		snapshots.push_back(snap);
 	}
-	r_target_stat = dst_stat;
-	r_value = p_actor->get_dependent_stat_value(src_stat) * rate;
+	return snapshots;
 }
 
 void BattleCalculator::apply_status_inflict_list(
@@ -693,12 +701,10 @@ void BattleCalculator::apply_status_inflict_list(
 				if (result_turns == 0) {
 					continue;
 				}
-				int32_t snap_stat = DEP_STAT_NONE;
-				double snap_val = 0.0;
-				compute_status_effect_snapshot(p_actor, result_st, snap_stat, snap_val);
+				const std::vector<StatusEffectSnapshot> snaps = compute_status_effect_snapshots(p_actor, result_st);
 				{
 					BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-					p_target->add_or_refresh_status_effect_ex(result_st, result_turns, is_self, snap_stat, snap_val);
+					p_target->add_or_refresh_status_effect_snapshots(result_st, result_turns, is_self, snaps);
 				}
 				if (result_st->get_reset_atb_on_apply()) {
 					p_target->reset_atb();
@@ -798,12 +804,10 @@ void BattleCalculator::apply_status_inflict_list(
 			continue;
 		}
 
-		int32_t snap_stat = DEP_STAT_NONE;
-		double snap_val = 0.0;
-		compute_status_effect_snapshot(p_actor, status_data, snap_stat, snap_val);
+		const std::vector<StatusEffectSnapshot> snaps = compute_status_effect_snapshots(p_actor, status_data);
 		{
 			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-			p_target->add_or_refresh_status_effect_ex(status_data, final_turns, is_self, snap_stat, snap_val);
+			p_target->add_or_refresh_status_effect_snapshots(status_data, final_turns, is_self, snaps);
 		}
 		if (status_data->get_reset_atb_on_apply()) {
 			p_target->reset_atb();
@@ -1543,7 +1547,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 			}
 		}
 		if (p_ctx.party_inventory != nullptr) {
-			if (p_action->get_action_type() == ACTION_TYPE_ITEM && !p_action->get_skill_id().is_empty()) {
+			if (p_ctx.consume_self_item && p_action->get_action_type() == ACTION_TYPE_ITEM && !p_action->get_skill_id().is_empty()) {
 				const godot::String self_iid = p_action->get_skill_id();
 				const int32_t prev_req = required_items.has(self_iid) ? static_cast<int32_t>(required_items[self_iid]) : 0;
 				required_items[self_iid] = prev_req + 1;
@@ -1851,12 +1855,22 @@ ActionExecutionResult BattleCalculator::execute_action(
 				effect.is_missed = true;
 				effect.is_evaded = was_evaded;
 
-				// 回避で解除する状態異常の判定（自動付与状態は除外）
+				// 回避で解除する状態異常の判定（攻撃種別ごと3区分、自動付与状態は除外）
 				if (was_evaded && target->is_alive()) {
+					const int32_t evade_dmg_type = p_action->get_damage_type();
 					std::vector<godot::Ref<StatusEffectData>> evade_removed;
 					const auto active_list = target->get_removable_status_data_list();
 					for (const auto &st : active_list) {
-						if (st.is_valid() && st->get_remove_on_evade_chance() > 0.0 && roll_chance(st->get_remove_on_evade_chance())) {
+						if (!st.is_valid()) {
+							continue;
+						}
+						double evade_rem_chance = st->get_remove_on_other_evade_chance();
+						if (evade_dmg_type == DAMAGE_TYPE_PHYSICAL) {
+							evade_rem_chance = st->get_remove_on_physical_evade_chance();
+						} else if (evade_dmg_type == DAMAGE_TYPE_MAGIC) {
+							evade_rem_chance = st->get_remove_on_magic_evade_chance();
+						}
+						if (evade_rem_chance > 0.0 && roll_chance(evade_rem_chance)) {
 							godot::Ref<StatusEffectData> rdata;
 							godot::String rname;
 							if (target->remove_status_effect_with_data(st->get_status_id(), rdata, rname)) {
@@ -1956,6 +1970,9 @@ ActionExecutionResult BattleCalculator::execute_action(
 						BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 						apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
 						apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+						if (elem_resist_mult > 1.0 + 1e-6 && !p_action->get_weakness_status_inflicts().is_empty()) {
+							apply_status_inflict_list(p_actor, target, p_action->get_weakness_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+						}
 						try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
 					}
 				}
@@ -1964,6 +1981,9 @@ ActionExecutionResult BattleCalculator::execute_action(
 					BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
 					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+					if (elem_resist_mult > 1.0 + 1e-6 && !p_action->get_weakness_status_inflicts().is_empty()) {
+						apply_status_inflict_list(p_actor, target, p_action->get_weakness_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+					}
 					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
 				}
 			} else if (act_type == ACTION_TYPE_ITEM) {
@@ -2022,7 +2042,54 @@ ActionExecutionResult BattleCalculator::execute_action(
 					BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
 					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+					if (is_offensive_item && elem_resist_mult > 1.0 + 1e-6 && !p_action->get_weakness_status_inflicts().is_empty()) {
+						apply_status_inflict_list(p_actor, target, p_action->get_weakness_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+					}
 					try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
+
+					// アイテム使用時スキル習得（通常スキル・パッシブのみ）
+					const godot::PackedStringArray learn_ids = p_action->get_item_learn_skill_ids();
+					for (int64_t li = 0; li < learn_ids.size(); ++li) {
+						const godot::String lsid = learn_ids[li].strip_edges();
+						if (lsid.is_empty()) {
+							continue;
+						}
+						godot::Ref<SkillData> learn_sk;
+						if (p_ctx.skill_db.is_valid()) {
+							learn_sk = p_ctx.skill_db->get_skill_by_id(lsid);
+							if (learn_sk.is_valid() && learn_sk->get_action_type() == ACTION_TYPE_ITEM) {
+								continue;
+							}
+						}
+						if (target->learn_skill_by_id(lsid)) {
+							const godot::String disp = (learn_sk.is_valid() && !learn_sk->get_display_name().is_empty()) ? learn_sk->get_display_name() : lsid;
+							effect.learned_skill_names.push_back(disp);
+							result.item_learned_skill_names.push_back(disp);
+						}
+					}
+
+					// アイテム使用時能力値変化（恒久加算）
+					const godot::TypedArray<StatGrowthEntry> growth_entries = p_action->get_item_stat_change_entries();
+					for (int64_t gi = 0; gi < growth_entries.size(); ++gi) {
+						const godot::Ref<StatGrowthEntry> ge = growth_entries[gi];
+						if (!ge.is_valid()) {
+							continue;
+						}
+						const int32_t gstat = ge->get_target_stat();
+						const int32_t gmin = std::min(ge->get_min_amount(), ge->get_max_amount());
+						const int32_t gmax = std::max(ge->get_min_amount(), ge->get_max_amount());
+						const int32_t rolled = roll_int_range(gmin, gmax);
+						if (rolled != 0) {
+							const int32_t actual = target->add_permanent_stat_bonus(gstat, rolled);
+							if (actual != 0) {
+								const godot::String stat_name = BattlerState::get_dependent_stat_display_name(gstat);
+								const godot::String sign_str = (actual > 0) ? godot::String("+") : godot::String();
+								const godot::String msg = stat_name + sign_str + godot::String::num_int64(actual);
+								effect.stat_growth_messages.push_back(msg);
+								result.item_stat_growth_messages.push_back(target->get_display_name() + godot::String::utf8(" の ") + msg);
+							}
+						}
+					}
 				}
 			} else {
 				// 攻撃系（ACTION_TYPE_ATTACK / ACTION_TYPE_SKILL_PHYSICAL / ACTION_TYPE_SKILL_MAGIC）
@@ -2334,6 +2401,12 @@ ActionExecutionResult BattleCalculator::execute_action(
 						BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 						apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
 						apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+						if (is_crit && !p_action->get_critical_status_inflicts().is_empty()) {
+							apply_status_inflict_list(p_actor, target, p_action->get_critical_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+						}
+						if (elem_resist_mult > 1.0 + 1e-6 && !p_action->get_weakness_status_inflicts().is_empty()) {
+							apply_status_inflict_list(p_actor, target, p_action->get_weakness_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
+						}
 						try_apply_legacy_status_and_modifier(p_actor, target, p_action, p_status_db, effect, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness);
 						// 武器影響ON時：キャラ自身（BattlerData）および装備・状態異常・パッシブ由来の攻撃時状態付与を適用
 						if (affected_by_weapon) {
@@ -2420,10 +2493,8 @@ ActionExecutionResult BattleCalculator::execute_action(
 											const int32_t break_turns = break_st->get_is_permanent()
 													? -1
 													: std::max(1, roll_int_range(break_st->get_min_duration(), break_st->get_max_duration()));
-											int32_t snap_stat = DEP_STAT_NONE;
-											double snap_val = 0.0;
-											compute_status_effect_snapshot(p_actor, break_st, snap_stat, snap_val);
-											target->add_or_refresh_status_effect_ex(break_st, break_turns, false, snap_stat, snap_val);
+											const std::vector<StatusEffectSnapshot> break_snaps = compute_status_effect_snapshots(p_actor, break_st);
+											target->add_or_refresh_status_effect_snapshots(break_st, break_turns, false, break_snaps);
 											if (break_st->get_reset_atb_on_apply()) {
 												target->reset_atb();
 												if (active_atb_reset_fn) {

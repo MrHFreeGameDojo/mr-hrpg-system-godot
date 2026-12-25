@@ -23,7 +23,7 @@ const STATUS_ICON_DISPLAY_SIZE := 36
 const STATUS_BADGE_BORDER := 1
 const TURN_ICON_SIZE := 48
 const TURN_ICON_SEPARATION := 6
-const ALLY_CARD_MIN_SIZE := Vector2(204, 136)
+const ALLY_CARD_MIN_SIZE := Vector2(204, 138)
 const COMMAND_POPUP_WIDTH := 380.0
 const COMMAND_POPUP_MAX_HEIGHT := 260.0
 const TARGET_POPUP_WIDTH := 420.0
@@ -65,6 +65,7 @@ var _command_menu_mode: String = "main" # "main" | "skill" | "item" | "target"
 var _main_command_cursor_idx: int = 0
 var _pending_action_kind: String = "" # "" | "attack" | "skill"
 var _pending_skill: SkillData = null
+var _pending_equipment: EquipmentData = null
 var _target_return_mode: String = "main"
 var _target_select_box: VBoxContainer = null
 var _target_list_scroll: ScrollContainer = null
@@ -152,7 +153,9 @@ func _ready() -> void:
 	controller.battle_finished.connect(_on_battle_finished)
 	controller.reward_gold_earned.connect(_on_reward_gold_earned)
 	controller.reward_loot_earned.connect(_on_reward_loot_earned)
+	controller.reward_exp_earned.connect(_on_reward_exp_earned)
 	controller.party_resources_changed.connect(_on_party_resources_changed)
+	controller.party_transform_resources_changed.connect(_on_party_transform_resources_changed)
 	controller.runtime_int_vars_changed.connect(_on_runtime_int_vars_changed)
 	controller.action_animation_requested.connect(_on_action_animation_requested)
 	controller.action_popup_ready.connect(_on_action_popup_ready)
@@ -266,6 +269,31 @@ func _on_reward_gold_earned(total_gold: int) -> void:
 		_event_session.add_gold(total_gold)
 
 
+func _on_reward_exp_earned(total_exp: int) -> void:
+	if not _is_event_battle or _event_session == null or total_exp <= 0:
+		return
+	if _event_session.system_db == null:
+		return
+	var reserve_rate := maxf(0.0, float(_event_session.system_db.reserve_member_exp_rate))
+	if reserve_rate <= 0.0 or _event_session.reserve_actors.is_empty():
+		return
+	var reserve_exp := int(round(float(total_exp) * reserve_rate))
+	if reserve_exp <= 0:
+		return
+	var any_awarded := false
+	for aid in _event_session.reserve_actors.keys():
+		var rm = _event_session.reserve_actors[aid]
+		if rm is BattlerState:
+			var bst := rm as BattlerState
+			var gained_lv := bst.gain_experience(reserve_exp)
+			any_awarded = true
+			if gained_lv > 0:
+				_event_session.refresh_member_skills(bst, false)
+				_append_log("  [控え LEVEL UP!] %s は Lv.%d に上がった！" % [bst.get_display_name(), bst.get_level()])
+	if any_awarded:
+		_append_log("[控え報酬] 控えメンバーは %d EXP を獲得した！" % reserve_exp)
+
+
 func _on_reward_loot_earned(loot_items: Dictionary, loot_equipments: Dictionary) -> void:
 	if not _is_event_battle or _event_session == null:
 		return
@@ -288,6 +316,23 @@ func _on_party_resources_changed(gold_delta: int, consumed_items: Dictionary) ->
 		var cnt := int(consumed_items[item_id])
 		if cnt > 0:
 			_event_session.add_item(str(item_id), -cnt)
+
+
+func _on_party_transform_resources_changed(consumed_equips: Dictionary, gained_items: Dictionary, gained_equips: Dictionary) -> void:
+	if not _is_event_battle or _event_session == null:
+		return
+	for eq_id in consumed_equips.keys():
+		var cnt := int(consumed_equips[eq_id])
+		if cnt > 0:
+			_event_session.add_equipment(str(eq_id), -cnt)
+	for item_id in gained_items.keys():
+		var cnt := int(gained_items[item_id])
+		if cnt > 0:
+			_event_session.add_item(str(item_id), cnt)
+	for eq_id in gained_equips.keys():
+		var cnt := int(gained_equips[eq_id])
+		if cnt > 0:
+			_event_session.add_equipment(str(eq_id), cnt)
 
 
 func _on_runtime_int_vars_changed(var_key: String, delta: int) -> void:
@@ -1255,23 +1300,55 @@ func _create_ally_status_window(state: BattlerState) -> Control:
 	wrapper.add_child(panel)
 
 	var style := WindowSkinHelper.create_window_stylebox(
-		6.0,
-		5.0,
-		6.0,
-		5.0,
+		12.0,
+		9.0,
+		12.0,
+		12.0,
 		"",
 		Color.WHITE if state.is_alive() else Color(0.62, 0.62, 0.68, 0.88)
 	)
 	panel.add_theme_stylebox_override("panel", style)
 
+	var root_vb := VBoxContainer.new()
+	root_vb.add_theme_constant_override("separation", -3)
+	root_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(root_vb)
+
+	# --- 上ペイン：名前（横幅いっぱい・左詰め、自動縮小/クリッピング） ---
+	var upper_pane := VBoxContainer.new()
+	upper_pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upper_pane.add_theme_constant_override("separation", 2)
+	upper_pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_vb.add_child(upper_pane)
+
+	var name_lbl := Label.new()
+	var suffix_tag := ""
+	if state.is_escaped():
+		suffix_tag = " [逃]"
+	elif not state.is_alive():
+		suffix_tag = " [不能]"
+	elif state.get_is_guarding():
+		suffix_tag = " [防]"
+	name_lbl.text = "%s%s" % [state.get_display_name(), suffix_tag]
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fit_label_font_to_width(name_lbl, ALLY_CARD_MIN_SIZE.x - 24.0, 16, 11)
+	upper_pane.add_child(name_lbl)
+
+	# --- 下段：左ペイン（顔画像+状態異常）＋右ペイン（ゲージ4種） ---
 	var root_hb := HBoxContainer.new()
-	root_hb.add_theme_constant_override("separation", 6)
+	root_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_hb.add_theme_constant_override("separation", 3)
 	root_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(root_hb)
+	root_vb.add_child(root_hb)
 
 	# --- 左ペイン：正方形の顔画像 + 左下隅の状態異常アイコン ---
 	var left_pane := Control.new()
-	left_pane.custom_minimum_size = Vector2(72, 72)
+	left_pane.custom_minimum_size = Vector2(88, 88)
 	left_pane.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	left_pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_hb.add_child(left_pane)
@@ -1321,31 +1398,13 @@ func _create_ally_status_window(state: BattlerState) -> Control:
 	status_badge.offset_right = 2 + badge_sz
 	left_pane.add_child(status_badge)
 
-	# --- 右ペイン：名前 + ATB + HP + MP + TP の5段構成 ---
+	# --- 右ペイン：ATB + HP + MP + TP の4段構成 ---
 	var right_pane := VBoxContainer.new()
 	right_pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_pane.add_theme_constant_override("separation", 2)
+	right_pane.add_theme_constant_override("separation",-2)
 	right_pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_hb.add_child(right_pane)
-
-	# 1段目：名前（左詰め、自動縮小/クリッピング）
-	var name_lbl := Label.new()
-	var suffix_tag := ""
-	if state.is_escaped():
-		suffix_tag = " [逃]"
-	elif not state.is_alive():
-		suffix_tag = " [不能]"
-	elif state.get_is_guarding():
-		suffix_tag = " [防]"
-	name_lbl.text = "%s%s" % [state.get_display_name(), suffix_tag]
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	name_lbl.clip_text = true
-	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fit_label_font_to_width(name_lbl, 110.0, 16, 11)
-	right_pane.add_child(name_lbl)
 
 	# 2段目：ATBゲージ
 	var has_acted: bool = bool(state.call(&"get_has_acted_this_turn")) if state.has_method(&"get_has_acted_this_turn") else false
@@ -1420,7 +1479,7 @@ func _create_compact_gauge_block(
 		fit_numeric: bool) -> Dictionary:
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 1)
+	vb.add_theme_constant_override("separation", -3)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var top_hb := HBoxContainer.new()
@@ -2274,11 +2333,12 @@ func _on_guard_pressed() -> void:
 		_on_command_submitted()
 
 
-func _on_skill_pressed(skill: SkillData) -> void:
+func _on_skill_pressed(skill: SkillData, equipment: EquipmentData = null) -> void:
 	if _active_player_id < 0 or skill == null:
 		return
 	_pending_action_kind = "skill"
 	_pending_skill = skill
+	_pending_equipment = equipment
 	_target_return_mode = _command_menu_mode if (_command_menu_mode == "skill" or _command_menu_mode == "item") else "main"
 	_command_menu_mode = "target"
 	_rebuild_command_buttons()
@@ -2288,6 +2348,7 @@ func _cancel_target_selection() -> void:
 	var ret_mode := _target_return_mode if not _target_return_mode.is_empty() else "main"
 	_pending_action_kind = ""
 	_pending_skill = null
+	_pending_equipment = null
 	_command_menu_mode = ret_mode
 	_rebuild_command_buttons()
 
@@ -2302,7 +2363,12 @@ func _execute_pending_action_with_target_meta(meta: Variant) -> void:
 		if tid >= 0 and controller.submit_player_attack(_active_player_id, tid):
 			_on_command_submitted()
 	elif _pending_action_kind == "skill" and _pending_skill != null:
-		if controller.submit_player_skill(_active_player_id, _pending_skill, targets):
+		var submitted := false
+		if _pending_equipment != null:
+			submitted = controller.submit_player_equipment_item(_active_player_id, _pending_equipment, _pending_skill, targets)
+		else:
+			submitted = controller.submit_player_skill(_active_player_id, _pending_skill, targets)
+		if submitted:
 			_on_command_submitted()
 
 
@@ -2317,6 +2383,7 @@ func _on_command_submitted() -> void:
 	_command_menu_mode = "main"
 	_pending_action_kind = ""
 	_pending_skill = null
+	_pending_equipment = null
 	_target_return_mode = "main"
 	_reset_skill_item_navigation()
 	_clear_command_buttons()
@@ -2333,6 +2400,8 @@ func _get_battler_name(battler_id: int) -> String:
 
 
 func _append_log(message: String) -> void:
+	if battle_log == null:
+		return
 	battle_log.append_text(message + "\n")
 	battle_log.scroll_to_line(battle_log.get_line_count())
 
@@ -3080,8 +3149,9 @@ func _ensure_skill_item_ui() -> void:
 	)
 	_skill_item_view.entry_activated.connect(func(_global_idx: int, entry: Dictionary) -> void:
 		var skill := entry.get("skill", null) as SkillData
+		var eq := entry.get("equipment", null) as EquipmentData
 		if skill != null:
-			_on_skill_pressed(skill)
+			_on_skill_pressed(skill, eq)
 	)
 	_skill_item_view.back_requested.connect(func() -> void:
 		_command_menu_mode = "main"
@@ -3212,6 +3282,32 @@ func _collect_item_entries() -> Array[Dictionary]:
 			"icon": _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, item),
 			"can_use": can_use,
 		})
+
+	# アイテムとして使用可能な装備も一覧へ追加
+	var equip_db: EquipmentDatabase = bm.equipment_database if bm != null else null
+	var eq_inv: Dictionary = bm.get_party_equipments() if bm != null else {}
+	if equip_db != null:
+		for eq: EquipmentData in equip_db.equipments:
+			if eq == null or eq.use_item_skill_id.is_empty():
+				continue
+			var eq_item := skill_db.get_skill_by_id(eq.use_item_skill_id)
+			if eq_item == null or eq_item.action_type != SkillData.ACTION_TYPE_ITEM:
+				continue
+			if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, eq_item):
+				continue
+			var eq_owned := int(eq_inv.get(eq.equipment_id, 0))
+			if enforce_inv and eq_owned <= 0:
+				continue
+			var eq_label := "[装]%s (%s)" % [eq.display_name, ("所持:%d" % eq_owned) if enforce_inv else "テスト"]
+			var eq_can_use := (not enforce_inv or eq_owned > 0)
+			entries.append({
+				"skill": eq_item,
+				"equipment": eq,
+				"label_text": eq_label,
+				"description": eq.description if not eq.description.is_empty() else eq_item.description,
+				"icon": _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, eq),
+				"can_use": eq_can_use,
+			})
 	return entries
 
 

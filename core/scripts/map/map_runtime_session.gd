@@ -555,17 +555,7 @@ func can_pay_skill_costs_on_map(user: BattlerState, skill: SkillData) -> Diction
 	)
 
 
-func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedInt32Array) -> Dictionary:
-	var count := int(inventory_items.get(item_id, 0))
-	if count <= 0:
-		return { "ok": false, "message": "対象アイテムを所持していません。" }
-	var item := get_item_data(item_id)
-	if not can_use_item_on_map(item):
-		return { "ok": false, "message": "このアイテムはマップ上では使用できません。" }
-	if target_indices.is_empty():
-		return { "ok": false, "message": "使用対象が選択されていません。" }
-
-	var user: BattlerState = party[user_idx] if (user_idx >= 0 and user_idx < party.size()) else (party[0] if not party.is_empty() else null)
+func _apply_map_item_effect_to_targets(item: SkillData, user: BattlerState, target_indices: PackedInt32Array) -> Dictionary:
 	var default_item_rate := user.get_effective_item_effect_rate() if user != null else 1.0
 	var item_rate := _resolve_map_skill_rate_multiplier(user, item, default_item_rate)
 	var mult := item.attack_power_multiplier if item.attack_power_multiplier > 0.0 else 1.0
@@ -625,6 +615,33 @@ func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedI
 								st_name = st.display_name
 						target_effects.push_back("%s解除" % st_name)
 						any_effect = true
+			# 使用時スキル習得（通常スキル・パッシブのみ）
+			for lsid_raw in item.learn_skill_ids:
+				var lsid := str(lsid_raw).strip_edges()
+				if lsid.is_empty():
+					continue
+				var lsk: SkillData = skill_db.get_skill_by_id(lsid) if skill_db != null else null
+				if lsk != null and lsk.action_type == SkillData.ACTION_TYPE_ITEM:
+					continue
+				if target.learn_skill_by_id(lsid):
+					var lsk_name := lsk.display_name if (lsk != null and not lsk.display_name.is_empty()) else lsid
+					target_effects.push_back("%s習得" % lsk_name)
+					any_effect = true
+			# 使用時能力値変化（恒久加算）
+			for ge: StatGrowthEntry in item.stat_change_entries:
+				if ge == null:
+					continue
+				var gstat := int(ge.target_stat)
+				var gmin := mini(int(ge.min_amount), int(ge.max_amount))
+				var gmax := maxi(int(ge.min_amount), int(ge.max_amount))
+				var rolled := randi_range(gmin, gmax) if gmax > gmin else gmin
+				if rolled != 0:
+					var actual := target.add_permanent_stat_bonus(gstat, rolled)
+					if actual != 0:
+						var sname := BattlerState.get_dependent_stat_display_name(gstat)
+						var sign_str := "+" if actual > 0 else ""
+						target_effects.push_back("%s%s%d" % [sname, sign_str, actual])
+						any_effect = true
 
 		if not target_effects.is_empty():
 			logs.push_back("%s: %s" % [target.get_display_name(), ", ".join(target_effects)])
@@ -637,17 +654,85 @@ func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedI
 		any_effect = true
 		logs.push_back("エンカウント率操作 %.2f（%d歩）" % [enc_mod, enc_steps])
 
+	return { "any_effect": any_effect, "logs": logs }
+
+
+func _apply_transform_after_use_on_map(is_equipment: bool, source_id: String, mode: int, target_id: String) -> String:
+	if mode == SkillData.ITEM_TRANSFORM_NONE:
+		return ""
+	if is_equipment:
+		add_equipment(source_id, -1)
+	else:
+		add_item(source_id, -1)
+	if mode == SkillData.ITEM_TRANSFORM_SKILL and not target_id.is_empty():
+		var to_item := get_item_data(target_id)
+		if to_item != null:
+			add_item(target_id, 1)
+			return "%s に変化した！" % to_item.display_name
+	elif mode == SkillData.ITEM_TRANSFORM_EQUIPMENT and not target_id.is_empty():
+		var to_eq := get_equipment_data(target_id)
+		if to_eq != null:
+			add_equipment(target_id, 1)
+			return "%s に変化した！" % to_eq.display_name
+	return ""
+
+
+func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedInt32Array) -> Dictionary:
+	var count := int(inventory_items.get(item_id, 0))
+	if count <= 0:
+		return { "ok": false, "message": "対象アイテムを所持していません。" }
+	var item := get_item_data(item_id)
+	if not can_use_item_on_map(item):
+		return { "ok": false, "message": "このアイテムはマップ上では使用できません。" }
+	if target_indices.is_empty():
+		return { "ok": false, "message": "使用対象が選択されていません。" }
+
+	var user: BattlerState = party[user_idx] if (user_idx >= 0 and user_idx < party.size()) else (party[0] if not party.is_empty() else null)
+	var eff := _apply_map_item_effect_to_targets(item, user, target_indices)
+	var any_effect := bool(eff.get("any_effect", false))
+	var logs: PackedStringArray = eff.get("logs", PackedStringArray())
+
 	if not any_effect:
 		return { "ok": false, "message": "効果がなかったため %s は消費されませんでした。" % item.display_name }
 
-	if count <= 1:
-		inventory_items.erase(item_id)
-	else:
-		inventory_items[item_id] = count - 1
-
+	var tf_msg := _apply_transform_after_use_on_map(false, item_id, int(item.transform_after_use_mode), str(item.transform_after_use_id))
+	var msg := "%s を使用しました！（%s）" % [item.display_name, " / ".join(logs)]
+	if not tf_msg.is_empty():
+		msg += " " + tf_msg
 	return {
 		"ok": true,
-		"message": "%s を使用しました！（%s）" % [item.display_name, " / ".join(logs)],
+		"message": msg,
+	}
+
+
+func use_equipment_on_targets(equip_id: String, user_idx: int, target_indices: PackedInt32Array) -> Dictionary:
+	var count := get_equipment_count(equip_id)
+	if count <= 0:
+		return { "ok": false, "message": "対象装備を所持していません。" }
+	var eq := get_equipment_data(equip_id)
+	if eq == null or eq.use_item_skill_id.is_empty():
+		return { "ok": false, "message": "この装備はアイテムとして使用できません。" }
+	var item := get_item_data(eq.use_item_skill_id)
+	if not can_use_item_on_map(item):
+		return { "ok": false, "message": "この装備はマップ上では使用できません。" }
+	if target_indices.is_empty():
+		return { "ok": false, "message": "使用対象が選択されていません。" }
+
+	var user: BattlerState = party[user_idx] if (user_idx >= 0 and user_idx < party.size()) else (party[0] if not party.is_empty() else null)
+	var eff := _apply_map_item_effect_to_targets(item, user, target_indices)
+	var any_effect := bool(eff.get("any_effect", false))
+	var logs: PackedStringArray = eff.get("logs", PackedStringArray())
+
+	if not any_effect:
+		return { "ok": false, "message": "効果がなかったため %s は使用されませんでした。" % eq.display_name }
+
+	var tf_msg := _apply_transform_after_use_on_map(true, equip_id, int(eq.transform_after_use_mode), str(eq.transform_after_use_id))
+	var msg := "%s を使用しました！（%s）" % [eq.display_name, " / ".join(logs)]
+	if not tf_msg.is_empty():
+		msg += " " + tf_msg
+	return {
+		"ok": true,
+		"message": msg,
 	}
 
 
@@ -991,6 +1076,7 @@ func _serialize_actor_state(m: BattlerState) -> Dictionary:
 		"captured_skill_id": m.get_captured_skill_id(),
 		"captured_enemy_name": m.get_captured_enemy_name(),
 		"battle_cooldowns": m.get_battle_cooldowns_for_save(),
+		"permanent_stat_bonuses": m.get_permanent_stat_bonuses_for_save(),
 	}
 
 
@@ -1047,9 +1133,17 @@ func _deserialize_actor_state(p_dict: Dictionary) -> BattlerState:
 			var st_data: StatusEffectData = status_db.get_status_effect_by_id(sid)
 			if st_data != null:
 				var rem_turns := int(entry.get("remaining_turns", -1 if st_data.is_permanent else maxi(1, int(st_data.min_duration))))
-				var snap_stat := int(entry.get("snapshot_target_stat", 0))
-				var snap_val := float(entry.get("snapshot_value", 0.0))
-				st.add_or_refresh_status_effect_ex(st_data, rem_turns, false, snap_stat, snap_val)
+				var saved_snaps = entry.get("snapshots", null)
+				if typeof(saved_snaps) == TYPE_ARRAY and not (saved_snaps as Array).is_empty():
+					st.add_or_refresh_status_effect_snapshots_array(st_data, rem_turns, false, saved_snaps as Array)
+				else:
+					var snap_stat := int(entry.get("snapshot_target_stat", 0))
+					var snap_val := float(entry.get("snapshot_value", 0.0))
+					st.add_or_refresh_status_effect_ex(st_data, rem_turns, false, snap_stat, snap_val)
+	# 恒久能力値ボーナスの復元（既存セーブ未記載時は空）
+	var saved_perm_stats = p_dict.get("permanent_stat_bonuses", {})
+	if typeof(saved_perm_stats) == TYPE_DICTIONARY:
+		st.restore_permanent_stat_bonuses(saved_perm_stats)
 	# 戦闘をまたぐ残り戦闘回数クールタイムの復元（既存セーブ未記載時は空）
 	var saved_bcd = p_dict.get("battle_cooldowns", {})
 	if typeof(saved_bcd) == TYPE_DICTIONARY:
@@ -1808,6 +1902,24 @@ func get_default_equipment_price(equip_id: String) -> int:
 	if eq == null:
 		return 0
 	return maxi(0, int(eq.price))
+
+
+func get_effective_item_sell_price(item_id: String) -> int:
+	var item := get_item_data(item_id)
+	if item == null:
+		return 0
+	if int(item.sell_price) >= 0:
+		return int(item.sell_price)
+	return get_sell_price(maxi(0, int(item.price)))
+
+
+func get_effective_equipment_sell_price(equip_id: String) -> int:
+	var eq := get_equipment_data(equip_id)
+	if eq == null:
+		return 0
+	if int(eq.sell_price) >= 0:
+		return int(eq.sell_price)
+	return get_sell_price(maxi(0, int(eq.price)))
 
 
 static func get_sell_price(base_price: int) -> int:

@@ -79,9 +79,15 @@ private:
 	int32_t equipment_category = EQUIPMENT_CATEGORY_WEAPON; // 0: 武器, 1: 防具
 	int32_t required_ep = 1;                                // 装備に必要なEP
 	int32_t price = 100;                                    // ショップ標準価格 (G)
+	int32_t sell_price = -1;                                // 売却価格 (-1以下=既存の標準売却価格計算を使用)
 	int32_t max_possession_count = 0;                       // 最大所持数（0以下=システムDB側を参照）
 	int32_t icon_set_id = -1;                               // アイコン設定ID (-1=未設定)
 	int32_t icon_pattern_index = 0;                         // アイコンパターン番号 (0始まり)
+
+	// 装備のアイテム使用設定
+	godot::String use_item_skill_id;                        // アイテムとして使用するスキルID（アイテムカテゴリのみ・空欄=使用不可）
+	int32_t transform_after_use_mode = 0;                   // 発動後に変化するか（0:なし(既定), 1:アイテム, 2:装備, 3:消滅）
+	godot::String transform_after_use_id;                   // 変化先ID
 
 	// 装備条件（汎用条件DBの condition_id を参照・空欄=条件なし）
 	godot::String equip_condition_id;
@@ -122,6 +128,18 @@ public:
 
 	void set_price(int32_t p_price);
 	int32_t get_price() const;
+
+	void set_sell_price(int32_t p_sell_price);
+	int32_t get_sell_price() const;
+
+	void set_use_item_skill_id(const godot::String &p_id);
+	godot::String get_use_item_skill_id() const;
+
+	void set_transform_after_use_mode(int32_t p_mode);
+	int32_t get_transform_after_use_mode() const;
+
+	void set_transform_after_use_id(const godot::String &p_id);
+	godot::String get_transform_after_use_id() const;
 
 	void set_max_possession_count(int32_t p_count);
 	int32_t get_max_possession_count() const;

@@ -146,7 +146,9 @@ bool MenuSkillItemListModel::can_use_item_on_map(const godot::Ref<SkillData> &p_
 			|| p_item->get_mp_base_power() > 0
 			|| p_item->get_tp_base_power() > 0.0
 			|| p_item->get_revive_target()
-			|| !p_item->get_status_removes().is_empty();
+			|| !p_item->get_status_removes().is_empty()
+			|| !p_item->get_learn_skill_ids().is_empty()
+			|| !p_item->get_stat_change_entries().is_empty();
 }
 
 bool MenuSkillItemListModel::can_use_skill_on_map(const godot::Ref<SkillData> &p_skill) {

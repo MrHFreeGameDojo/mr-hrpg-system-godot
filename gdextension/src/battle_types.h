@@ -119,6 +119,22 @@ enum StatusDurationCalcMode : int32_t {
 	STATUS_DURATION_ADD = 1        // 加算（上限でクランプ）
 };
 
+// 状態異常の終了タイミング
+enum StatusEndTiming : int32_t {
+	STATUS_END_TIMING_TURN_START = 0,    // ターン開始時
+	STATUS_END_TIMING_BEFORE_ACTION = 1, // 自分の行動の直前（複数回行動は1回目のみ）
+	STATUS_END_TIMING_AFTER_ACTION = 2,  // 自分の行動が終わった時（既存互換デフォルト）
+	STATUS_END_TIMING_TURN_END = 3       // ターン終了時（生存・戦闘不能問わず全バトラー）
+};
+
+// アイテム・装備の使用後変化モード
+enum ItemTransformMode : int32_t {
+	ITEM_TRANSFORM_NONE = 0,      // なし（消費しない・繰り返し使用可能）
+	ITEM_TRANSFORM_SKILL = 1,     // スキル（アイテムカテゴリ）へ変化
+	ITEM_TRANSFORM_EQUIPMENT = 2, // 装備へ変化
+	ITEM_TRANSFORM_DISAPPEAR = 3  // 消滅（1個消費・変化先なし）
+};
+
 // 能力値依存能力値変化・状態効果量代入で参照・代入可能な能力値種別
 enum DependentStatType : int32_t {
 	DEP_STAT_NONE = 0,
@@ -320,6 +336,7 @@ struct TargetEffectResult {
 	bool morphed_to_item = false;
 	godot::String morphed_item_name;
 	std::vector<godot::String> learned_skill_names;
+	std::vector<godot::String> stat_growth_messages;
 	std::vector<godot::String> stolen_item_names;
 	int32_t stolen_gold = 0;
 	int32_t shield_reduced = 0;
@@ -399,6 +416,11 @@ struct TargetEffectResult {
 			learned_arr.push_back(sn);
 		}
 		dict["learned_skills"] = learned_arr;
+		godot::Array growth_arr;
+		for (const auto &gm : stat_growth_messages) {
+			growth_arr.push_back(gm);
+		}
+		dict["stat_growth_messages"] = growth_arr;
 		godot::Array stolen_arr;
 		for (const auto &it : stolen_item_names) {
 			stolen_arr.push_back(it);
@@ -433,6 +455,13 @@ struct ActionExecutionResult {
 	godot::String actor_var_cost_key;
 	int64_t actor_var_cost_delta = 0;
 	godot::Dictionary consumed_items;
+	godot::Dictionary consumed_equipments;
+	godot::Dictionary gained_items;
+	godot::Dictionary gained_equipments;
+	godot::String used_equipment_id;
+	godot::String transform_result_name;
+	std::vector<godot::String> item_learned_skill_names;
+	std::vector<godot::String> item_stat_growth_messages;
 	int32_t actor_regen_hp_delta = 0;
 	int32_t actor_regen_mp_delta = 0;
 	double actor_regen_tp_delta = 0.0;

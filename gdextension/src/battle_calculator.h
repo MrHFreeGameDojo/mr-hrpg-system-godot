@@ -18,6 +18,7 @@
 #include "battler_state.h"
 #include "condition_database.h"
 #include "element_database.h"
+#include "skill_database.h"
 #include "status_effect_database.h"
 #include "status_inflict_entry.h"
 #include "status_remove_entry.h"
@@ -27,11 +28,13 @@ namespace hrpg {
 // 行動実行時の拡張コンテキスト（属性DB・所持金/アイテム消費・フラグ・かばう解決コールバック）
 struct ActionExecuteContext {
 	godot::Ref<ElementDatabase> element_db;
+	godot::Ref<SkillDatabase> skill_db;
 	int32_t *party_gold = nullptr;
 	godot::Dictionary *party_inventory = nullptr;
 	const godot::Dictionary *runtime_flags = nullptr;
 	godot::Dictionary *runtime_int_vars = nullptr;
 	godot::Ref<BattlerState> stat_override_battler;
+	bool consume_self_item = true;
 	std::function<godot::Ref<BattlerState>(const godot::Ref<BattlerState> &, int32_t &)> resolve_cover_fn;
 	std::function<void(int32_t)> on_atb_reset_fn;
 };
@@ -47,11 +50,9 @@ private:
 
 	double roll_variance();
 	double roll_variance(double p_ratio);
-	static void compute_status_effect_snapshot(
+	static std::vector<StatusEffectSnapshot> compute_status_effect_snapshots(
 			const godot::Ref<BattlerState> &p_actor,
-			const godot::Ref<StatusEffectData> &p_status,
-			int32_t &r_target_stat,
-			double &r_value);
+			const godot::Ref<StatusEffectData> &p_status);
 
 public:
 	int32_t roll_int_range(int32_t p_min, int32_t p_max);

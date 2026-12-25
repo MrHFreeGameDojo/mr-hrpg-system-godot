@@ -30,13 +30,19 @@
 
 namespace hrpg {
 
+// 状態異常付与時の能力値スナップショット 1件分
+struct StatusEffectSnapshot {
+	int32_t target_stat = DEP_STAT_NONE;
+	double value = 0.0;
+	double rate = 0.0;
+};
+
 // 付与中の状態異常インスタンス
 struct ActiveStatusEffect {
 	godot::Ref<StatusEffectData> data;
 	int32_t remaining_turns = 1;
 	bool just_applied = false;
-	int32_t snapshot_target_stat = DEP_STAT_NONE;
-	double snapshot_value = 0.0;
+	std::vector<StatusEffectSnapshot> snapshots;
 };
 
 // 行動回数追加の1プロファイル分の確率判定スペック
@@ -100,6 +106,8 @@ private:
 	std::vector<StatusModifier> active_modifiers;
 	// 状態異常データベース由来の状態異常一覧
 	std::vector<ActiveStatusEffect> active_status_effects;
+	// アイテム等による恒久能力値ボーナス (DependentStatType -> 加算値)
+	std::unordered_map<int32_t, int32_t> permanent_stat_bonuses;
 	// 装備アイテム (slot_id -> EquipmentData) ＆ 装備順リスト ＆ 補助プロファイル一覧
 	std::unordered_map<std::string, godot::Ref<EquipmentData>> equipped_items;
 	std::vector<std::string> equipped_slot_order;
@@ -200,8 +208,9 @@ private:
 			}
 		}
 
+		const int32_t base_with_perm = p_base_value + get_permanent_stat_bonus(p_dep_target_stat);
 		const StatCalculationResult calc = StatResistanceCalculator::calculate_stat_phases(
-				static_cast<double>(p_base_value),
+				static_cast<double>(base_with_perm),
 				modifiers,
 				static_cast<double>(p_min_value));
 		return std::max(p_min_value, static_cast<int32_t>(std::lround(calc.final_value)));
@@ -563,6 +572,13 @@ public:
 	std::vector<godot::Ref<JammerEntry>> collect_active_jammers() const;
 	godot::String format_status_message(const godot::String &p_template, const godot::String &p_status_name) const;
 
+	// 恒久能力値ボーナス（アイテム使用時能力値変化など）
+	int32_t add_permanent_stat_bonus(int32_t p_dep_stat, int32_t p_delta);
+	int32_t get_permanent_stat_bonus(int32_t p_dep_stat) const;
+	godot::Dictionary get_permanent_stat_bonuses_for_save() const;
+	void restore_permanent_stat_bonuses(const godot::Dictionary &p_dict);
+	static godot::String get_dependent_stat_display_name(int32_t p_dep_stat);
+
 	// 装備プロファイル（将来拡張用）
 	void add_equipment_profile(const godot::Ref<StatModifierProfile> &p_profile);
 	void clear_equipment_profiles();
@@ -575,6 +591,16 @@ public:
 			bool p_just_applied = false,
 			int32_t p_snapshot_target_stat = DEP_STAT_NONE,
 			double p_snapshot_value = 0.0);
+	void add_or_refresh_status_effect_snapshots(
+			const godot::Ref<StatusEffectData> &p_status,
+			int32_t p_turns,
+			bool p_just_applied,
+			const std::vector<StatusEffectSnapshot> &p_snapshots);
+	void add_or_refresh_status_effect_snapshots_array(
+			const godot::Ref<StatusEffectData> &p_status,
+			int32_t p_turns,
+			bool p_just_applied,
+			const godot::Array &p_snapshots);
 	bool has_status_effect(const godot::String &p_status_id) const;
 	bool remove_status_effect(const godot::String &p_status_id);
 	bool remove_status_effect_with_name(const godot::String &p_status_id, godot::String &r_removed_name);
@@ -607,6 +633,10 @@ public:
 	void clear_modifiers();
 	std::vector<godot::String> tick_modifiers_on_turn_end();
 	std::vector<godot::String> tick_modifiers_on_turn_end_detailed(
+			std::vector<godot::Ref<StatusEffectData>> &r_expired_statuses,
+			std::vector<godot::String> &r_persist_messages);
+	std::vector<godot::String> tick_status_effects_for_timing(
+			int32_t p_end_timing,
 			std::vector<godot::Ref<StatusEffectData>> &r_expired_statuses,
 			std::vector<godot::String> &r_persist_messages);
 	godot::Array get_active_modifiers(bool p_include_hidden = false) const;

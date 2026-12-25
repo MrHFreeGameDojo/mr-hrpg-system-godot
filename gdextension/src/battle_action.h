@@ -12,6 +12,7 @@
 
 #include "battle_types.h"
 #include "item_cost_entry.h"
+#include "stat_growth_entry.h"
 #include "stat_reference_entry.h"
 #include "status_inflict_entry.h"
 #include "status_remove_entry.h"
@@ -189,10 +190,17 @@ private:
 	godot::PackedStringArray boost_weakness_element_ids;
 	godot::PackedStringArray skill_tags;
 
-	// 状態付与・状態解除・無解除時無効
+	// 状態付与・条件付き状態付与・状態解除・無解除時無効
 	godot::TypedArray<StatusInflictEntry> status_inflicts;
+	godot::TypedArray<StatusInflictEntry> critical_status_inflicts;
+	godot::TypedArray<StatusInflictEntry> weakness_status_inflicts;
 	godot::TypedArray<StatusRemoveEntry> status_removes;
 	bool invalid_if_no_status_removed = false;
+
+	// アイテム使用時のスキル習得・能力値変化・使用装備ID
+	godot::PackedStringArray item_learn_skill_ids;
+	godot::TypedArray<StatGrowthEntry> item_stat_change_entries;
+	godot::String used_equipment_id;
 
 	// 蘇生（行動種別=回復時のみ有効）＆蘇生時状態付与
 	bool revive_target = false;
@@ -596,6 +604,21 @@ public:
 
 	void set_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
 	godot::TypedArray<StatusInflictEntry> get_status_inflicts() const;
+
+	void set_critical_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_critical_status_inflicts() const;
+
+	void set_weakness_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_weakness_status_inflicts() const;
+
+	void set_item_learn_skill_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_item_learn_skill_ids() const;
+
+	void set_item_stat_change_entries(const godot::TypedArray<StatGrowthEntry> &p_entries);
+	godot::TypedArray<StatGrowthEntry> get_item_stat_change_entries() const;
+
+	void set_used_equipment_id(const godot::String &p_id);
+	godot::String get_used_equipment_id() const;
 
 	void set_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries);
 	godot::TypedArray<StatusRemoveEntry> get_status_removes() const;

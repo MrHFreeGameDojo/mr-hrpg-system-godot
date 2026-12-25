@@ -124,6 +124,35 @@ const ACTION_TYPE_OPTIONS := [
 	{ "id": 8, "label": "パッシブ (Passive / 常時発動・使用不可)" },
 ]
 
+const STATUS_END_TIMING_OPTIONS := [
+	{ "id": 0, "label": "ターン開始時" },
+	{ "id": 1, "label": "自分の行動の直前（複数回行動は1回目のみ）" },
+	{ "id": 2, "label": "自分の行動が終わった時（複数回行動の全終了後）" },
+	{ "id": 3, "label": "ターン終了時（生存・戦闘不能問わず）" },
+]
+
+const ITEM_TRANSFORM_MODE_OPTIONS := [
+	{ "id": 0, "label": "なし（消費しない・繰り返し使用可能）" },
+	{ "id": 1, "label": "スキル（アイテムカテゴリのみ）へ変化" },
+	{ "id": 2, "label": "装備へ変化" },
+	{ "id": 3, "label": "消滅（1個消費・変化なし）" },
+]
+
+const STAT_GROWTH_TARGET_OPTIONS := [
+	{ "id": 1, "label": "最大HP" },
+	{ "id": 2, "label": "最大MP" },
+	{ "id": 3, "label": "攻撃力" },
+	{ "id": 4, "label": "防御力" },
+	{ "id": 5, "label": "魔法力" },
+	{ "id": 6, "label": "抵抗力" },
+	{ "id": 7, "label": "敏捷性" },
+	{ "id": 8, "label": "カスタム1" },
+	{ "id": 9, "label": "カスタム2" },
+	{ "id": 10, "label": "カスタム3" },
+	{ "id": 11, "label": "カスタム4" },
+	{ "id": 12, "label": "カスタム5" },
+]
+
 const DAMAGE_TYPE_OPTIONS := [
 	{ "id": 0, "label": "その他 (Other)" },
 	{ "id": 1, "label": "物理 (Physical)" },
@@ -3063,7 +3092,12 @@ func _rebuild_skill_detail() -> void:
 		_add_text_field_stacked(id_grid, "使用時文章（%1=スキル名, %2=発動者）", s, "use_message", Callable(), "例: %2 の %1！")
 	if s.action_type == 7:
 		_add_int_field(id_grid, "ショップ標準価格 (G)", s, "price", 0, 999999999)
+		_add_int_field(id_grid, "売却価格 (-1以下=標準計算)", s, "sell_price", -1, 999999999)
 		_add_int_field(id_grid, "最大所持数（0以下=システムDB参照）", s, "max_possession_count", 0, 999999)
+		_build_transform_after_use_section(_skill_detail_box, "発動後に変化するか（アイテム）", s, "_rebuild_skill_detail")
+		var learn_grid := _create_section_grid(_skill_detail_box, "使用時スキル習得（通常スキル・パッシブのみ・複数選択可）", 3)
+		_add_string_array_checkboxes(learn_grid, s, "learn_skill_ids", _get_normal_and_passive_skill_entries())
+		_build_stat_growth_list_section(_skill_detail_box, "使用時能力値変化（対象能力値・最小／最大上昇量・複数設定可）", s, "stat_change_entries", "_rebuild_skill_detail")
 	_add_bool_field(id_grid, "自分への状態付与の耐性無視（自身付与時は耐性・弱点倍率を1.0固定）", s, "ignore_self_status_resistance")
 	_add_icon_reference_section(_skill_detail_box, s)
 
@@ -3396,6 +3430,22 @@ func _rebuild_skill_detail() -> void:
 		"_rebuild_skill_detail"
 	)
 
+	_build_status_inflict_list_section(
+		_skill_detail_box,
+		"クリティカル時対象への状態付与（クリティカル発生時のみ判定 / 0=基本値使用）",
+		s,
+		"critical_status_inflicts",
+		"_rebuild_skill_detail"
+	)
+
+	_build_status_inflict_list_section(
+		_skill_detail_box,
+		"弱点時対象への状態付与（弱点属性を突いた時のみ判定 / 0=基本値使用）",
+		s,
+		"weakness_status_inflicts",
+		"_rebuild_skill_detail"
+	)
+
 	_build_status_remove_list_section(
 		_skill_detail_box,
 		"対象への状態解除（状態ごとに解除率設定）",
@@ -3544,8 +3594,13 @@ func _rebuild_equipment_detail() -> void:
 	_add_enum_field(grid, "装備種別（武器 / 防具）", eq, "equipment_category", EQUIPMENT_CATEGORY_OPTIONS, _refresh_equipment_list)
 	_add_int_field(grid, "必要EP（不足時は装備不可）", eq, "required_ep", 0, 9999, _refresh_equipment_list)
 	_add_int_field(grid, "ショップ標準価格 (G)", eq, "price", 0, 999999999, _refresh_equipment_list)
+	_add_int_field(grid, "売却価格 (-1以下=標準計算)", eq, "sell_price", -1, 999999999)
 	_add_int_field(grid, "最大所持数（0以下=システムDB参照）", eq, "max_possession_count", 0, 999999, _refresh_equipment_list)
 	_add_icon_reference_section(_equipment_basic_box, eq)
+
+	var eq_use_grid := _create_section_grid(_equipment_basic_box, "アイテムとして使用するか（スキル内のアイテムカテゴリのみ参照）", 1)
+	_add_string_option_field_stacked(eq_use_grid, "アイテム使用時の効果（空欄=使用不可）", eq, "use_item_skill_id", _get_item_skill_entries(), "なし（アイテムとして使用不可）")
+	_build_transform_after_use_section(_equipment_basic_box, "発動後に変化するか（アイテムとして使用時）", eq, "_rebuild_equipment_detail")
 
 	var cond_grid := _create_section_grid(_equipment_basic_box, "装備条件（汎用条件DBから選択・非合致時は装備不可）", 1)
 	_add_string_option_field_stacked(cond_grid, "装備条件（空欄=条件なし）", eq, "equip_condition_id", _get_condition_entries(), "なし（条件なし）")
@@ -3736,6 +3791,7 @@ func _rebuild_status_detail() -> void:
 	_add_bool_field(grid, "永久持続（付与側で1以上指定時は有限持続）", st, "is_permanent")
 	_add_enum_field(grid, "ターン計算方式（重複付与時）", st, "duration_calc_mode", STATUS_DURATION_CALC_MODE_OPTIONS)
 	_add_int_field(grid, "持続ターン加算上限（0以下=99扱い / 最大99）", st, "duration_add_max", 0, 99)
+	_add_enum_field(grid, "終了タイミング", st, "end_timing", STATUS_END_TIMING_OPTIONS)
 	_add_icon_reference_section(_status_basic_box, st)
 
 	var msg_grid := _create_section_grid(_status_basic_box, "文章設定（%1=対象名, %2=状態名）", 2)
@@ -3771,19 +3827,33 @@ func _rebuild_status_detail() -> void:
 	_add_float_field(rem_grid, "物理ダメージで解除する確率", st, "remove_on_physical_damage_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "魔法ダメージで解除する確率", st, "remove_on_magic_damage_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "その他ダメージで解除する確率", st, "remove_on_other_damage_chance", 0.0, 1.0, 0.05)
-	_add_float_field(rem_grid, "回避で解除する確率", st, "remove_on_evade_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "物理回避で解除する確率", st, "remove_on_physical_evade_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "魔法回避で解除する確率", st, "remove_on_magic_evade_chance", 0.0, 1.0, 0.05)
+	_add_float_field(rem_grid, "その他回避で解除する確率", st, "remove_on_other_evade_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "所持者の与ダメージ時解除率 (0.0～1.0)", st, "remove_on_deal_damage_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "ガードで解除率（ガード率軽減時・防御コマンド除外）", st, "remove_on_guard_chance", 0.0, 1.0, 0.05)
 	_add_bool_field(rem_grid, "移動時解除フラグ（マップ移動で解除）", st, "remove_on_map_move")
 	_add_bool_field(rem_grid, "戦闘終了時解除フラグ（戦闘終了で解除）", st, "remove_on_battle_end")
 	_add_bool_field(rem_grid, "戦闘不能で解除する", st, "remove_on_death")
 
-	var apply_opt_grid := _create_section_grid(_status_basic_box, "付与時オプション・状態効果量代入", 2)
+	var apply_opt_grid := _create_section_grid(_status_basic_box, "付与時オプション", 2)
 	_add_bool_field(apply_opt_grid, "付与時ATB初期化（付与された瞬間にATBゲージを0にリセット）", st, "reset_atb_on_apply")
 	_add_bool_field(apply_opt_grid, "シールド値減少無効フラグ（付与中はシールド減少を無効化）", st, "disable_shield_reduction")
-	_add_enum_field(apply_opt_grid, "状態効果量代入元 発動側能力値", st, "effect_value_source_stat", DEP_STAT_SOURCE_OPTIONS)
-	_add_float_field(apply_opt_grid, "状態効果量代入元 割合（マイナス値可）", st, "effect_value_source_rate", -100.0, 100.0, 0.01)
-	_add_enum_field(apply_opt_grid, "状態効果量代入先 対象側能力値", st, "effect_value_target_stat", DEP_STAT_TARGET_OPTIONS)
+
+	# 旧単一指定の自動移行表示
+	if st.effect_value_assignments.is_empty() and st.effect_value_source_stat != 0 and st.effect_value_target_stat != 0 and not is_zero_approx(st.effect_value_source_rate):
+		var migrated_assign := StatusEffectValueAssignEntry.new()
+		migrated_assign.source_stat = st.effect_value_source_stat
+		migrated_assign.source_rate = st.effect_value_source_rate
+		migrated_assign.target_stat = st.effect_value_target_stat
+		st.effect_value_assignments = [migrated_assign]
+	_build_effect_value_assign_list_section(
+		_status_basic_box,
+		"能力値への効果量代入（発動側能力値・割合・対象側能力値の複数設定可）",
+		st,
+		"effect_value_assignments",
+		"_rebuild_status_detail"
+	)
 	_build_status_inflict_list_section(
 		_status_basic_box,
 		"同時付与状態（この状態が付与された際、同時に付与する別状態と持続ターン / 0=基本値）",
@@ -4915,6 +4985,8 @@ func _rebuild_system_detail() -> void:
 	_add_bool_field(grid, "不意打ち時逃走禁止有効化（不意打ちを受けた戦闘は逃走不可）", _system_db, "disable_escape_on_surprise")
 	_add_float_field(grid, "基礎先制攻撃率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_preemptive_rate", 0.0, 1.0, 0.0001)
 	_add_float_field(grid, "基礎不意打ち率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_surprise_rate", 0.0, 1.0, 0.0001)
+	_add_float_field(grid, "戦闘不能メンバーの経験値獲得率（割合 / 1.0=等倍）", _system_db, "ko_member_exp_rate", 0.0, 10.0, 0.01)
+	_add_float_field(grid, "控えメンバーの経験値獲得率（割合 / 1.0=等倍）", _system_db, "reserve_member_exp_rate", 0.0, 10.0, 0.01)
 
 	var party_grid := _create_section_grid(_system_detail_box, "パーティ・アイテム・ゲーム開始時イベント設定", 1)
 	_add_int_field(party_grid, "パーティメンバー最大数 (1〜10人)", _system_db, "max_party_members", 1, 10)
@@ -5553,6 +5625,267 @@ func _add_toggle_float_field(
 		target.set(value_prop, v)
 		_mark_dirty()
 	)
+
+
+func _build_effect_value_assign_list_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "代入設定を追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := StatusEffectValueAssignEntry.new()
+		entry.source_stat = 3
+		entry.source_rate = 0.2
+		entry.target_stat = 13
+		var arr: Array = target.get(prop_name).duplicate()
+		arr.append(entry)
+		target.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	header_row.add_child(add_btn)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	for i in range(entries.size()):
+		var entry: StatusEffectValueAssignEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		vbox.add_child(row)
+
+		var src_lbl := Label.new()
+		src_lbl.text = "発動側能力値:"
+		row.add_child(src_lbl)
+		var src_opt := OptionButton.new()
+		_configure_wrapping_option_button(src_opt, true)
+		var src_sel := 0
+		for j in range(DEP_STAT_SOURCE_OPTIONS.size()):
+			var o: Dictionary = DEP_STAT_SOURCE_OPTIONS[j]
+			src_opt.add_item(str(o["label"]), int(o["id"]))
+			if int(o["id"]) == entry.source_stat:
+				src_sel = j
+		src_opt.select(src_sel)
+		src_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.source_stat = src_opt.get_item_id(sel_idx)
+			_mark_dirty()
+		)
+		row.add_child(src_opt)
+
+		var rate_lbl := Label.new()
+		rate_lbl.text = "割合:"
+		row.add_child(rate_lbl)
+		var rate_spin := SpinBox.new()
+		rate_spin.min_value = -100.0
+		rate_spin.max_value = 100.0
+		rate_spin.step = 0.01
+		rate_spin.value = entry.source_rate
+		rate_spin.custom_minimum_size = Vector2(90, 0)
+		rate_spin.value_changed.connect(func(val: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.source_rate = val
+			_mark_dirty()
+		)
+		row.add_child(rate_spin)
+
+		var dst_lbl := Label.new()
+		dst_lbl.text = "対象側能力値:"
+		row.add_child(dst_lbl)
+		var dst_opt := OptionButton.new()
+		_configure_wrapping_option_button(dst_opt, true)
+		var dst_sel := 0
+		for j in range(DEP_STAT_TARGET_OPTIONS.size()):
+			var o: Dictionary = DEP_STAT_TARGET_OPTIONS[j]
+			dst_opt.add_item(str(o["label"]), int(o["id"]))
+			if int(o["id"]) == entry.target_stat:
+				dst_sel = j
+		dst_opt.select(dst_sel)
+		dst_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.target_stat = dst_opt.get_item_id(sel_idx)
+			_mark_dirty()
+		)
+		row.add_child(dst_opt)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if i >= 0 and i < arr.size():
+				arr.remove_at(i)
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row.add_child(del_btn)
+
+
+func _build_stat_growth_list_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		prop_name: String,
+		rebuild_method: String) -> void:
+	var header_row := HBoxContainer.new()
+	parent.add_child(header_row)
+
+	var header := Label.new()
+	header.text = "■ " + title
+	_configure_wrapping_label(header)
+	header.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	header_row.add_child(header)
+
+	var add_btn := Button.new()
+	add_btn.text = "能力値変化を追加"
+	add_btn.pressed.connect(func() -> void:
+		var entry := StatGrowthEntry.new()
+		entry.target_stat = 1
+		entry.min_amount = 1
+		entry.max_amount = 1
+		var arr: Array = target.get(prop_name).duplicate()
+		arr.append(entry)
+		target.set(prop_name, arr)
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	header_row.add_child(add_btn)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	panel.add_child(vbox)
+
+	var entries: Array = target.get(prop_name)
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "（設定なし）"
+		vbox.add_child(empty)
+		return
+
+	for i in range(entries.size()):
+		var entry: StatGrowthEntry = entries[i]
+		if entry == null:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		vbox.add_child(row)
+
+		var stat_lbl := Label.new()
+		stat_lbl.text = "対象能力値:"
+		row.add_child(stat_lbl)
+		var stat_opt := OptionButton.new()
+		_configure_wrapping_option_button(stat_opt, true)
+		var stat_sel := 0
+		for j in range(STAT_GROWTH_TARGET_OPTIONS.size()):
+			var o: Dictionary = STAT_GROWTH_TARGET_OPTIONS[j]
+			stat_opt.add_item(str(o["label"]), int(o["id"]))
+			if int(o["id"]) == entry.target_stat:
+				stat_sel = j
+		stat_opt.select(stat_sel)
+		stat_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			entry.target_stat = stat_opt.get_item_id(sel_idx)
+			_mark_dirty()
+		)
+		row.add_child(stat_opt)
+
+		var min_lbl := Label.new()
+		min_lbl.text = "最小上昇量:"
+		row.add_child(min_lbl)
+		var min_spin := SpinBox.new()
+		min_spin.min_value = -999999
+		min_spin.max_value = 999999
+		min_spin.step = 1
+		min_spin.value = entry.min_amount
+		min_spin.custom_minimum_size = Vector2(95, 0)
+		min_spin.value_changed.connect(func(val: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.min_amount = int(round(val))
+			_mark_dirty()
+		)
+		row.add_child(min_spin)
+
+		var max_lbl := Label.new()
+		max_lbl.text = "最大上昇量:"
+		row.add_child(max_lbl)
+		var max_spin := SpinBox.new()
+		max_spin.min_value = -999999
+		max_spin.max_value = 999999
+		max_spin.step = 1
+		max_spin.value = entry.max_amount
+		max_spin.custom_minimum_size = Vector2(95, 0)
+		max_spin.value_changed.connect(func(val: float) -> void:
+			if _is_rebuilding:
+				return
+			entry.max_amount = int(round(val))
+			_mark_dirty()
+		)
+		row.add_child(max_spin)
+
+		var del_btn := Button.new()
+		del_btn.text = "削除"
+		del_btn.pressed.connect(func() -> void:
+			var arr: Array = target.get(prop_name).duplicate()
+			if i >= 0 and i < arr.size():
+				arr.remove_at(i)
+				target.set(prop_name, arr)
+				_mark_dirty()
+				call_deferred(rebuild_method)
+		)
+		row.add_child(del_btn)
+
+
+func _build_transform_after_use_section(
+		parent: VBoxContainer,
+		title: String,
+		target: Object,
+		rebuild_method: String) -> void:
+	var grid := _create_section_grid(parent, title, 1)
+	_add_enum_field(grid, "発動後の変化", target, "transform_after_use_mode", ITEM_TRANSFORM_MODE_OPTIONS, func() -> void:
+		target.set("transform_after_use_id", "")
+		_mark_dirty()
+		call_deferred(rebuild_method)
+	)
+	var mode: int = int(target.get("transform_after_use_mode"))
+	if mode == 1:
+		_add_string_option_field_stacked(grid, "変化先スキル（アイテムカテゴリのみ）", target, "transform_after_use_id", _get_item_skill_entries(), "（未選択）")
+	elif mode == 2:
+		_add_string_option_field_stacked(grid, "変化先装備", target, "transform_after_use_id", _get_equipment_entries(), "（未選択）")
 
 
 func _build_status_overlap_list_section(
@@ -7363,6 +7696,15 @@ func _get_item_skill_entries() -> Array:
 	if _skill_db != null:
 		for s in _skill_db.skills:
 			if s != null and s.action_type == 7:
+				list.append({ "id": s.skill_id, "name": s.display_name })
+	return list
+
+
+func _get_normal_and_passive_skill_entries() -> Array:
+	var list: Array = []
+	if _skill_db != null:
+		for s in _skill_db.skills:
+			if s != null and s.action_type != 7:
 				list.append({ "id": s.skill_id, "name": s.display_name })
 	return list
 

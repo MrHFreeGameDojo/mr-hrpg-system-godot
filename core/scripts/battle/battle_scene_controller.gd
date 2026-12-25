@@ -18,8 +18,10 @@ signal battle_finished(result_state: int)
 signal reward_gold_earned(total_gold: int)
 ## 戦闘勝利時の獲得アイテム・装備通知（ドロップ／盗む／アイテム変化の確定分・マップセッション反映用）
 signal reward_loot_earned(loot_items: Dictionary, loot_equipments: Dictionary)
+signal reward_exp_earned(total_exp: int)
 ## 戦闘中のスキル消費による所持金・アイテム変動通知（マップセッション反映用）
 signal party_resources_changed(gold_delta: int, consumed_items: Dictionary)
+signal party_transform_resources_changed(consumed_equipments: Dictionary, gained_items: Dictionary, gained_equipments: Dictionary)
 ## 戦闘中のスキル消費による通常変数変動通知（マップセッション反映用）
 signal runtime_int_vars_changed(var_key: String, delta: int)
 ## 行動実行時の Effekseer アニメーション再生要求シグナル
@@ -65,6 +67,7 @@ func _connect_battle_signals() -> void:
 	battle_manager.battle_initiative_determined.connect(_on_battle_initiative_determined)
 	battle_manager.state_changed.connect(_on_state_changed)
 	battle_manager.turn_started.connect(_on_turn_started)
+	battle_manager.status_timing_processed.connect(_on_status_timing_processed)
 	battle_manager.command_requested.connect(_on_command_requested)
 	battle_manager.action_executed.connect(_on_action_executed)
 	battle_manager.battler_status_changed.connect(_on_battler_status_changed)
@@ -157,6 +160,7 @@ func start_event_encounter(
 	battle_manager.max_enemy_count = clampi(max_enemy_count, 1, EnemyTroopData.MAX_TROOP_ENEMIES)
 	if session != null:
 		battle_manager.set_party_resources(session.gold, session.inventory_items.duplicate(true), true)
+		battle_manager.set_party_equipments(session.inventory_equipments.duplicate(true))
 		battle_manager.set_runtime_flags(session.flags.duplicate(true))
 		battle_manager.set_runtime_int_vars(session.int_vars.duplicate(true))
 	else:
@@ -284,6 +288,16 @@ func submit_player_skill(actor_id: int, skill: SkillData, target_ids: PackedInt3
 	return battle_manager.submit_action(action)
 
 
+## 装備をアイテムとして使用する行動を生成して送信するヘルパー
+func submit_player_equipment_item(actor_id: int, equip: EquipmentData, item_skill: SkillData, target_ids: PackedInt32Array = PackedInt32Array()) -> bool:
+	if battle_manager == null or equip == null or item_skill == null:
+		return false
+	var action: BattleAction = item_skill.to_battle_action(actor_id, target_ids)
+	action.used_equipment_id = equip.equipment_id
+	action.action_name = equip.display_name
+	return battle_manager.submit_action(action)
+
+
 ## 演出・アニメーション再生完了時に外部演出ノードまたはタイマーから呼び出す
 func finish_presentation() -> void:
 	if battle_manager != null:
@@ -315,6 +329,13 @@ func _on_state_changed(_old_state: int, _new_state: int) -> void:
 func _on_turn_started(turn_number: int) -> void:
 	battle_log_emitted.emit("--- ターン %d ---" % turn_number)
 	battle_ui_refresh_requested.emit()
+
+
+func _on_status_timing_processed(messages: Array) -> void:
+	for m in messages:
+		var msg := str(m)
+		if not msg.is_empty():
+			battle_log_emitted.emit("  %s" % msg)
 
 
 func _on_command_requested(actor_id: int, actor_state: BattlerState) -> void:
@@ -532,6 +553,20 @@ func _on_action_executed(result: Dictionary) -> void:
 			battle_log_emitted.emit("  [アイテム消費] %s を消費した。" % ", ".join(item_parts))
 		if actor_gold_delta != 0 or not consumed_items.is_empty():
 			party_resources_changed.emit(actor_gold_delta, consumed_items)
+		var consumed_equips: Dictionary = result.get("consumed_equipments", {})
+		var gained_items: Dictionary = result.get("gained_items", {})
+		var gained_equips: Dictionary = result.get("gained_equipments", {})
+		if not consumed_equips.is_empty() or not gained_items.is_empty() or not gained_equips.is_empty():
+			party_transform_resources_changed.emit(consumed_equips, gained_items, gained_equips)
+		var tf_result_name := str(result.get("transform_result_name", ""))
+		if not tf_result_name.is_empty():
+			battle_log_emitted.emit("  [変化] %s は %s に変化した！" % [action_name, tf_result_name])
+		var item_learned: Array = result.get("item_learned_skills", [])
+		for lsk_name in item_learned:
+			battle_log_emitted.emit("  [習得] %s を覚えた！" % str(lsk_name))
+		var item_growth_msgs: Array = result.get("item_stat_growth_messages", [])
+		for gm in item_growth_msgs:
+			battle_log_emitted.emit("  [能力値変化] %s" % str(gm))
 		var total_stolen_gold: int = int(result.get("total_stolen_gold", 0))
 		if total_stolen_gold > 0:
 			party_resources_changed.emit(-total_stolen_gold, {})
@@ -822,14 +857,20 @@ func _on_experience_awarded(summary: Dictionary) -> void:
 	var recovered_gold: int = summary.get("recovered_gold", 0)
 	var loot_items: Dictionary = summary.get("loot_items", {})
 	var loot_equipments: Dictionary = summary.get("loot_equipments", {})
+	if total_exp > 0:
+		reward_exp_earned.emit(total_exp)
 	if total_gold > 0:
 		reward_gold_earned.emit(total_gold)
 	if not loot_items.is_empty() or not loot_equipments.is_empty():
 		reward_loot_earned.emit(loot_items, loot_equipments)
 	if recovered_gold > 0:
 		battle_log_emitted.emit("[奪還] 奪われていた %d G を取り返した！" % recovered_gold)
+	var ko_exp: int = int(summary.get("ko_exp", 0))
 	if total_exp > 0 or total_gold > 0:
-		battle_log_emitted.emit("[報酬] 生存味方は %d EXP と %d G を獲得した！" % [total_exp, total_gold])
+		if ko_exp > 0:
+			battle_log_emitted.emit("[報酬] 生存味方は %d EXP（戦闘不能: %d EXP）と %d G を獲得した！" % [total_exp, ko_exp, total_gold])
+		else:
+			battle_log_emitted.emit("[報酬] 生存味方は %d EXP と %d G を獲得した！" % [total_exp, total_gold])
 	var loot_entries: Array = summary.get("loot_display_entries", [])
 	if not loot_entries.is_empty():
 		var parts := PackedStringArray()

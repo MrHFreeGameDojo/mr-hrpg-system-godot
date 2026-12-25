@@ -88,6 +88,20 @@ void GameSystemDatabase::_bind_methods() {
 			"set_base_surprise_rate",
 			"get_base_surprise_rate");
 
+	ClassDB::bind_method(D_METHOD("set_ko_member_exp_rate", "rate"), &GameSystemDatabase::set_ko_member_exp_rate);
+	ClassDB::bind_method(D_METHOD("get_ko_member_exp_rate"), &GameSystemDatabase::get_ko_member_exp_rate);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::FLOAT, "ko_member_exp_rate", PROPERTY_HINT_RANGE, "0.0,10.0,0.01"),
+			"set_ko_member_exp_rate",
+			"get_ko_member_exp_rate");
+
+	ClassDB::bind_method(D_METHOD("set_reserve_member_exp_rate", "rate"), &GameSystemDatabase::set_reserve_member_exp_rate);
+	ClassDB::bind_method(D_METHOD("get_reserve_member_exp_rate"), &GameSystemDatabase::get_reserve_member_exp_rate);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::FLOAT, "reserve_member_exp_rate", PROPERTY_HINT_RANGE, "0.0,10.0,0.01"),
+			"set_reserve_member_exp_rate",
+			"get_reserve_member_exp_rate");
+
 	ADD_GROUP("Party & Startup Event", "");
 
 	ClassDB::bind_method(D_METHOD("set_max_party_members", "count"), &GameSystemDatabase::set_max_party_members);
@@ -275,6 +289,22 @@ void GameSystemDatabase::set_base_surprise_rate(double p_rate) {
 
 double GameSystemDatabase::get_base_surprise_rate() const {
 	return base_surprise_rate;
+}
+
+void GameSystemDatabase::set_ko_member_exp_rate(double p_rate) {
+	ko_member_exp_rate = std::clamp(p_rate, 0.0, 10.0);
+}
+
+double GameSystemDatabase::get_ko_member_exp_rate() const {
+	return ko_member_exp_rate;
+}
+
+void GameSystemDatabase::set_reserve_member_exp_rate(double p_rate) {
+	reserve_member_exp_rate = std::clamp(p_rate, 0.0, 10.0);
+}
+
+double GameSystemDatabase::get_reserve_member_exp_rate() const {
+	return reserve_member_exp_rate;
 }
 
 void GameSystemDatabase::set_max_party_members(int32_t p_count) {

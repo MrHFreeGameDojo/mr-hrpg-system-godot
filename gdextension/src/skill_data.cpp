@@ -40,7 +40,24 @@ void SkillData::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "use_message"), "set_use_message", "get_use_message");
 
 	BIND_INT_RANGE(price, "0,999999999,1");
+	BIND_INT_RANGE(sell_price, "-1,999999999,1");
 	BIND_INT_RANGE(max_possession_count, "0,999999,1");
+	ClassDB::bind_method(D_METHOD("set_transform_after_use_mode", "mode"), &SkillData::set_transform_after_use_mode);
+	ClassDB::bind_method(D_METHOD("get_transform_after_use_mode"), &SkillData::get_transform_after_use_mode);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "transform_after_use_mode", PROPERTY_HINT_ENUM, "None:0,ItemSkill:1,Equipment:2,Disappear:3"),
+			"set_transform_after_use_mode",
+			"get_transform_after_use_mode");
+	ClassDB::bind_method(D_METHOD("set_transform_after_use_id", "id"), &SkillData::set_transform_after_use_id);
+	ClassDB::bind_method(D_METHOD("get_transform_after_use_id"), &SkillData::get_transform_after_use_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "transform_after_use_id"), "set_transform_after_use_id", "get_transform_after_use_id");
+	ClassDB::bind_method(D_METHOD("set_learn_skill_ids", "ids"), &SkillData::set_learn_skill_ids);
+	ClassDB::bind_method(D_METHOD("get_learn_skill_ids"), &SkillData::get_learn_skill_ids);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "learn_skill_ids"), "set_learn_skill_ids", "get_learn_skill_ids");
+	const String growth_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatGrowthEntry";
+	ClassDB::bind_method(D_METHOD("set_stat_change_entries", "entries"), &SkillData::set_stat_change_entries);
+	ClassDB::bind_method(D_METHOD("get_stat_change_entries"), &SkillData::get_stat_change_entries);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "stat_change_entries", PROPERTY_HINT_ARRAY_TYPE, growth_hint), "set_stat_change_entries", "get_stat_change_entries");
 	BIND_INT_RANGE(icon_set_id, "-1,999999,1");
 	BIND_INT_RANGE(icon_pattern_index, "0,999999,1");
 
@@ -375,6 +392,14 @@ void SkillData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_status_inflicts"), &SkillData::get_status_inflicts);
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "status_inflicts", PROPERTY_HINT_ARRAY_TYPE, inflict_hint), "set_status_inflicts", "get_status_inflicts");
 
+	ClassDB::bind_method(D_METHOD("set_critical_status_inflicts", "entries"), &SkillData::set_critical_status_inflicts);
+	ClassDB::bind_method(D_METHOD("get_critical_status_inflicts"), &SkillData::get_critical_status_inflicts);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "critical_status_inflicts", PROPERTY_HINT_ARRAY_TYPE, inflict_hint), "set_critical_status_inflicts", "get_critical_status_inflicts");
+
+	ClassDB::bind_method(D_METHOD("set_weakness_status_inflicts", "entries"), &SkillData::set_weakness_status_inflicts);
+	ClassDB::bind_method(D_METHOD("get_weakness_status_inflicts"), &SkillData::get_weakness_status_inflicts);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "weakness_status_inflicts", PROPERTY_HINT_ARRAY_TYPE, inflict_hint), "set_weakness_status_inflicts", "get_weakness_status_inflicts");
+
 	ClassDB::bind_method(D_METHOD("set_status_removes", "entries"), &SkillData::set_status_removes);
 	ClassDB::bind_method(D_METHOD("get_status_removes"), &SkillData::get_status_removes);
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "status_removes", PROPERTY_HINT_ARRAY_TYPE, remove_hint), "set_status_removes", "get_status_removes");
@@ -438,6 +463,11 @@ void SkillData::_bind_methods() {
 	BIND_CONSTANT(ACTION_TYPE_BUFF_DEBUFF);
 	BIND_CONSTANT(ACTION_TYPE_ITEM);
 	BIND_CONSTANT(ACTION_TYPE_PASSIVE);
+
+	BIND_CONSTANT(ITEM_TRANSFORM_NONE);
+	BIND_CONSTANT(ITEM_TRANSFORM_SKILL);
+	BIND_CONSTANT(ITEM_TRANSFORM_EQUIPMENT);
+	BIND_CONSTANT(ITEM_TRANSFORM_DISAPPEAR);
 
 	BIND_CONSTANT(DAMAGE_RATE_OVERRIDE_NONE);
 	BIND_CONSTANT(DAMAGE_RATE_OVERRIDE_PHYSICAL);
@@ -509,8 +539,20 @@ void SkillData::set_use_message(const godot::String &p_msg) { use_message = p_ms
 godot::String SkillData::get_use_message() const { return use_message; }
 void SkillData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t SkillData::get_price() const { return price; }
+void SkillData::set_sell_price(int32_t p_sell_price) { sell_price = std::max(-1, p_sell_price); }
+int32_t SkillData::get_sell_price() const { return sell_price; }
 void SkillData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
 int32_t SkillData::get_max_possession_count() const { return max_possession_count; }
+void SkillData::set_transform_after_use_mode(int32_t p_mode) {
+	transform_after_use_mode = std::clamp(p_mode, static_cast<int32_t>(ITEM_TRANSFORM_NONE), static_cast<int32_t>(ITEM_TRANSFORM_DISAPPEAR));
+}
+int32_t SkillData::get_transform_after_use_mode() const { return transform_after_use_mode; }
+void SkillData::set_transform_after_use_id(const godot::String &p_id) { transform_after_use_id = p_id.strip_edges(); }
+godot::String SkillData::get_transform_after_use_id() const { return transform_after_use_id; }
+void SkillData::set_learn_skill_ids(const godot::PackedStringArray &p_ids) { learn_skill_ids = p_ids; }
+godot::PackedStringArray SkillData::get_learn_skill_ids() const { return learn_skill_ids; }
+void SkillData::set_stat_change_entries(const godot::TypedArray<StatGrowthEntry> &p_entries) { stat_change_entries = p_entries; }
+godot::TypedArray<StatGrowthEntry> SkillData::get_stat_change_entries() const { return stat_change_entries; }
 void SkillData::set_icon_set_id(int32_t p_id) { icon_set_id = (p_id < 0) ? -1 : p_id; }
 int32_t SkillData::get_icon_set_id() const { return icon_set_id; }
 void SkillData::set_icon_pattern_index(int32_t p_index) { icon_pattern_index = std::max<int32_t>(0, p_index); }
@@ -875,6 +917,10 @@ godot::PackedStringArray SkillData::get_skill_tags() const { return skill_tags; 
 
 void SkillData::set_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { status_inflicts = p_entries; }
 godot::TypedArray<StatusInflictEntry> SkillData::get_status_inflicts() const { return status_inflicts; }
+void SkillData::set_critical_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { critical_status_inflicts = p_entries; }
+godot::TypedArray<StatusInflictEntry> SkillData::get_critical_status_inflicts() const { return critical_status_inflicts; }
+void SkillData::set_weakness_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { weakness_status_inflicts = p_entries; }
+godot::TypedArray<StatusInflictEntry> SkillData::get_weakness_status_inflicts() const { return weakness_status_inflicts; }
 void SkillData::set_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries) { status_removes = p_entries; }
 godot::TypedArray<StatusRemoveEntry> SkillData::get_status_removes() const { return status_removes; }
 void SkillData::set_invalid_if_no_status_removed(bool p_v) { invalid_if_no_status_removed = p_v; }
@@ -1122,6 +1168,8 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_skill_tags(skill_tags);
 
 	action->set_status_inflicts(status_inflicts);
+	action->set_critical_status_inflicts(critical_status_inflicts);
+	action->set_weakness_status_inflicts(weakness_status_inflicts);
 	action->set_status_removes(status_removes);
 	action->set_invalid_if_no_status_removed(invalid_if_no_status_removed);
 	action->set_revive_target(revive_target);
@@ -1129,6 +1177,8 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_revive_status_inflicts(revive_status_inflicts);
 	action->set_self_status_inflicts(self_status_inflicts);
 	action->set_self_status_removes(self_status_removes);
+	action->set_item_learn_skill_ids(learn_skill_ids);
+	action->set_item_stat_change_entries(stat_change_entries);
 
 	action->set_cooldown_turns(cooldown_turns);
 	action->set_battle_cooldown(battle_cooldown);

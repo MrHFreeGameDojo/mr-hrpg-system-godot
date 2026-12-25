@@ -7,6 +7,8 @@ preemptive_strike_enabled = true
 disable_escape_on_surprise = true
 base_preemptive_rate = 0.04
 base_surprise_rate = 0.04
+ko_member_exp_rate = 1.0
+reserve_member_exp_rate = 1.0
 max_party_members = 6
 game_start_event_commands = [{
 "actor_id": "hero_warrior",

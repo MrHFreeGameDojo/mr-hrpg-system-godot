@@ -188,6 +188,25 @@ void BattleAction::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_status_inflicts"), &BattleAction::get_status_inflicts);
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "status_inflicts", PROPERTY_HINT_ARRAY_TYPE, inflict_hint), "set_status_inflicts", "get_status_inflicts");
 
+	ClassDB::bind_method(D_METHOD("set_critical_status_inflicts", "entries"), &BattleAction::set_critical_status_inflicts);
+	ClassDB::bind_method(D_METHOD("get_critical_status_inflicts"), &BattleAction::get_critical_status_inflicts);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "critical_status_inflicts", PROPERTY_HINT_ARRAY_TYPE, inflict_hint), "set_critical_status_inflicts", "get_critical_status_inflicts");
+
+	ClassDB::bind_method(D_METHOD("set_weakness_status_inflicts", "entries"), &BattleAction::set_weakness_status_inflicts);
+	ClassDB::bind_method(D_METHOD("get_weakness_status_inflicts"), &BattleAction::get_weakness_status_inflicts);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "weakness_status_inflicts", PROPERTY_HINT_ARRAY_TYPE, inflict_hint), "set_weakness_status_inflicts", "get_weakness_status_inflicts");
+
+	ClassDB::bind_method(D_METHOD("set_item_learn_skill_ids", "ids"), &BattleAction::set_item_learn_skill_ids);
+	ClassDB::bind_method(D_METHOD("get_item_learn_skill_ids"), &BattleAction::get_item_learn_skill_ids);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "item_learn_skill_ids"), "set_item_learn_skill_ids", "get_item_learn_skill_ids");
+
+	const String growth_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatGrowthEntry";
+	ClassDB::bind_method(D_METHOD("set_item_stat_change_entries", "entries"), &BattleAction::set_item_stat_change_entries);
+	ClassDB::bind_method(D_METHOD("get_item_stat_change_entries"), &BattleAction::get_item_stat_change_entries);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "item_stat_change_entries", PROPERTY_HINT_ARRAY_TYPE, growth_hint), "set_item_stat_change_entries", "get_item_stat_change_entries");
+
+	BIND_PROP(Variant::STRING, used_equipment_id);
+
 	ClassDB::bind_method(D_METHOD("set_status_removes", "entries"), &BattleAction::set_status_removes);
 	ClassDB::bind_method(D_METHOD("get_status_removes"), &BattleAction::get_status_removes);
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "status_removes", PROPERTY_HINT_ARRAY_TYPE, remove_hint), "set_status_removes", "get_status_removes");
@@ -625,6 +644,16 @@ godot::PackedStringArray BattleAction::get_skill_tags() const { return skill_tag
 
 void BattleAction::set_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { status_inflicts = p_entries; }
 godot::TypedArray<StatusInflictEntry> BattleAction::get_status_inflicts() const { return status_inflicts; }
+void BattleAction::set_critical_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { critical_status_inflicts = p_entries; }
+godot::TypedArray<StatusInflictEntry> BattleAction::get_critical_status_inflicts() const { return critical_status_inflicts; }
+void BattleAction::set_weakness_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { weakness_status_inflicts = p_entries; }
+godot::TypedArray<StatusInflictEntry> BattleAction::get_weakness_status_inflicts() const { return weakness_status_inflicts; }
+void BattleAction::set_item_learn_skill_ids(const godot::PackedStringArray &p_ids) { item_learn_skill_ids = p_ids; }
+godot::PackedStringArray BattleAction::get_item_learn_skill_ids() const { return item_learn_skill_ids; }
+void BattleAction::set_item_stat_change_entries(const godot::TypedArray<StatGrowthEntry> &p_entries) { item_stat_change_entries = p_entries; }
+godot::TypedArray<StatGrowthEntry> BattleAction::get_item_stat_change_entries() const { return item_stat_change_entries; }
+void BattleAction::set_used_equipment_id(const godot::String &p_id) { used_equipment_id = p_id.strip_edges(); }
+godot::String BattleAction::get_used_equipment_id() const { return used_equipment_id; }
 void BattleAction::set_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries) { status_removes = p_entries; }
 godot::TypedArray<StatusRemoveEntry> BattleAction::get_status_removes() const { return status_removes; }
 void BattleAction::set_invalid_if_no_status_removed(bool p_v) { invalid_if_no_status_removed = p_v; }

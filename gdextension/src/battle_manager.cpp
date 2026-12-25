@@ -105,6 +105,8 @@ void BattleManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_max_action_chain_depth"), &BattleManager::get_max_action_chain_depth);
 
 	ClassDB::bind_method(D_METHOD("set_party_resources", "gold", "inventory", "enforce"), &BattleManager::set_party_resources, DEFVAL(true));
+	ClassDB::bind_method(D_METHOD("set_party_equipments", "equipments"), &BattleManager::set_party_equipments);
+	ClassDB::bind_method(D_METHOD("get_party_equipments"), &BattleManager::get_party_equipments);
 	ClassDB::bind_method(D_METHOD("get_party_gold"), &BattleManager::get_party_gold);
 	ClassDB::bind_method(D_METHOD("get_party_inventory"), &BattleManager::get_party_inventory);
 	ClassDB::bind_method(D_METHOD("clear_party_resources"), &BattleManager::clear_party_resources);
@@ -289,6 +291,7 @@ void BattleManager::_bind_methods() {
 			PropertyInfo(Variant::INT, "old_state"),
 			PropertyInfo(Variant::INT, "new_state")));
 	ADD_SIGNAL(MethodInfo("turn_started", PropertyInfo(Variant::INT, "turn_number")));
+	ADD_SIGNAL(MethodInfo("status_timing_processed", PropertyInfo(Variant::ARRAY, "messages")));
 	ADD_SIGNAL(MethodInfo(
 			"command_requested",
 			PropertyInfo(Variant::INT, "actor_id"),
@@ -867,6 +870,8 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 		copy->set_boost_weakness_element_ids(p_template->get_boost_weakness_element_ids());
 		copy->set_skill_tags(p_template->get_skill_tags());
 		copy->set_status_inflicts(p_template->get_status_inflicts());
+		copy->set_critical_status_inflicts(p_template->get_critical_status_inflicts());
+		copy->set_weakness_status_inflicts(p_template->get_weakness_status_inflicts());
 		copy->set_status_removes(p_template->get_status_removes());
 		copy->set_invalid_if_no_status_removed(p_template->get_invalid_if_no_status_removed());
 		copy->set_revive_target(p_template->get_revive_target());
@@ -874,6 +879,8 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 		copy->set_revive_status_inflicts(p_template->get_revive_status_inflicts());
 		copy->set_self_status_inflicts(p_template->get_self_status_inflicts());
 		copy->set_self_status_removes(p_template->get_self_status_removes());
+		copy->set_item_learn_skill_ids(p_template->get_item_learn_skill_ids());
+		copy->set_item_stat_change_entries(p_template->get_item_stat_change_entries());
 		copy->set_aoe_condition_id(p_template->get_aoe_condition_id());
 		copy->set_hit_condition_id(p_template->get_hit_condition_id());
 		copy->set_reflect_condition_id(p_template->get_reflect_condition_id());
@@ -2792,6 +2799,8 @@ void BattleManager::handle_turn_start() {
 		timeline->start_round(battlers);
 	}
 	emit_signal("turn_started", turn_number);
+	// 状態異常の終了タイミング: ターン開始時（全バトラー：生存・戦闘不能問わず）
+	process_status_end_timing_for_all(STATUS_END_TIMING_TURN_START);
 	// 発動予約スキルのターン経過＆期限到達分の実行
 	process_reserved_skills_on_turn_start();
 	if (current_state == BATTLE_STATE_ESCAPED) {
@@ -2892,6 +2901,15 @@ void BattleManager::handle_timeline_tick(double p_delta) {
 		if (actor.is_valid() && actor->is_alive()) {
 			// 自身の行動順が回ってきたタイミングで前回の防御状態を解除し、今回の行動回数を抽選
 			actor->set_is_guarding(false);
+			// 状態異常の終了タイミング: 自分の行動の直前（複数回行動でも1回目の直前のみ）
+			{
+				godot::Array timing_msgs;
+				process_status_end_timing_for_battler(actor, STATUS_END_TIMING_BEFORE_ACTION, timing_msgs);
+				if (!timing_msgs.is_empty()) {
+					emit_signal("status_timing_processed", timing_msgs);
+					emit_signal("battler_status_changed", actor->get_instance_id(), actor);
+				}
+			}
 			remaining_actions_for_actor = calculator.roll_action_count(actor);
 			current_actor_action_ordinal = 1;
 			pending_action.unref();
@@ -2911,6 +2929,8 @@ void BattleManager::handle_timeline_tick(double p_delta) {
 	}
 
 	if (timeline->is_round_finished(battlers)) {
+		// 状態異常の終了タイミング: ターン終了時（全バトラー：生存・戦闘不能を問わず処理）
+		process_status_end_timing_for_all(STATUS_END_TIMING_TURN_END);
 		change_state(BATTLE_STATE_TURN_START);
 	}
 }
@@ -3120,10 +3140,15 @@ void BattleManager::handle_execute_action() {
 			} else {
 				ActionExecuteContext exec_ctx;
 				exec_ctx.element_db = element_database;
+				exec_ctx.skill_db = skill_database;
 				if (enforce_party_resources) {
 					exec_ctx.party_gold = &party_gold;
 					exec_ctx.party_inventory = &party_inventory;
 					exec_ctx.runtime_int_vars = &runtime_int_vars;
+				}
+				// アイテム・装備の自己消費は変化ルール（なし/変化/消滅）に従い BattleManager 側で一括処理
+				if (executed_action->get_action_type() == ACTION_TYPE_ITEM) {
+					exec_ctx.consume_self_item = false;
 				}
 				if (!runtime_flags.is_empty()) {
 					exec_ctx.runtime_flags = &runtime_flags;
@@ -3152,6 +3177,9 @@ void BattleManager::handle_execute_action() {
 
 				// 行動が成功した場合：かばう登録・報酬率操作・特殊スキル効果・発動予約・発動者行動消去・履歴記録を適用
 				if (exec_result.succeeded) {
+					if (executed_action->get_action_type() == ACTION_TYPE_ITEM && actor->get_team() == BATTLE_TEAM_PLAYER) {
+						apply_item_or_equip_transform_after_use(executed_action, exec_result);
+					}
 					if (executed_action->get_cover_type() != COVER_TYPE_NONE) {
 						exec_result.applied_cover_summary = apply_cover_effect_from_action(actor, executed_action, executed_targets);
 					}
@@ -3309,21 +3337,35 @@ void BattleManager::handle_check_battle_end() {
 			summary["loot_items"] = loot_items;
 			summary["loot_equipments"] = loot_equipments;
 			summary["loot_display_entries"] = loot_display_entries;
+			const double ko_exp_rate = game_system_database.is_valid()
+					? std::max(0.0, game_system_database->get_ko_member_exp_rate())
+					: 0.0;
+			const int32_t ko_exp = (ko_exp_rate > 0.0)
+					? std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(total_exp) * ko_exp_rate)))
+					: 0;
+			summary["ko_exp_rate"] = ko_exp_rate;
+			summary["ko_exp"] = ko_exp;
 			godot::Array level_ups;
 			for (const auto &battler : battlers) {
-				if (battler.is_valid() && battler->get_team() == BATTLE_TEAM_PLAYER && battler->is_alive()) {
-					const int32_t gained_lv = battler->gain_experience(total_exp);
-					if (gained_lv > 0) {
-						rebuild_battler_resolved_skills(battler, false);
-						godot::Dictionary lv_info;
-						lv_info["battler_id"] = battler->get_instance_id();
-						lv_info["display_name"] = battler->get_display_name();
-						lv_info["new_level"] = battler->get_level();
-						lv_info["levels_gained"] = gained_lv;
-						level_ups.push_back(lv_info);
-					}
-					emit_signal("battler_status_changed", battler->get_instance_id(), battler);
+				if (!battler.is_valid() || battler->get_team() != BATTLE_TEAM_PLAYER || battler->is_escaped()) {
+					continue;
 				}
+				const bool is_alive_b = battler->is_alive();
+				const int32_t award_exp = is_alive_b ? total_exp : ko_exp;
+				if (!is_alive_b && award_exp <= 0) {
+					continue;
+				}
+				const int32_t gained_lv = battler->gain_experience(award_exp);
+				if (gained_lv > 0) {
+					rebuild_battler_resolved_skills(battler, false);
+					godot::Dictionary lv_info;
+					lv_info["battler_id"] = battler->get_instance_id();
+					lv_info["display_name"] = battler->get_display_name();
+					lv_info["new_level"] = battler->get_level();
+					lv_info["levels_gained"] = gained_lv;
+					level_ups.push_back(lv_info);
+				}
+				emit_signal("battler_status_changed", battler->get_instance_id(), battler);
 			}
 			summary["level_ups"] = level_ups;
 			emit_signal("experience_awarded", summary);
@@ -3364,6 +3406,8 @@ void BattleManager::handle_check_battle_end() {
 	}
 
 	if (timeline && timeline->is_round_finished(battlers)) {
+		// 状態異常の終了タイミング: ターン終了時（全バトラー：生存・戦闘不能を問わず処理）
+		process_status_end_timing_for_all(STATUS_END_TIMING_TURN_END);
 		change_state(BATTLE_STATE_TURN_START);
 	} else {
 		change_state(BATTLE_STATE_TIMELINE_TICK);
@@ -3404,6 +3448,21 @@ godot::Dictionary BattleManager::convert_execution_result_to_dict(const ActionEx
 	dict["actor_var_cost_key"] = p_result.actor_var_cost_key;
 	dict["actor_var_cost_delta"] = p_result.actor_var_cost_delta;
 	dict["consumed_items"] = p_result.consumed_items;
+	dict["consumed_equipments"] = p_result.consumed_equipments;
+	dict["gained_items"] = p_result.gained_items;
+	dict["gained_equipments"] = p_result.gained_equipments;
+	dict["used_equipment_id"] = p_result.used_equipment_id;
+	dict["transform_result_name"] = p_result.transform_result_name;
+	godot::Array item_learned_arr;
+	for (const auto &sn : p_result.item_learned_skill_names) {
+		item_learned_arr.push_back(sn);
+	}
+	dict["item_learned_skills"] = item_learned_arr;
+	godot::Array item_growth_arr;
+	for (const auto &gm : p_result.item_stat_growth_messages) {
+		item_growth_arr.push_back(gm);
+	}
+	dict["item_stat_growth_messages"] = item_growth_arr;
 	dict["actor_regen_hp_delta"] = p_result.actor_regen_hp_delta;
 	dict["actor_regen_mp_delta"] = p_result.actor_regen_mp_delta;
 	dict["actor_regen_tp_delta"] = p_result.actor_regen_tp_delta;
@@ -3666,10 +3725,170 @@ godot::Dictionary BattleManager::get_party_inventory() const {
 	return party_inventory;
 }
 
+void BattleManager::set_party_equipments(const godot::Dictionary &p_equipments) {
+	party_equipments = p_equipments;
+}
+
+godot::Dictionary BattleManager::get_party_equipments() const {
+	return party_equipments;
+}
+
+void BattleManager::process_status_end_timing_for_battler(
+		const godot::Ref<BattlerState> &p_battler,
+		int32_t p_end_timing,
+		godot::Array &r_messages) {
+	if (!p_battler.is_valid()) {
+		return;
+	}
+	std::vector<godot::Ref<StatusEffectData>> expired_statuses;
+	std::vector<godot::String> persist_msgs;
+	const std::vector<godot::String> expired_names = p_battler->tick_status_effects_for_timing(
+			p_end_timing,
+			expired_statuses,
+			persist_msgs);
+	for (const auto &pm : persist_msgs) {
+		r_messages.push_back(pm);
+	}
+	for (const auto &en : expired_names) {
+		r_messages.push_back(p_battler->get_display_name() + godot::String::utf8(" の ") + en + godot::String::utf8(" が解除された！"));
+	}
+	if (!expired_statuses.empty()) {
+		std::vector<godot::String> applied_names;
+		std::vector<int32_t> applied_turns;
+		std::vector<godot::String> st_msgs;
+		bool auto_rev = false;
+		calculator.handle_removed_statuses(
+				p_battler,
+				p_battler,
+				expired_statuses,
+				false,
+				status_effect_database,
+				applied_names,
+				applied_turns,
+				st_msgs,
+				auto_rev,
+				0);
+		for (const auto &sm : st_msgs) {
+			r_messages.push_back(sm);
+		}
+	}
+}
+
+void BattleManager::process_status_end_timing_for_all(int32_t p_end_timing) {
+	godot::Array all_msgs;
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || b->is_escaped()) {
+			continue;
+		}
+		godot::Array b_msgs;
+		process_status_end_timing_for_battler(b, p_end_timing, b_msgs);
+		if (!b_msgs.is_empty()) {
+			for (int64_t i = 0; i < b_msgs.size(); ++i) {
+				all_msgs.push_back(b_msgs[i]);
+			}
+			emit_signal("battler_status_changed", b->get_instance_id(), b);
+		}
+	}
+	if (!all_msgs.is_empty()) {
+		emit_signal("status_timing_processed", all_msgs);
+	}
+}
+
+void BattleManager::apply_item_or_equip_transform_after_use(
+		const godot::Ref<BattleAction> &p_action,
+		ActionExecutionResult &r_exec_result) {
+	if (!p_action.is_valid()) {
+		return;
+	}
+	const godot::String used_eq_id = p_action->get_used_equipment_id();
+	r_exec_result.used_equipment_id = used_eq_id;
+
+	int32_t mode = ITEM_TRANSFORM_DISAPPEAR;
+	godot::String target_id;
+
+	if (!used_eq_id.is_empty()) {
+		mode = ITEM_TRANSFORM_NONE;
+		if (equipment_database.is_valid()) {
+			const godot::Ref<EquipmentData> eq = equipment_database->get_equipment_by_id(used_eq_id);
+			if (eq.is_valid()) {
+				mode = eq->get_transform_after_use_mode();
+				target_id = eq->get_transform_after_use_id();
+			}
+		}
+	} else {
+		mode = ITEM_TRANSFORM_DISAPPEAR;
+		if (skill_database.is_valid() && !p_action->get_skill_id().is_empty()) {
+			const godot::Ref<SkillData> sk = skill_database->get_skill_by_id(p_action->get_skill_id());
+			if (sk.is_valid()) {
+				mode = sk->get_transform_after_use_mode();
+				target_id = sk->get_transform_after_use_id();
+			}
+		}
+	}
+
+	if (mode == ITEM_TRANSFORM_NONE) {
+		return;
+	}
+
+	// 使用元を1個消費（enforce_party_resources 時のみ実際の在庫辞書を更新）
+	if (!used_eq_id.is_empty()) {
+		if (enforce_party_resources) {
+			const int32_t have = party_equipments.has(used_eq_id) ? static_cast<int32_t>(party_equipments[used_eq_id]) : 0;
+			const int32_t remain = std::max(0, have - 1);
+			if (remain <= 0) {
+				party_equipments.erase(used_eq_id);
+			} else {
+				party_equipments[used_eq_id] = remain;
+			}
+		}
+		const int32_t prev = r_exec_result.consumed_equipments.has(used_eq_id) ? static_cast<int32_t>(r_exec_result.consumed_equipments[used_eq_id]) : 0;
+		r_exec_result.consumed_equipments[used_eq_id] = prev + 1;
+	} else if (!p_action->get_skill_id().is_empty()) {
+		const godot::String iid = p_action->get_skill_id();
+		if (enforce_party_resources) {
+			const int32_t have = party_inventory.has(iid) ? static_cast<int32_t>(party_inventory[iid]) : 0;
+			const int32_t remain = std::max(0, have - 1);
+			if (remain <= 0) {
+				party_inventory.erase(iid);
+			} else {
+				party_inventory[iid] = remain;
+			}
+		}
+		const int32_t prev = r_exec_result.consumed_items.has(iid) ? static_cast<int32_t>(r_exec_result.consumed_items[iid]) : 0;
+		r_exec_result.consumed_items[iid] = prev + 1;
+	}
+
+	// 変化先を1個付与
+	if (mode == ITEM_TRANSFORM_SKILL && !target_id.is_empty()) {
+		godot::Ref<SkillData> to_sk = skill_database.is_valid() ? skill_database->get_skill_by_id(target_id) : godot::Ref<SkillData>();
+		if (to_sk.is_valid() && to_sk->get_action_type() == ACTION_TYPE_ITEM) {
+			if (enforce_party_resources) {
+				const int32_t have = party_inventory.has(target_id) ? static_cast<int32_t>(party_inventory[target_id]) : 0;
+				party_inventory[target_id] = have + 1;
+			}
+			const int32_t prev = r_exec_result.gained_items.has(target_id) ? static_cast<int32_t>(r_exec_result.gained_items[target_id]) : 0;
+			r_exec_result.gained_items[target_id] = prev + 1;
+			r_exec_result.transform_result_name = to_sk->get_display_name();
+		}
+	} else if (mode == ITEM_TRANSFORM_EQUIPMENT && !target_id.is_empty()) {
+		godot::Ref<EquipmentData> to_eq = equipment_database.is_valid() ? equipment_database->get_equipment_by_id(target_id) : godot::Ref<EquipmentData>();
+		if (to_eq.is_valid()) {
+			if (enforce_party_resources) {
+				const int32_t have = party_equipments.has(target_id) ? static_cast<int32_t>(party_equipments[target_id]) : 0;
+				party_equipments[target_id] = have + 1;
+			}
+			const int32_t prev = r_exec_result.gained_equipments.has(target_id) ? static_cast<int32_t>(r_exec_result.gained_equipments[target_id]) : 0;
+			r_exec_result.gained_equipments[target_id] = prev + 1;
+			r_exec_result.transform_result_name = to_eq->get_display_name();
+		}
+	}
+}
+
 void BattleManager::clear_party_resources() {
 	enforce_party_resources = false;
 	party_gold = 0;
 	party_inventory.clear();
+	party_equipments.clear();
 }
 
 void BattleManager::set_runtime_flags(const godot::Dictionary &p_flags) {

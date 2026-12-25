@@ -1,9 +1,12 @@
 [gd_resource type="StatusEffectDatabase" format=3]
 
+[sub_resource type="StatusEffectValueAssignEntry" id="StatusEffectValueAssignEntry_xem58"]
+source_stat = 5
+source_rate = -0.25
+target_stat = 13
+
 [sub_resource type="StatModifierProfile" id="Profile_poison"]
-hp_regen_flat = -5
-hp_regen_max_hp_rate = -0.05
-hp_regen_level_rate = -1.0
+hp_regen_flat = -1
 hp_regen_element_id = "dark"
 
 [sub_resource type="StatusEffectData" id="Status_poison"]
@@ -16,6 +19,7 @@ icon_pattern_index = 1
 min_duration = 4
 max_duration = 4
 default_duration = 4
+effect_value_assignments = Array[StatusEffectValueAssignEntry]([SubResource("StatusEffectValueAssignEntry_xem58")])
 stat_changes = SubResource("Profile_poison")
 
 [sub_resource type="StatModifierProfile" id="Profile_confuse"]
@@ -38,6 +42,8 @@ remove_message_enemy = "%1 の混乱が解けた！"
 action_restriction = 2
 action_restriction_chance = 0.7
 remove_on_physical_damage_chance = 0.5
+remove_on_magic_damage_chance = 0.5
+remove_on_other_damage_chance = 0.5
 stat_changes = SubResource("Profile_confuse")
 
 [sub_resource type="StatModifierProfile" id="Profile_petrify"]
@@ -325,6 +331,9 @@ overlap_rules = Array[StatusOverlapEntry]([SubResource("StatusOverlapEntry_84hrg
 remove_on_physical_damage_chance = 0.25
 remove_on_magic_damage_chance = 0.25
 remove_on_other_damage_chance = 0.1
+remove_on_physical_evade_chance = 0.3
+remove_on_magic_evade_chance = 0.3
+remove_on_other_evade_chance = 0.3
 remove_on_evade_chance = 0.3
 remove_on_deal_damage_chance = 0.2
 remove_on_guard_chance = 0.5

@@ -62,6 +62,7 @@ private:
 	bool enforce_party_resources = false;
 	int32_t party_gold = 0;
 	godot::Dictionary party_inventory;
+	godot::Dictionary party_equipments;
 	godot::Dictionary runtime_flags;
 	godot::Dictionary runtime_int_vars;
 
@@ -308,6 +309,16 @@ public:
 	int32_t get_action_chain_depth() const;
 	int32_t get_max_action_chain_depth() const;
 
+	void process_status_end_timing_for_all(int32_t p_end_timing);
+	void process_status_end_timing_for_battler(
+			const godot::Ref<BattlerState> &p_battler,
+			int32_t p_end_timing,
+			godot::Array &r_messages);
+	void apply_item_or_equip_transform_after_use(
+			const godot::Ref<BattleAction> &p_action,
+			ActionExecutionResult &r_exec_result);
+	void set_party_equipments(const godot::Dictionary &p_equipments);
+	godot::Dictionary get_party_equipments() const;
 	void set_party_resources(int32_t p_gold, const godot::Dictionary &p_inventory, bool p_enforce = true);
 	int32_t get_party_gold() const;
 	godot::Dictionary get_party_inventory() const;

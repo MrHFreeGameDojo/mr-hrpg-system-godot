@@ -13,6 +13,7 @@
 #include "battle_types.h"
 #include "jammer_entry.h"
 #include "stat_modifier_profile.h"
+#include "status_effect_value_assign_entry.h"
 #include "status_inflict_entry.h"
 #include "status_overlap_entry.h"
 
@@ -41,6 +42,7 @@ private:
 	bool is_permanent = false; // true: 基本永久持続（付与側でduration_override>=1指定時は有限持続）
 	int32_t duration_calc_mode = STATUS_DURATION_OVERWRITE;
 	int32_t duration_add_max = 99; // 0以下指定時は99扱い、最大99
+	int32_t end_timing = STATUS_END_TIMING_AFTER_ACTION; // 終了タイミング（デフォルト=自分の行動が終わった時）
 
 	// 文章設定（%1=対象名, %2=状態名）
 	godot::String apply_message_ally;
@@ -68,16 +70,21 @@ private:
 	double remove_on_physical_damage_chance = 0.0;
 	double remove_on_magic_damage_chance = 0.0;
 	double remove_on_other_damage_chance = 0.0;
-	double remove_on_evade_chance = 0.0;
+	double remove_on_physical_evade_chance = 0.0;
+	double remove_on_magic_evade_chance = 0.0;
+	double remove_on_other_evade_chance = 0.0;
+	double remove_on_evade_chance = 0.0; // 旧互換用（非表示）
 	double remove_on_deal_damage_chance = 0.0;
 	double remove_on_guard_chance = 0.0;
 	bool remove_on_map_move = false;
 	bool remove_on_battle_end = false;
 	bool remove_on_death = true;
 
-	// 付与時オプション（ATB初期化・シールド減少無効・状態効果量代入・同時付与状態）
+	// 付与時オプション（ATB初期化・シールド減少無効・状態効果量代入（複数）・同時付与状態）
 	bool reset_atb_on_apply = false;
 	bool disable_shield_reduction = false;
+	godot::TypedArray<StatusEffectValueAssignEntry> effect_value_assignments;
+	// 旧単一指定互換（非表示・effect_value_assignments が空のときフォールバック参照）
 	int32_t effect_value_source_stat = DEP_STAT_NONE;
 	double effect_value_source_rate = 0.0;
 	int32_t effect_value_target_stat = DEP_STAT_NONE;
@@ -134,6 +141,9 @@ public:
 	void set_duration_add_max(int32_t p_max);
 	int32_t get_duration_add_max() const;
 	int32_t get_effective_duration_add_max() const;
+
+	void set_end_timing(int32_t p_timing);
+	int32_t get_end_timing() const;
 
 	void set_is_debuff(bool p_is_debuff);
 	bool get_is_debuff() const;
@@ -195,6 +205,12 @@ public:
 	double get_remove_on_magic_damage_chance() const;
 	void set_remove_on_other_damage_chance(double p_v);
 	double get_remove_on_other_damage_chance() const;
+	void set_remove_on_physical_evade_chance(double p_v);
+	double get_remove_on_physical_evade_chance() const;
+	void set_remove_on_magic_evade_chance(double p_v);
+	double get_remove_on_magic_evade_chance() const;
+	void set_remove_on_other_evade_chance(double p_v);
+	double get_remove_on_other_evade_chance() const;
 	void set_remove_on_evade_chance(double p_v);
 	double get_remove_on_evade_chance() const;
 	void set_remove_on_deal_damage_chance(double p_v);
@@ -213,6 +229,9 @@ public:
 	bool get_reset_atb_on_apply() const;
 	void set_disable_shield_reduction(bool p_v);
 	bool get_disable_shield_reduction() const;
+	void set_effect_value_assignments(const godot::TypedArray<StatusEffectValueAssignEntry> &p_entries);
+	godot::TypedArray<StatusEffectValueAssignEntry> get_effect_value_assignments() const;
+	godot::TypedArray<StatusEffectValueAssignEntry> get_effective_effect_value_assignments() const;
 	void set_effect_value_source_stat(int32_t p_stat);
 	int32_t get_effect_value_source_stat() const;
 	void set_effect_value_source_rate(double p_rate);

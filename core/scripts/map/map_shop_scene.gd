@@ -646,11 +646,11 @@ func _collect_sell_entries() -> Array[Dictionary]:
 		var cnt := _session.get_item_count(iid)
 		if cnt <= 0:
 			continue
-		var base_price := _session.get_default_item_price(iid)
+		var sell_price := _session.get_effective_item_sell_price(iid)
 		entries.append({
 			"kind": "item",
 			"id": iid,
-			"price": MapRuntimeSession.get_sell_price(base_price),
+			"price": sell_price,
 		})
 
 	var eq_ids: Array = _session.inventory_equipments.keys()
@@ -660,11 +660,11 @@ func _collect_sell_entries() -> Array[Dictionary]:
 		var cnt := _session.get_equipment_count(eid)
 		if cnt <= 0:
 			continue
-		var base_price := _session.get_default_equipment_price(eid)
+		var sell_price := _session.get_effective_equipment_sell_price(eid)
 		entries.append({
 			"kind": "equipment",
 			"id": eid,
-			"price": MapRuntimeSession.get_sell_price(base_price),
+			"price": sell_price,
 		})
 	return entries
 

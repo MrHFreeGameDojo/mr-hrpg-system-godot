@@ -1351,6 +1351,97 @@ func _build_item_section() -> void:
 		_set_feedback(str(entry.get("disabled_reason", "※ このアイテムは戦闘中のみ使用できます。")), true)
 	)
 
+	# アイテムとして使用可能な所持装備の一覧（該当装備がある場合のみ表示）
+	if _session != null and _session.equipment_db != null:
+		var usable_equips: Array[Dictionary] = []
+		for raw_eid in _session.inventory_equipments.keys():
+			var eid := str(raw_eid)
+			var ecnt := _session.get_equipment_count(eid)
+			if ecnt <= 0:
+				continue
+			var eq := _session.get_equipment_data(eid)
+			if eq == null or eq.use_item_skill_id.is_empty():
+				continue
+			var eq_item := _session.get_item_data(eq.use_item_skill_id)
+			if eq_item == null:
+				continue
+			usable_equips.append({ "eq": eq, "item": eq_item, "count": ecnt })
+		if not usable_equips.is_empty():
+			var eq_hdr := Label.new()
+			eq_hdr.text = "■ アイテムとして使用可能な装備"
+			eq_hdr.add_theme_color_override("font_color", Color(0.65, 0.88, 1.0))
+			_apply_wrap_label(eq_hdr)
+			_content_box.add_child(eq_hdr)
+			var eq_panel := PanelContainer.new()
+			eq_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			WindowSkinHelper.apply_window_style(eq_panel, 8.0, 8.0, 8.0, 8.0)
+			_content_box.add_child(eq_panel)
+			var eq_vb := VBoxContainer.new()
+			eq_vb.add_theme_constant_override("separation", 4)
+			eq_panel.add_child(eq_vb)
+			for ue: Dictionary in usable_equips:
+				var eq_ref: EquipmentData = ue["eq"]
+				var item_ref: SkillData = ue["item"]
+				var cnt_val: int = int(ue["count"])
+				var can_map := _session.can_use_item_on_map(item_ref)
+				var eb := Button.new()
+				eb.text = "[装] %s（所持:%d）%s" % [eq_ref.display_name, cnt_val, "" if can_map else " [戦闘中のみ]"]
+				eb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				eb.disabled = not can_map
+				eb.pressed.connect(func() -> void:
+					_build_equipment_item_target_view(eq_ref, item_ref, cnt_val)
+				)
+				eq_vb.add_child(eb)
+
+
+func _build_equipment_item_target_view(eq: EquipmentData, item: SkillData, owned: int) -> void:
+	_clear_content()
+	var detail_panel := PanelContainer.new()
+	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	WindowSkinHelper.apply_window_style(detail_panel, 8.0, 8.0, 8.0, 8.0)
+	_content_box.add_child(detail_panel)
+
+	var dpad := MarginContainer.new()
+	dpad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dpad.add_theme_constant_override("margin_left", 12)
+	dpad.add_theme_constant_override("margin_top", 10)
+	dpad.add_theme_constant_override("margin_right", 12)
+	dpad.add_theme_constant_override("margin_bottom", 10)
+	detail_panel.add_child(dpad)
+
+	var dvb := VBoxContainer.new()
+	dvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dvb.add_theme_constant_override("separation", 10)
+	dpad.add_child(dvb)
+
+	_create_target_panel_header(
+		dvb,
+		item,
+		"[装] %s（所持数: %d）" % [eq.display_name, owned],
+		eq.description if not eq.description.is_empty() else item.description,
+		func() -> void:
+			_rebuild_section_content()
+			call_deferred("_focus_active_list_slot")
+	)
+
+	var target_hdr := Label.new()
+	target_hdr.text = "使用する対象を選択:"
+	target_hdr.add_theme_color_override("font_color", Color(0.65, 0.88, 1.0))
+	_apply_wrap_label(target_hdr)
+	dvb.add_child(target_hdr)
+
+	_build_ally_target_two_step_list(
+		dvb,
+		item.target_scope,
+		true,
+		"",
+		func(targets: PackedInt32Array) -> void:
+			var res := _session.use_equipment_on_targets(eq.equipment_id, _selected_member_idx, targets)
+			_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+			_refresh_all()
+	)
+
 
 func _build_item_target_view(selected_item: SkillData, owned: int) -> void:
 	var detail_panel := PanelContainer.new()

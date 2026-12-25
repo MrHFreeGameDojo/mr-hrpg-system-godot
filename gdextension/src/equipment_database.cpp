@@ -92,6 +92,25 @@ void EquipmentData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_price"), &EquipmentData::get_price);
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "price", PROPERTY_HINT_RANGE, "0,999999999,1"), "set_price", "get_price");
 
+	ClassDB::bind_method(D_METHOD("set_sell_price", "sell_price"), &EquipmentData::set_sell_price);
+	ClassDB::bind_method(D_METHOD("get_sell_price"), &EquipmentData::get_sell_price);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "sell_price", PROPERTY_HINT_RANGE, "-1,999999999,1"), "set_sell_price", "get_sell_price");
+
+	ClassDB::bind_method(D_METHOD("set_use_item_skill_id", "skill_id"), &EquipmentData::set_use_item_skill_id);
+	ClassDB::bind_method(D_METHOD("get_use_item_skill_id"), &EquipmentData::get_use_item_skill_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "use_item_skill_id"), "set_use_item_skill_id", "get_use_item_skill_id");
+
+	ClassDB::bind_method(D_METHOD("set_transform_after_use_mode", "mode"), &EquipmentData::set_transform_after_use_mode);
+	ClassDB::bind_method(D_METHOD("get_transform_after_use_mode"), &EquipmentData::get_transform_after_use_mode);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "transform_after_use_mode", PROPERTY_HINT_ENUM, "None:0,ItemSkill:1,Equipment:2,Disappear:3"),
+			"set_transform_after_use_mode",
+			"get_transform_after_use_mode");
+
+	ClassDB::bind_method(D_METHOD("set_transform_after_use_id", "id"), &EquipmentData::set_transform_after_use_id);
+	ClassDB::bind_method(D_METHOD("get_transform_after_use_id"), &EquipmentData::get_transform_after_use_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "transform_after_use_id"), "set_transform_after_use_id", "get_transform_after_use_id");
+
 	ClassDB::bind_method(D_METHOD("set_max_possession_count", "count"), &EquipmentData::set_max_possession_count);
 	ClassDB::bind_method(D_METHOD("get_max_possession_count"), &EquipmentData::get_max_possession_count);
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_possession_count", PROPERTY_HINT_RANGE, "0,999999,1"), "set_max_possession_count", "get_max_possession_count");
@@ -133,6 +152,10 @@ void EquipmentData::_bind_methods() {
 
 	BIND_CONSTANT(EQUIPMENT_CATEGORY_WEAPON);
 	BIND_CONSTANT(EQUIPMENT_CATEGORY_ARMOR);
+	BIND_CONSTANT(ITEM_TRANSFORM_NONE);
+	BIND_CONSTANT(ITEM_TRANSFORM_SKILL);
+	BIND_CONSTANT(ITEM_TRANSFORM_EQUIPMENT);
+	BIND_CONSTANT(ITEM_TRANSFORM_DISAPPEAR);
 }
 
 void EquipmentData::set_equipment_id(const godot::String &p_id) { equipment_id = p_id; }
@@ -147,6 +170,16 @@ void EquipmentData::set_required_ep(int32_t p_ep) { required_ep = std::max(0, p_
 int32_t EquipmentData::get_required_ep() const { return required_ep; }
 void EquipmentData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t EquipmentData::get_price() const { return price; }
+void EquipmentData::set_sell_price(int32_t p_sell_price) { sell_price = std::max(-1, p_sell_price); }
+int32_t EquipmentData::get_sell_price() const { return sell_price; }
+void EquipmentData::set_use_item_skill_id(const godot::String &p_id) { use_item_skill_id = p_id.strip_edges(); }
+godot::String EquipmentData::get_use_item_skill_id() const { return use_item_skill_id; }
+void EquipmentData::set_transform_after_use_mode(int32_t p_mode) {
+	transform_after_use_mode = std::clamp(p_mode, static_cast<int32_t>(ITEM_TRANSFORM_NONE), static_cast<int32_t>(ITEM_TRANSFORM_DISAPPEAR));
+}
+int32_t EquipmentData::get_transform_after_use_mode() const { return transform_after_use_mode; }
+void EquipmentData::set_transform_after_use_id(const godot::String &p_id) { transform_after_use_id = p_id.strip_edges(); }
+godot::String EquipmentData::get_transform_after_use_id() const { return transform_after_use_id; }
 void EquipmentData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
 int32_t EquipmentData::get_max_possession_count() const { return max_possession_count; }
 void EquipmentData::set_icon_set_id(int32_t p_id) { icon_set_id = (p_id < 0) ? -1 : p_id; }
