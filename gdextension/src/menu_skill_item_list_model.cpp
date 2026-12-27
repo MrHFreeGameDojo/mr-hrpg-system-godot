@@ -147,7 +147,16 @@ bool MenuSkillItemListModel::can_use_item_on_map(const godot::Ref<SkillData> &p_
 	return has_encounter_mod
 			|| p_item->get_base_power() > 0
 			|| p_item->get_mp_base_power() > 0
-			|| p_item->get_tp_base_power() > 0.0
+			|| p_item->get_tp_base_power() > 0
+			|| !p_item->get_hp_damage_script().strip_edges().is_empty()
+			|| !p_item->get_mp_damage_script().strip_edges().is_empty()
+			|| !p_item->get_tp_damage_script().strip_edges().is_empty()
+			|| p_item->get_hp_damage_consumed_gold_multiplier() > 0.0
+			|| p_item->get_hp_damage_consumed_var_multiplier() > 0.0
+			|| p_item->get_mp_damage_consumed_gold_multiplier() > 0.0
+			|| p_item->get_mp_damage_consumed_var_multiplier() > 0.0
+			|| p_item->get_tp_damage_consumed_gold_multiplier() > 0.0
+			|| p_item->get_tp_damage_consumed_var_multiplier() > 0.0
 			|| p_item->get_revive_target()
 			|| !p_item->get_status_removes().is_empty()
 			|| !p_item->get_learn_skill_ids().is_empty()

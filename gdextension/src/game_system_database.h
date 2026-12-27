@@ -3,14 +3,17 @@
 
 #include <cstdint>
 
+#include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
 #include "battle_types.h"
 #include "job_database.h"
+#include "stat_modifier_profile.h"
 
 namespace hrpg {
 
@@ -177,6 +180,25 @@ private:
 	// 二周目引き継ぎ設定
 	bool reset_gold_on_new_game_plus = false;
 	godot::String ng_plus_count_int_var_key;
+	// ダメージ計算式倍率設定（0.01刻み）
+	double attack_power_multiplier = 2.0;      // 攻撃力倍率 (0.5〜4.0, 既定2.0)
+	double defense_power_multiplier = 1.0;     // 防御力倍率 (0.25〜4.0, 既定1.0)
+	double critical_power_multiplier = 2.0;    // 会心時威力倍率 (1.0〜6.0, 既定2.0)
+	double critical_defense_multiplier = 1.0;  // 会心時防御力倍率 (0.0〜1.0, 既定1.0)
+	double dual_wield_power_multiplier = 0.5;  // 二刀流時威力倍率 (0.0〜1.0, 既定0.5)
+	// 数式スクリプト設定（空欄時は既存ロジックを適用）
+	godot::String hit_rate_script;
+	godot::String critical_rate_script;
+	godot::String status_inflict_rate_script;
+	godot::String status_duration_script;
+
+	// 後列付与ステータス（既存の StatModifierProfile を共用）
+	godot::Ref<StatModifierProfile> back_row_stat_changes;
+
+	// 味方パーティ隊列（1人〜10人の全10パターン、各パターン最大10枠: インデックス = (人数-1)*10 + 枠番号）
+	// row: 0=前列(横1列), 1=後列(横2列) / col: 0..4=縦1列〜縦5列
+	godot::PackedInt32Array party_formation_rows;
+	godot::PackedInt32Array party_formation_cols;
 
 protected:
 	static void _bind_methods();
@@ -425,6 +447,41 @@ public:
 	bool get_reset_gold_on_new_game_plus() const;
 	void set_ng_plus_count_int_var_key(const godot::String &p_key);
 	godot::String get_ng_plus_count_int_var_key() const;
+
+	void set_attack_power_multiplier(double p_v);
+	double get_attack_power_multiplier() const;
+	void set_defense_power_multiplier(double p_v);
+	double get_defense_power_multiplier() const;
+	void set_critical_power_multiplier(double p_v);
+	double get_critical_power_multiplier() const;
+	void set_critical_defense_multiplier(double p_v);
+	double get_critical_defense_multiplier() const;
+	void set_dual_wield_power_multiplier(double p_v);
+	double get_dual_wield_power_multiplier() const;
+
+	void set_hit_rate_script(const godot::String &p_script);
+	godot::String get_hit_rate_script() const;
+	void set_critical_rate_script(const godot::String &p_script);
+	godot::String get_critical_rate_script() const;
+	void set_status_inflict_rate_script(const godot::String &p_script);
+	godot::String get_status_inflict_rate_script() const;
+	void set_status_duration_script(const godot::String &p_script);
+	godot::String get_status_duration_script() const;
+
+	void set_back_row_stat_changes(const godot::Ref<StatModifierProfile> &p_profile);
+	godot::Ref<StatModifierProfile> get_back_row_stat_changes() const;
+
+	void set_party_formation_rows(const godot::PackedInt32Array &p_rows);
+	godot::PackedInt32Array get_party_formation_rows() const;
+	void set_party_formation_cols(const godot::PackedInt32Array &p_cols);
+	godot::PackedInt32Array get_party_formation_cols() const;
+	int32_t get_party_member_row(int32_t p_party_size, int32_t p_member_index) const;
+	int32_t get_party_member_col(int32_t p_party_size, int32_t p_member_index) const;
+	void set_party_member_row(int32_t p_party_size, int32_t p_member_index, int32_t p_row);
+	void set_party_member_col(int32_t p_party_size, int32_t p_member_index, int32_t p_col);
+	void reset_party_formations_to_default();
+	static int32_t get_default_formation_row(int32_t p_party_size, int32_t p_member_index);
+	static int32_t get_default_formation_col(int32_t p_party_size, int32_t p_member_index);
 
 	static int32_t calculate_level_diff_coeff(double p_enemy_level, double p_party_avg_level);
 	static int32_t apply_level_diff_reward_correction(int32_t p_base_amount, double p_enemy_level, double p_party_avg_level);

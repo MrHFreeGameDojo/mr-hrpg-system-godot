@@ -28,6 +28,7 @@ private:
 	godot::String status_id = "status_default";
 	godot::String display_name = godot::String::utf8("状態異常");
 	godot::String description;
+	godot::String shared_target_status_id; // 付与先状態異常共有（空欄=自分自身を付与）
 	bool is_debuff = false;
 	bool is_hidden = false;
 	bool popup_enabled = true;
@@ -122,6 +123,9 @@ public:
 
 	void set_description(const godot::String &p_desc);
 	godot::String get_description() const;
+
+	void set_shared_target_status_id(const godot::String &p_id);
+	godot::String get_shared_target_status_id() const;
 
 	// 旧 default_duration 互換（min_duration / max_duration へマップ）
 	void set_default_duration(int32_t p_turns);
@@ -285,6 +289,10 @@ public:
 	godot::TypedArray<StatusEffectData> get_status_effects() const;
 
 	godot::Ref<StatusEffectData> get_status_effect_by_id(const godot::String &p_status_id) const;
+
+	// 付与先状態異常共有チェーンを循環参照ガード付きで解決する（未設定・無効・循環時は自分自身を返す）
+	godot::String resolve_shared_target_status_id(const godot::String &p_status_id) const;
+	godot::Ref<StatusEffectData> resolve_shared_target_status(const godot::String &p_status_id) const;
 };
 
 } // namespace hrpg

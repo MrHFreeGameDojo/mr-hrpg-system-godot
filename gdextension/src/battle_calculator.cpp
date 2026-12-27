@@ -5,6 +5,8 @@
 #include <limits>
 #include <random>
 
+#include <godot_cpp/variant/utility_functions.hpp>
+
 namespace hrpg {
 
 namespace {
@@ -50,6 +52,165 @@ void BattleCalculator::set_game_system_database(const godot::Ref<GameSystemDatab
 	if (system_db_ref.is_valid()) {
 		critical_ignore_element_resist = system_db_ref->get_critical_ignore_element_resist();
 	}
+}
+
+godot::Ref<GameSystemDatabase> BattleCalculator::get_effective_system_db() const {
+	return active_system_db.is_valid() ? active_system_db : system_db_ref;
+}
+
+double BattleCalculator::get_sys_attack_power_multiplier() const {
+	const godot::Ref<GameSystemDatabase> db = get_effective_system_db();
+	return db.is_valid() ? db->get_attack_power_multiplier() : 2.0;
+}
+
+double BattleCalculator::get_sys_defense_power_multiplier() const {
+	const godot::Ref<GameSystemDatabase> db = get_effective_system_db();
+	return db.is_valid() ? db->get_defense_power_multiplier() : 1.0;
+}
+
+double BattleCalculator::get_sys_critical_power_multiplier() const {
+	const godot::Ref<GameSystemDatabase> db = get_effective_system_db();
+	return db.is_valid() ? db->get_critical_power_multiplier() : 2.0;
+}
+
+double BattleCalculator::get_sys_critical_defense_multiplier() const {
+	const godot::Ref<GameSystemDatabase> db = get_effective_system_db();
+	return db.is_valid() ? db->get_critical_defense_multiplier() : 1.0;
+}
+
+double BattleCalculator::get_sys_dual_wield_power_multiplier() const {
+	const godot::Ref<GameSystemDatabase> db = get_effective_system_db();
+	return db.is_valid() ? db->get_dual_wield_power_multiplier() : 0.5;
+}
+
+void BattleCalculator::compute_stat_rates(bool p_is_critical, double &r_atk_rate, double &r_def_rate) const {
+	const double sys_atk = get_sys_attack_power_multiplier();
+	const double sys_def = get_sys_defense_power_multiplier();
+	if (p_is_critical) {
+		const double crit_pow = get_sys_critical_power_multiplier();
+		const double crit_def = get_sys_critical_defense_multiplier();
+		r_atk_rate = sys_atk * crit_pow;
+		r_def_rate = sys_def * crit_pow * crit_def;
+	} else {
+		r_atk_rate = sys_atk;
+		r_def_rate = sys_def;
+	}
+}
+
+FormulaContext BattleCalculator::make_formula_context(
+		FormulaMode p_mode,
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target) const {
+	FormulaContext ctx;
+	ctx.mode = p_mode;
+	ctx.actor = p_actor.is_valid() ? p_actor.ptr() : nullptr;
+	ctx.target = p_target.is_valid() ? p_target.ptr() : nullptr;
+	ctx.int_vars = active_runtime_int_vars;
+	ctx.float_vars = active_runtime_float_vars;
+	ctx.party_gold = (active_party_gold_ptr != nullptr)
+			? static_cast<int64_t>(*active_party_gold_ptr)
+			: active_party_gold_fallback;
+	ctx.hpcost = static_cast<double>(active_consumed_hp);
+	ctx.mpcost = static_cast<double>(active_consumed_mp);
+	ctx.tpcost = active_consumed_tp;
+	ctx.goldcost = static_cast<double>(active_consumed_gold);
+	ctx.variablecost = static_cast<double>(active_consumed_var);
+	return ctx;
+}
+
+bool BattleCalculator::evaluate_formula_with_warning(
+		const godot::String &p_script,
+		const FormulaContext &p_ctx,
+		const char *p_label,
+		double &r_value) const {
+	const godot::String trimmed = p_script.strip_edges();
+	if (trimmed.is_empty()) {
+		return false;
+	}
+	godot::String err;
+	if (FormulaEvaluator::evaluate(trimmed, p_ctx, r_value, err)) {
+		return true;
+	}
+	const godot::String msg = godot::String::utf8("BattleCalculator: ")
+			+ godot::String::utf8(p_label)
+			+ godot::String::utf8(" の評価に失敗したため既存処理へフォールバックします (式: '")
+			+ trimmed
+			+ godot::String::utf8("', 理由: ")
+			+ err
+			+ godot::String::utf8(")");
+	godot::UtilityFunctions::push_warning(msg);
+	return false;
+}
+
+bool BattleCalculator::evaluate_damage_script(
+		const godot::String &p_script,
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		bool p_is_critical,
+		const char *p_label,
+		double &r_value) const {
+	const godot::String trimmed = p_script.strip_edges();
+	if (trimmed.is_empty()) {
+		return false;
+	}
+	double atk_stat_rate = 2.0;
+	double def_stat_rate = 1.0;
+	compute_stat_rates(p_is_critical, atk_stat_rate, def_stat_rate);
+	FormulaContext fctx = make_formula_context(FORMULA_MODE_DAMAGE, p_actor, p_target);
+	fctx.atkrate = atk_stat_rate;
+	fctx.defrate = def_stat_rate;
+	return evaluate_formula_with_warning(trimmed, fctx, p_label, r_value);
+}
+
+double BattleCalculator::compute_hp_consumed_bonus(
+		const godot::Ref<BattleAction> &p_action,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var) {
+	if (!p_action.is_valid()) {
+		return 0.0;
+	}
+	return static_cast<double>(p_consumed_hp) * p_action->get_hp_damage_consumed_hp_multiplier()
+			+ static_cast<double>(p_consumed_mp) * p_action->get_hp_damage_consumed_mp_multiplier()
+			+ p_consumed_tp * p_action->get_hp_damage_consumed_tp_multiplier()
+			+ static_cast<double>(p_consumed_gold) * p_action->get_hp_damage_consumed_gold_multiplier()
+			+ static_cast<double>(p_consumed_var) * p_action->get_hp_damage_consumed_var_multiplier();
+}
+
+double BattleCalculator::compute_mp_consumed_bonus(
+		const godot::Ref<BattleAction> &p_action,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var) {
+	if (!p_action.is_valid()) {
+		return 0.0;
+	}
+	return static_cast<double>(p_consumed_hp) * p_action->get_mp_damage_consumed_hp_multiplier()
+			+ static_cast<double>(p_consumed_mp) * p_action->get_mp_damage_consumed_mp_multiplier()
+			+ p_consumed_tp * p_action->get_mp_damage_consumed_tp_multiplier()
+			+ static_cast<double>(p_consumed_gold) * p_action->get_mp_damage_consumed_gold_multiplier()
+			+ static_cast<double>(p_consumed_var) * p_action->get_mp_damage_consumed_var_multiplier();
+}
+
+double BattleCalculator::compute_tp_consumed_bonus(
+		const godot::Ref<BattleAction> &p_action,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var) {
+	if (!p_action.is_valid()) {
+		return 0.0;
+	}
+	return static_cast<double>(p_consumed_hp) * p_action->get_tp_damage_consumed_hp_multiplier()
+			+ static_cast<double>(p_consumed_mp) * p_action->get_tp_damage_consumed_mp_multiplier()
+			+ p_consumed_tp * p_action->get_tp_damage_consumed_tp_multiplier()
+			+ static_cast<double>(p_consumed_gold) * p_action->get_tp_damage_consumed_gold_multiplier()
+			+ static_cast<double>(p_consumed_var) * p_action->get_tp_damage_consumed_var_multiplier();
 }
 
 double BattleCalculator::compute_reflect_damage_scale(
@@ -211,7 +372,9 @@ void BattleCalculator::compute_element_multipliers(
 	double other_max_best_p = -std::numeric_limits<double>::infinity();
 
 	bool has_other_mult = false;
-	double other_mult_r = 1.0;
+	bool other_mult_has_absorb = false;
+	double other_mult_min_absorb = 0.0;
+	double other_mult_nonneg_r = 1.0;
 	double other_mult_p = 1.0;
 
 	bool any_valid = false;
@@ -279,7 +442,15 @@ void BattleCalculator::compute_element_multipliers(
 				break;
 			case ELEMENT_TYPE_OTHER_MULTIPLY:
 				has_other_mult = true;
-				other_mult_r *= resist_mult;
+				if (resist_mult < 0.0) {
+					// 負値（吸収）同士の乗算で符号反転しないよう、最も強い吸収率（最小値）を保持する
+					if (!other_mult_has_absorb || resist_mult < other_mult_min_absorb) {
+						other_mult_has_absorb = true;
+						other_mult_min_absorb = resist_mult;
+					}
+				} else {
+					other_mult_nonneg_r *= resist_mult;
+				}
 				other_mult_p *= power_mult;
 				break;
 			case ELEMENT_TYPE_OTHER_MAX:
@@ -296,27 +467,47 @@ void BattleCalculator::compute_element_multipliers(
 
 	double total_resist_mult = 1.0;
 	double total_power_mult = 1.0;
+	bool any_absorb = false;
+	auto combine_resist = [&](double v) {
+		if (v < 0.0) {
+			any_absorb = true;
+			total_resist_mult *= std::abs(v);
+		} else {
+			total_resist_mult *= v;
+		}
+	};
 	if (has_phys_r) {
-		total_resist_mult *= phys_best_r;
+		combine_resist(phys_best_r);
 	}
 	if (has_phys_p) {
 		total_power_mult *= phys_best_p;
 	}
 	if (has_magic_r) {
-		total_resist_mult *= magic_best_r;
+		combine_resist(magic_best_r);
 	}
 	if (has_magic_p) {
 		total_power_mult *= magic_best_p;
 	}
 	if (has_other_max_r) {
-		total_resist_mult *= other_max_best_r;
+		combine_resist(other_max_best_r);
 	}
 	if (has_other_max_p) {
 		total_power_mult *= other_max_best_p;
 	}
 	if (has_other_mult) {
-		total_resist_mult *= other_mult_r;
+		double other_mult_r = other_mult_has_absorb
+				? (other_mult_nonneg_r * other_mult_min_absorb)
+				: other_mult_nonneg_r;
+		if (other_mult_r == 0.0) {
+			other_mult_r = 0.0;
+		}
+		combine_resist(other_mult_r);
 		total_power_mult *= other_mult_p;
+	}
+	if (total_resist_mult == 0.0) {
+		total_resist_mult = 0.0; // -0.0 を回避
+	} else if (any_absorb) {
+		total_resist_mult = -std::abs(total_resist_mult);
 	}
 
 	// 最終計算後の味方/敵それぞれの最大・最小耐性値でクランプ
@@ -324,6 +515,9 @@ void BattleCalculator::compute_element_multipliers(
 		const double effective_resist = 1.0 - total_resist_mult;
 		const double clamped_resist = p_element_db->clamp_final_resistance(effective_resist, p_target->is_ally_character());
 		total_resist_mult = 1.0 - clamped_resist;
+		if (total_resist_mult == 0.0) {
+			total_resist_mult = 0.0; // -0.0 を回避
+		}
 	}
 
 	r_resist_multiplier = total_resist_mult;
@@ -393,12 +587,33 @@ bool BattleCalculator::check_hit(
 	const bool ignore_eva = p_action->get_ignore_evasion()
 			|| (p_action->get_affected_by_weapon() && p_actor.is_valid() && p_actor->get_ignore_weapon_evasion_for_weapon(p_filter_by_weapon, p_weapon));
 	double evasion = 0.0;
-	if (!ignore_eva && p_target.is_valid()) {
+	double target_hit_rate = 1.0;
+	if (p_target.is_valid()) {
 		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-		evasion = p_target->get_effective_evasion_rate();
+		target_hit_rate = p_target->get_effective_hit_rate();
+		if (!ignore_eva) {
+			evasion = p_target->get_effective_evasion_rate();
+		}
 	}
 	const double base_hit = success * hit_rate;
-	const double actual_hit_rate = base_hit * std::clamp(1.0 - evasion, 0.0, 1.0);
+	double actual_hit_rate = base_hit * std::clamp(1.0 - evasion, 0.0, 1.0);
+
+	// 命中率スクリプト（空欄で既存計算を維持／指定時は計算を上書き、エラー時は警告を出してフォールバック）
+	const godot::Ref<GameSystemDatabase> sys_db = get_effective_system_db();
+	if (sys_db.is_valid() && !sys_db->get_hit_rate_script().strip_edges().is_empty()) {
+		FormulaContext fctx = make_formula_context(FORMULA_MODE_HIT_RATE, p_actor, p_target);
+		fctx.actor_hit = hit_rate;
+		fctx.actor_eva = p_actor.is_valid() ? p_actor->get_effective_evasion_rate() : 0.0;
+		fctx.target_hit = target_hit_rate;
+		fctx.target_eva = evasion;
+		fctx.skillhit = success;
+		fctx.hit_success = base_hit;
+		double script_hit = 0.0;
+		if (evaluate_formula_with_warning(sys_db->get_hit_rate_script(), fctx, "命中率スクリプト", script_hit)) {
+			actual_hit_rate = std::clamp(script_hit, 0.0, 1.0);
+		}
+	}
+
 	if (roll_chance(actual_hit_rate)) {
 		return true;
 	}
@@ -558,10 +773,16 @@ void BattleCalculator::apply_status_inflict_list(
 			continue;
 		}
 
+		// 付与先状態異常共有の解決（循環参照・自己参照・未存在は自分自身に安全フォールバック）
+		// - 自データ (status_data): 付与メッセージ / 持続ターン数 / 状態耐性判定 / 属性威力増加率 / ATB初期化 / 効果量代入 / 同時付与状態
+		// - 実体データ (entity_status): 実際にバトラーへ付与・管理する状態異常（アイコン / フラグ / 行動制限 / 即死 / 能力変化 等）
+		const godot::Ref<StatusEffectData> resolved_entity = p_status_db->resolve_shared_target_status(status_data->get_status_id());
+		const godot::Ref<StatusEffectData> entity_status = resolved_entity.is_valid() ? resolved_entity : status_data;
+
 		// 無敵状態は不利な状態異常と即死状態を完全に無効化する
 		const bool is_debuff = status_data->get_is_debuff();
-		const int32_t instant_death_mode = status_data->get_instant_death_mode();
-		if (target_invincible && (is_debuff || instant_death_mode != INSTANT_DEATH_NONE)) {
+		const int32_t instant_death_mode = entity_status->get_instant_death_mode();
+		if (target_invincible && (is_debuff || entity_status->get_is_debuff() || instant_death_mode != INSTANT_DEATH_NONE)) {
 			continue;
 		}
 
@@ -623,7 +844,17 @@ void BattleCalculator::apply_status_inflict_list(
 			}
 		}
 
-		const double effective_chance = entry->get_chance() * resist_mult * power_mult;
+		double effective_chance = entry->get_chance() * resist_mult * power_mult;
+		// 状態付与率スクリプト（既存の最終付与率を success として評価、エラー時は既存値へフォールバック）
+		const godot::Ref<GameSystemDatabase> sys_db = get_effective_system_db();
+		if (sys_db.is_valid() && !sys_db->get_status_inflict_rate_script().strip_edges().is_empty()) {
+			FormulaContext fctx = make_formula_context(FORMULA_MODE_STATUS_INFLICT_RATE, p_actor, p_target);
+			fctx.status_success = effective_chance;
+			double script_chance = 0.0;
+			if (evaluate_formula_with_warning(sys_db->get_status_inflict_rate_script(), fctx, "状態付与率スクリプト", script_chance)) {
+				effective_chance = script_chance;
+			}
+		}
 		if (!roll_chance(effective_chance)) {
 			continue;
 		}
@@ -634,20 +865,32 @@ void BattleCalculator::apply_status_inflict_list(
 				return 0;
 			}
 			const bool st_debuff = p_st->get_is_debuff();
+			int32_t final_turns = 0;
 			if (p_override > 0) {
-				return st_debuff ? (p_override + turn_bonus - turn_reduce) : std::max(1, p_override + turn_bonus);
-			}
-			if (p_st->get_is_permanent()) {
+				final_turns = st_debuff ? (p_override + turn_bonus - turn_reduce) : std::max(1, p_override + turn_bonus);
+			} else if (p_st->get_is_permanent()) {
 				return -1; // 永久持続
+			} else {
+				const int32_t base_turns = roll_int_range(p_st->get_min_duration(), p_st->get_max_duration());
+				final_turns = st_debuff ? (base_turns + turn_bonus - turn_reduce) : std::max(1, base_turns + turn_bonus);
 			}
-			const int32_t base_turns = roll_int_range(p_st->get_min_duration(), p_st->get_max_duration());
-			return st_debuff ? (base_turns + turn_bonus - turn_reduce) : std::max(1, base_turns + turn_bonus);
+			final_turns = std::max(0, final_turns);
+			// 状態ターン数スクリプト（既存の最終持続ターン数を turn として評価、エラー時は既存値へフォールバック）
+			if (sys_db.is_valid() && !sys_db->get_status_duration_script().strip_edges().is_empty()) {
+				FormulaContext fctx = make_formula_context(FORMULA_MODE_STATUS_DURATION, p_actor, p_target);
+				fctx.status_turn = static_cast<double>(final_turns);
+				double script_turns = 0.0;
+				if (evaluate_formula_with_warning(sys_db->get_status_duration_script(), fctx, "状態ターン数スクリプト", script_turns)) {
+					final_turns = std::max<int32_t>(0, static_cast<int32_t>(std::lround(script_turns)));
+				}
+			}
+			return final_turns;
 		};
 
 		// 重複時の変化・解除ルール評価:
 		// 対象に現在付与中の状態異常の overlap_rules に incoming_id が一致した場合、
 		// 元の状態と incoming 状態は通常付与されず、変化先状態へ変化（空なら元状態を解除のみ）する。
-		const godot::String incoming_id = status_data->get_status_id();
+		const godot::String incoming_id = entity_status->get_status_id();
 		bool overlap_handled = false;
 		const std::vector<godot::Ref<StatusEffectData>> active_statuses = p_target->get_active_status_data_list();
 		struct OverlapMatch {
@@ -694,18 +937,20 @@ void BattleCalculator::apply_status_inflict_list(
 				if (!result_st.is_valid()) {
 					continue;
 				}
+				const godot::Ref<StatusEffectData> resolved_res_entity = p_status_db->resolve_shared_target_status(result_st->get_status_id());
+				const godot::Ref<StatusEffectData> result_entity = resolved_res_entity.is_valid() ? resolved_res_entity : result_st;
 
 				// 既存状態と別状態へ変化する場合は既存状態を除去してから変化先を付与
-				if (res_id != existing_id) {
+				if (result_entity->get_status_id() != existing_id) {
 					p_target->remove_status_effect(existing_id);
 				}
 
-				if (result_st->get_instant_death_mode() == INSTANT_DEATH_KO) {
+				if (result_entity->get_instant_death_mode() == INSTANT_DEATH_KO) {
 					const godot::String apply_msg = pick_apply_message(p_target, result_st);
 					if (!apply_msg.is_empty()) {
 						r_status_messages.push_back(apply_msg);
 					}
-					r_applied_names.push_back(result_st->get_display_name());
+					r_applied_names.push_back(result_entity->get_display_name());
 					r_applied_turns.push_back(0);
 					bool ko_auto_revived = false;
 					std::vector<godot::Ref<StatusEffectData>> ko_removed;
@@ -740,7 +985,7 @@ void BattleCalculator::apply_status_inflict_list(
 				const std::vector<StatusEffectSnapshot> snaps = compute_status_effect_snapshots(p_actor, result_st);
 				{
 					BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-					p_target->add_or_refresh_status_effect_snapshots(result_st, result_turns, is_self, snaps);
+					p_target->add_or_refresh_status_effect_snapshots(result_entity, result_turns, is_self, snaps);
 				}
 				if (result_st->get_reset_atb_on_apply()) {
 					p_target->reset_atb();
@@ -751,9 +996,9 @@ void BattleCalculator::apply_status_inflict_list(
 						*p_atb_reset = true;
 					}
 				}
-				r_applied_names.push_back(result_st->get_display_name());
+				r_applied_names.push_back(result_entity->get_display_name());
 				r_applied_turns.push_back(result_turns);
-				if (result_st->get_is_debuff()) {
+				if (result_st->get_is_debuff() || result_entity->get_is_debuff()) {
 					if (p_applied_debuff != nullptr) {
 						*p_applied_debuff = true;
 					}
@@ -804,7 +1049,7 @@ void BattleCalculator::apply_status_inflict_list(
 			if (!apply_msg.is_empty()) {
 				r_status_messages.push_back(apply_msg);
 			}
-			r_applied_names.push_back(status_data->get_display_name());
+			r_applied_names.push_back(entity_status->get_display_name());
 			r_applied_turns.push_back(0);
 
 			bool ko_auto_revived = false;
@@ -843,7 +1088,7 @@ void BattleCalculator::apply_status_inflict_list(
 		const std::vector<StatusEffectSnapshot> snaps = compute_status_effect_snapshots(p_actor, status_data);
 		{
 			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-			p_target->add_or_refresh_status_effect_snapshots(status_data, final_turns, is_self, snaps);
+			p_target->add_or_refresh_status_effect_snapshots(entity_status, final_turns, is_self, snaps);
 		}
 		if (status_data->get_reset_atb_on_apply()) {
 			p_target->reset_atb();
@@ -854,9 +1099,9 @@ void BattleCalculator::apply_status_inflict_list(
 				*p_atb_reset = true;
 			}
 		}
-		r_applied_names.push_back(status_data->get_display_name());
+		r_applied_names.push_back(entity_status->get_display_name());
 		r_applied_turns.push_back(final_turns);
-		if (is_debuff) {
+		if (is_debuff || entity_status->get_is_debuff()) {
 			if (p_applied_debuff != nullptr) {
 				*p_applied_debuff = true;
 			}
@@ -1007,11 +1252,28 @@ void BattleCalculator::try_apply_legacy_status_and_modifier(
 		if (p_ignore_status_weakness && resist < 0.0) {
 			resist = 0.0;
 		}
-		const double effective_chance = p_action->get_modifier_chance() * std::max(0.0, 1.0 - resist);
+		double effective_chance = p_action->get_modifier_chance() * std::max(0.0, 1.0 - resist);
+		const godot::Ref<GameSystemDatabase> sys_db = get_effective_system_db();
+		if (sys_db.is_valid() && !sys_db->get_status_inflict_rate_script().strip_edges().is_empty()) {
+			FormulaContext fctx = make_formula_context(FORMULA_MODE_STATUS_INFLICT_RATE, p_actor, p_target);
+			fctx.status_success = effective_chance;
+			double script_chance = 0.0;
+			if (evaluate_formula_with_warning(sys_db->get_status_inflict_rate_script(), fctx, "状態付与率スクリプト", script_chance)) {
+				effective_chance = script_chance;
+			}
+		}
 		if (roll_chance(effective_chance)) {
 			const int32_t turn_bonus = p_actor.is_valid() ? p_actor->get_effective_inflict_status_turn_bonus() : 0;
 			const int32_t turn_reduce = p_target->get_effective_receive_status_turn_reduction();
-			const int32_t final_turns = p_action->get_modifier_duration() + turn_bonus - turn_reduce;
+			int32_t final_turns = std::max(0, p_action->get_modifier_duration() + turn_bonus - turn_reduce);
+			if (sys_db.is_valid() && !sys_db->get_status_duration_script().strip_edges().is_empty()) {
+				FormulaContext fctx = make_formula_context(FORMULA_MODE_STATUS_DURATION, p_actor, p_target);
+				fctx.status_turn = static_cast<double>(final_turns);
+				double script_turns = 0.0;
+				if (evaluate_formula_with_warning(sys_db->get_status_duration_script(), fctx, "状態ターン数スクリプト", script_turns)) {
+					final_turns = std::max<int32_t>(0, static_cast<int32_t>(std::lround(script_turns)));
+				}
+			}
 			if (final_turns > 0) {
 				StatusModifier mod;
 				mod.modifier_id = p_action->get_modifier_id();
@@ -1088,15 +1350,17 @@ int32_t BattleCalculator::compute_skill_damage(
 		bool &r_is_guarded,
 		bool &r_is_passive_guard,
 		bool p_filter_by_weapon,
-		const godot::Ref<EquipmentData> &p_weapon) {
+		const godot::Ref<EquipmentData> &p_weapon,
+		double p_dual_wield_multiplier,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var) {
 	const double atk_mult = p_action->get_attack_power_multiplier();
 	const double def_mult = p_action->get_defense_power_multiplier();
 	const int32_t base_pow = p_action->get_base_power();
 	const double curr_hp_rate = p_action->get_current_hp_power_rate();
 	const double max_hp_rate = p_action->get_max_hp_power_rate();
-	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_hp_damage_consumed_hp_multiplier()
-			+ static_cast<double>(p_consumed_mp) * p_action->get_hp_damage_consumed_mp_multiplier()
-			+ p_consumed_tp * p_action->get_hp_damage_consumed_tp_multiplier();
+	const double consumed_part = compute_hp_consumed_bonus(p_action, p_consumed_hp, p_consumed_mp, p_consumed_tp, p_consumed_gold, p_consumed_var);
+	const godot::String hp_script = p_action->get_hp_damage_script().strip_edges();
 
 	// ガード・クリティカルはMP/TPダメージにも引き継げるよう先に評価
 	const int32_t dmg_type = p_action->get_damage_type();
@@ -1120,33 +1384,84 @@ int32_t BattleCalculator::compute_skill_damage(
 
 	r_is_critical = false;
 	if (p_action->get_can_critical()) {
-		const double crit_sum = p_action->get_skill_critical_rate() + p_actor->get_effective_critical_rate();
-		double nullify_factor = 1.0;
+		const double actor_cri = p_actor->get_effective_critical_rate();
+		const double skill_cri = p_action->get_skill_critical_rate();
+		double target_cri = 0.0;
+		double target_cev = 0.0;
 		{
 			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-			nullify_factor = std::clamp(1.0 - p_target->get_effective_critical_nullify_rate(), 0.0, 1.0);
+			target_cri = p_target->get_effective_critical_rate();
+			target_cev = p_target->get_effective_critical_nullify_rate();
 		}
-		const double actual_crit_rate = std::clamp(crit_sum * nullify_factor, 0.0, 1.0);
+		const double crit_sum = skill_cri + actor_cri;
+		const double nullify_factor = std::clamp(1.0 - target_cev, 0.0, 1.0);
+		double actual_crit_rate = std::clamp(crit_sum * nullify_factor, 0.0, 1.0);
+
+		// クリティカル率スクリプト（空欄で既存計算を維持／指定時は計算を上書き、エラー時は警告を出してフォールバック）
+		const godot::Ref<GameSystemDatabase> sys_db = get_effective_system_db();
+		if (sys_db.is_valid() && !sys_db->get_critical_rate_script().strip_edges().is_empty()) {
+			FormulaContext fctx = make_formula_context(FORMULA_MODE_CRITICAL_RATE, p_actor, p_target);
+			fctx.actor_cri = actor_cri;
+			fctx.actor_cev = p_actor->get_effective_critical_nullify_rate();
+			fctx.target_cri = target_cri;
+			fctx.target_cev = target_cev;
+			fctx.skillcri = skill_cri;
+			double script_cri = 0.0;
+			if (evaluate_formula_with_warning(sys_db->get_critical_rate_script(), fctx, "クリティカル率スクリプト", script_cri)) {
+				actual_crit_rate = std::clamp(script_cri, 0.0, 1.0);
+			}
+		}
 		r_is_critical = roll_chance(actual_crit_rate);
 	}
 
 	// HPダメージ要素が一切設定されていない場合（MP/TPダメージ専用スキル等）は 0 を返す
-	if (atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) {
+	if (hp_script.is_empty() && atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) {
 		return 0;
 	}
 
-	const double ref_atk = resolve_ref_attack(p_actor, p_action);
-	double ref_def = 0.0;
-	double ratio_part = 0.0;
-	{
-		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-		ref_def = resolve_ref_defense(p_target, p_action);
-		ratio_part = static_cast<double>(p_target->get_current_hp()) * curr_hp_rate
-				+ static_cast<double>(p_target->get_max_hp()) * max_hp_rate;
-	}
-	const double stat_part = (atk_mult > 0.0) ? std::max(0.0, ref_atk * 2.0 * atk_mult - ref_def * def_mult) : 0.0;
+	double atk_stat_rate = 2.0;
+	double def_stat_rate = 1.0;
+	compute_stat_rates(r_is_critical, atk_stat_rate, def_stat_rate);
+	const double dw_mult = std::max(0.0, p_dual_wield_multiplier);
 
-	double raw_damage = std::max(1.0, stat_part + ratio_part + consumed_part + static_cast<double>(base_pow));
+	bool used_script = false;
+	double raw_damage = 0.0;
+	if (!hp_script.is_empty()) {
+		double script_val = 0.0;
+		if (evaluate_damage_script(hp_script, p_actor, p_target, r_is_critical, "HPダメージスクリプト", script_val)) {
+			used_script = true;
+			// スクリプト戻り値自体はそのまま扱い、後段で別途二刀流時威力倍率を掛ける
+			raw_damage = std::max(0.0, script_val) * dw_mult;
+			if (raw_damage <= 0.0) {
+				return 0;
+			}
+		}
+	}
+
+	if (!used_script) {
+		if (atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) {
+			return 0;
+		}
+		const double ref_atk = resolve_ref_attack(p_actor, p_action);
+		double ref_def = 0.0;
+		double ratio_part = 0.0;
+		{
+			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+			ref_def = resolve_ref_defense(p_target, p_action);
+			ratio_part = static_cast<double>(p_target->get_current_hp()) * curr_hp_rate
+					+ static_cast<double>(p_target->get_max_hp()) * max_hp_rate;
+		}
+		// 能力値分ダメージ = max(0, 固定ダメージ + (攻撃側能力値 * 攻撃側能力値倍率 - (防御側能力値 * 防御側能力値倍率) * 防御力倍率) * 攻撃力倍率)
+		const double stat_part = std::max(0.0,
+				static_cast<double>(base_pow)
+						+ (ref_atk * atk_stat_rate - (ref_def * def_stat_rate) * def_mult) * atk_mult);
+		// 二刀流時補正 = 能力値分ダメージ * 二刀流時威力倍率（右手・非二刀流は 1.0）
+		const double dual_adjusted_stat = stat_part * dw_mult;
+		if (dw_mult <= 0.0 && ratio_part <= 0.0 && consumed_part <= 0.0) {
+			return 0;
+		}
+		raw_damage = std::max(1.0, dual_adjusted_stat + ratio_part + consumed_part);
+	}
 
 	double default_bonus_mult = 1.0;
 	double reduction_mult = 1.0;
@@ -1160,10 +1475,6 @@ int32_t BattleCalculator::compute_skill_damage(
 		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_magic_damage_reduction_rate());
 	}
 	raw_damage *= resolve_damage_rate_multiplier(p_actor, p_action, default_bonus_mult);
-
-	if (r_is_critical) {
-		raw_damage *= critical_multiplier;
-	}
 
 	double guard_mult = 1.0;
 	if (r_is_guarded) {
@@ -1187,7 +1498,9 @@ int32_t BattleCalculator::compute_skill_damage(
 	if (raw_damage < 0.0) {
 		return std::min(-1, static_cast<int32_t>(std::lround(raw_damage)));
 	}
-	int32_t final_dmg = std::max(1, static_cast<int32_t>(std::lround(raw_damage)));
+	int32_t final_dmg = used_script
+			? std::max(0, static_cast<int32_t>(std::lround(raw_damage)))
+			: std::max(1, static_cast<int32_t>(std::lround(raw_damage)));
 	if (p_action->get_hp_max_damage() > 0) {
 		final_dmg = std::min(final_dmg, p_action->get_hp_max_damage());
 	}
@@ -1206,48 +1519,101 @@ int32_t BattleCalculator::compute_mp_damage(
 		double p_consumed_tp,
 		bool p_is_critical,
 		bool p_is_guarded,
-		bool p_is_heal) {
+		bool p_is_heal,
+		double p_dual_wield_multiplier,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var) {
 	const double atk_mult = p_action->get_mp_attack_power_multiplier();
 	const double def_mult = p_action->get_mp_defense_power_multiplier();
 	const int32_t base_pow = p_action->get_mp_base_power();
 	const double curr_rate = p_action->get_current_mp_power_rate();
 	const double max_rate = p_action->get_max_mp_power_rate();
-	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_mp_damage_consumed_hp_multiplier()
-			+ static_cast<double>(p_consumed_mp) * p_action->get_mp_damage_consumed_mp_multiplier()
-			+ p_consumed_tp * p_action->get_mp_damage_consumed_tp_multiplier();
+	const double consumed_part = compute_mp_consumed_bonus(p_action, p_consumed_hp, p_consumed_mp, p_consumed_tp, p_consumed_gold, p_consumed_var);
+	const godot::String mp_script = p_action->get_mp_damage_script().strip_edges();
 
-	if (atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+	if (mp_script.is_empty() && atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
 		return 0;
 	}
 
-	const double ref_atk = resolve_ref_attack(p_actor, p_action);
-	double ratio_part = 0.0;
-	{
-		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-		ratio_part = static_cast<double>(p_target->get_current_mp()) * curr_rate
-				+ static_cast<double>(p_target->get_max_mp()) * max_rate;
-	}
+	double atk_stat_rate = 2.0;
+	double def_stat_rate = 1.0;
+	compute_stat_rates(p_is_heal ? false : p_is_critical, atk_stat_rate, def_stat_rate);
+	const double dw_mult = std::max(0.0, p_dual_wield_multiplier);
 
 	if (p_is_heal) {
 		if (p_effective_multiplier <= 0.0) {
 			return 0;
 		}
-		const double raw = ref_atk * atk_mult + ratio_part + consumed_part + static_cast<double>(base_pow);
+		bool used_script = false;
+		double raw = 0.0;
+		if (!mp_script.is_empty()) {
+			double script_val = 0.0;
+			if (evaluate_damage_script(mp_script, p_actor, p_target, false, "MPダメージスクリプト", script_val)) {
+				used_script = true;
+				raw = std::max(0.0, script_val);
+				if (raw <= 0.0) {
+					return 0;
+				}
+			}
+		}
+		if (!used_script) {
+			if (atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+				return 0;
+			}
+			const double ref_atk = resolve_ref_attack(p_actor, p_action);
+			double ratio_part = 0.0;
+			{
+				BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+				ratio_part = static_cast<double>(p_target->get_current_mp()) * curr_rate
+						+ static_cast<double>(p_target->get_max_mp()) * max_rate;
+			}
+			raw = std::max(1.0, ref_atk * atk_mult + ratio_part + consumed_part + static_cast<double>(base_pow));
+		}
 		const double heal_bonus = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.1, 1.0 + p_actor->get_effective_heal_bonus_rate()));
-		int32_t val = std::max(1, static_cast<int32_t>(std::lround(std::max(1.0, raw) * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_mp_damage_variance()))));
+		int32_t val = used_script
+				? std::max(0, static_cast<int32_t>(std::lround(raw * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_mp_damage_variance()))))
+				: std::max(1, static_cast<int32_t>(std::lround(raw * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_mp_damage_variance()))));
 		if (p_action->get_mp_max_damage() > 0) {
 			val = std::min(val, p_action->get_mp_max_damage());
 		}
 		return val;
 	}
 
-	double ref_def = 0.0;
-	{
-		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-		ref_def = resolve_ref_defense(p_target, p_action);
+	bool used_script = false;
+	double raw_dmg = 0.0;
+	if (!mp_script.is_empty()) {
+		double script_val = 0.0;
+		if (evaluate_damage_script(mp_script, p_actor, p_target, p_is_critical, "MPダメージスクリプト", script_val)) {
+			used_script = true;
+			raw_dmg = std::max(0.0, script_val) * dw_mult;
+			if (raw_dmg <= 0.0) {
+				return 0;
+			}
+		}
 	}
-	const double stat_part = (atk_mult > 0.0) ? std::max(0.0, ref_atk * 2.0 * atk_mult - ref_def * def_mult) : 0.0;
-	double raw_dmg = std::max(1.0, stat_part + ratio_part + consumed_part + static_cast<double>(base_pow));
+
+	if (!used_script) {
+		if (atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+			return 0;
+		}
+		const double ref_atk = resolve_ref_attack(p_actor, p_action);
+		double ref_def = 0.0;
+		double ratio_part = 0.0;
+		{
+			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+			ref_def = resolve_ref_defense(p_target, p_action);
+			ratio_part = static_cast<double>(p_target->get_current_mp()) * curr_rate
+					+ static_cast<double>(p_target->get_max_mp()) * max_rate;
+		}
+		const double stat_part = std::max(0.0,
+				static_cast<double>(base_pow)
+						+ (ref_atk * atk_stat_rate - (ref_def * def_stat_rate) * def_mult) * atk_mult);
+		const double dual_adjusted_stat = stat_part * dw_mult;
+		if (dw_mult <= 0.0 && ratio_part <= 0.0 && consumed_part <= 0.0) {
+			return 0;
+		}
+		raw_dmg = std::max(1.0, dual_adjusted_stat + ratio_part + consumed_part);
+	}
 
 	const int32_t dmg_type = p_action->get_damage_type();
 	double default_bonus_mult = 1.0;
@@ -1262,9 +1628,6 @@ int32_t BattleCalculator::compute_mp_damage(
 		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_magic_damage_reduction_rate());
 	}
 	raw_dmg *= resolve_damage_rate_multiplier(p_actor, p_action, default_bonus_mult);
-	if (p_is_critical) {
-		raw_dmg *= critical_multiplier;
-	}
 	double guard_mult = 1.0;
 	if (p_is_guarded) {
 		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
@@ -1283,7 +1646,9 @@ int32_t BattleCalculator::compute_mp_damage(
 	if (raw_dmg < 0.0) {
 		return std::min(-1, static_cast<int32_t>(std::lround(raw_dmg)));
 	}
-	int32_t final_mp_dmg = std::max(1, static_cast<int32_t>(std::lround(raw_dmg)));
+	int32_t final_mp_dmg = used_script
+			? std::max(0, static_cast<int32_t>(std::lround(raw_dmg)))
+			: std::max(1, static_cast<int32_t>(std::lround(raw_dmg)));
 	if (p_action->get_mp_max_damage() > 0) {
 		final_mp_dmg = std::min(final_mp_dmg, p_action->get_mp_max_damage());
 	}
@@ -1302,48 +1667,101 @@ double BattleCalculator::compute_tp_damage(
 		double p_consumed_tp,
 		bool p_is_critical,
 		bool p_is_guarded,
-		bool p_is_heal) {
+		bool p_is_heal,
+		double p_dual_wield_multiplier,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var) {
 	const double atk_mult = p_action->get_tp_attack_power_multiplier();
 	const double def_mult = p_action->get_tp_defense_power_multiplier();
-	const double base_pow = p_action->get_tp_base_power();
+	const int32_t base_pow = p_action->get_tp_base_power();
 	const double curr_rate = p_action->get_current_tp_power_rate();
 	const double max_rate = p_action->get_max_tp_power_rate();
-	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_tp_damage_consumed_hp_multiplier()
-			+ static_cast<double>(p_consumed_mp) * p_action->get_tp_damage_consumed_mp_multiplier()
-			+ p_consumed_tp * p_action->get_tp_damage_consumed_tp_multiplier();
+	const double consumed_part = compute_tp_consumed_bonus(p_action, p_consumed_hp, p_consumed_mp, p_consumed_tp, p_consumed_gold, p_consumed_var);
+	const godot::String tp_script = p_action->get_tp_damage_script().strip_edges();
 
-	if (atk_mult <= 0.0 && base_pow <= 0.0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+	if (tp_script.is_empty() && atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
 		return 0.0;
 	}
 
-	const double ref_atk = resolve_ref_attack(p_actor, p_action);
-	double ratio_part = 0.0;
-	{
-		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-		ratio_part = p_target->get_current_tp() * curr_rate
-				+ static_cast<double>(p_target->get_max_tp()) * max_rate;
-	}
+	double atk_stat_rate = 2.0;
+	double def_stat_rate = 1.0;
+	compute_stat_rates(p_is_heal ? false : p_is_critical, atk_stat_rate, def_stat_rate);
+	const double dw_mult = std::max(0.0, p_dual_wield_multiplier);
 
 	if (p_is_heal) {
 		if (p_effective_multiplier <= 0.0) {
 			return 0.0;
 		}
-		const double raw = ref_atk * atk_mult + ratio_part + consumed_part + base_pow;
+		bool used_script = false;
+		double raw = 0.0;
+		if (!tp_script.is_empty()) {
+			double script_val = 0.0;
+			if (evaluate_damage_script(tp_script, p_actor, p_target, false, "TPダメージスクリプト", script_val)) {
+				used_script = true;
+				raw = std::max(0.0, script_val);
+				if (raw <= 0.0) {
+					return 0.0;
+				}
+			}
+		}
+		if (!used_script) {
+			if (atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+				return 0.0;
+			}
+			const double ref_atk = resolve_ref_attack(p_actor, p_action);
+			double ratio_part = 0.0;
+			{
+				BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+				ratio_part = p_target->get_current_tp() * curr_rate
+						+ static_cast<double>(p_target->get_max_tp()) * max_rate;
+			}
+			raw = std::max(0.1, ref_atk * atk_mult + ratio_part + consumed_part + static_cast<double>(base_pow));
+		}
 		const double heal_bonus = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.1, 1.0 + p_actor->get_effective_heal_bonus_rate()));
-		double val = std::max(0.1, std::round(std::max(0.1, raw) * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_tp_damage_variance()) * 10.0) / 10.0);
+		double val = used_script
+				? std::max(0.0, std::round(raw * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_tp_damage_variance()) * 10.0) / 10.0)
+				: std::max(0.1, std::round(raw * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_tp_damage_variance()) * 10.0) / 10.0);
 		if (p_action->get_tp_max_damage() > 0.0) {
 			val = std::min(val, p_action->get_tp_max_damage());
 		}
 		return val;
 	}
 
-	double ref_def = 0.0;
-	{
-		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-		ref_def = resolve_ref_defense(p_target, p_action);
+	bool used_script = false;
+	double raw_dmg = 0.0;
+	if (!tp_script.is_empty()) {
+		double script_val = 0.0;
+		if (evaluate_damage_script(tp_script, p_actor, p_target, p_is_critical, "TPダメージスクリプト", script_val)) {
+			used_script = true;
+			raw_dmg = std::max(0.0, script_val) * dw_mult;
+			if (raw_dmg <= 0.0) {
+				return 0.0;
+			}
+		}
 	}
-	const double stat_part = (atk_mult > 0.0) ? std::max(0.0, ref_atk * 2.0 * atk_mult - ref_def * def_mult) : 0.0;
-	double raw_dmg = std::max(0.1, stat_part + ratio_part + consumed_part + base_pow);
+
+	if (!used_script) {
+		if (atk_mult <= 0.0 && base_pow <= 0 && curr_rate <= 0.0 && max_rate <= 0.0 && consumed_part <= 0.0) {
+			return 0.0;
+		}
+		const double ref_atk = resolve_ref_attack(p_actor, p_action);
+		double ref_def = 0.0;
+		double ratio_part = 0.0;
+		{
+			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+			ref_def = resolve_ref_defense(p_target, p_action);
+			ratio_part = p_target->get_current_tp() * curr_rate
+					+ static_cast<double>(p_target->get_max_tp()) * max_rate;
+		}
+		const double stat_part = std::max(0.0,
+				static_cast<double>(base_pow)
+						+ (ref_atk * atk_stat_rate - (ref_def * def_stat_rate) * def_mult) * atk_mult);
+		const double dual_adjusted_stat = stat_part * dw_mult;
+		if (dw_mult <= 0.0 && ratio_part <= 0.0 && consumed_part <= 0.0) {
+			return 0.0;
+		}
+		raw_dmg = std::max(0.1, dual_adjusted_stat + ratio_part + consumed_part);
+	}
 
 	const int32_t dmg_type = p_action->get_damage_type();
 	double default_bonus_mult = 1.0;
@@ -1358,9 +1776,6 @@ double BattleCalculator::compute_tp_damage(
 		reduction_mult = std::max(0.0, 1.0 - p_target->get_effective_magic_damage_reduction_rate());
 	}
 	raw_dmg *= resolve_damage_rate_multiplier(p_actor, p_action, default_bonus_mult);
-	if (p_is_critical) {
-		raw_dmg *= critical_multiplier;
-	}
 	double guard_mult = 1.0;
 	if (p_is_guarded) {
 		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
@@ -1390,29 +1805,51 @@ int32_t BattleCalculator::compute_heal_amount(
 		double p_effective_multiplier,
 		int32_t p_consumed_hp,
 		int32_t p_consumed_mp,
-		double p_consumed_tp) {
+		double p_consumed_tp,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var) {
 	// 行動種別が回復の場合は対象の防御力・抵抗力に影響されない
 	const double atk_mult = p_action->get_attack_power_multiplier();
 	const int32_t base_pow = p_action->get_base_power();
 	const double curr_hp_rate = p_action->get_current_hp_power_rate();
 	const double max_hp_rate = p_action->get_max_hp_power_rate();
-	const double consumed_part = static_cast<double>(p_consumed_hp) * p_action->get_hp_damage_consumed_hp_multiplier()
-			+ static_cast<double>(p_consumed_mp) * p_action->get_hp_damage_consumed_mp_multiplier()
-			+ p_consumed_tp * p_action->get_hp_damage_consumed_tp_multiplier();
-	if ((atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) || p_effective_multiplier <= 0.0) {
+	const double consumed_part = compute_hp_consumed_bonus(p_action, p_consumed_hp, p_consumed_mp, p_consumed_tp, p_consumed_gold, p_consumed_var);
+	const godot::String hp_script = p_action->get_hp_damage_script().strip_edges();
+	if ((hp_script.is_empty() && atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) || p_effective_multiplier <= 0.0) {
 		return 0;
 	}
 
-	const double ref_atk = resolve_ref_attack(p_actor, p_action);
-	double ratio_part = 0.0;
-	if (p_target.is_valid()) {
-		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
-		ratio_part = static_cast<double>(p_target->get_current_hp()) * curr_hp_rate
-				+ static_cast<double>(p_target->get_max_hp()) * max_hp_rate;
+	bool used_script = false;
+	double raw = 0.0;
+	if (!hp_script.is_empty()) {
+		double script_val = 0.0;
+		if (evaluate_damage_script(hp_script, p_actor, p_target, false, "HPダメージスクリプト", script_val)) {
+			used_script = true;
+			raw = std::max(0.0, script_val);
+			if (raw <= 0.0) {
+				return 0;
+			}
+		}
 	}
-	const double raw = ref_atk * atk_mult + ratio_part + consumed_part + static_cast<double>(base_pow);
+
+	if (!used_script) {
+		if (atk_mult <= 0.0 && base_pow <= 0 && curr_hp_rate <= 0.0 && max_hp_rate <= 0.0 && consumed_part <= 0.0) {
+			return 0;
+		}
+		const double ref_atk = resolve_ref_attack(p_actor, p_action);
+		double ratio_part = 0.0;
+		if (p_target.is_valid()) {
+			BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+			ratio_part = static_cast<double>(p_target->get_current_hp()) * curr_hp_rate
+					+ static_cast<double>(p_target->get_max_hp()) * max_hp_rate;
+		}
+		raw = std::max(1.0, ref_atk * atk_mult + ratio_part + consumed_part + static_cast<double>(base_pow));
+	}
+
 	const double heal_bonus = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.1, 1.0 + p_actor->get_effective_heal_bonus_rate()));
-	int32_t val = std::max(1, static_cast<int32_t>(std::lround(std::max(1.0, raw) * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_hp_damage_variance()))));
+	int32_t val = used_script
+			? std::max(0, static_cast<int32_t>(std::lround(raw * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_hp_damage_variance()))))
+			: std::max(1, static_cast<int32_t>(std::lround(raw * heal_bonus * p_effective_multiplier * roll_variance(p_action->get_hp_damage_variance()))));
 	if (p_action->get_hp_max_damage() > 0) {
 		val = std::min(val, p_action->get_hp_max_damage());
 	}
@@ -1428,6 +1865,135 @@ int32_t BattleCalculator::compute_item_effect_amount(
 	const double rate_mult = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.0, p_actor->get_effective_item_effect_rate()));
 	const double scaled = std::max(1.0, base) * rate_mult;
 	return std::max(0, static_cast<int32_t>(std::lround(scaled)));
+}
+
+int32_t BattleCalculator::compute_item_hp_amount(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var,
+		double p_dual_wield_multiplier) {
+	const godot::String hp_script = p_action->get_hp_damage_script().strip_edges();
+	const double consumed_part = compute_hp_consumed_bonus(p_action, p_consumed_hp, p_consumed_mp, p_consumed_tp, p_consumed_gold, p_consumed_var);
+	const double curr_rate = p_action->get_current_hp_power_rate();
+	const double max_rate = p_action->get_max_hp_power_rate();
+	const int32_t base_pow = p_action->get_base_power();
+	const double rate_mult = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.0, p_actor->get_effective_item_effect_rate()));
+
+	if (!hp_script.is_empty()) {
+		double script_val = 0.0;
+		if (evaluate_damage_script(hp_script, p_actor, p_target, false, "HPダメージスクリプト", script_val)) {
+			const double raw = std::max(0.0, script_val) * std::max(0.0, p_dual_wield_multiplier);
+			if (raw <= 0.0 || rate_mult <= 0.0) {
+				return 0;
+			}
+			return std::max(0, static_cast<int32_t>(std::lround(raw * rate_mult * roll_variance(p_action->get_hp_damage_variance()))));
+		}
+	}
+
+	if (base_pow <= 0 && consumed_part <= 0.0 && curr_rate <= 0.0 && max_rate <= 0.0) {
+		return 0;
+	}
+	const double mult = p_action->get_attack_power_multiplier();
+	const double effective_mult = (mult > 0.0) ? mult : 1.0;
+	double ratio_part = 0.0;
+	if (p_target.is_valid()) {
+		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+		ratio_part = static_cast<double>(p_target->get_current_hp()) * curr_rate
+				+ static_cast<double>(p_target->get_max_hp()) * max_rate;
+	}
+	const double base = static_cast<double>(base_pow) * effective_mult + ratio_part + consumed_part;
+	return std::max(0, static_cast<int32_t>(std::lround(std::max(1.0, base) * rate_mult)));
+}
+
+int32_t BattleCalculator::compute_item_mp_amount(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var,
+		double p_dual_wield_multiplier) {
+	const godot::String mp_script = p_action->get_mp_damage_script().strip_edges();
+	const double consumed_part = compute_mp_consumed_bonus(p_action, p_consumed_hp, p_consumed_mp, p_consumed_tp, p_consumed_gold, p_consumed_var);
+	const double curr_rate = p_action->get_current_mp_power_rate();
+	const double max_rate = p_action->get_max_mp_power_rate();
+	const int32_t base_pow = p_action->get_mp_base_power();
+	const double rate_mult = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.0, p_actor->get_effective_item_effect_rate()));
+
+	if (!mp_script.is_empty()) {
+		double script_val = 0.0;
+		if (evaluate_damage_script(mp_script, p_actor, p_target, false, "MPダメージスクリプト", script_val)) {
+			const double raw = std::max(0.0, script_val) * std::max(0.0, p_dual_wield_multiplier);
+			if (raw <= 0.0 || rate_mult <= 0.0) {
+				return 0;
+			}
+			return std::max(0, static_cast<int32_t>(std::lround(raw * rate_mult * roll_variance(p_action->get_mp_damage_variance()))));
+		}
+	}
+
+	if (base_pow <= 0 && consumed_part <= 0.0 && curr_rate <= 0.0 && max_rate <= 0.0) {
+		return 0;
+	}
+	const double mult = p_action->get_mp_attack_power_multiplier();
+	const double effective_mult = (mult > 0.0) ? mult : 1.0;
+	double ratio_part = 0.0;
+	if (p_target.is_valid()) {
+		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+		ratio_part = static_cast<double>(p_target->get_current_mp()) * curr_rate
+				+ static_cast<double>(p_target->get_max_mp()) * max_rate;
+	}
+	const double base = static_cast<double>(base_pow) * effective_mult + ratio_part + consumed_part;
+	return std::max(0, static_cast<int32_t>(std::lround(std::max(1.0, base) * rate_mult)));
+}
+
+double BattleCalculator::compute_item_tp_amount(
+		const godot::Ref<BattlerState> &p_actor,
+		const godot::Ref<BattlerState> &p_target,
+		const godot::Ref<BattleAction> &p_action,
+		int32_t p_consumed_hp,
+		int32_t p_consumed_mp,
+		double p_consumed_tp,
+		int32_t p_consumed_gold,
+		int64_t p_consumed_var,
+		double p_dual_wield_multiplier) {
+	const godot::String tp_script = p_action->get_tp_damage_script().strip_edges();
+	const double consumed_part = compute_tp_consumed_bonus(p_action, p_consumed_hp, p_consumed_mp, p_consumed_tp, p_consumed_gold, p_consumed_var);
+	const double curr_rate = p_action->get_current_tp_power_rate();
+	const double max_rate = p_action->get_max_tp_power_rate();
+	const int32_t base_pow = p_action->get_tp_base_power();
+	const double rate_mult = resolve_damage_rate_multiplier(p_actor, p_action, std::max(0.0, p_actor->get_effective_item_effect_rate()));
+
+	if (!tp_script.is_empty()) {
+		double script_val = 0.0;
+		if (evaluate_damage_script(tp_script, p_actor, p_target, false, "TPダメージスクリプト", script_val)) {
+			const double raw = std::max(0.0, script_val) * std::max(0.0, p_dual_wield_multiplier);
+			if (raw <= 0.0 || rate_mult <= 0.0) {
+				return 0.0;
+			}
+			return std::max(0.0, std::round(raw * rate_mult * roll_variance(p_action->get_tp_damage_variance()) * 10.0) / 10.0);
+		}
+	}
+
+	if (base_pow <= 0 && consumed_part <= 0.0 && curr_rate <= 0.0 && max_rate <= 0.0) {
+		return 0.0;
+	}
+	const double mult = p_action->get_tp_attack_power_multiplier();
+	const double effective_mult = (mult > 0.0) ? mult : 1.0;
+	double ratio_part = 0.0;
+	if (p_target.is_valid()) {
+		BattlerState::ScopedWeaponFilterPause target_pause(p_target.ptr());
+		ratio_part = p_target->get_current_tp() * curr_rate
+				+ static_cast<double>(p_target->get_max_tp()) * max_rate;
+	}
+	const double base = static_cast<double>(base_pow) * effective_mult + ratio_part + consumed_part;
+	return std::max(0.0, std::round(std::max(0.1, base) * rate_mult * 10.0) / 10.0);
 }
 
 ActionExecutionResult BattleCalculator::execute_action(
@@ -1543,6 +2109,66 @@ ActionExecutionResult BattleCalculator::execute_action(
 	};
 	ScopedAtbResetCallback scoped_atb_cb(active_atb_reset_fn, p_ctx.on_atb_reset_fn);
 
+	struct ScopedFormulaRuntimeContext {
+		BattleCalculator *calc = nullptr;
+		godot::Ref<GameSystemDatabase> prev_sys_db;
+		const godot::Dictionary *prev_int_vars = nullptr;
+		const godot::Dictionary *prev_float_vars = nullptr;
+		const int32_t *prev_gold_ptr = nullptr;
+		int64_t prev_gold_fallback = 0;
+		int32_t prev_consumed_hp = 0;
+		int32_t prev_consumed_mp = 0;
+		double prev_consumed_tp = 0.0;
+		int32_t prev_consumed_gold = 0;
+		int64_t prev_consumed_var = 0;
+
+		ScopedFormulaRuntimeContext(
+				BattleCalculator *p_calc,
+				const godot::Ref<GameSystemDatabase> &p_sys_db,
+				const ActionExecuteContext &p_exec_ctx)
+				: calc(p_calc) {
+			prev_sys_db = calc->active_system_db;
+			prev_int_vars = calc->active_runtime_int_vars;
+			prev_float_vars = calc->active_runtime_float_vars;
+			prev_gold_ptr = calc->active_party_gold_ptr;
+			prev_gold_fallback = calc->active_party_gold_fallback;
+			prev_consumed_hp = calc->active_consumed_hp;
+			prev_consumed_mp = calc->active_consumed_mp;
+			prev_consumed_tp = calc->active_consumed_tp;
+			prev_consumed_gold = calc->active_consumed_gold;
+			prev_consumed_var = calc->active_consumed_var;
+
+			calc->active_system_db = p_sys_db;
+			calc->active_runtime_int_vars = (p_exec_ctx.runtime_int_vars != nullptr)
+					? p_exec_ctx.runtime_int_vars
+					: p_exec_ctx.formula_int_vars;
+			calc->active_runtime_float_vars = p_exec_ctx.formula_float_vars;
+			calc->active_party_gold_ptr = p_exec_ctx.party_gold;
+			calc->active_party_gold_fallback = p_exec_ctx.formula_party_gold;
+			calc->active_consumed_hp = 0;
+			calc->active_consumed_mp = 0;
+			calc->active_consumed_tp = 0.0;
+			calc->active_consumed_gold = 0;
+			calc->active_consumed_var = 0;
+		}
+		~ScopedFormulaRuntimeContext() {
+			calc->active_system_db = prev_sys_db;
+			calc->active_runtime_int_vars = prev_int_vars;
+			calc->active_runtime_float_vars = prev_float_vars;
+			calc->active_party_gold_ptr = prev_gold_ptr;
+			calc->active_party_gold_fallback = prev_gold_fallback;
+			calc->active_consumed_hp = prev_consumed_hp;
+			calc->active_consumed_mp = prev_consumed_mp;
+			calc->active_consumed_tp = prev_consumed_tp;
+			calc->active_consumed_gold = prev_consumed_gold;
+			calc->active_consumed_var = prev_consumed_var;
+		}
+	};
+	const godot::Ref<GameSystemDatabase> resolved_sys_db = p_ctx.system_db.is_valid()
+			? p_ctx.system_db
+			: (system_db_ref.is_valid() ? system_db_ref : p_actor->get_game_system_database());
+	ScopedFormulaRuntimeContext scoped_formula_ctx(this, resolved_sys_db, p_ctx);
+
 	// 割合・最低/最大・消費ポイント減少タグ・消費率無視込みの実効消費HP/MP/TP/所持金/アイテムを算出
 	const int32_t effective_hp_cost = p_actor->calculate_effective_hp_cost(
 			p_action->get_hp_cost(),
@@ -1650,6 +2276,8 @@ ActionExecutionResult BattleCalculator::execute_action(
 	const int32_t consumed_hp = p_actor->consume_hp(effective_hp_cost);
 	const int32_t consumed_mp = p_actor->consume_mp(effective_mp_cost);
 	const double consumed_tp = p_actor->consume_tp(effective_tp_cost);
+	int32_t consumed_gold = 0;
+	int64_t consumed_var = 0;
 	result.actor_hp_delta = -consumed_hp;
 	result.actor_mp_delta = -consumed_mp;
 	result.actor_tp_delta = -consumed_tp;
@@ -1658,6 +2286,16 @@ ActionExecutionResult BattleCalculator::execute_action(
 		if (p_ctx.party_gold != nullptr && effective_gold_cost > 0) {
 			*p_ctx.party_gold = std::max(0, *p_ctx.party_gold - effective_gold_cost);
 			result.actor_gold_delta = -effective_gold_cost;
+			consumed_gold = effective_gold_cost;
+		} else if (p_ctx.party_gold == nullptr && (p_action->get_gold_cost() > 0 || p_action->get_gold_cost_rate() > 0.0)) {
+			// リソース非強制モード（テスト戦闘等）でも消費金額倍率・goldcost を評価可能にする
+			const int32_t ref_gold = static_cast<int32_t>(std::clamp<int64_t>(active_party_gold_fallback, 0, 2147483647LL));
+			consumed_gold = p_actor->calculate_effective_gold_cost(
+					p_action->get_gold_cost(),
+					p_action->get_gold_cost_rate(),
+					p_action->get_gold_cost_min(),
+					p_action->get_gold_cost_max(),
+					ref_gold);
 		}
 		if (p_ctx.runtime_int_vars != nullptr && !var_cost_key.is_empty() && effective_var_cost > 0) {
 			const int64_t cur_var = p_ctx.runtime_int_vars->has(var_cost_key)
@@ -1666,6 +2304,17 @@ ActionExecutionResult BattleCalculator::execute_action(
 			(*p_ctx.runtime_int_vars)[var_cost_key] = std::max<int64_t>(0, cur_var - effective_var_cost);
 			result.actor_var_cost_key = var_cost_key;
 			result.actor_var_cost_delta = -effective_var_cost;
+			consumed_var = effective_var_cost;
+		} else if (p_ctx.runtime_int_vars == nullptr && !var_cost_key.is_empty() && (p_action->get_var_cost() > 0 || p_action->get_var_cost_rate() > 0.0)) {
+			const int64_t cur_var = (active_runtime_int_vars != nullptr && active_runtime_int_vars->has(var_cost_key))
+					? static_cast<int64_t>((*active_runtime_int_vars)[var_cost_key])
+					: 0;
+			consumed_var = p_actor->calculate_effective_var_cost(
+					p_action->get_var_cost(),
+					p_action->get_var_cost_rate(),
+					p_action->get_var_cost_min(),
+					p_action->get_var_cost_max(),
+					cur_var);
 		}
 		if (p_ctx.party_inventory != nullptr && !required_items.is_empty()) {
 			const godot::Array req_keys = required_items.keys();
@@ -1683,6 +2332,13 @@ ActionExecutionResult BattleCalculator::execute_action(
 			}
 		}
 	}
+
+	// 数式スクリプトのコスト専用変数 (hpcost/mpcost/tpcost/goldcost/variablecost) へ反映
+	active_consumed_hp = consumed_hp;
+	active_consumed_mp = consumed_mp;
+	active_consumed_tp = consumed_tp;
+	active_consumed_gold = consumed_gold;
+	active_consumed_var = consumed_var;
 
 	// クールタイム適用（タグあり=同一タグ一括、タグなし=個別 / ターン単位 ＆ 戦闘回数単位）
 	if (p_action->get_cooldown_turns() > 0) {
@@ -1727,30 +2383,57 @@ ActionExecutionResult BattleCalculator::execute_action(
 		return result;
 	}
 
-	// 武器数連撃パス構築（ON時は装備武器ごとに発動回数を計算、素手時は1回扱い）
+	// 武器数連撃パス構築（ON時は装備武器ごとに発動回数・二刀流威力倍率を計算、素手時は1回扱い）
 	struct WeaponAttackPass {
 		godot::Ref<EquipmentData> weapon;
 		bool filter_by_weapon = false;
 		int32_t hit_count = 1;
+		double dual_wield_multiplier = 1.0;
 	};
 	std::vector<WeaponAttackPass> attack_passes;
 	int32_t total_activation_count = 0;
 	if (repeat_by_weapon) {
-		const std::vector<godot::Ref<EquipmentData>> equipped_weapons = p_actor->get_equipped_weapons();
-		if (equipped_weapons.empty()) {
+		const auto equipped_weapon_entries = p_actor->get_equipped_weapon_entries();
+		if (equipped_weapon_entries.empty()) {
 			const int32_t cnt = roll_activation_count_for_weapon(p_actor, p_action, true, godot::Ref<EquipmentData>());
-			attack_passes.push_back({ godot::Ref<EquipmentData>(), true, cnt });
+			attack_passes.push_back({ godot::Ref<EquipmentData>(), true, cnt, 1.0 });
 			total_activation_count += cnt;
 		} else {
-			for (const auto &weapon : equipped_weapons) {
-				const int32_t cnt = roll_activation_count_for_weapon(p_actor, p_action, true, weapon);
-				attack_passes.push_back({ weapon, true, cnt });
+			const bool is_dual_wield = (equipped_weapon_entries.size() >= 2);
+			const double offhand_mult = is_dual_wield ? get_sys_dual_wield_power_multiplier() : 1.0;
+			const godot::Ref<EquipmentSlotDatabase> slot_db = p_actor->get_equipment_slot_database();
+			auto is_right_hand_slot = [&](const std::string &p_slot_id) -> bool {
+				if (p_slot_id == "right_hand") {
+					return true;
+				}
+				if (slot_db.is_valid()) {
+					const godot::Ref<EquipmentSlotData> sdata = slot_db->get_slot_by_id(godot::String::utf8(p_slot_id.c_str()));
+					if (sdata.is_valid() && sdata->get_display_name() == godot::String::utf8("右手")) {
+						return true;
+					}
+				}
+				return false;
+			};
+			bool has_explicit_right_hand = false;
+			for (const auto &w_entry : equipped_weapon_entries) {
+				if (is_right_hand_slot(w_entry.first)) {
+					has_explicit_right_hand = true;
+					break;
+				}
+			}
+			for (size_t wi = 0; wi < equipped_weapon_entries.size(); ++wi) {
+				const auto &w_entry = equipped_weapon_entries[wi];
+				const int32_t cnt = roll_activation_count_for_weapon(p_actor, p_action, true, w_entry.second);
+				const bool is_right = has_explicit_right_hand ? is_right_hand_slot(w_entry.first) : (wi == 0);
+				// 右手の武器で攻撃した場合は二刀流時威力倍率を 1.0（等倍）として扱う
+				const double dw_mult = (!is_dual_wield || is_right) ? 1.0 : offhand_mult;
+				attack_passes.push_back({ w_entry.second, true, cnt, dw_mult });
 				total_activation_count += cnt;
 			}
 		}
 	} else {
 		const int32_t cnt = roll_activation_count(p_actor, p_action);
-		attack_passes.push_back({ godot::Ref<EquipmentData>(), false, cnt });
+		attack_passes.push_back({ godot::Ref<EquipmentData>(), false, cnt, 1.0 });
 		total_activation_count = cnt;
 	}
 	result.activation_count = std::max(1, total_activation_count);
@@ -1994,7 +2677,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 				int32_t heal_val = 0;
 				{
 					BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
-					heal_val = compute_heal_amount(stat_actor, target, p_action, hp_eff_mult, consumed_hp, consumed_mp, consumed_tp);
+					heal_val = compute_heal_amount(stat_actor, target, p_action, hp_eff_mult, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var);
 				}
 				if (!target->is_alive()) {
 					if (p_action->get_revive_target()) {
@@ -2045,7 +2728,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					int32_t mp_heal = 0;
 					{
 						BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
-						mp_heal = compute_mp_damage(stat_actor, target, p_action, 1.0, 1.0, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true);
+						mp_heal = compute_mp_damage(stat_actor, target, p_action, 1.0, 1.0, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true, 1.0, consumed_gold, consumed_var);
 					}
 					if (mp_heal > 0) {
 						if (target_reverse_damage) {
@@ -2061,7 +2744,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					double tp_heal = 0.0;
 					{
 						BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
-						tp_heal = compute_tp_damage(stat_actor, target, p_action, 1.0, 1.0, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true);
+						tp_heal = compute_tp_damage(stat_actor, target, p_action, 1.0, 1.0, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true, 1.0, consumed_gold, consumed_var);
 					}
 					if (tp_heal > 0.0) {
 						if (target_reverse_damage) {
@@ -2098,16 +2781,38 @@ ActionExecutionResult BattleCalculator::execute_action(
 			} else if (act_type == ACTION_TYPE_ITEM) {
 				const bool is_offensive_item = (scope == TARGET_SCOPE_SINGLE_ENEMY ||
 						scope == TARGET_SCOPE_ALL_ENEMIES ||
-						scope == TARGET_SCOPE_RANDOM_ENEMY);
-				const bool has_item_hp_damage = (is_offensive_item && p_action->get_base_power() > 0);
+						scope == TARGET_SCOPE_RANDOM_ENEMY ||
+						scope == TARGET_SCOPE_ENEMY_ROW ||
+						scope == TARGET_SCOPE_ENEMY_COL ||
+						scope == TARGET_SCOPE_RANDOM_ENEMY_ROW ||
+						scope == TARGET_SCOPE_RANDOM_ENEMY_COL);
+				const bool has_item_hp_setting = (!p_action->get_hp_damage_script().strip_edges().is_empty() ||
+						p_action->get_base_power() > 0 ||
+						p_action->get_current_hp_power_rate() > 0.0 ||
+						p_action->get_max_hp_power_rate() > 0.0 ||
+						compute_hp_consumed_bonus(p_action, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var) > 0.0);
+				const bool has_item_mp_setting = (!p_action->get_mp_damage_script().strip_edges().is_empty() ||
+						p_action->get_mp_base_power() > 0 ||
+						p_action->get_current_mp_power_rate() > 0.0 ||
+						p_action->get_max_mp_power_rate() > 0.0 ||
+						compute_mp_consumed_bonus(p_action, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var) > 0.0);
+				const bool has_item_tp_setting = (!p_action->get_tp_damage_script().strip_edges().is_empty() ||
+						p_action->get_tp_base_power() > 0 ||
+						p_action->get_current_tp_power_rate() > 0.0 ||
+						p_action->get_max_tp_power_rate() > 0.0 ||
+						compute_tp_consumed_bonus(p_action, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var) > 0.0);
+				const bool has_item_hp_damage = (is_offensive_item && has_item_hp_setting);
 				int32_t item_applied_damage = 0;
-				if (p_action->get_base_power() > 0 && target->is_alive()) {
+				int32_t actor_item_metal_bonus = 0;
+				{
+					BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
+					actor_item_metal_bonus = stat_actor->get_effective_metal_bonus_damage();
+				}
+				if (has_item_hp_setting && target->is_alive()) {
 					int32_t amount = 0;
-					int32_t actor_item_metal_bonus = 0;
 					{
 						BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
-						amount = compute_item_effect_amount(stat_actor, p_action);
-						actor_item_metal_bonus = stat_actor->get_effective_metal_bonus_damage();
+						amount = compute_item_hp_amount(stat_actor, target, p_action, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var, pass.dual_wield_multiplier);
 					}
 					if (is_offensive_item) {
 						effect.element_multiplier = elem_resist_mult;
@@ -2146,23 +2851,121 @@ ActionExecutionResult BattleCalculator::execute_action(
 							effect.hp_delta = target->apply_heal_ex(-scaled, allow_overheal_hp);
 						}
 					} else {
-						if (target_reverse_damage && amount > 0) {
+						int32_t heal_amt = static_cast<int32_t>(std::lround(static_cast<double>(amount) * hp_eff_mult));
+						if (heal_amt > 0 && p_action->get_hp_max_damage() > 0) {
+							heal_amt = std::min(heal_amt, p_action->get_hp_max_damage());
+						}
+						if (target_reverse_damage && heal_amt > 0) {
 							if (target->is_invincible()) {
 								effect.invincible_blocked = true;
 							} else {
 								std::vector<godot::Ref<StatusEffectData>> auto_removed;
-								const int32_t dealt = target->apply_damage_detailed(amount, effect.auto_revived, auto_removed);
+								const int32_t dealt = target->apply_damage_detailed(heal_amt, effect.auto_revived, auto_removed);
 								effect.hp_delta = -dealt;
 								effect.defeated = !target->is_alive();
 								handle_removed_statuses(p_actor, target, auto_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
 							}
-						} else {
-							effect.hp_delta = target->apply_heal_ex(amount, allow_overheal_hp);
+						} else if (heal_amt > 0) {
+							effect.hp_delta = target->apply_heal_ex(heal_amt, allow_overheal_hp);
 						}
 					}
 				}
 				const bool allow_item_additional_effects = (!has_item_hp_damage || item_applied_damage > 0);
 				if (target->is_alive() && allow_item_additional_effects) {
+					// アイテムのMPダメージ／MP回復（使用スキルと同一のスクリプト・消費量倍率ロジックを適用）
+					if (has_item_mp_setting) {
+						int32_t mp_amt = 0;
+						{
+							BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
+							mp_amt = compute_item_mp_amount(stat_actor, target, p_action, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var, pass.dual_wield_multiplier);
+						}
+						if (is_offensive_item) {
+							int32_t mp_scaled = static_cast<int32_t>(std::lround((static_cast<double>(mp_amt) * elem_resist_mult * mp_eff_mult) * elem_power_mult));
+							if (mp_scaled > 0 && p_action->get_mp_max_damage() > 0) {
+								mp_scaled = std::min(mp_scaled, p_action->get_mp_max_damage());
+							}
+							if (mp_scaled > 0 && target->is_metal_body()) {
+								mp_scaled = std::max(0, 1 + p_action->get_metal_bonus_mp_damage() + actor_item_metal_bonus);
+							}
+							if (target_reverse_damage) {
+								mp_scaled = -mp_scaled;
+							}
+							if (mp_scaled > 0) {
+								if (target->is_invincible()) {
+									effect.invincible_blocked = true;
+								} else {
+									effect.mp_delta = target->apply_mp_change(-mp_scaled);
+									if (effect.mp_delta < 0) {
+										actor_dealt_any_damage = true;
+									}
+								}
+							} else if (mp_scaled < 0) {
+								effect.mp_delta = target->apply_mp_change_ex(-mp_scaled, allow_overheal_mp);
+							}
+						} else {
+							int32_t mp_heal = static_cast<int32_t>(std::lround(static_cast<double>(mp_amt) * mp_eff_mult));
+							if (mp_heal > 0 && p_action->get_mp_max_damage() > 0) {
+								mp_heal = std::min(mp_heal, p_action->get_mp_max_damage());
+							}
+							if (target_reverse_damage && mp_heal > 0) {
+								if (target->is_invincible()) {
+									effect.invincible_blocked = true;
+								} else {
+									effect.mp_delta = target->apply_mp_change(-mp_heal);
+								}
+							} else if (mp_heal > 0) {
+								effect.mp_delta = target->apply_mp_change_ex(mp_heal, allow_overheal_mp);
+							}
+						}
+					}
+
+					// アイテムのTPダメージ／TP回復（使用スキルと同一のスクリプト・消費量倍率ロジックを適用）
+					if (has_item_tp_setting) {
+						double tp_amt = 0.0;
+						{
+							BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
+							tp_amt = compute_item_tp_amount(stat_actor, target, p_action, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var, pass.dual_wield_multiplier);
+						}
+						if (is_offensive_item) {
+							double tp_scaled = std::round((tp_amt * elem_resist_mult * tp_eff_mult * elem_power_mult) * 10.0) / 10.0;
+							if (tp_scaled > 0.0 && p_action->get_tp_max_damage() > 0.0) {
+								tp_scaled = std::min(tp_scaled, p_action->get_tp_max_damage());
+							}
+							if (tp_scaled > 0.0 && target->is_metal_body()) {
+								tp_scaled = std::max(0.0, std::round((1.0 + p_action->get_metal_bonus_tp_damage() + static_cast<double>(actor_item_metal_bonus)) * 10.0) / 10.0);
+							}
+							if (target_reverse_damage) {
+								tp_scaled = -tp_scaled;
+							}
+							if (tp_scaled > 0.0) {
+								if (target->is_invincible()) {
+									effect.invincible_blocked = true;
+								} else {
+									effect.tp_damage_delta = target->apply_tp_change(-tp_scaled);
+									if (effect.tp_damage_delta < -1e-6) {
+										actor_dealt_any_damage = true;
+									}
+								}
+							} else if (tp_scaled < 0.0) {
+								effect.tp_damage_delta = target->apply_tp_change_ex(-tp_scaled, allow_overheal_tp);
+							}
+						} else {
+							double tp_heal = std::round((tp_amt * tp_eff_mult) * 10.0) / 10.0;
+							if (tp_heal > 0.0 && p_action->get_tp_max_damage() > 0.0) {
+								tp_heal = std::min(tp_heal, p_action->get_tp_max_damage());
+							}
+							if (target_reverse_damage && tp_heal > 0.0) {
+								if (target->is_invincible()) {
+									effect.invincible_blocked = true;
+								} else {
+									effect.tp_damage_delta = target->apply_tp_change(-tp_heal);
+								}
+							} else if (tp_heal > 0.0) {
+								effect.tp_damage_delta = target->apply_tp_change_ex(tp_heal, allow_overheal_tp);
+							}
+						}
+					}
+
 					BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
 					apply_status_remove_list(p_actor, target, p_action->get_status_removes(), p_status_db, effect.removed_status_names, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived);
 					apply_status_inflict_list(p_actor, target, p_action->get_status_inflicts(), p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, ignore_status_resist, ignore_status_weakness, ignore_elem_resist, ignore_elem_weakness, 0, &effect.removed_status_names, ignore_self_status_res, nullptr, &effect.applied_buff_status, &effect.applied_debuff_status, &effect.atb_reset);
@@ -2218,27 +3021,36 @@ ActionExecutionResult BattleCalculator::execute_action(
 			} else {
 				// 攻撃系（ACTION_TYPE_ATTACK / ACTION_TYPE_SKILL_PHYSICAL / ACTION_TYPE_SKILL_MAGIC）
 				effect.element_multiplier = elem_resist_mult;
-				const bool has_hp_damage_setting = (p_action->get_attack_power_multiplier() > 0.0 ||
+				const bool has_hp_damage_setting = (!p_action->get_hp_damage_script().strip_edges().is_empty() ||
+						p_action->get_attack_power_multiplier() > 0.0 ||
 						p_action->get_base_power() > 0 ||
 						p_action->get_current_hp_power_rate() > 0.0 ||
 						p_action->get_max_hp_power_rate() > 0.0 ||
 						p_action->get_hp_damage_consumed_hp_multiplier() > 0.0 ||
 						p_action->get_hp_damage_consumed_mp_multiplier() > 0.0 ||
-						p_action->get_hp_damage_consumed_tp_multiplier() > 0.0);
-				const bool has_mp_damage_setting = (p_action->get_mp_attack_power_multiplier() > 0.0 ||
+						p_action->get_hp_damage_consumed_tp_multiplier() > 0.0 ||
+						p_action->get_hp_damage_consumed_gold_multiplier() > 0.0 ||
+						p_action->get_hp_damage_consumed_var_multiplier() > 0.0);
+				const bool has_mp_damage_setting = (!p_action->get_mp_damage_script().strip_edges().is_empty() ||
+						p_action->get_mp_attack_power_multiplier() > 0.0 ||
 						p_action->get_mp_base_power() > 0 ||
 						p_action->get_current_mp_power_rate() > 0.0 ||
 						p_action->get_max_mp_power_rate() > 0.0 ||
 						p_action->get_mp_damage_consumed_hp_multiplier() > 0.0 ||
 						p_action->get_mp_damage_consumed_mp_multiplier() > 0.0 ||
-						p_action->get_mp_damage_consumed_tp_multiplier() > 0.0);
-				const bool has_tp_damage_setting = (p_action->get_tp_attack_power_multiplier() > 0.0 ||
-						p_action->get_tp_base_power() > 0.0 ||
+						p_action->get_mp_damage_consumed_tp_multiplier() > 0.0 ||
+						p_action->get_mp_damage_consumed_gold_multiplier() > 0.0 ||
+						p_action->get_mp_damage_consumed_var_multiplier() > 0.0);
+				const bool has_tp_damage_setting = (!p_action->get_tp_damage_script().strip_edges().is_empty() ||
+						p_action->get_tp_attack_power_multiplier() > 0.0 ||
+						p_action->get_tp_base_power() > 0 ||
 						p_action->get_current_tp_power_rate() > 0.0 ||
 						p_action->get_max_tp_power_rate() > 0.0 ||
 						p_action->get_tp_damage_consumed_hp_multiplier() > 0.0 ||
 						p_action->get_tp_damage_consumed_mp_multiplier() > 0.0 ||
-						p_action->get_tp_damage_consumed_tp_multiplier() > 0.0);
+						p_action->get_tp_damage_consumed_tp_multiplier() > 0.0 ||
+						p_action->get_tp_damage_consumed_gold_multiplier() > 0.0 ||
+						p_action->get_tp_damage_consumed_var_multiplier() > 0.0);
 
 				bool is_crit = false;
 				bool is_guarded = false;
@@ -2261,7 +3073,10 @@ ActionExecutionResult BattleCalculator::execute_action(
 							is_guarded,
 							is_passive_guard,
 							use_stat_weapon_filter,
-							pass.weapon);
+							pass.weapon,
+							pass.dual_wield_multiplier,
+							consumed_gold,
+							consumed_var);
 					actor_metal_bonus = stat_actor->get_effective_metal_bonus_damage();
 				}
 
@@ -2351,7 +3166,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					int32_t mp_dmg = 0;
 					{
 						BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
-						mp_dmg = compute_mp_damage(stat_actor, target, p_action, elem_resist_mult, elem_power_mult, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false);
+						mp_dmg = compute_mp_damage(stat_actor, target, p_action, elem_resist_mult, elem_power_mult, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false, pass.dual_wield_multiplier, consumed_gold, consumed_var);
 					}
 					if (effect.is_skill_reflected && mp_dmg != 0) {
 						if (skill_reflect_scale <= 1e-9) {
@@ -2385,7 +3200,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					double tp_dmg = 0.0;
 					{
 						BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
-						tp_dmg = compute_tp_damage(stat_actor, target, p_action, elem_resist_mult, elem_power_mult, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false);
+						tp_dmg = compute_tp_damage(stat_actor, target, p_action, elem_resist_mult, elem_power_mult, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false, pass.dual_wield_multiplier, consumed_gold, consumed_var);
 					}
 					if (effect.is_skill_reflected && std::abs(tp_dmg) > 1e-9) {
 						if (skill_reflect_scale <= 1e-9) {

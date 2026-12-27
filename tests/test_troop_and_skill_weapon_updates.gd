@@ -508,10 +508,10 @@ func _test_skill_weapon_multi_hit_and_extra_activation_formula() -> void:
 	_assert_eq_int(-int(hits_dw[0]["hp_delta"]), 200, "前半(右手)の攻撃は炎属性のみ適用 (200ダメ)")
 	_assert_eq_int(int(hits_dw[0]["drained_hp"]), 40, "前半(右手)の攻撃は右手のHP吸収(40)が適用")
 	_assert_eq_int(-int(hits_dw[5]["hp_delta"]), 200, "前半6回目(右手)も炎属性適用 (200ダメ)")
-	# 後半4回: 左手(ice 0.5x -> 50ダメ, HP吸収0)
-	_assert_eq_int(-int(hits_dw[6]["hp_delta"]), 50, "後半(左手)の攻撃は氷属性のみ適用 (50ダメ)")
+	# 後半4回: 左手(ice 0.5x * 二刀流威力倍率0.5 -> 25ダメ, HP吸収0)
+	_assert_eq_int(-int(hits_dw[6]["hp_delta"]), 25, "後半(左手)の攻撃は氷属性のみ適用＋二刀流0.5倍 (25ダメ)")
 	_assert_eq_int(int(hits_dw[6]["drained_hp"]), 0, "後半(左手)の攻撃は左手の吸収なし(0)が適用")
-	_assert_eq_int(-int(hits_dw[9]["hp_delta"]), 50, "後半4回目(左手)も氷属性適用 (50ダメ)")
+	_assert_eq_int(-int(hits_dw[9]["hp_delta"]), 25, "後半4回目(左手)も氷属性適用＋二刀流0.5倍 (25ダメ)")
 
 	# 3) 合算スキル種別追加発動回数が負(-3)でも下限1倍・最低1回保証
 	var neg_prof := StatModifierProfile.new()
@@ -642,8 +642,8 @@ func _test_skill_weapon_multi_hit_and_extra_activation_formula() -> void:
 	_assert_eq_int(hits_iso2.size(), 6, "二刀流ステータス分離: ヒット総数 = 6")
 	_assert_eq_int(-int(hits_iso2[0]["hp_delta"]), 220, "右手攻撃1発目: 攻撃力(50+右手50+防具10)*2 = 220 (左手+20は非加算)")
 	_assert_eq_int(-int(hits_iso2[3]["hp_delta"]), 220, "右手攻撃4発目: 220ダメ")
-	_assert_eq_int(-int(hits_iso2[4]["hp_delta"]), 160, "左手攻撃1発目: 攻撃力(50+左手20+防具10)*2 = 160 (右手+50は非加算)")
-	_assert_eq_int(-int(hits_iso2[5]["hp_delta"]), 160, "左手攻撃2発目: 160ダメ")
+	_assert_eq_int(-int(hits_iso2[4]["hp_delta"]), 80, "左手攻撃1発目: 攻撃力(50+左手20+防具10)*2*二刀流0.5 = 80 (右手+50は非加算)")
+	_assert_eq_int(-int(hits_iso2[5]["hp_delta"]), 80, "左手攻撃2発目: 80ダメ")
 	bm_iso2.queue_free()
 
 	# 6) 3個以上の武器装備部位(3武器スロット + 防具): 各武器の発動回数・攻撃力の完全分離と防具加算
@@ -676,10 +676,10 @@ func _test_skill_weapon_multi_hit_and_extra_activation_formula() -> void:
 	_assert_eq_int(hits_iso3.size(), 12, "3武器連撃ヒット総数 = 12")
 	_assert_eq_int(-int(hits_iso3[0]["hp_delta"]), 220, "3武器[右手]1発目 = 220ダメ")
 	_assert_eq_int(-int(hits_iso3[3]["hp_delta"]), 220, "3武器[右手]4発目 = 220ダメ")
-	_assert_eq_int(-int(hits_iso3[4]["hp_delta"]), 160, "3武器[左手]1発目 = 160ダメ")
-	_assert_eq_int(-int(hits_iso3[5]["hp_delta"]), 160, "3武器[左手]2発目 = 160ダメ")
-	_assert_eq_int(-int(hits_iso3[6]["hp_delta"]), 320, "3武器[第3手]1発目: (50+100+10)*2 = 320ダメ")
-	_assert_eq_int(-int(hits_iso3[11]["hp_delta"]), 320, "3武器[第3手]6発目 = 320ダメ")
+	_assert_eq_int(-int(hits_iso3[4]["hp_delta"]), 80, "3武器[左手]1発目 = 80ダメ (二刀流0.5倍)")
+	_assert_eq_int(-int(hits_iso3[5]["hp_delta"]), 80, "3武器[左手]2発目 = 80ダメ (二刀流0.5倍)")
+	_assert_eq_int(-int(hits_iso3[6]["hp_delta"]), 160, "3武器[第3手]1発目: (50+100+10)*2*二刀流0.5 = 160ダメ")
+	_assert_eq_int(-int(hits_iso3[11]["hp_delta"]), 160, "3武器[第3手]6発目 = 160ダメ")
 	bm_iso3.queue_free()
 
 	# 7) 3武器 + 防具の追加発動補正(+1): 非武器部位(頭防具)の補正は全武器に加算され、他武器部位は非加算
@@ -770,7 +770,7 @@ func _test_skill_weapon_multi_hit_and_extra_activation_formula() -> void:
 	var hits_ord: Array = cap_ord[0]["targets"]
 	_assert_eq_int(hits_ord.size(), 6, "逆順装備でも連撃数 = 6")
 	_assert_eq_int(-int(hits_ord[0]["hp_delta"]), 220, "逆順装備でもスロットDB順で1発目は right_hand (220ダメ)")
-	_assert_eq_int(-int(hits_ord[4]["hp_delta"]), 160, "逆順装備でもスロットDB順で5発目は left_hand (160ダメ)")
+	_assert_eq_int(-int(hits_ord[4]["hp_delta"]), 80, "逆順装備でもスロットDB順で5発目は left_hand (80ダメ)")
 
 	# スロットDB順を [left_hand, right_hand, body] へ変更すると同じ装備状態でも順序が反転すること
 	var slot_db_lrb := EquipmentSlotDatabase.new()
@@ -789,7 +789,7 @@ func _test_skill_weapon_multi_hit_and_extra_activation_formula() -> void:
 	bm_ord.submit_action(sk_dw.to_battle_action(st_ord.get_instance_id(), PackedInt32Array([en_ord.get_instance_id()])))
 	await process_frame
 	var hits_lrb: Array = cap_ord[cap_ord.size() - 1]["targets"]
-	_assert_eq_int(-int(hits_lrb[0]["hp_delta"]), 160, "スロットDB順変更後は1発目が left_hand (160ダメ)")
+	_assert_eq_int(-int(hits_lrb[0]["hp_delta"]), 80, "スロットDB順変更後は1発目が left_hand (80ダメ)")
 	_assert_eq_int(-int(hits_lrb[2]["hp_delta"]), 220, "スロットDB順変更後は3発目が right_hand (220ダメ)")
 	bm_ord.queue_free()
 
@@ -850,8 +850,8 @@ func _test_skill_weapon_multi_hit_and_extra_activation_formula() -> void:
 		_assert_eq_int(int(hits_dr[idx]["drained_hp"]), 20, "武器1(右手) %d発目もHP吸収(20)" % [idx + 1])
 		_assert_eq_int(int(hits_dr[idx]["drained_mp"]), 10, "武器1(右手) %d発目もMP吸収(10)" % [idx + 1])
 	for idx in range(3, 6):
-		_assert_eq_int(int(hits_dr[idx]["drained_hp"]), 10, "武器2(左手) %d発目もHP吸収(10)" % [idx - 2])
-		_assert_eq_int(int(hits_dr[idx]["drained_mp"]), 5, "武器2(左手) %d発目もMP吸収(5)" % [idx - 2])
+		_assert_eq_int(int(hits_dr[idx]["drained_hp"]), 5, "武器2(左手) %d発目もHP吸収(5)" % [idx - 2])
+		_assert_eq_int(int(hits_dr[idx]["drained_mp"]), 3, "武器2(左手) %d発目もMP吸収(3)" % [idx - 2])
 	bm_dr.queue_free()
 
 func _test_editor_ui_and_persistence() -> void:

@@ -266,7 +266,7 @@ static constexpr const char *JAMMER_NORMAL_ATTACK_SKILL_ID = "__normal_attack__"
 // 弱点/耐性無視系8種の条件設定で「無条件ON」を指定するための予約ID
 static constexpr const char *CONDITION_ID_ALWAYS_ON = "__always_on__";
 
-// スキル・行動のターゲット範囲（全14種）
+// スキル・行動のターゲット範囲（全18種）
 enum TargetScope : int32_t {
 	TARGET_SCOPE_SINGLE_ENEMY = 0,            // 敵単体
 	TARGET_SCOPE_ALL_ENEMIES = 1,             // 敵全体
@@ -281,7 +281,11 @@ enum TargetScope : int32_t {
 	TARGET_SCOPE_RANDOM_BOTH = 10,            // 敵味方ランダム
 	TARGET_SCOPE_ALL_BOTH_EXCEPT_SELF = 11,   // 自分以外敵味方全体
 	TARGET_SCOPE_SELF_AND_SINGLE_ENEMY = 12,  // 自分と敵単体
-	TARGET_SCOPE_SELF_AND_ALL_ENEMIES = 13    // 自分と敵全体
+	TARGET_SCOPE_SELF_AND_ALL_ENEMIES = 13,   // 自分と敵全体
+	TARGET_SCOPE_ENEMY_ROW = 14,              // 敵横一列
+	TARGET_SCOPE_ENEMY_COL = 15,              // 敵縦一列
+	TARGET_SCOPE_RANDOM_ENEMY_ROW = 16,       // 敵横ランダム一列
+	TARGET_SCOPE_RANDOM_ENEMY_COL = 17        // 敵縦ランダム一列
 };
 
 // バフ・デバフの対象ステータス種別（単体モディファイア互換用）

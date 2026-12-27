@@ -92,6 +92,12 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("change_level", "delta", "reset_exp_on_change"), &BattlerState::change_level, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("set_level_direct", "level", "reset_exp_on_change"), &BattlerState::set_level_direct, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("restore_runtime_state", "level", "experience", "hp", "mp", "tp"), &BattlerState::restore_runtime_state);
+	ClassDB::bind_method(D_METHOD("copy_level_and_exp_from", "source"), &BattlerState::copy_level_and_exp_from);
+	ClassDB::bind_method(D_METHOD("set_formation", "row", "col"), &BattlerState::set_formation);
+	ClassDB::bind_method(D_METHOD("get_formation_row"), &BattlerState::get_formation_row);
+	ClassDB::bind_method(D_METHOD("get_formation_col"), &BattlerState::get_formation_col);
+	ClassDB::bind_method(D_METHOD("set_back_row_active", "active"), &BattlerState::set_back_row_active);
+	ClassDB::bind_method(D_METHOD("is_back_row"), &BattlerState::is_back_row);
 
 	ClassDB::bind_method(D_METHOD("get_current_hp"), &BattlerState::get_current_hp);
 	ClassDB::bind_method(D_METHOD("get_max_hp"), &BattlerState::get_max_hp);
@@ -470,6 +476,14 @@ std::vector<BattlerState::PrioritizedProfile> BattlerState::collect_sorted_profi
 		const godot::Ref<StatModifierProfile> field_profile = battle_field_status_ctx->get_stat_changes();
 		if (field_profile.is_valid()) {
 			result.push_back({ battle_field_status_ctx->get_effect_priority(), field_profile });
+		}
+	}
+
+	// 1.6 後列付与ステータス（システムDB設定・後列配置中のバトラーに適用）
+	if (back_row_flag && system_db_ctx.is_valid()) {
+		const godot::Ref<StatModifierProfile> back_profile = system_db_ctx->get_back_row_stat_changes();
+		if (back_profile.is_valid()) {
+			result.push_back({ 0, back_profile });
 		}
 	}
 
@@ -2758,6 +2772,41 @@ void BattlerState::restore_runtime_state(int32_t p_level, int32_t p_experience, 
 	current_tp = std::clamp(p_tp, 0.0, static_cast<double>(get_max_tp()));
 }
 
+void BattlerState::copy_level_and_exp_from(const godot::Ref<BattlerState> &p_source) {
+	if (!p_source.is_valid() || p_source.ptr() == this) {
+		return;
+	}
+	const int32_t prev_level = current_level;
+	const int32_t next_level = std::clamp(p_source->get_level(), 1, get_max_level());
+	current_level = next_level;
+	current_experience = is_ally_character() ? std::max(0, p_source->get_experience()) : 0;
+	if (next_level != prev_level) {
+		const int32_t jp_delta = get_max_job_points_for_level(next_level) - get_max_job_points_for_level(prev_level);
+		if (jp_delta != 0) {
+			job_points = std::max(0, job_points + jp_delta);
+		}
+		clamp_resources_to_max();
+	}
+}
+
+void BattlerState::set_formation(int32_t p_row, int32_t p_col) {
+	formation_row = std::max(0, p_row);
+	formation_col = std::max(0, p_col);
+	back_row_flag = (formation_row >= 1);
+	clamp_resources_to_max();
+}
+
+int32_t BattlerState::get_formation_row() const { return formation_row; }
+int32_t BattlerState::get_formation_col() const { return formation_col; }
+void BattlerState::set_back_row_active(bool p_active) {
+	if (back_row_flag == p_active) {
+		return;
+	}
+	back_row_flag = p_active;
+	clamp_resources_to_max();
+}
+bool BattlerState::is_back_row() const { return back_row_flag; }
+
 int32_t BattlerState::get_current_hp() const { return current_hp; }
 
 int32_t BattlerState::get_max_hp() const {
@@ -3897,6 +3946,16 @@ std::vector<godot::Ref<EquipmentData>> BattlerState::get_equipped_weapons() cons
 		}
 	}
 	return weapons;
+}
+
+std::vector<std::pair<std::string, godot::Ref<EquipmentData>>> BattlerState::get_equipped_weapon_entries() const {
+	std::vector<std::pair<std::string, godot::Ref<EquipmentData>>> entries;
+	for (const auto &kv : get_ordered_equipped_entries()) {
+		if (kv.second.is_valid() && kv.second->get_equipment_category() == EQUIPMENT_CATEGORY_WEAPON) {
+			entries.push_back(kv);
+		}
+	}
+	return entries;
 }
 
 int32_t BattlerState::get_equipped_weapon_count() const {

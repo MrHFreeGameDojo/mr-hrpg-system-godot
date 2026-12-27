@@ -239,6 +239,10 @@ const TARGET_SCOPE_OPTIONS := [
 	{ "id": 11, "label": "自分以外敵味方全体 (AllBothExceptSelf)" },
 	{ "id": 12, "label": "自分と敵単体 (SelfAndSingleEnemy)" },
 	{ "id": 13, "label": "自分と敵全体 (SelfAndAllEnemies)" },
+	{ "id": 14, "label": "敵横一列 (EnemyRow)" },
+	{ "id": 15, "label": "敵縦一列 (EnemyCol)" },
+	{ "id": 16, "label": "敵横ランダム一列 (RandomEnemyRow)" },
+	{ "id": 17, "label": "敵縦ランダム一列 (RandomEnemyCol)" },
 ]
 
 @onready var root_vbox: VBoxContainer = $MarginContainer/RootVBox
@@ -407,6 +411,8 @@ const _IconPatternPickerDialog := preload("res://editor/scripts/icon_pattern_pic
 var _icon_pattern_picker_dialog: _IconPatternPickerDialog = null
 
 var _system_detail_box: VBoxContainer
+var _system_back_row_profile_editor: StatModifierProfileEditor = null
+var _selected_formation_party_size: int = 4
 var _startup_event_editor: MapEventCommandEditor = null
 var _startup_editing_cmds: Array = []
 var _system_pos_picker: MapPositionPickerDialog = null
@@ -2461,7 +2467,28 @@ func _build_system_tab() -> void:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main_tabs.add_child(panel)
-	_system_detail_box = _create_scroll_vbox(panel)
+
+	var sys_tabs := TabContainer.new()
+	sys_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sys_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_child(sys_tabs)
+
+	_system_detail_box = _create_scroll_vbox(sys_tabs, "基本設定")
+
+	# 後列付与ステータス（既存の「ステータス変化」と同じ StatModifierProfileEditor を共用）
+	var back_row_margin := MarginContainer.new()
+	back_row_margin.name = "後列付与ステータス"
+	back_row_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back_row_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	back_row_margin.add_theme_constant_override("margin_left", 10)
+	back_row_margin.add_theme_constant_override("margin_right", 10)
+	back_row_margin.add_theme_constant_override("margin_top", 10)
+	back_row_margin.add_theme_constant_override("margin_bottom", 10)
+	sys_tabs.add_child(back_row_margin)
+
+	_system_back_row_profile_editor = StatModifierProfileEditor.new()
+	_system_back_row_profile_editor.modified.connect(_mark_dirty)
+	back_row_margin.add_child(_system_back_row_profile_editor)
 
 	_startup_event_editor = MapEventCommandEditor.new()
 	_startup_event_editor.commands_modified.connect(func() -> void:
@@ -2679,6 +2706,19 @@ func _rebuild_battler_detail() -> void:
 		_add_int_field(lv_grid, "初期レベル（味方）", b, "initial_level", 1, 999)
 		_add_int_field(lv_grid, "最終レベル（味方）", b, "max_level", 1, 999)
 		_add_int_field(lv_grid, "現在経験値（味方）", b, "experience", 0, 99999999)
+		var ally_ref_entries: Array = []
+		if _battler_db != null:
+			for other_b: BattlerData in _battler_db.battlers:
+				if other_b != null and other_b.is_ally and other_b.battler_id != b.battler_id:
+					ally_ref_entries.append({ "id": other_b.battler_id, "name": other_b.display_name })
+		_add_string_option_field_stacked(
+			lv_grid,
+			"レベル参照（味方のみ・対象と現在レベル／経験値を共有）",
+			b,
+			"level_reference_battler_id",
+			ally_ref_entries,
+			"なし（独立して管理）"
+		)
 		_add_float_field(lv_grid, "経験値 係数A", b, "exp_coeff_a", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
 		_add_float_field(lv_grid, "経験値 係数B", b, "exp_coeff_b", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
 		_add_float_field(lv_grid, "経験値 係数C", b, "exp_coeff_c", 0.0, 100000.0, 0.1, _update_exp_preview.bind(b))
@@ -3330,7 +3370,7 @@ func _rebuild_skill_detail() -> void:
 	_skill_profile_editor.bind_profile(null, _element_db, _status_db, false, _equipment_slot_db)
 
 	_add_enum_field(beh_grid, "ダメージタイプ", s, "damage_type", DAMAGE_TYPE_OPTIONS)
-	_add_enum_field(beh_grid, "ターゲット範囲（全14種）", s, "target_scope", TARGET_SCOPE_OPTIONS)
+	_add_enum_field(beh_grid, "ターゲット範囲（全18種）", s, "target_scope", TARGET_SCOPE_OPTIONS)
 	_add_int_field(beh_grid, "行動優先度（素早さより優先）", s, "action_priority", -999, 999)
 	_add_bool_field(beh_grid, "ジャマー除外（ON時はいかなるジャマーも反応しない）", s, "exclude_from_jammer")
 
@@ -3352,16 +3392,18 @@ func _rebuild_skill_detail() -> void:
 
 	var cond_entries := _get_condition_entries()
 
-	var hp_pow_grid := _create_section_grid(_skill_detail_box, "HP威力設定（攻撃力倍率・防御力倍率・固定威力・割合威力・消費量倍率・特効・最大ダメージ）", 2)
+	var hp_pow_grid := _create_section_grid(_skill_detail_box, "HP威力設定（攻撃力倍率・防御力倍率・固定ダメージ・割合威力・消費量倍率・特効・最大ダメージ）", 2)
 	_add_float_field(hp_pow_grid, "攻撃力倍率", s, "attack_power_multiplier", 0.0, 20.0, 0.05)
 	if s.action_type != 3:
 		_add_float_field(hp_pow_grid, "防御力倍率（1.0=通常, 0.0=防御無視）", s, "defense_power_multiplier", 0.0, 10.0, 0.05)
-	_add_int_field(hp_pow_grid, "固定威力ボーナス", s, "base_power", 0, 99999)
+	_add_int_field(hp_pow_grid, "固定ダメージ", s, "base_power", 0, 99999)
 	_add_float_field(hp_pow_grid, "現在HP依存割合威力", s, "current_hp_power_rate", 0.0, 5.0, 0.01)
 	_add_float_field(hp_pow_grid, "最大HP依存割合威力", s, "max_hp_power_rate", 0.0, 5.0, 0.01)
 	_add_float_field(hp_pow_grid, "HPダメージ消費HP倍率", s, "hp_damage_consumed_hp_multiplier", 0.0, 100.0, 0.05)
 	_add_float_field(hp_pow_grid, "HPダメージ消費MP倍率（例:マダンテ=3.0）", s, "hp_damage_consumed_mp_multiplier", 0.0, 100.0, 0.05)
 	_add_float_field(hp_pow_grid, "HPダメージ消費TP倍率", s, "hp_damage_consumed_tp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(hp_pow_grid, "HPダメージ消費金額倍率", s, "hp_damage_consumed_gold_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(hp_pow_grid, "HPダメージ消費変数値倍率", s, "hp_damage_consumed_var_multiplier", 0.0, 100.0, 0.05)
 	_add_int_field(hp_pow_grid, "最大ダメージ（0以下=指定なし）", s, "hp_max_damage", 0, 9999999)
 	_add_float_field(hp_pow_grid, "HPダメージ分散率（0.2=±20%, 最大1.0）", s, "hp_damage_variance", 0.0, 1.0, 0.01)
 	_add_int_field(hp_pow_grid, "HPメタル系追加ダメージ量", s, "metal_bonus_hp_damage", -9999, 9999)
@@ -3369,6 +3411,7 @@ func _rebuild_skill_detail() -> void:
 	_add_bool_field(hp_pow_grid, "最大HP超え回復許可（既に超過時は変動なし）", s, "allow_overheal_hp")
 	_add_string_option_field_stacked(hp_pow_grid, "HP威力特効条件（対象者合致で威力増加）", s, "hp_effective_condition_id", cond_entries, "なし")
 	_add_float_field(hp_pow_grid, "HP特効倍率（小数点）", s, "hp_effective_multiplier", 0.0, 20.0, 0.05)
+	_add_full_width_text_field_below_grid(hp_pow_grid, "HPダメージスクリプト（空欄で既存の設定を適用）", s, "hp_damage_script", "例: max(0, a.atk * atkrate - b.def * defrate)")
 	if s.action_type == 3:
 		var heal_note := Label.new()
 		heal_note.text = "※行動種別が「回復」の場合、回復量は対象の防御力・抵抗力の影響を受けません。"
@@ -3380,12 +3423,14 @@ func _rebuild_skill_detail() -> void:
 	_add_float_field(mp_pow_grid, "MP攻撃力倍率", s, "mp_attack_power_multiplier", 0.0, 20.0, 0.05)
 	if s.action_type != 3:
 		_add_float_field(mp_pow_grid, "MP防御力倍率", s, "mp_defense_power_multiplier", 0.0, 10.0, 0.05)
-	_add_int_field(mp_pow_grid, "MP固定威力ボーナス", s, "mp_base_power", 0, 99999)
+	_add_int_field(mp_pow_grid, "MP固定ダメージ", s, "mp_base_power", 0, 99999)
 	_add_float_field(mp_pow_grid, "現在MP依存割合威力", s, "current_mp_power_rate", 0.0, 5.0, 0.01)
 	_add_float_field(mp_pow_grid, "最大MP依存割合威力", s, "max_mp_power_rate", 0.0, 5.0, 0.01)
 	_add_float_field(mp_pow_grid, "MPダメージ消費HP倍率", s, "mp_damage_consumed_hp_multiplier", 0.0, 100.0, 0.05)
 	_add_float_field(mp_pow_grid, "MPダメージ消費MP倍率", s, "mp_damage_consumed_mp_multiplier", 0.0, 100.0, 0.05)
 	_add_float_field(mp_pow_grid, "MPダメージ消費TP倍率", s, "mp_damage_consumed_tp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(mp_pow_grid, "MPダメージ消費金額倍率", s, "mp_damage_consumed_gold_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(mp_pow_grid, "MPダメージ消費変数値倍率", s, "mp_damage_consumed_var_multiplier", 0.0, 100.0, 0.05)
 	_add_int_field(mp_pow_grid, "MP最大ダメージ（0以下=指定なし）", s, "mp_max_damage", 0, 9999999)
 	_add_float_field(mp_pow_grid, "MPダメージ分散率（0.2=±20%, 最大1.0）", s, "mp_damage_variance", 0.0, 1.0, 0.01)
 	_add_int_field(mp_pow_grid, "MPメタル系追加ダメージ量", s, "metal_bonus_mp_damage", -9999, 9999)
@@ -3393,17 +3438,20 @@ func _rebuild_skill_detail() -> void:
 	_add_bool_field(mp_pow_grid, "最大MP超え回復許可（既に超過時は変動なし）", s, "allow_overheal_mp")
 	_add_string_option_field_stacked(mp_pow_grid, "MP威力特効条件（対象者合致で威力増加）", s, "mp_effective_condition_id", cond_entries, "なし")
 	_add_float_field(mp_pow_grid, "MP特効倍率（小数点）", s, "mp_effective_multiplier", 0.0, 20.0, 0.05)
+	_add_full_width_text_field_below_grid(mp_pow_grid, "MPダメージスクリプト（空欄で既存の設定を適用）", s, "mp_damage_script", "例: max(0, a.mat * atkrate - b.mdf * defrate)")
 
 	var tp_pow_grid := _create_section_grid(_skill_detail_box, "TPダメージ / TP回復設定（すべて0で発動なし・消費量倍率・特効・最大ダメージ・分散率）", 2)
 	_add_float_field(tp_pow_grid, "TP攻撃力倍率", s, "tp_attack_power_multiplier", 0.0, 20.0, 0.05)
 	if s.action_type != 3:
 		_add_float_field(tp_pow_grid, "TP防御力倍率", s, "tp_defense_power_multiplier", 0.0, 10.0, 0.05)
-	_add_float_field(tp_pow_grid, "TP固定威力ボーナス", s, "tp_base_power", 0.0, 9999.0, 0.5)
+	_add_int_field(tp_pow_grid, "TP固定ダメージ", s, "tp_base_power", 0, 9999)
 	_add_float_field(tp_pow_grid, "現在TP依存割合威力", s, "current_tp_power_rate", 0.0, 5.0, 0.01)
 	_add_float_field(tp_pow_grid, "最大TP依存割合威力", s, "max_tp_power_rate", 0.0, 5.0, 0.01)
 	_add_float_field(tp_pow_grid, "TPダメージ消費HP倍率", s, "tp_damage_consumed_hp_multiplier", 0.0, 100.0, 0.05)
 	_add_float_field(tp_pow_grid, "TPダメージ消費MP倍率", s, "tp_damage_consumed_mp_multiplier", 0.0, 100.0, 0.05)
 	_add_float_field(tp_pow_grid, "TPダメージ消費TP倍率", s, "tp_damage_consumed_tp_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(tp_pow_grid, "TPダメージ消費金額倍率", s, "tp_damage_consumed_gold_multiplier", 0.0, 100.0, 0.05)
+	_add_float_field(tp_pow_grid, "TPダメージ消費変数値倍率", s, "tp_damage_consumed_var_multiplier", 0.0, 100.0, 0.05)
 	_add_float_field(tp_pow_grid, "TP最大ダメージ（0以下=指定なし）", s, "tp_max_damage", 0.0, 99999.0, 0.5)
 	_add_float_field(tp_pow_grid, "TPダメージ分散率（0.2=±20%, 最大1.0）", s, "tp_damage_variance", 0.0, 1.0, 0.01)
 	_add_float_field(tp_pow_grid, "TPメタル系追加ダメージ量", s, "metal_bonus_tp_damage", -9999.0, 9999.0, 0.5)
@@ -3411,6 +3459,7 @@ func _rebuild_skill_detail() -> void:
 	_add_bool_field(tp_pow_grid, "最大TP超え回復許可（既に超過時は変動なし）", s, "allow_overheal_tp")
 	_add_string_option_field_stacked(tp_pow_grid, "TP威力特効条件（対象者合致で威力増加）", s, "tp_effective_condition_id", cond_entries, "なし")
 	_add_float_field(tp_pow_grid, "TP特効倍率（小数点）", s, "tp_effective_multiplier", 0.0, 20.0, 0.05)
+	_add_full_width_text_field_below_grid(tp_pow_grid, "TPダメージスクリプト（空欄で既存の設定を適用）", s, "tp_damage_script", "例: max(0, a.atk * 0.5)")
 
 	var cost_grid := _create_section_grid(_skill_detail_box, "消費HP・消費MP・消費TP・消費所持金・消費率無視・獲得TP", 2)
 	_add_tags_field(cost_grid, "消費ポイント減少タグ（カンマ区切り）", s, "cost_reduction_tags")
@@ -4028,6 +4077,19 @@ func _rebuild_status_detail() -> void:
 	_add_bool_field(grid, "非表示フラグ（一覧・耐性表示に非表示）", st, "is_hidden")
 	_add_bool_field(grid, "ポップアップの有無（付与・解除時に表示）", st, "popup_enabled")
 	_add_text_field_stacked(grid, "ポップアップ表示名（空欄=表示名を使用）", st, "popup_display_name", Callable(), "例: 毒（空欄なら通常名）")
+	var share_status_entries: Array = []
+	if _status_db != null:
+		for other_st: StatusEffectData in _status_db.status_effects:
+			if other_st != null and other_st.status_id != st.status_id:
+				share_status_entries.append({ "id": other_st.status_id, "name": other_st.display_name })
+	_add_string_option_field_stacked(
+		grid,
+		"付与先状態異常共有（未設定=自分自身を付与 / メッセージ・ターン・耐性・ATB初期化等は自データ参照）",
+		st,
+		"shared_target_status_id",
+		share_status_entries,
+		"なし（自分自身を付与）"
+	)
 	_add_int_field(grid, "効果優先度（高い順に計算・パッシブと統合）", st, "effect_priority", -9999, 9999)
 	_add_int_field(grid, "最低持続ターン", st, "min_duration", 1, 99)
 	_add_int_field(grid, "最大持続ターン", st, "max_duration", 1, 99)
@@ -4899,6 +4961,15 @@ func _rebuild_troop_detail() -> void:
 	)
 	pos_btn_row.add_child(apply_default_pos_btn)
 
+	var auto_stagger_btn := Button.new()
+	auto_stagger_btn.text = "千鳥配置で自動整列（体数別横×縦列）"
+	auto_stagger_btn.pressed.connect(func() -> void:
+		tr.apply_auto_arrange_with_stagger(true)
+		_mark_dirty()
+		_rebuild_troop_detail()
+	)
+	pos_btn_row.add_child(auto_stagger_btn)
+
 	var reset_pos_btn := Button.new()
 	reset_pos_btn.text = "全座標を (0, 0) 自動整列へリセット"
 	reset_pos_btn.pressed.connect(func() -> void:
@@ -4908,6 +4979,61 @@ func _rebuild_troop_detail() -> void:
 		_rebuild_troop_detail()
 	)
 	pos_btn_row.add_child(reset_pos_btn)
+
+	var reset_form_btn := Button.new()
+	reset_form_btn.text = "全列設定を自動判定にリセット"
+	reset_form_btn.pressed.connect(func() -> void:
+		tr.reset_enemy_formations_to_auto()
+		_mark_dirty()
+		_rebuild_troop_detail()
+	)
+	pos_btn_row.add_child(reset_form_btn)
+
+	var tol_row := HBoxContainer.new()
+	tol_row.add_theme_constant_override("separation", 14)
+	pos_vb.add_child(tol_row)
+
+	var ry_lbl := Label.new()
+	ry_lbl.text = "横列自動判定 Y許容幅(px):"
+	tol_row.add_child(ry_lbl)
+	var ry_spin := SpinBox.new()
+	ry_spin.min_value = 0.0
+	ry_spin.max_value = 500.0
+	ry_spin.step = 1.0
+	ry_spin.value = tr.row_tolerance_y
+	ry_spin.custom_minimum_size = Vector2(88, 0)
+	ry_spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		tr.row_tolerance_y = v
+		_mark_dirty()
+		preview_ctrl.queue_redraw()
+	)
+	tol_row.add_child(ry_spin)
+
+	var cx_lbl := Label.new()
+	cx_lbl.text = "縦列自動判定 X許容幅(px / 千鳥配置吸収):"
+	tol_row.add_child(cx_lbl)
+	var cx_spin := SpinBox.new()
+	cx_spin.min_value = 0.0
+	cx_spin.max_value = 500.0
+	cx_spin.step = 1.0
+	cx_spin.value = tr.col_tolerance_x
+	cx_spin.custom_minimum_size = Vector2(88, 0)
+	cx_spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding:
+			return
+		tr.col_tolerance_x = v
+		_mark_dirty()
+		preview_ctrl.queue_redraw()
+	)
+	tol_row.add_child(cx_spin)
+
+	var form_note := Label.new()
+	form_note.text = "※ 3〜4体: 横2×縦2 / 5〜6体: 横3×縦2 / 7〜8体: 横4×縦2 / 9〜10体: 横5×縦2。横列・縦列を個別設定すると座標自動判定より優先されます。"
+	form_note.modulate = Color(0.75, 0.88, 0.96)
+	form_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pos_vb.add_child(form_note)
 
 	var pos_grid := GridContainer.new()
 	pos_grid.columns = 2
@@ -4970,6 +5096,39 @@ func _rebuild_troop_detail() -> void:
 			preview_ctrl.queue_redraw()
 		)
 		prow.add_child(y_spin)
+
+		var row_opt := OptionButton.new()
+		row_opt.add_item("横:自動", 0)
+		row_opt.add_item("横1(前)", 1)
+		row_opt.add_item("横2(後)", 2)
+		row_opt.add_item("横3", 3)
+		row_opt.add_item("横4", 4)
+		row_opt.add_item("横5", 5)
+		var cur_er := tr.get_enemy_row(si)
+		row_opt.selected = clampi(cur_er + 1, 0, 5)
+		row_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			tr.set_enemy_row(slot_i, sel_idx - 1)
+			_mark_dirty()
+			preview_ctrl.queue_redraw()
+		)
+		prow.add_child(row_opt)
+
+		var col_opt := OptionButton.new()
+		col_opt.add_item("縦:自動", 0)
+		for ci in range(1, 6):
+			col_opt.add_item("縦%d" % ci, ci)
+		var cur_ec := tr.get_enemy_col(si)
+		col_opt.selected = clampi(cur_ec + 1, 0, 5)
+		col_opt.item_selected.connect(func(sel_idx: int) -> void:
+			if _is_rebuilding:
+				return
+			tr.set_enemy_col(slot_i, sel_idx - 1)
+			_mark_dirty()
+			preview_ctrl.queue_redraw()
+		)
+		prow.add_child(col_opt)
 
 	# ランダム敵指定（ランダムグループ1〜3）
 	for g_idx in range(1, 4):
@@ -5746,6 +5905,19 @@ func _rebuild_system_detail() -> void:
 	_add_float_field(refl_mult_grid, "魔法反射倍率", _system_db, "reflect_multiplier_magic", 0.0, 100.0, 0.05)
 	_add_float_field(refl_mult_grid, "その他反射倍率", _system_db, "reflect_multiplier_other", 0.0, 100.0, 0.05)
 
+	var dmg_formula_grid := _create_section_grid(_system_detail_box, "ダメージ計算式倍率設定（0.01刻み）", 2)
+	_add_float_field(dmg_formula_grid, "攻撃力倍率（2.0で2倍）", _system_db, "attack_power_multiplier", 0.5, 4.0, 0.01)
+	_add_float_field(dmg_formula_grid, "防御力倍率（1.0で等倍）", _system_db, "defense_power_multiplier", 0.25, 4.0, 0.01)
+	_add_float_field(dmg_formula_grid, "会心時威力倍率（2.0で2倍）", _system_db, "critical_power_multiplier", 1.0, 6.0, 0.01)
+	_add_float_field(dmg_formula_grid, "会心時防御力倍率（1.0で等倍, 0.0で防御無視）", _system_db, "critical_defense_multiplier", 0.0, 1.0, 0.01)
+	_add_float_field(dmg_formula_grid, "二刀流時威力倍率（0.5で半減, 右手は常に等倍）", _system_db, "dual_wield_power_multiplier", 0.0, 1.0, 0.01)
+
+	var script_grid := _create_section_grid(_system_detail_box, "数式スクリプト設定（空欄時は既存の計算式を適用）", 1)
+	_add_text_field_stacked(script_grid, "命中率スクリプト（空欄で変動なし／指定時は計算を上書き）", _system_db, "hit_rate_script", Callable(), "例: clamp(success * (1 - b.eva), 0, 1)")
+	_add_text_field_stacked(script_grid, "クリティカル率スクリプト（空欄で変動なし／指定時は計算を上書き）", _system_db, "critical_rate_script", Callable(), "例: clamp((skillcri + a.cri) * (1 - b.cev), 0, 1)")
+	_add_text_field_stacked(script_grid, "状態付与率スクリプト（空欄で変動なし／既存最終付与率を success として参照）", _system_db, "status_inflict_rate_script", Callable(), "例: clamp(success, 0, 1)")
+	_add_text_field_stacked(script_grid, "状態ターン数スクリプト（空欄で変動なし／既存最終持続ターン数を turn として参照）", _system_db, "status_duration_script", Callable(), "例: max(1, round(turn))")
+
 	var custom_show_grid := _create_section_grid(_system_detail_box, "カスタム能力値表示（ON/OFF切替）", 5)
 	_add_bool_field(custom_show_grid, "カスタム1表示", _system_db, "show_custom_stat_1")
 	_add_bool_field(custom_show_grid, "カスタム2表示", _system_db, "show_custom_stat_2")
@@ -5859,7 +6031,13 @@ func _rebuild_system_detail() -> void:
 	_add_string_option_field(sys_se_grid, "装備音", _system_db, "equip_se_id", se_opts, "(なし)")
 	_add_string_option_field(sys_se_grid, "ショップ音", _system_db, "shop_se_id", se_opts, "(なし)")
 
+	_build_system_party_formation_section()
 	_build_system_initial_position_section()
+
+	if _system_back_row_profile_editor != null and _system_db != null:
+		if _system_db.back_row_stat_changes == null:
+			_system_db.back_row_stat_changes = StatModifierProfile.new()
+		_system_back_row_profile_editor.bind_profile(_system_db.back_row_stat_changes, _element_db, _status_db, false, _equipment_slot_db, _skill_db)
 
 	var note := Label.new()
 	note.text = "※ATB制ではコマンド入力中、ATBゲージの増加は自動的に停止します。保存後に「スタート（戦闘）」または「保存して戦闘テスト」で反映されます。"
@@ -5868,6 +6046,149 @@ func _rebuild_system_detail() -> void:
 	_system_detail_box.add_child(note)
 
 	_is_rebuilding = false
+
+
+func _build_system_party_formation_section() -> void:
+	if _system_detail_box == null or _system_db == null:
+		return
+	var sec_hdr := Label.new()
+	sec_hdr.text = "■ 味方パーティ隊列設定（1人〜10人の横列・縦列関係 / 横5体 × 縦2体グリッド）"
+	sec_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_system_detail_box.add_child(sec_hdr)
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_system_detail_box.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 10)
+	vb.add_child(top_row)
+
+	var sel_lbl := Label.new()
+	sel_lbl.text = "編集するパーティ人数パターン:"
+	top_row.add_child(sel_lbl)
+
+	var size_opt := OptionButton.new()
+	for psize in range(1, 11):
+		size_opt.add_item("%d人パーティ" % psize, psize)
+	_selected_formation_party_size = clampi(_selected_formation_party_size, 1, 10)
+	size_opt.selected = _selected_formation_party_size - 1
+	size_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding:
+			return
+		_selected_formation_party_size = clampi(idx + 1, 1, 10)
+		call_deferred("_rebuild_system_detail")
+	)
+	top_row.add_child(size_opt)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "全10パターンを既定の隊列に戻す"
+	reset_btn.pressed.connect(func() -> void:
+		_system_db.reset_party_formations_to_default()
+		_mark_dirty()
+		call_deferred("_rebuild_system_detail")
+	)
+	top_row.add_child(reset_btn)
+
+	var psize := _selected_formation_party_size
+	var hint_lbl := Label.new()
+	hint_lbl.text = "※ 横列1（前列）は通常配置、横列2（後列）は「後列付与ステータス」タブの効果が適用されます。縦列1〜5は同じ縦ラインの仲間を表します。"
+	hint_lbl.modulate = Color(0.75, 0.88, 0.96)
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(hint_lbl)
+
+	# メンバー別 横列・縦列設定
+	var m_grid := GridContainer.new()
+	m_grid.columns = 2
+	m_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_grid.add_theme_constant_override("h_separation", 20)
+	m_grid.add_theme_constant_override("v_separation", 4)
+	vb.add_child(m_grid)
+
+	for mi in range(psize):
+		var mrow := HBoxContainer.new()
+		mrow.add_theme_constant_override("separation", 6)
+		m_grid.add_child(mrow)
+
+		var mlbl := Label.new()
+		mlbl.text = "味方%d:" % (mi + 1)
+		mlbl.custom_minimum_size = Vector2(56, 0)
+		mrow.add_child(mlbl)
+
+		var r_opt := OptionButton.new()
+		r_opt.add_item("横1列（前列）", 0)
+		r_opt.add_item("横2列（後列）", 1)
+		r_opt.selected = clampi(_system_db.get_party_member_row(psize, mi), 0, 1)
+		var mem_idx := mi
+		r_opt.item_selected.connect(func(sel_r: int) -> void:
+			if _is_rebuilding:
+				return
+			_system_db.set_party_member_row(psize, mem_idx, sel_r)
+			_mark_dirty()
+			call_deferred("_rebuild_system_detail")
+		)
+		mrow.add_child(r_opt)
+
+		var c_opt := OptionButton.new()
+		for ci in range(5):
+			c_opt.add_item("縦%d列" % (ci + 1), ci)
+		c_opt.selected = clampi(_system_db.get_party_member_col(psize, mi), 0, 4)
+		c_opt.item_selected.connect(func(sel_c: int) -> void:
+			if _is_rebuilding:
+				return
+			_system_db.set_party_member_col(psize, mem_idx, sel_c)
+			_mark_dirty()
+			call_deferred("_rebuild_system_detail")
+		)
+		mrow.add_child(c_opt)
+
+	# 視覚的な 5x2 グリッドプレビュー
+	var preview_lbl := Label.new()
+	preview_lbl.text = "配置プレビュー（%d人パーティ）:" % psize
+	preview_lbl.modulate = Color(0.85, 0.92, 1.0)
+	vb.add_child(preview_lbl)
+
+	var grid_preview := GridContainer.new()
+	grid_preview.columns = 6
+	grid_preview.add_theme_constant_override("h_separation", 4)
+	grid_preview.add_theme_constant_override("v_separation", 4)
+	vb.add_child(grid_preview)
+
+	var hdr_empty := Label.new()
+	hdr_empty.custom_minimum_size = Vector2(96, 0)
+	grid_preview.add_child(hdr_empty)
+	for ci in range(5):
+		var clbl := Label.new()
+		clbl.text = "縦%d列" % (ci + 1)
+		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		clbl.custom_minimum_size = Vector2(88, 0)
+		clbl.modulate = Color(0.75, 0.88, 0.98)
+		grid_preview.add_child(clbl)
+
+	for r in range(2):
+		var rlbl := Label.new()
+		rlbl.text = "横1列(前列)" if r == 0 else "横2列(後列)"
+		rlbl.custom_minimum_size = Vector2(96, 0)
+		rlbl.modulate = Color(0.45, 0.92, 0.72) if r == 0 else Color(0.95, 0.75, 0.45)
+		grid_preview.add_child(rlbl)
+		for c in range(5):
+			var occupants: Array[String] = []
+			for mi in range(psize):
+				if _system_db.get_party_member_row(psize, mi) == r and _system_db.get_party_member_col(psize, mi) == c:
+					occupants.append("味方%d" % (mi + 1))
+			var cell := PanelContainer.new()
+			cell.custom_minimum_size = Vector2(88, 34)
+			var cell_lbl := Label.new()
+			cell_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cell_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			cell_lbl.text = ", ".join(occupants) if not occupants.is_empty() else "—"
+			cell_lbl.modulate = Color(1.0, 0.96, 0.82) if not occupants.is_empty() else Color(0.55, 0.58, 0.65)
+			cell.add_child(cell_lbl)
+			grid_preview.add_child(cell)
 
 
 
@@ -8688,6 +9009,55 @@ func _add_multiline_text_field_stacked(
 		if _is_rebuilding:
 			return
 		target.set(prop_name, edit.text)
+		_mark_dirty()
+	)
+	box.add_child(edit)
+
+
+func _add_full_width_text_field_below_grid(
+		grid: GridContainer,
+		label_text: String,
+		target: Object,
+		prop_name: String,
+		placeholder: String = "") -> void:
+	if grid == null:
+		return
+	var panel := grid.get_parent() as PanelContainer
+	var container: VBoxContainer = null
+	if panel != null:
+		var existing_box := panel.get_child(0) as VBoxContainer
+		if existing_box == null:
+			existing_box = VBoxContainer.new()
+			existing_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			existing_box.add_theme_constant_override("separation", 8)
+			panel.remove_child(grid)
+			panel.add_child(existing_box)
+			existing_box.add_child(grid)
+		container = existing_box
+	else:
+		container = grid.get_parent() as VBoxContainer
+	if container == null:
+		return
+
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 3)
+	container.add_child(box)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	_configure_wrapping_label(lbl)
+	box.add_child(lbl)
+
+	var edit := LineEdit.new()
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.text = str(target.get(prop_name))
+	if not placeholder.is_empty():
+		edit.placeholder_text = placeholder
+	edit.text_changed.connect(func(new_text: String) -> void:
+		if _is_rebuilding:
+			return
+		target.set(prop_name, new_text)
 		_mark_dirty()
 	)
 	box.add_child(edit)

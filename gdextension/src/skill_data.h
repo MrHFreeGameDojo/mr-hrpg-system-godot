@@ -64,10 +64,13 @@ private:
 	double hp_damage_consumed_hp_multiplier = 0.0;
 	double hp_damage_consumed_mp_multiplier = 0.0;
 	double hp_damage_consumed_tp_multiplier = 0.0;
+	double hp_damage_consumed_gold_multiplier = 0.0;
+	double hp_damage_consumed_var_multiplier = 0.0;
 	godot::String hp_effective_condition_id;
 	double hp_effective_multiplier = 1.0;
 	int32_t hp_max_damage = 0;
 	double hp_damage_variance = 0.1; // HPダメージ分散率 (0.2=±20%, 最大1.0=±100%)
+	godot::String hp_damage_script;  // HPダメージスクリプト（空欄で既存の設定を適用）
 
 	// MPダメージ（別項目 + 特効/最大ダメージ/分散率）
 	double mp_attack_power_multiplier = 0.0;
@@ -78,24 +81,30 @@ private:
 	double mp_damage_consumed_hp_multiplier = 0.0;
 	double mp_damage_consumed_mp_multiplier = 0.0;
 	double mp_damage_consumed_tp_multiplier = 0.0;
+	double mp_damage_consumed_gold_multiplier = 0.0;
+	double mp_damage_consumed_var_multiplier = 0.0;
 	godot::String mp_effective_condition_id;
 	double mp_effective_multiplier = 1.0;
 	int32_t mp_max_damage = 0;
 	double mp_damage_variance = 0.1; // MPダメージ分散率 (0.2=±20%, 最大1.0=±100%)
+	godot::String mp_damage_script;  // MPダメージスクリプト（空欄で既存の設定を適用）
 
 	// TPダメージ（別項目 + 特効/最大ダメージ/分散率）
 	double tp_attack_power_multiplier = 0.0;
 	double tp_defense_power_multiplier = 0.0;
-	double tp_base_power = 0.0;
+	int32_t tp_base_power = 0;
 	double current_tp_power_rate = 0.0;
 	double max_tp_power_rate = 0.0;
 	double tp_damage_consumed_hp_multiplier = 0.0;
 	double tp_damage_consumed_mp_multiplier = 0.0;
 	double tp_damage_consumed_tp_multiplier = 0.0;
+	double tp_damage_consumed_gold_multiplier = 0.0;
+	double tp_damage_consumed_var_multiplier = 0.0;
 	godot::String tp_effective_condition_id;
 	double tp_effective_multiplier = 1.0;
 	double tp_max_damage = 0.0;
 	double tp_damage_variance = 0.1; // TPダメージ分散率 (0.2=±20%, 最大1.0=±100%)
+	godot::String tp_damage_script;  // TPダメージスクリプト（空欄で既存の設定を適用）
 
 	// コスト（HP/MP/TP/アイテム/所持金）・消費ポイント減少タグ・獲得TP
 	int32_t hp_cost = 0;
@@ -361,6 +370,10 @@ public:
 	double get_hp_damage_consumed_mp_multiplier() const;
 	void set_hp_damage_consumed_tp_multiplier(double p_v);
 	double get_hp_damage_consumed_tp_multiplier() const;
+	void set_hp_damage_consumed_gold_multiplier(double p_v);
+	double get_hp_damage_consumed_gold_multiplier() const;
+	void set_hp_damage_consumed_var_multiplier(double p_v);
+	double get_hp_damage_consumed_var_multiplier() const;
 	void set_hp_effective_condition_id(const godot::String &p_id);
 	godot::String get_hp_effective_condition_id() const;
 	void set_hp_effective_multiplier(double p_v);
@@ -369,6 +382,8 @@ public:
 	int32_t get_hp_max_damage() const;
 	void set_hp_damage_variance(double p_v);
 	double get_hp_damage_variance() const;
+	void set_hp_damage_script(const godot::String &p_script);
+	godot::String get_hp_damage_script() const;
 
 	void set_mp_attack_power_multiplier(double p_v);
 	double get_mp_attack_power_multiplier() const;
@@ -386,6 +401,10 @@ public:
 	double get_mp_damage_consumed_mp_multiplier() const;
 	void set_mp_damage_consumed_tp_multiplier(double p_v);
 	double get_mp_damage_consumed_tp_multiplier() const;
+	void set_mp_damage_consumed_gold_multiplier(double p_v);
+	double get_mp_damage_consumed_gold_multiplier() const;
+	void set_mp_damage_consumed_var_multiplier(double p_v);
+	double get_mp_damage_consumed_var_multiplier() const;
 	void set_mp_effective_condition_id(const godot::String &p_id);
 	godot::String get_mp_effective_condition_id() const;
 	void set_mp_effective_multiplier(double p_v);
@@ -394,13 +413,15 @@ public:
 	int32_t get_mp_max_damage() const;
 	void set_mp_damage_variance(double p_v);
 	double get_mp_damage_variance() const;
+	void set_mp_damage_script(const godot::String &p_script);
+	godot::String get_mp_damage_script() const;
 
 	void set_tp_attack_power_multiplier(double p_v);
 	double get_tp_attack_power_multiplier() const;
 	void set_tp_defense_power_multiplier(double p_v);
 	double get_tp_defense_power_multiplier() const;
-	void set_tp_base_power(double p_v);
-	double get_tp_base_power() const;
+	void set_tp_base_power(int32_t p_v);
+	int32_t get_tp_base_power() const;
 	void set_current_tp_power_rate(double p_v);
 	double get_current_tp_power_rate() const;
 	void set_max_tp_power_rate(double p_v);
@@ -411,6 +432,10 @@ public:
 	double get_tp_damage_consumed_mp_multiplier() const;
 	void set_tp_damage_consumed_tp_multiplier(double p_v);
 	double get_tp_damage_consumed_tp_multiplier() const;
+	void set_tp_damage_consumed_gold_multiplier(double p_v);
+	double get_tp_damage_consumed_gold_multiplier() const;
+	void set_tp_damage_consumed_var_multiplier(double p_v);
+	double get_tp_damage_consumed_var_multiplier() const;
 	void set_tp_effective_condition_id(const godot::String &p_id);
 	godot::String get_tp_effective_condition_id() const;
 	void set_tp_effective_multiplier(double p_v);
@@ -419,6 +444,8 @@ public:
 	double get_tp_max_damage() const;
 	void set_tp_damage_variance(double p_v);
 	double get_tp_damage_variance() const;
+	void set_tp_damage_script(const godot::String &p_script);
+	godot::String get_tp_damage_script() const;
 
 	void set_hp_cost(int32_t p_cost);
 	int32_t get_hp_cost() const;

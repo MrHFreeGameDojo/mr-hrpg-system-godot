@@ -582,7 +582,7 @@ func _test_critical_ignore_element_resist() -> void:
 	var enemy_id := bm.get_alive_battler_ids(BattleManager.BATTLE_TEAM_ENEMY)[0]
 	var e_st := bm.get_battler_state(enemy_id)
 
-	# 炎クリティカル: 基礎100 * 会心1.5 * 耐性無視(1.0) = 150
+	# 炎クリティカル: 固定ダメージ100 * 耐性無視(1.0) = 100（新ダメージ計算式では固定ダメージは会心倍率対象外）
 	var fire_crit := BattleAction.new()
 	fire_crit.actor_id = hero_id
 	fire_crit.action_type = BattleAction.ACTION_TYPE_SKILL_PHYSICAL
@@ -599,9 +599,9 @@ func _test_critical_ignore_element_resist() -> void:
 	fire_crit.element_ids = PackedStringArray(["fire"])
 	bm.submit_action(fire_crit)
 	await _step_bm(bm)
-	_assert(e_st.get_current_hp() == 850, "クリティカル時属性耐性無視ONで半減耐性を無視し150ダメージ (HP=%d)" % e_st.get_current_hp())
+	_assert(e_st.get_current_hp() == 900, "クリティカル時属性耐性無視ONで半減耐性を無視し100ダメージ (HP=%d)" % e_st.get_current_hp())
 
-	# 敵待機 → 氷弱点クリティカル: 基礎100 * 会心1.5 * 弱点1.5 = 225
+	# 敵待機 → 氷弱点クリティカル: 固定ダメージ100 * 弱点1.5 = 150
 	var ew := BattleAction.new()
 	ew.actor_id = bm.get_active_actor_id()
 	ew.action_type = BattleAction.ACTION_TYPE_WAIT
@@ -624,7 +624,7 @@ func _test_critical_ignore_element_resist() -> void:
 	ice_crit.element_ids = PackedStringArray(["ice"])
 	bm.submit_action(ice_crit)
 	await _step_bm(bm)
-	_assert(e_st.get_current_hp() == 625, "クリティカル時属性耐性無視ONでも弱点(1.5倍)は維持され225ダメージ (HP=%d)" % e_st.get_current_hp())
+	_assert(e_st.get_current_hp() == 750, "クリティカル時属性耐性無視ONでも弱点(1.5倍)は維持され150ダメージ (HP=%d)" % e_st.get_current_hp())
 	bm.queue_free()
 	await process_frame
 

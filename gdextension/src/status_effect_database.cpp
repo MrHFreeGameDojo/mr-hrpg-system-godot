@@ -1,6 +1,8 @@
 #include "status_effect_database.h"
 
 #include <algorithm>
+#include <string>
+#include <unordered_set>
 
 namespace hrpg {
 
@@ -34,6 +36,8 @@ void StatusEffectData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_description", "description"), &StatusEffectData::set_description);
 	ClassDB::bind_method(D_METHOD("get_description"), &StatusEffectData::get_description);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "description", PROPERTY_HINT_MULTILINE_TEXT), "set_description", "get_description");
+
+	BIND_STR(shared_target_status_id);
 
 	BIND_BOOL(is_debuff);
 	BIND_BOOL(is_hidden);
@@ -381,6 +385,8 @@ void StatusEffectData::set_stat_changes(const godot::Ref<StatModifierProfile> &p
 godot::Ref<StatModifierProfile> StatusEffectData::get_stat_changes() const { return stat_changes; }
 void StatusEffectData::set_jammers(const godot::TypedArray<JammerEntry> &p_entries) { jammers = p_entries; }
 godot::TypedArray<JammerEntry> StatusEffectData::get_jammers() const { return jammers; }
+void StatusEffectData::set_shared_target_status_id(const godot::String &p_id) { shared_target_status_id = p_id.strip_edges(); }
+godot::String StatusEffectData::get_shared_target_status_id() const { return shared_target_status_id; }
 
 void StatusEffectDatabase::_bind_methods() {
 	using namespace godot;
@@ -391,6 +397,8 @@ void StatusEffectDatabase::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "status_effects", PROPERTY_HINT_ARRAY_TYPE, status_array_hint), "set_status_effects", "get_status_effects");
 
 	ClassDB::bind_method(D_METHOD("get_status_effect_by_id", "status_id"), &StatusEffectDatabase::get_status_effect_by_id);
+	ClassDB::bind_method(D_METHOD("resolve_shared_target_status_id", "status_id"), &StatusEffectDatabase::resolve_shared_target_status_id);
+	ClassDB::bind_method(D_METHOD("resolve_shared_target_status", "status_id"), &StatusEffectDatabase::resolve_shared_target_status);
 }
 
 void StatusEffectDatabase::set_status_effects(const godot::TypedArray<StatusEffectData> &p_effects) {
@@ -412,6 +420,44 @@ godot::Ref<StatusEffectData> StatusEffectDatabase::get_status_effect_by_id(const
 		}
 	}
 	return godot::Ref<StatusEffectData>();
+}
+
+godot::String StatusEffectDatabase::resolve_shared_target_status_id(const godot::String &p_status_id) const {
+	const godot::Ref<StatusEffectData> resolved = resolve_shared_target_status(p_status_id);
+	return resolved.is_valid() ? resolved->get_status_id() : godot::String();
+}
+
+godot::Ref<StatusEffectData> StatusEffectDatabase::resolve_shared_target_status(const godot::String &p_status_id) const {
+	const godot::String start_id = p_status_id.strip_edges();
+	if (start_id.is_empty()) {
+		return godot::Ref<StatusEffectData>();
+	}
+	const godot::Ref<StatusEffectData> start_data = get_status_effect_by_id(start_id);
+	if (!start_data.is_valid()) {
+		return godot::Ref<StatusEffectData>();
+	}
+	std::unordered_set<std::string> visited;
+	godot::Ref<StatusEffectData> current = start_data;
+	while (current.is_valid()) {
+		const godot::String cur_id = current->get_status_id().strip_edges();
+		const std::string cur_key(cur_id.utf8().get_data());
+		if (visited.find(cur_key) != visited.end()) {
+			// 循環参照を検出した場合は呼び出し元自身へ安全にフォールバック
+			return start_data;
+		}
+		visited.insert(cur_key);
+		const godot::String next_id = current->get_shared_target_status_id().strip_edges();
+		if (next_id.is_empty() || next_id == cur_id) {
+			return current;
+		}
+		const godot::Ref<StatusEffectData> next_data = get_status_effect_by_id(next_id);
+		if (!next_data.is_valid()) {
+			// 参照先が存在しない場合は現在の状態異常をそのまま返す
+			return current;
+		}
+		current = next_data;
+	}
+	return start_data;
 }
 
 } // namespace hrpg

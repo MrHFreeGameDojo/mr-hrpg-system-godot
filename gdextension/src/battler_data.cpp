@@ -123,6 +123,9 @@ void BattlerData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_disable_gold_level_diff_correction"), &BattlerData::get_disable_gold_level_diff_correction);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disable_gold_level_diff_correction"), "set_disable_gold_level_diff_correction", "get_disable_gold_level_diff_correction");
 	BIND_INT_PROP(experience, "0,99999999,1");
+	ClassDB::bind_method(D_METHOD("set_level_reference_battler_id", "battler_id"), &BattlerData::set_level_reference_battler_id);
+	ClassDB::bind_method(D_METHOD("get_level_reference_battler_id"), &BattlerData::get_level_reference_battler_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "level_reference_battler_id"), "set_level_reference_battler_id", "get_level_reference_battler_id");
 	BIND_FLOAT_PROP(exp_coeff_a, "0.0,10000.0,0.1");
 	BIND_FLOAT_PROP(exp_coeff_b, "0.0,10000.0,0.1");
 	BIND_FLOAT_PROP(exp_coeff_c, "0.0,100000.0,0.1");
@@ -736,5 +739,7 @@ void BattlerData::set_preemptive_rate_bonus(double p_v) { preemptive_rate_bonus 
 double BattlerData::get_preemptive_rate_bonus() const { return preemptive_rate_bonus; }
 void BattlerData::set_jammers(const godot::TypedArray<JammerEntry> &p_entries) { jammers = p_entries; }
 godot::TypedArray<JammerEntry> BattlerData::get_jammers() const { return jammers; }
+void BattlerData::set_level_reference_battler_id(const godot::String &p_id) { level_reference_battler_id = p_id.strip_edges(); }
+godot::String BattlerData::get_level_reference_battler_id() const { return level_reference_battler_id; }
 
 } // namespace hrpg

@@ -117,12 +117,17 @@ void SkillData::_bind_methods() {
 	BIND_FLOAT_RANGE(hp_damage_consumed_hp_multiplier, "0.0,100.0,0.05");
 	BIND_FLOAT_RANGE(hp_damage_consumed_mp_multiplier, "0.0,100.0,0.05");
 	BIND_FLOAT_RANGE(hp_damage_consumed_tp_multiplier, "0.0,100.0,0.05");
+	BIND_FLOAT_RANGE(hp_damage_consumed_gold_multiplier, "0.0,100.0,0.05");
+	BIND_FLOAT_RANGE(hp_damage_consumed_var_multiplier, "0.0,100.0,0.05");
 	ClassDB::bind_method(D_METHOD("set_hp_effective_condition_id", "id"), &SkillData::set_hp_effective_condition_id);
 	ClassDB::bind_method(D_METHOD("get_hp_effective_condition_id"), &SkillData::get_hp_effective_condition_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "hp_effective_condition_id"), "set_hp_effective_condition_id", "get_hp_effective_condition_id");
 	BIND_FLOAT_RANGE(hp_effective_multiplier, "0.0,20.0,0.05");
 	BIND_INT_RANGE(hp_max_damage, "0,9999999,1");
 	BIND_FLOAT_RANGE(hp_damage_variance, "0.0,1.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_hp_damage_script", "script"), &SkillData::set_hp_damage_script);
+	ClassDB::bind_method(D_METHOD("get_hp_damage_script"), &SkillData::get_hp_damage_script);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "hp_damage_script"), "set_hp_damage_script", "get_hp_damage_script");
 
 	ADD_GROUP("MP Power", "");
 	BIND_FLOAT_RANGE(mp_attack_power_multiplier, "0.0,20.0,0.05");
@@ -133,28 +138,38 @@ void SkillData::_bind_methods() {
 	BIND_FLOAT_RANGE(mp_damage_consumed_hp_multiplier, "0.0,100.0,0.05");
 	BIND_FLOAT_RANGE(mp_damage_consumed_mp_multiplier, "0.0,100.0,0.05");
 	BIND_FLOAT_RANGE(mp_damage_consumed_tp_multiplier, "0.0,100.0,0.05");
+	BIND_FLOAT_RANGE(mp_damage_consumed_gold_multiplier, "0.0,100.0,0.05");
+	BIND_FLOAT_RANGE(mp_damage_consumed_var_multiplier, "0.0,100.0,0.05");
 	ClassDB::bind_method(D_METHOD("set_mp_effective_condition_id", "id"), &SkillData::set_mp_effective_condition_id);
 	ClassDB::bind_method(D_METHOD("get_mp_effective_condition_id"), &SkillData::get_mp_effective_condition_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "mp_effective_condition_id"), "set_mp_effective_condition_id", "get_mp_effective_condition_id");
 	BIND_FLOAT_RANGE(mp_effective_multiplier, "0.0,20.0,0.05");
 	BIND_INT_RANGE(mp_max_damage, "0,9999999,1");
 	BIND_FLOAT_RANGE(mp_damage_variance, "0.0,1.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_mp_damage_script", "script"), &SkillData::set_mp_damage_script);
+	ClassDB::bind_method(D_METHOD("get_mp_damage_script"), &SkillData::get_mp_damage_script);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "mp_damage_script"), "set_mp_damage_script", "get_mp_damage_script");
 
 	ADD_GROUP("TP Power", "");
 	BIND_FLOAT_RANGE(tp_attack_power_multiplier, "0.0,20.0,0.05");
 	BIND_FLOAT_RANGE(tp_defense_power_multiplier, "0.0,10.0,0.05");
-	BIND_FLOAT_RANGE(tp_base_power, "0.0,9999.0,0.1");
+	BIND_INT_RANGE(tp_base_power, "0,9999,1");
 	BIND_FLOAT_RANGE(current_tp_power_rate, "0.0,5.0,0.01");
 	BIND_FLOAT_RANGE(max_tp_power_rate, "0.0,5.0,0.01");
 	BIND_FLOAT_RANGE(tp_damage_consumed_hp_multiplier, "0.0,100.0,0.05");
 	BIND_FLOAT_RANGE(tp_damage_consumed_mp_multiplier, "0.0,100.0,0.05");
 	BIND_FLOAT_RANGE(tp_damage_consumed_tp_multiplier, "0.0,100.0,0.05");
+	BIND_FLOAT_RANGE(tp_damage_consumed_gold_multiplier, "0.0,100.0,0.05");
+	BIND_FLOAT_RANGE(tp_damage_consumed_var_multiplier, "0.0,100.0,0.05");
 	ClassDB::bind_method(D_METHOD("set_tp_effective_condition_id", "id"), &SkillData::set_tp_effective_condition_id);
 	ClassDB::bind_method(D_METHOD("get_tp_effective_condition_id"), &SkillData::get_tp_effective_condition_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "tp_effective_condition_id"), "set_tp_effective_condition_id", "get_tp_effective_condition_id");
 	BIND_FLOAT_RANGE(tp_effective_multiplier, "0.0,20.0,0.05");
 	BIND_FLOAT_RANGE(tp_max_damage, "0.0,99999.0,0.1");
 	BIND_FLOAT_RANGE(tp_damage_variance, "0.0,1.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_tp_damage_script", "script"), &SkillData::set_tp_damage_script);
+	ClassDB::bind_method(D_METHOD("get_tp_damage_script"), &SkillData::get_tp_damage_script);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "tp_damage_script"), "set_tp_damage_script", "get_tp_damage_script");
 
 	ADD_GROUP("Cost & TP Gain", "");
 	ClassDB::bind_method(D_METHOD("set_cost_reduction_tags", "tags"), &SkillData::set_cost_reduction_tags);
@@ -546,6 +561,10 @@ void SkillData::_bind_methods() {
 	BIND_CONSTANT(TARGET_SCOPE_ALL_BOTH_EXCEPT_SELF);
 	BIND_CONSTANT(TARGET_SCOPE_SELF_AND_SINGLE_ENEMY);
 	BIND_CONSTANT(TARGET_SCOPE_SELF_AND_ALL_ENEMIES);
+	BIND_CONSTANT(TARGET_SCOPE_ENEMY_ROW);
+	BIND_CONSTANT(TARGET_SCOPE_ENEMY_COL);
+	BIND_CONSTANT(TARGET_SCOPE_RANDOM_ENEMY_ROW);
+	BIND_CONSTANT(TARGET_SCOPE_RANDOM_ENEMY_COL);
 
 	BIND_CONSTANT(DAMAGE_TYPE_OTHER);
 	BIND_CONSTANT(DAMAGE_TYPE_PHYSICAL);
@@ -647,6 +666,10 @@ void SkillData::set_hp_damage_consumed_mp_multiplier(double p_v) { hp_damage_con
 double SkillData::get_hp_damage_consumed_mp_multiplier() const { return hp_damage_consumed_mp_multiplier; }
 void SkillData::set_hp_damage_consumed_tp_multiplier(double p_v) { hp_damage_consumed_tp_multiplier = std::max(0.0, p_v); }
 double SkillData::get_hp_damage_consumed_tp_multiplier() const { return hp_damage_consumed_tp_multiplier; }
+void SkillData::set_hp_damage_consumed_gold_multiplier(double p_v) { hp_damage_consumed_gold_multiplier = std::max(0.0, p_v); }
+double SkillData::get_hp_damage_consumed_gold_multiplier() const { return hp_damage_consumed_gold_multiplier; }
+void SkillData::set_hp_damage_consumed_var_multiplier(double p_v) { hp_damage_consumed_var_multiplier = std::max(0.0, p_v); }
+double SkillData::get_hp_damage_consumed_var_multiplier() const { return hp_damage_consumed_var_multiplier; }
 void SkillData::set_hp_effective_condition_id(const godot::String &p_id) { hp_effective_condition_id = p_id; }
 godot::String SkillData::get_hp_effective_condition_id() const { return hp_effective_condition_id; }
 void SkillData::set_hp_effective_multiplier(double p_v) { hp_effective_multiplier = std::max(0.0, p_v); }
@@ -655,6 +678,8 @@ void SkillData::set_hp_max_damage(int32_t p_v) { hp_max_damage = std::max(0, p_v
 int32_t SkillData::get_hp_max_damage() const { return hp_max_damage; }
 void SkillData::set_hp_damage_variance(double p_v) { hp_damage_variance = std::clamp(p_v, 0.0, 1.0); }
 double SkillData::get_hp_damage_variance() const { return hp_damage_variance; }
+void SkillData::set_hp_damage_script(const godot::String &p_script) { hp_damage_script = p_script; }
+godot::String SkillData::get_hp_damage_script() const { return hp_damage_script; }
 
 void SkillData::set_mp_attack_power_multiplier(double p_v) { mp_attack_power_multiplier = std::max(0.0, p_v); }
 double SkillData::get_mp_attack_power_multiplier() const { return mp_attack_power_multiplier; }
@@ -672,6 +697,10 @@ void SkillData::set_mp_damage_consumed_mp_multiplier(double p_v) { mp_damage_con
 double SkillData::get_mp_damage_consumed_mp_multiplier() const { return mp_damage_consumed_mp_multiplier; }
 void SkillData::set_mp_damage_consumed_tp_multiplier(double p_v) { mp_damage_consumed_tp_multiplier = std::max(0.0, p_v); }
 double SkillData::get_mp_damage_consumed_tp_multiplier() const { return mp_damage_consumed_tp_multiplier; }
+void SkillData::set_mp_damage_consumed_gold_multiplier(double p_v) { mp_damage_consumed_gold_multiplier = std::max(0.0, p_v); }
+double SkillData::get_mp_damage_consumed_gold_multiplier() const { return mp_damage_consumed_gold_multiplier; }
+void SkillData::set_mp_damage_consumed_var_multiplier(double p_v) { mp_damage_consumed_var_multiplier = std::max(0.0, p_v); }
+double SkillData::get_mp_damage_consumed_var_multiplier() const { return mp_damage_consumed_var_multiplier; }
 void SkillData::set_mp_effective_condition_id(const godot::String &p_id) { mp_effective_condition_id = p_id; }
 godot::String SkillData::get_mp_effective_condition_id() const { return mp_effective_condition_id; }
 void SkillData::set_mp_effective_multiplier(double p_v) { mp_effective_multiplier = std::max(0.0, p_v); }
@@ -680,13 +709,15 @@ void SkillData::set_mp_max_damage(int32_t p_v) { mp_max_damage = std::max(0, p_v
 int32_t SkillData::get_mp_max_damage() const { return mp_max_damage; }
 void SkillData::set_mp_damage_variance(double p_v) { mp_damage_variance = std::clamp(p_v, 0.0, 1.0); }
 double SkillData::get_mp_damage_variance() const { return mp_damage_variance; }
+void SkillData::set_mp_damage_script(const godot::String &p_script) { mp_damage_script = p_script; }
+godot::String SkillData::get_mp_damage_script() const { return mp_damage_script; }
 
 void SkillData::set_tp_attack_power_multiplier(double p_v) { tp_attack_power_multiplier = std::max(0.0, p_v); }
 double SkillData::get_tp_attack_power_multiplier() const { return tp_attack_power_multiplier; }
 void SkillData::set_tp_defense_power_multiplier(double p_v) { tp_defense_power_multiplier = std::max(0.0, p_v); }
 double SkillData::get_tp_defense_power_multiplier() const { return tp_defense_power_multiplier; }
-void SkillData::set_tp_base_power(double p_v) { tp_base_power = std::max(0.0, p_v); }
-double SkillData::get_tp_base_power() const { return tp_base_power; }
+void SkillData::set_tp_base_power(int32_t p_v) { tp_base_power = std::max(0, p_v); }
+int32_t SkillData::get_tp_base_power() const { return tp_base_power; }
 void SkillData::set_current_tp_power_rate(double p_v) { current_tp_power_rate = std::max(0.0, p_v); }
 double SkillData::get_current_tp_power_rate() const { return current_tp_power_rate; }
 void SkillData::set_max_tp_power_rate(double p_v) { max_tp_power_rate = std::max(0.0, p_v); }
@@ -697,6 +728,10 @@ void SkillData::set_tp_damage_consumed_mp_multiplier(double p_v) { tp_damage_con
 double SkillData::get_tp_damage_consumed_mp_multiplier() const { return tp_damage_consumed_mp_multiplier; }
 void SkillData::set_tp_damage_consumed_tp_multiplier(double p_v) { tp_damage_consumed_tp_multiplier = std::max(0.0, p_v); }
 double SkillData::get_tp_damage_consumed_tp_multiplier() const { return tp_damage_consumed_tp_multiplier; }
+void SkillData::set_tp_damage_consumed_gold_multiplier(double p_v) { tp_damage_consumed_gold_multiplier = std::max(0.0, p_v); }
+double SkillData::get_tp_damage_consumed_gold_multiplier() const { return tp_damage_consumed_gold_multiplier; }
+void SkillData::set_tp_damage_consumed_var_multiplier(double p_v) { tp_damage_consumed_var_multiplier = std::max(0.0, p_v); }
+double SkillData::get_tp_damage_consumed_var_multiplier() const { return tp_damage_consumed_var_multiplier; }
 void SkillData::set_tp_effective_condition_id(const godot::String &p_id) { tp_effective_condition_id = p_id; }
 godot::String SkillData::get_tp_effective_condition_id() const { return tp_effective_condition_id; }
 void SkillData::set_tp_effective_multiplier(double p_v) { tp_effective_multiplier = std::max(0.0, p_v); }
@@ -705,6 +740,8 @@ void SkillData::set_tp_max_damage(double p_v) { tp_max_damage = std::max(0.0, p_
 double SkillData::get_tp_max_damage() const { return tp_max_damage; }
 void SkillData::set_tp_damage_variance(double p_v) { tp_damage_variance = std::clamp(p_v, 0.0, 1.0); }
 double SkillData::get_tp_damage_variance() const { return tp_damage_variance; }
+void SkillData::set_tp_damage_script(const godot::String &p_script) { tp_damage_script = p_script; }
+godot::String SkillData::get_tp_damage_script() const { return tp_damage_script; }
 
 void SkillData::set_cost_reduction_tags(const godot::PackedStringArray &p_tags) { cost_reduction_tags = p_tags; }
 godot::PackedStringArray SkillData::get_cost_reduction_tags() const { return cost_reduction_tags; }
@@ -1136,10 +1173,13 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_hp_damage_consumed_hp_multiplier(hp_damage_consumed_hp_multiplier);
 	action->set_hp_damage_consumed_mp_multiplier(hp_damage_consumed_mp_multiplier);
 	action->set_hp_damage_consumed_tp_multiplier(hp_damage_consumed_tp_multiplier);
+	action->set_hp_damage_consumed_gold_multiplier(hp_damage_consumed_gold_multiplier);
+	action->set_hp_damage_consumed_var_multiplier(hp_damage_consumed_var_multiplier);
 	action->set_hp_effective_condition_id(hp_effective_condition_id);
 	action->set_hp_effective_multiplier(hp_effective_multiplier);
 	action->set_hp_max_damage(hp_max_damage);
 	action->set_hp_damage_variance(hp_damage_variance);
+	action->set_hp_damage_script(hp_damage_script);
 
 	action->set_mp_attack_power_multiplier(mp_attack_power_multiplier);
 	action->set_mp_defense_power_multiplier(mp_defense_power_multiplier);
@@ -1149,10 +1189,13 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_mp_damage_consumed_hp_multiplier(mp_damage_consumed_hp_multiplier);
 	action->set_mp_damage_consumed_mp_multiplier(mp_damage_consumed_mp_multiplier);
 	action->set_mp_damage_consumed_tp_multiplier(mp_damage_consumed_tp_multiplier);
+	action->set_mp_damage_consumed_gold_multiplier(mp_damage_consumed_gold_multiplier);
+	action->set_mp_damage_consumed_var_multiplier(mp_damage_consumed_var_multiplier);
 	action->set_mp_effective_condition_id(mp_effective_condition_id);
 	action->set_mp_effective_multiplier(mp_effective_multiplier);
 	action->set_mp_max_damage(mp_max_damage);
 	action->set_mp_damage_variance(mp_damage_variance);
+	action->set_mp_damage_script(mp_damage_script);
 
 	action->set_tp_attack_power_multiplier(tp_attack_power_multiplier);
 	action->set_tp_defense_power_multiplier(tp_defense_power_multiplier);
@@ -1162,10 +1205,13 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_tp_damage_consumed_hp_multiplier(tp_damage_consumed_hp_multiplier);
 	action->set_tp_damage_consumed_mp_multiplier(tp_damage_consumed_mp_multiplier);
 	action->set_tp_damage_consumed_tp_multiplier(tp_damage_consumed_tp_multiplier);
+	action->set_tp_damage_consumed_gold_multiplier(tp_damage_consumed_gold_multiplier);
+	action->set_tp_damage_consumed_var_multiplier(tp_damage_consumed_var_multiplier);
 	action->set_tp_effective_condition_id(tp_effective_condition_id);
 	action->set_tp_effective_multiplier(tp_effective_multiplier);
 	action->set_tp_max_damage(tp_max_damage);
 	action->set_tp_damage_variance(tp_damage_variance);
+	action->set_tp_damage_script(tp_damage_script);
 
 	action->set_hp_cost(hp_cost);
 	action->set_hp_cost_current_rate(hp_cost_current_rate);

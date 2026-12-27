@@ -786,6 +786,35 @@ func _sync_all_flag_contexts() -> void:
 		var rm = reserve_actors[aid]
 		if rm is BattlerState:
 			(rm as BattlerState).set_runtime_flags(flags)
+	sync_party_formations()
+
+
+## システムDBのパーティ人数別隊列設定 (1〜10人) を現在のパーティメンバー全員へ反映する
+## 生存メンバーのうち最も前の行 (formation_row が最小) を基準に、動的に後列判定を更新する
+func sync_party_formations() -> void:
+	var psize := party.size()
+	if psize <= 0:
+		return
+	var clamped_size := clampi(psize, 1, 10)
+	for i in range(psize):
+		var m: BattlerState = party[i]
+		if m == null:
+			continue
+		var r: int = system_db.get_party_member_row(clamped_size, i) if system_db != null else GameSystemDatabase.get_default_formation_row(clamped_size, i)
+		var c: int = system_db.get_party_member_col(clamped_size, i) if system_db != null else GameSystemDatabase.get_default_formation_col(clamped_size, i)
+		m.set_formation(r, c)
+	var front_row := -1
+	for m: BattlerState in party:
+		if m == null or not m.is_alive() or m.is_escaped():
+			continue
+		var r := m.get_formation_row()
+		if front_row < 0 or r < front_row:
+			front_row = r
+	if front_row >= 0:
+		for m: BattlerState in party:
+			if m == null:
+				continue
+			m.set_back_row_active(m.get_formation_row() > front_row)
 
 
 ## 先頭パーティメンバーに設定された味方歩行画像パスを返す（パーティ未加入・未設定時は味方バトラーDBからフォールバック）
@@ -1263,6 +1292,25 @@ func add_party_member(actor_id: String, initialize_actor: bool = false) -> Dicti
 		return { "ok": false, "reason": "create_failed", "message": "アクター状態の生成に失敗しました。" }
 
 	party.append(state)
+	var preferred := aid if not initialize_actor else aid
+	# 新加入キャラが既存の参照元/参照先とレベル参照関係にある場合、既存側を優先して同期
+	var root_id := get_effective_level_reference_id(aid)
+	var existing_peer := ""
+	for m: BattlerState in party:
+		if m == null or m == state or m.get_source_data() == null:
+			continue
+		if get_effective_level_reference_id(m.get_source_data().battler_id) == root_id:
+			existing_peer = m.get_source_data().battler_id
+			break
+	if existing_peer.is_empty():
+		for rk in reserve_actors.keys():
+			var rm = reserve_actors[rk]
+			if rm is BattlerState and (rm as BattlerState).get_source_data() != null:
+				if get_effective_level_reference_id(str(rk)) == root_id:
+					existing_peer = str(rk)
+					break
+	sync_shared_levels(existing_peer if not existing_peer.is_empty() else preferred)
+	sync_party_formations()
 	return { "ok": true, "reason": "added", "message": "%s がパーティに加わった！" % state.get_display_name() }
 
 
@@ -1274,7 +1322,9 @@ func remove_party_member(actor_id: String) -> Dictionary:
 		var m := party[i]
 		if m != null and m.get_source_data() != null and m.get_source_data().battler_id == aid:
 			party.remove_at(i)
+			m.set_formation(0, 0)
 			reserve_actors[aid] = m
+			sync_party_formations()
 			return { "ok": true, "reason": "removed", "message": "%s がパーティから外れた。" % m.get_display_name() }
 	return { "ok": false, "reason": "not_in_party", "message": "指定された味方はパーティにいません。" }
 
@@ -1355,18 +1405,102 @@ func change_tp_targets(target_scope: String, actor_id: String, delta: float) -> 
 		m.change_tp_by_event(delta)
 
 
+func get_effective_level_reference_id(actor_id: String) -> String:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return ""
+	if battler_db != null:
+		return battler_db.resolve_level_reference_id(aid)
+	return aid
+
+
+func sync_shared_levels(preferred_actor_id: String = "") -> void:
+	if battler_db == null:
+		return
+	var all_states: Dictionary = {}
+	for m: BattlerState in party:
+		if m != null and m.get_source_data() != null:
+			var bid := m.get_source_data().battler_id.strip_edges()
+			if not bid.is_empty():
+				all_states[bid] = m
+	for rk in reserve_actors.keys():
+		var rm = reserve_actors[rk]
+		if rm is BattlerState:
+			var st := rm as BattlerState
+			if st.get_source_data() != null:
+				var rbid := st.get_source_data().battler_id.strip_edges()
+				if not rbid.is_empty():
+					all_states[rbid] = st
+	if all_states.is_empty():
+		return
+
+	var groups: Dictionary = {}
+	for bid_var in all_states.keys():
+		var bid := str(bid_var)
+		var root_id := battler_db.resolve_level_reference_id(bid)
+		if root_id.is_empty():
+			root_id = bid
+		if not groups.has(root_id):
+			groups[root_id] = []
+		(groups[root_id] as Array).append(bid)
+
+	var pref := preferred_actor_id.strip_edges()
+	for root_var in groups.keys():
+		var root_id := str(root_var)
+		var members: Array = groups[root_id]
+		if members.size() <= 1:
+			continue
+		var source_id := ""
+		if not pref.is_empty() and members.has(pref) and all_states.has(pref):
+			source_id = pref
+		elif members.has(root_id) and all_states.has(root_id):
+			source_id = root_id
+		else:
+			source_id = str(members[0])
+		var src_state: BattlerState = all_states.get(source_id) as BattlerState
+		if src_state == null:
+			continue
+		for mid_var in members:
+			var mid := str(mid_var)
+			if mid == source_id:
+				continue
+			var dst_state: BattlerState = all_states.get(mid) as BattlerState
+			if dst_state == null:
+				continue
+			var prev_lv := dst_state.get_level()
+			dst_state.copy_level_and_exp_from(src_state)
+			if dst_state.get_level() != prev_lv:
+				refresh_member_skills(dst_state, false)
+
+
 func change_level_targets(target_scope: String, actor_id: String, delta: int) -> void:
+	var seen_roots: Dictionary = {}
 	for m: BattlerState in _resolve_target_members(target_scope, actor_id):
+		var bid := m.get_source_data().battler_id if m.get_source_data() != null else ""
+		var root_id := get_effective_level_reference_id(bid)
+		if not root_id.is_empty() and seen_roots.has(root_id):
+			continue
+		if not root_id.is_empty():
+			seen_roots[root_id] = true
 		var diff := m.change_level(delta, true)
 		if diff != 0:
 			refresh_member_skills(m, false)
+		sync_shared_levels(bid)
 
 
 func change_exp_targets(target_scope: String, actor_id: String, delta: int) -> void:
+	var seen_roots: Dictionary = {}
 	for m: BattlerState in _resolve_target_members(target_scope, actor_id):
+		var bid := m.get_source_data().battler_id if m.get_source_data() != null else ""
+		var root_id := get_effective_level_reference_id(bid)
+		if not root_id.is_empty() and seen_roots.has(root_id):
+			continue
+		if not root_id.is_empty():
+			seen_roots[root_id] = true
 		var lv_diff := m.gain_experience(delta)
 		if lv_diff != 0:
 			refresh_member_skills(m, false)
+		sync_shared_levels(bid)
 
 
 func change_skill_targets(target_scope: String, actor_id: String, skill_id: String, operation: String = "add") -> void:
@@ -1592,8 +1726,8 @@ func _apply_map_item_effect_to_targets(item: SkillData, user: BattlerState, targ
 				(item.allow_overheal_tp and target.get_current_tp() <= float(target.get_max_tp()) + 1e-6)
 				or (not item.allow_overheal_tp and target.get_current_tp() < float(target.get_max_tp()) - 1e-6)
 			)
-			if item.tp_base_power > 0.0 and can_heal_tp:
-				var tp_delta := target.apply_tp_change_ex(item.tp_base_power, item.allow_overheal_tp)
+			if item.tp_base_power > 0 and can_heal_tp:
+				var tp_delta := target.apply_tp_change_ex(float(item.tp_base_power), item.allow_overheal_tp)
 				if tp_delta > 0.0:
 					target_effects.push_back("TP+%.1f" % tp_delta)
 					any_effect = true
@@ -1785,7 +1919,7 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 		var target := party[tidx]
 		var target_effects: PackedStringArray = PackedStringArray()
 
-		# HP回復量算出（消費HP/MP/TP倍率も考慮）
+		# HP回復量算出（消費HP/MP/TP/金額/変数値倍率も考慮）
 		var raw_hp := (
 			ref_atk * skill.attack_power_multiplier
 			+ float(target.get_current_hp()) * skill.current_hp_power_rate
@@ -1793,6 +1927,8 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 			+ float(hp_cost) * skill.hp_damage_consumed_hp_multiplier
 			+ float(mp_cost) * skill.hp_damage_consumed_mp_multiplier
 			+ tp_cost * skill.hp_damage_consumed_tp_multiplier
+			+ float(gold_cost) * skill.hp_damage_consumed_gold_multiplier
+			+ float(var_cost) * skill.hp_damage_consumed_var_multiplier
 			+ float(skill.base_power)
 		)
 		var hp_val := 0
@@ -1826,6 +1962,8 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 				+ float(hp_cost) * skill.mp_damage_consumed_hp_multiplier
 				+ float(mp_cost) * skill.mp_damage_consumed_mp_multiplier
 				+ tp_cost * skill.mp_damage_consumed_tp_multiplier
+				+ float(gold_cost) * skill.mp_damage_consumed_gold_multiplier
+				+ float(var_cost) * skill.mp_damage_consumed_var_multiplier
 				+ float(skill.mp_base_power)
 			)
 			var can_heal_mp := (
@@ -1847,7 +1985,9 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 				+ float(hp_cost) * skill.tp_damage_consumed_hp_multiplier
 				+ float(mp_cost) * skill.tp_damage_consumed_mp_multiplier
 				+ tp_cost * skill.tp_damage_consumed_tp_multiplier
-				+ skill.tp_base_power
+				+ float(gold_cost) * skill.tp_damage_consumed_gold_multiplier
+				+ float(var_cost) * skill.tp_damage_consumed_var_multiplier
+				+ float(skill.tp_base_power)
 			)
 			var can_heal_tp := (
 				(skill.allow_overheal_tp and target.get_current_tp() <= float(target.get_max_tp()) + 1e-6)
@@ -2529,6 +2669,7 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 				reserve_actors[str(aid)] = st
 
 	_sync_all_flag_contexts()
+	sync_shared_levels()
 	start_origin = "load_game"
 	loaded_from_slot = slot_idx
 

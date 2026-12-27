@@ -1440,7 +1440,8 @@ func _create_member_summary_card(m: BattlerState, idx: int) -> PanelContainer:
 	vb.add_child(head)
 
 	var name_lbl := Label.new()
-	name_lbl.text = "%s   Lv.%d" % [m.get_display_name(), m.get_level()]
+	var row_lbl_str := "後列" if m.is_back_row() else "前列"
+	name_lbl.text = "[%s] %s   Lv.%d" % [row_lbl_str, m.get_display_name(), m.get_level()]
 	name_lbl.add_theme_font_size_override("font_size", 17)
 	name_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72) if m.is_alive() else Color(1.0, 0.45, 0.45))
 	_apply_wrap_label(name_lbl)
@@ -3270,7 +3271,13 @@ func _build_status_section() -> void:
 		if not title_str.is_empty():
 			header_lines.push_back("《%s》" % title_str)
 		header_lines.push_back(m.get_display_name())
-		header_lines.push_back("Lv.%d / %d" % [m.get_level(), m.get_max_level()])
+		header_lines.push_back("Lv.%d / %d  [%s: 横%d・縦%d]" % [
+			m.get_level(),
+			m.get_max_level(),
+			"後列" if m.is_back_row() else "前列",
+			m.get_formation_row() + 1,
+			m.get_formation_col() + 1,
+		])
 		sface_name.text = "\n".join(header_lines)
 		sface_name.add_theme_font_size_override("font_size", 16)
 		sface_name.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))

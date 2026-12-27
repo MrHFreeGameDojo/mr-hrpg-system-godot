@@ -246,6 +246,36 @@ void EnemyTroopData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_enemy_position", "index"), &EnemyTroopData::get_enemy_position);
 	ClassDB::bind_method(D_METHOD("has_custom_enemy_position", "index"), &EnemyTroopData::has_custom_enemy_position);
 
+	ClassDB::bind_method(D_METHOD("set_enemy_rows", "rows"), &EnemyTroopData::set_enemy_rows);
+	ClassDB::bind_method(D_METHOD("get_enemy_rows"), &EnemyTroopData::get_enemy_rows);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "enemy_rows"), "set_enemy_rows", "get_enemy_rows");
+
+	ClassDB::bind_method(D_METHOD("set_enemy_cols", "cols"), &EnemyTroopData::set_enemy_cols);
+	ClassDB::bind_method(D_METHOD("get_enemy_cols"), &EnemyTroopData::get_enemy_cols);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "enemy_cols"), "set_enemy_cols", "get_enemy_cols");
+
+	ClassDB::bind_method(D_METHOD("set_enemy_row", "index", "row"), &EnemyTroopData::set_enemy_row);
+	ClassDB::bind_method(D_METHOD("get_enemy_row", "index"), &EnemyTroopData::get_enemy_row);
+	ClassDB::bind_method(D_METHOD("set_enemy_col", "index", "col"), &EnemyTroopData::set_enemy_col);
+	ClassDB::bind_method(D_METHOD("get_enemy_col", "index"), &EnemyTroopData::get_enemy_col);
+	ClassDB::bind_method(D_METHOD("set_enemy_formation", "index", "row", "col"), &EnemyTroopData::set_enemy_formation);
+	ClassDB::bind_method(D_METHOD("reset_enemy_formations_to_auto"), &EnemyTroopData::reset_enemy_formations_to_auto);
+
+	ClassDB::bind_method(D_METHOD("set_row_tolerance_y", "value"), &EnemyTroopData::set_row_tolerance_y);
+	ClassDB::bind_method(D_METHOD("get_row_tolerance_y"), &EnemyTroopData::get_row_tolerance_y);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "row_tolerance_y", PROPERTY_HINT_RANGE, "0.0,500.0,1.0"), "set_row_tolerance_y", "get_row_tolerance_y");
+
+	ClassDB::bind_method(D_METHOD("set_col_tolerance_x", "value"), &EnemyTroopData::set_col_tolerance_x);
+	ClassDB::bind_method(D_METHOD("get_col_tolerance_x"), &EnemyTroopData::get_col_tolerance_x);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "col_tolerance_x", PROPERTY_HINT_RANGE, "0.0,500.0,1.0"), "set_col_tolerance_x", "get_col_tolerance_x");
+
+	ClassDB::bind_static_method("EnemyTroopData", D_METHOD("get_default_slot_position_static", "slot_index"), &EnemyTroopData::get_default_slot_position_static);
+	ClassDB::bind_static_method("EnemyTroopData", D_METHOD("get_auto_arrange_cols", "enemy_count"), &EnemyTroopData::get_auto_arrange_cols);
+	ClassDB::bind_static_method("EnemyTroopData", D_METHOD("get_auto_arrange_rows", "enemy_count"), &EnemyTroopData::get_auto_arrange_rows);
+	ClassDB::bind_method(D_METHOD("compute_auto_arranged_positions", "enemy_count"), &EnemyTroopData::compute_auto_arranged_positions);
+	ClassDB::bind_method(D_METHOD("apply_auto_arrange_with_stagger", "also_set_explicit_formation"), &EnemyTroopData::apply_auto_arrange_with_stagger, DEFVAL(true));
+	ClassDB::bind_method(D_METHOD("compute_effective_formations", "include_empty_slots"), &EnemyTroopData::compute_effective_formations, DEFVAL(false));
+
 	ClassDB::bind_method(D_METHOD("set_enemy_level_override_fixed", "levels"), &EnemyTroopData::set_enemy_level_override_fixed);
 	ClassDB::bind_method(D_METHOD("get_enemy_level_override_fixed"), &EnemyTroopData::get_enemy_level_override_fixed);
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "enemy_level_override_fixed"), "set_enemy_level_override_fixed", "get_enemy_level_override_fixed");
@@ -548,6 +578,310 @@ bool EnemyTroopData::has_custom_enemy_position(int32_t p_index) const {
 	const double x = get_enemy_x(p_index);
 	const double y = get_enemy_y(p_index);
 	return (x != 0.0 || y != 0.0);
+}
+
+void EnemyTroopData::set_enemy_rows(const godot::PackedInt32Array &p_rows) {
+	godot::PackedInt32Array clamped;
+	const int64_t limit = std::min<int64_t>(p_rows.size(), MAX_TROOP_ENEMIES);
+	for (int64_t i = 0; i < limit; ++i) {
+		clamped.push_back(std::clamp(p_rows[i], -1, MAX_TROOP_ENEMIES - 1));
+	}
+	enemy_rows = clamped;
+}
+
+godot::PackedInt32Array EnemyTroopData::get_enemy_rows() const { return enemy_rows; }
+
+void EnemyTroopData::set_enemy_cols(const godot::PackedInt32Array &p_cols) {
+	godot::PackedInt32Array clamped;
+	const int64_t limit = std::min<int64_t>(p_cols.size(), MAX_TROOP_ENEMIES);
+	for (int64_t i = 0; i < limit; ++i) {
+		clamped.push_back(std::clamp(p_cols[i], -1, MAX_TROOP_ENEMIES - 1));
+	}
+	enemy_cols = clamped;
+}
+
+godot::PackedInt32Array EnemyTroopData::get_enemy_cols() const { return enemy_cols; }
+
+void EnemyTroopData::set_enemy_row(int32_t p_index, int32_t p_row) {
+	if (p_index < 0 || p_index >= MAX_TROOP_ENEMIES) {
+		return;
+	}
+	const int64_t target_size = std::max<int64_t>(enemy_rows.size(), static_cast<int64_t>(p_index) + 1);
+	while (enemy_rows.size() < target_size) {
+		enemy_rows.push_back(-1);
+	}
+	enemy_rows.set(p_index, std::clamp(p_row, -1, MAX_TROOP_ENEMIES - 1));
+}
+
+int32_t EnemyTroopData::get_enemy_row(int32_t p_index) const {
+	if (p_index < 0 || p_index >= enemy_rows.size()) {
+		return -1;
+	}
+	return std::clamp(enemy_rows[p_index], -1, MAX_TROOP_ENEMIES - 1);
+}
+
+void EnemyTroopData::set_enemy_col(int32_t p_index, int32_t p_col) {
+	if (p_index < 0 || p_index >= MAX_TROOP_ENEMIES) {
+		return;
+	}
+	const int64_t target_size = std::max<int64_t>(enemy_cols.size(), static_cast<int64_t>(p_index) + 1);
+	while (enemy_cols.size() < target_size) {
+		enemy_cols.push_back(-1);
+	}
+	enemy_cols.set(p_index, std::clamp(p_col, -1, MAX_TROOP_ENEMIES - 1));
+}
+
+int32_t EnemyTroopData::get_enemy_col(int32_t p_index) const {
+	if (p_index < 0 || p_index >= enemy_cols.size()) {
+		return -1;
+	}
+	return std::clamp(enemy_cols[p_index], -1, MAX_TROOP_ENEMIES - 1);
+}
+
+void EnemyTroopData::set_enemy_formation(int32_t p_index, int32_t p_row, int32_t p_col) {
+	set_enemy_row(p_index, p_row);
+	set_enemy_col(p_index, p_col);
+}
+
+void EnemyTroopData::reset_enemy_formations_to_auto() {
+	enemy_rows.clear();
+	enemy_cols.clear();
+}
+
+void EnemyTroopData::set_row_tolerance_y(double p_v) {
+	row_tolerance_y = std::clamp(p_v, 0.0, 500.0);
+}
+
+double EnemyTroopData::get_row_tolerance_y() const { return row_tolerance_y; }
+
+void EnemyTroopData::set_col_tolerance_x(double p_v) {
+	col_tolerance_x = std::clamp(p_v, 0.0, 500.0);
+}
+
+double EnemyTroopData::get_col_tolerance_x() const { return col_tolerance_x; }
+
+godot::Vector2 EnemyTroopData::get_default_slot_position_static(int32_t p_slot_index) {
+	const int32_t sidx = std::clamp(p_slot_index, 0, MAX_TROOP_ENEMIES - 1);
+	const int32_t row = sidx / 5;
+	const int32_t col = sidx % 5;
+	const double x = std::round(1256.0 * (static_cast<double>(col + 1) / 6.0));
+	const double y = (row == 0) ? 264.0 : 136.0;
+	return godot::Vector2(static_cast<float>(x), static_cast<float>(y));
+}
+
+int32_t EnemyTroopData::get_auto_arrange_cols(int32_t p_enemy_count) {
+	const int32_t count = std::clamp(p_enemy_count, 1, MAX_TROOP_ENEMIES);
+	if (count <= 2) {
+		return count;
+	}
+	// 3〜4体:2列, 5〜6体:3列, 7〜8体:4列, 9〜10体:5列
+	return std::clamp((count + 1) / 2, 1, 5);
+}
+
+int32_t EnemyTroopData::get_auto_arrange_rows(int32_t p_enemy_count) {
+	const int32_t count = std::clamp(p_enemy_count, 1, MAX_TROOP_ENEMIES);
+	return (count <= 2) ? 1 : 2;
+}
+
+godot::Array EnemyTroopData::compute_auto_arranged_positions(int32_t p_enemy_count) const {
+	godot::Array result;
+	const int32_t count = std::clamp(p_enemy_count, 0, MAX_TROOP_ENEMIES);
+	if (count <= 0) {
+		return result;
+	}
+	constexpr double field_w = 1256.0;
+	const int32_t num_cols = get_auto_arrange_cols(count);
+	const int32_t num_rows = get_auto_arrange_rows(count);
+	const double spacing_x = field_w / static_cast<double>(num_cols + 1);
+	// 千鳥配置: 後列を横に少しずらす。ただし列判定許容幅 (col_tolerance_x) 内に確実に収める。
+	const double max_tol_stagger = (col_tolerance_x > 1.0) ? (col_tolerance_x * 0.45) : 0.0;
+	const double stagger_x = (num_rows >= 2) ? std::min(max_tol_stagger, spacing_x * 0.25) : 0.0;
+
+	for (int32_t i = 0; i < count; ++i) {
+		const int32_t row = i / num_cols;
+		const int32_t col = i % num_cols;
+		const double base_x = spacing_x * static_cast<double>(col + 1);
+		double x = base_x;
+		double y = 220.0;
+		if (num_rows >= 2) {
+			if (row == 0) {
+				// 前列（下段）: やや左
+				x = base_x - stagger_x * 0.5;
+				y = 264.0;
+			} else {
+				// 後列（上段）: やや右（千鳥配置で前列に隠れにくくする）
+				x = base_x + stagger_x * 0.5;
+				y = 136.0;
+			}
+		}
+		x = std::round(std::clamp(x, 60.0, field_w - 60.0));
+		y = std::round(y);
+		result.push_back(godot::Vector2(static_cast<float>(x), static_cast<float>(y)));
+	}
+	return result;
+}
+
+void EnemyTroopData::apply_auto_arrange_with_stagger(bool p_also_set_explicit_formation) {
+	// 有効な敵スロット（空でないスロット）を抽出
+	std::vector<int32_t> active_slots;
+	for (int32_t i = 0; i < MAX_TROOP_ENEMIES; ++i) {
+		if (i < enemy_ids.size() && !enemy_ids[i].strip_edges().is_empty()) {
+			active_slots.push_back(i);
+		}
+	}
+	if (active_slots.empty()) {
+		return;
+	}
+	const int32_t count = static_cast<int32_t>(active_slots.size());
+	const int32_t num_cols = get_auto_arrange_cols(count);
+	const godot::Array positions = compute_auto_arranged_positions(count);
+	for (int32_t k = 0; k < count; ++k) {
+		const int32_t sidx = active_slots[k];
+		const godot::Vector2 pos = positions[k];
+		set_enemy_position(sidx, pos.x, pos.y);
+		if (p_also_set_explicit_formation) {
+			const int32_t r = k / num_cols;
+			const int32_t c = k % num_cols;
+			set_enemy_formation(sidx, r, c);
+		}
+	}
+}
+
+godot::Dictionary EnemyTroopData::compute_effective_formations(bool p_include_empty_slots) const {
+	struct SlotPos {
+		int32_t slot_index = 0;
+		double x = 0.0;
+		double y = 0.0;
+		bool active = false;
+	};
+	std::vector<SlotPos> targets;
+	std::vector<SlotPos> all_slots;
+	all_slots.reserve(MAX_TROOP_ENEMIES);
+	for (int32_t i = 0; i < MAX_TROOP_ENEMIES; ++i) {
+		const bool has_enemy = (i < enemy_ids.size() && !enemy_ids[i].strip_edges().is_empty());
+		const godot::Vector2 p = has_custom_enemy_position(i)
+				? get_enemy_position(i)
+				: get_default_slot_position_static(i);
+		SlotPos sp{ i, static_cast<double>(p.x), static_cast<double>(p.y), has_enemy };
+		all_slots.push_back(sp);
+		if (p_include_empty_slots || has_enemy) {
+			targets.push_back(sp);
+		}
+	}
+
+	// 自動判定（有効スロットが空の場合は全スロットを対象にフォールバック）
+	if (targets.empty()) {
+		targets = all_slots;
+	}
+
+	std::vector<int32_t> auto_rows(MAX_TROOP_ENEMIES, 0);
+	std::vector<int32_t> auto_cols(MAX_TROOP_ENEMIES, 0);
+
+	// 横列（row）判定: Y座標の降順（下＝手前＝前列 row 0、上＝奥＝後列 row 1...）
+	{
+		std::vector<SlotPos> by_y = targets;
+		std::sort(by_y.begin(), by_y.end(), [](const SlotPos &a, const SlotPos &b) {
+			if (std::abs(a.y - b.y) > 1e-6) {
+				return a.y > b.y;
+			}
+			return a.slot_index < b.slot_index;
+		});
+		int32_t cur_row = 0;
+		double anchor_y = by_y.front().y;
+		for (const auto &sp : by_y) {
+			if (std::abs(sp.y - anchor_y) > row_tolerance_y + 1e-6) {
+				++cur_row;
+				anchor_y = sp.y;
+			}
+			auto_rows[sp.slot_index] = cur_row;
+		}
+		// 空スロットを除外した場合、空スロットは最も近い既存行に割り当てる
+		if (!p_include_empty_slots) {
+			for (const auto &sp : all_slots) {
+				if (!sp.active) {
+					int32_t best_row = (sp.slot_index >= 5) ? 1 : 0;
+					double best_dist = 1e18;
+					for (const auto &t : by_y) {
+						const double d = std::abs(sp.y - t.y);
+						if (d < best_dist) {
+							best_dist = d;
+							best_row = auto_rows[t.slot_index];
+						}
+					}
+					auto_rows[sp.slot_index] = best_row;
+				}
+			}
+		}
+	}
+
+	// 縦列（col）判定: X座標の昇順（左＝col 0、右＝col 1...）
+	{
+		std::vector<SlotPos> by_x = targets;
+		std::sort(by_x.begin(), by_x.end(), [](const SlotPos &a, const SlotPos &b) {
+			if (std::abs(a.x - b.x) > 1e-6) {
+				return a.x < b.x;
+			}
+			return a.slot_index < b.slot_index;
+		});
+		int32_t cur_col = 0;
+		double anchor_x = by_x.front().x;
+		for (const auto &sp : by_x) {
+			if (std::abs(sp.x - anchor_x) > col_tolerance_x + 1e-6) {
+				++cur_col;
+				anchor_x = sp.x;
+			}
+			auto_cols[sp.slot_index] = cur_col;
+		}
+		if (!p_include_empty_slots) {
+			for (const auto &sp : all_slots) {
+				if (!sp.active) {
+					int32_t best_col = sp.slot_index % 5;
+					double best_dist = 1e18;
+					for (const auto &t : by_x) {
+						const double d = std::abs(sp.x - t.x);
+						if (d < best_dist) {
+							best_dist = d;
+							best_col = auto_cols[t.slot_index];
+						}
+					}
+					auto_cols[sp.slot_index] = best_col;
+				}
+			}
+		}
+	}
+
+	// 明示設定が有効（>= 0）なら座標からの自動判定よりも優先する
+	godot::PackedInt32Array out_rows;
+	godot::PackedInt32Array out_cols;
+	godot::Array out_row_auto;
+	godot::Array out_col_auto;
+	out_rows.resize(MAX_TROOP_ENEMIES);
+	out_cols.resize(MAX_TROOP_ENEMIES);
+	for (int32_t i = 0; i < MAX_TROOP_ENEMIES; ++i) {
+		const int32_t exp_r = get_enemy_row(i);
+		const int32_t exp_c = get_enemy_col(i);
+		if (exp_r >= 0) {
+			out_rows.set(i, exp_r);
+			out_row_auto.push_back(false);
+		} else {
+			out_rows.set(i, auto_rows[i]);
+			out_row_auto.push_back(true);
+		}
+		if (exp_c >= 0) {
+			out_cols.set(i, exp_c);
+			out_col_auto.push_back(false);
+		} else {
+			out_cols.set(i, auto_cols[i]);
+			out_col_auto.push_back(true);
+		}
+	}
+
+	godot::Dictionary dict;
+	dict["rows"] = out_rows;
+	dict["cols"] = out_cols;
+	dict["row_auto"] = out_row_auto;
+	dict["col_auto"] = out_col_auto;
+	return dict;
 }
 
 void EnemyTroopData::set_enemy_level_override_fixed(const godot::PackedInt32Array &p_levels) {

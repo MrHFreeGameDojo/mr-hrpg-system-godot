@@ -104,6 +104,9 @@ private:
 	bool item_morph_disabled = false;    // 仲間呼び時アイテム変化無効
 	bool has_been_stolen = false;        // 盗み済みフラグ（1体につき盗み成功1回まで）
 	int32_t troop_slot_index = -1;
+	int32_t formation_row = 0;               // 横列インデックス (0=前列/横1列, 1=後列/横2列, ...)
+	int32_t formation_col = 0;               // 縦列インデックス (0..4=縦1列〜縦5列)
+	bool back_row_flag = false;              // 後列配置フラグ (formation_row >= 1)
 	int32_t stolen_gold_amount = 0;          // 敵専用：この個体が味方から奪った累計金額
 	int32_t full_heal_turn_counter = 0;      // 敵専用：HP自動全回復の経過行動ターン数
 	double full_heal_block_damage_accum = 0.0; // 敵専用：全回復阻止のための蓄積ダメージ
@@ -435,6 +438,14 @@ public:
 	int32_t change_level(int32_t p_delta, bool p_reset_exp_on_change = true);
 	int32_t set_level_direct(int32_t p_level, bool p_reset_exp_on_change = true);
 	void restore_runtime_state(int32_t p_level, int32_t p_experience, int32_t p_hp, int32_t p_mp, double p_tp);
+	void copy_level_and_exp_from(const godot::Ref<BattlerState> &p_source);
+
+	// 隊列（横列・縦列・後列判定）
+	void set_formation(int32_t p_row, int32_t p_col);
+	int32_t get_formation_row() const;
+	int32_t get_formation_col() const;
+	void set_back_row_active(bool p_active);
+	bool is_back_row() const;
 
 	// 現在のリソース値・実効最大値
 	int32_t get_current_hp() const;
@@ -554,6 +565,7 @@ public:
 	void clear_equipped_items();
 	godot::Dictionary get_equipped_items() const;
 	std::vector<godot::Ref<EquipmentData>> get_equipped_weapons() const;
+	std::vector<std::pair<std::string, godot::Ref<EquipmentData>>> get_equipped_weapon_entries() const;
 	int32_t get_equipped_weapon_count() const;
 	godot::PackedStringArray get_equipment_granted_skill_ids() const;
 

@@ -114,6 +114,9 @@ void BattleManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_enemy_spawn_level_overrides", "fixed_levels", "var_keys"), &BattleManager::set_enemy_spawn_level_overrides);
 	ClassDB::bind_method(D_METHOD("clear_enemy_spawn_level_overrides"), &BattleManager::clear_enemy_spawn_level_overrides);
 	ClassDB::bind_method(D_METHOD("set_enemy_troop_slot_indices", "slot_indices"), &BattleManager::set_enemy_troop_slot_indices);
+	ClassDB::bind_method(D_METHOD("refresh_formations"), &BattleManager::refresh_formations);
+	ClassDB::bind_method(D_METHOD("update_dynamic_back_rows"), &BattleManager::update_dynamic_back_rows);
+	ClassDB::bind_method(D_METHOD("get_front_row_for_team", "team"), &BattleManager::get_front_row_for_team);
 	ClassDB::bind_method(
 			D_METHOD("set_troop_battle_rules", "victory_condition", "victory_target_slots", "turn_limit_result", "turn_limit_turns"),
 			&BattleManager::set_troop_battle_rules);
@@ -154,6 +157,8 @@ void BattleManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_runtime_flags"), &BattleManager::get_runtime_flags);
 	ClassDB::bind_method(D_METHOD("set_runtime_int_vars", "vars"), &BattleManager::set_runtime_int_vars);
 	ClassDB::bind_method(D_METHOD("get_runtime_int_vars"), &BattleManager::get_runtime_int_vars);
+	ClassDB::bind_method(D_METHOD("set_runtime_float_vars", "vars"), &BattleManager::set_runtime_float_vars);
+	ClassDB::bind_method(D_METHOD("get_runtime_float_vars"), &BattleManager::get_runtime_float_vars);
 	ClassDB::bind_method(D_METHOD("get_active_covers"), &BattleManager::get_active_covers);
 
 	ADD_GROUP("Databases", "");
@@ -447,6 +452,7 @@ void BattleManager::refresh_alive_tracking_and_emit_ko() {
 	for (const auto &b : newly_ko) {
 		emit_signal("battler_knocked_out", b->get_instance_id(), b);
 	}
+	update_dynamic_back_rows();
 }
 
 void BattleManager::rebuild_timeline() {
@@ -978,10 +984,13 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 		copy->set_hp_damage_consumed_hp_multiplier(p_template->get_hp_damage_consumed_hp_multiplier());
 		copy->set_hp_damage_consumed_mp_multiplier(p_template->get_hp_damage_consumed_mp_multiplier());
 		copy->set_hp_damage_consumed_tp_multiplier(p_template->get_hp_damage_consumed_tp_multiplier());
+		copy->set_hp_damage_consumed_gold_multiplier(p_template->get_hp_damage_consumed_gold_multiplier());
+		copy->set_hp_damage_consumed_var_multiplier(p_template->get_hp_damage_consumed_var_multiplier());
 		copy->set_hp_effective_condition_id(p_template->get_hp_effective_condition_id());
 		copy->set_hp_effective_multiplier(p_template->get_hp_effective_multiplier());
 		copy->set_hp_max_damage(p_template->get_hp_max_damage());
 		copy->set_hp_damage_variance(p_template->get_hp_damage_variance());
+		copy->set_hp_damage_script(p_template->get_hp_damage_script());
 		copy->set_mp_attack_power_multiplier(p_template->get_mp_attack_power_multiplier());
 		copy->set_mp_defense_power_multiplier(p_template->get_mp_defense_power_multiplier());
 		copy->set_mp_base_power(p_template->get_mp_base_power());
@@ -990,10 +999,13 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 		copy->set_mp_damage_consumed_hp_multiplier(p_template->get_mp_damage_consumed_hp_multiplier());
 		copy->set_mp_damage_consumed_mp_multiplier(p_template->get_mp_damage_consumed_mp_multiplier());
 		copy->set_mp_damage_consumed_tp_multiplier(p_template->get_mp_damage_consumed_tp_multiplier());
+		copy->set_mp_damage_consumed_gold_multiplier(p_template->get_mp_damage_consumed_gold_multiplier());
+		copy->set_mp_damage_consumed_var_multiplier(p_template->get_mp_damage_consumed_var_multiplier());
 		copy->set_mp_effective_condition_id(p_template->get_mp_effective_condition_id());
 		copy->set_mp_effective_multiplier(p_template->get_mp_effective_multiplier());
 		copy->set_mp_max_damage(p_template->get_mp_max_damage());
 		copy->set_mp_damage_variance(p_template->get_mp_damage_variance());
+		copy->set_mp_damage_script(p_template->get_mp_damage_script());
 		copy->set_tp_attack_power_multiplier(p_template->get_tp_attack_power_multiplier());
 		copy->set_tp_defense_power_multiplier(p_template->get_tp_defense_power_multiplier());
 		copy->set_tp_base_power(p_template->get_tp_base_power());
@@ -1002,10 +1014,13 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 		copy->set_tp_damage_consumed_hp_multiplier(p_template->get_tp_damage_consumed_hp_multiplier());
 		copy->set_tp_damage_consumed_mp_multiplier(p_template->get_tp_damage_consumed_mp_multiplier());
 		copy->set_tp_damage_consumed_tp_multiplier(p_template->get_tp_damage_consumed_tp_multiplier());
+		copy->set_tp_damage_consumed_gold_multiplier(p_template->get_tp_damage_consumed_gold_multiplier());
+		copy->set_tp_damage_consumed_var_multiplier(p_template->get_tp_damage_consumed_var_multiplier());
 		copy->set_tp_effective_condition_id(p_template->get_tp_effective_condition_id());
 		copy->set_tp_effective_multiplier(p_template->get_tp_effective_multiplier());
 		copy->set_tp_max_damage(p_template->get_tp_max_damage());
 		copy->set_tp_damage_variance(p_template->get_tp_damage_variance());
+		copy->set_tp_damage_script(p_template->get_tp_damage_script());
 		copy->set_tp_gain(p_template->get_tp_gain());
 		copy->set_metal_bonus_hp_damage(p_template->get_metal_bonus_hp_damage());
 		copy->set_metal_bonus_mp_damage(p_template->get_metal_bonus_mp_damage());
@@ -1147,7 +1162,10 @@ godot::Ref<BattleAction> BattleManager::clone_action_for_derived_cast(
 			if (t->get_team() == ally_team) {
 				filtered_targets.push_back(p_preferred_targets[i]);
 			}
-		} else if (copy_scope == TARGET_SCOPE_SINGLE_ENEMY || copy_scope == TARGET_SCOPE_SELF_AND_SINGLE_ENEMY) {
+		} else if (copy_scope == TARGET_SCOPE_SINGLE_ENEMY ||
+				copy_scope == TARGET_SCOPE_SELF_AND_SINGLE_ENEMY ||
+				copy_scope == TARGET_SCOPE_ENEMY_ROW ||
+				copy_scope == TARGET_SCOPE_ENEMY_COL) {
 			if (t->get_team() == enemy_team) {
 				filtered_targets.push_back(p_preferred_targets[i]);
 			}
@@ -2013,6 +2031,11 @@ bool BattleManager::process_followup_queue(
 
 		ActionExecuteContext f_ctx;
 		f_ctx.element_db = element_database;
+		f_ctx.skill_db = skill_database;
+		f_ctx.system_db = game_system_database;
+		f_ctx.formula_int_vars = &runtime_int_vars;
+		f_ctx.formula_float_vars = &runtime_float_vars;
+		f_ctx.formula_party_gold = party_gold;
 		if (enforce_party_resources) {
 			f_ctx.party_gold = &party_gold;
 			f_ctx.party_inventory = &party_inventory;
@@ -2349,7 +2372,10 @@ bool BattleManager::execute_jammer_action(
 			return cands[idx];
 		};
 		std::vector<int32_t> cands;
-		if (j_scope == TARGET_SCOPE_SINGLE_ENEMY || j_scope == TARGET_SCOPE_SELF_AND_SINGLE_ENEMY) {
+		if (j_scope == TARGET_SCOPE_SINGLE_ENEMY ||
+				j_scope == TARGET_SCOPE_SELF_AND_SINGLE_ENEMY ||
+				j_scope == TARGET_SCOPE_ENEMY_ROW ||
+				j_scope == TARGET_SCOPE_ENEMY_COL) {
 			for (const auto &b : battlers) {
 				if (b.is_valid() && !b->is_escaped() && b->is_alive() && b->get_team() == opponent_team) {
 					cands.push_back(b->get_instance_id());
@@ -2379,6 +2405,11 @@ bool BattleManager::execute_jammer_action(
 
 	ActionExecuteContext j_ctx;
 	j_ctx.element_db = element_database;
+	j_ctx.skill_db = skill_database;
+	j_ctx.system_db = game_system_database;
+	j_ctx.formula_int_vars = &runtime_int_vars;
+	j_ctx.formula_float_vars = &runtime_float_vars;
+	j_ctx.formula_party_gold = party_gold;
 	j_ctx.allow_dead_actor = p_allow_dead_owner;
 	if (enforce_party_resources) {
 		j_ctx.party_gold = &party_gold;
@@ -3074,6 +3105,11 @@ void BattleManager::process_reserved_skills_on_turn_start() {
 
 		ActionExecuteContext exec_ctx;
 		exec_ctx.element_db = element_database;
+		exec_ctx.skill_db = skill_database;
+		exec_ctx.system_db = game_system_database;
+		exec_ctx.formula_int_vars = &runtime_int_vars;
+		exec_ctx.formula_float_vars = &runtime_float_vars;
+		exec_ctx.formula_party_gold = party_gold;
 		if (enforce_party_resources) {
 			exec_ctx.party_gold = &party_gold;
 			exec_ctx.party_inventory = &party_inventory;
@@ -3357,6 +3393,112 @@ std::vector<godot::Ref<BattlerState>> BattleManager::resolve_targets(
 			return resolved;
 		}
 
+		case TARGET_SCOPE_ENEMY_ROW: {
+			godot::Ref<BattlerState> primary;
+			const godot::PackedInt32Array target_ids = p_action->get_target_ids();
+			for (int64_t i = 0; i < target_ids.size(); ++i) {
+				const godot::Ref<BattlerState> t = find_battler_internal(target_ids[i]);
+				if (t.is_valid() && t->is_alive() && t->get_team() == opponent_team) {
+					primary = t;
+					break;
+				}
+			}
+			if (!primary.is_valid()) {
+				for (const auto &b : battlers) {
+					if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team) {
+						primary = b;
+						break;
+					}
+				}
+			}
+			if (primary.is_valid()) {
+				const int32_t target_row = primary->get_formation_row();
+				for (const auto &b : battlers) {
+					if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team && b->get_formation_row() == target_row) {
+						push_unique(b);
+					}
+				}
+			}
+			return resolved;
+		}
+
+		case TARGET_SCOPE_ENEMY_COL: {
+			godot::Ref<BattlerState> primary;
+			const godot::PackedInt32Array target_ids = p_action->get_target_ids();
+			for (int64_t i = 0; i < target_ids.size(); ++i) {
+				const godot::Ref<BattlerState> t = find_battler_internal(target_ids[i]);
+				if (t.is_valid() && t->is_alive() && t->get_team() == opponent_team) {
+					primary = t;
+					break;
+				}
+			}
+			if (!primary.is_valid()) {
+				for (const auto &b : battlers) {
+					if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team) {
+						primary = b;
+						break;
+					}
+				}
+			}
+			if (primary.is_valid()) {
+				const int32_t target_col = primary->get_formation_col();
+				for (const auto &b : battlers) {
+					if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team && b->get_formation_col() == target_col) {
+						push_unique(b);
+					}
+				}
+			}
+			return resolved;
+		}
+
+		case TARGET_SCOPE_RANDOM_ENEMY_ROW: {
+			// 生存している敵が含まれる横列のみを候補として抽選（空列の無駄打ちを防止）
+			std::vector<int32_t> alive_rows;
+			for (const auto &b : battlers) {
+				if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team) {
+					const int32_t r = b->get_formation_row();
+					if (std::find(alive_rows.begin(), alive_rows.end(), r) == alive_rows.end()) {
+						alive_rows.push_back(r);
+					}
+				}
+			}
+			if (!alive_rows.empty()) {
+				std::sort(alive_rows.begin(), alive_rows.end());
+				const int32_t pick_idx = const_cast<BattleCalculator &>(calculator).roll_int_range(0, static_cast<int32_t>(alive_rows.size()) - 1);
+				const int32_t chosen_row = alive_rows[std::clamp(pick_idx, 0, static_cast<int32_t>(alive_rows.size()) - 1)];
+				for (const auto &b : battlers) {
+					if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team && b->get_formation_row() == chosen_row) {
+						push_unique(b);
+					}
+				}
+			}
+			return resolved;
+		}
+
+		case TARGET_SCOPE_RANDOM_ENEMY_COL: {
+			// 生存している敵が含まれる縦列のみを候補として抽選（空列の無駄打ちを防止）
+			std::vector<int32_t> alive_cols;
+			for (const auto &b : battlers) {
+				if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team) {
+					const int32_t c = b->get_formation_col();
+					if (std::find(alive_cols.begin(), alive_cols.end(), c) == alive_cols.end()) {
+						alive_cols.push_back(c);
+					}
+				}
+			}
+			if (!alive_cols.empty()) {
+				std::sort(alive_cols.begin(), alive_cols.end());
+				const int32_t pick_idx = const_cast<BattleCalculator &>(calculator).roll_int_range(0, static_cast<int32_t>(alive_cols.size()) - 1);
+				const int32_t chosen_col = alive_cols[std::clamp(pick_idx, 0, static_cast<int32_t>(alive_cols.size()) - 1)];
+				for (const auto &b : battlers) {
+					if (b.is_valid() && b->is_alive() && b->get_team() == opponent_team && b->get_formation_col() == chosen_col) {
+						push_unique(b);
+					}
+				}
+			}
+			return resolved;
+		}
+
 		case TARGET_SCOPE_SINGLE_ENEMY:
 		default: {
 			const godot::PackedInt32Array target_ids = p_action->get_target_ids();
@@ -3412,6 +3554,7 @@ void BattleManager::_process(double p_delta) {
 
 void BattleManager::handle_turn_start() {
 	++turn_number;
+	update_dynamic_back_rows();
 	for (const auto &b : battlers) {
 		if (b.is_valid()) {
 			b->set_current_turn_context(turn_number);
@@ -3617,6 +3760,7 @@ void BattleManager::handle_execute_action() {
 		exec_result.succeeded = true;
 		exec_result.actor_escaped = true;
 		exec_result.use_message = actor->get_display_name() + godot::String::utf8(" は逃げ出した！");
+		update_dynamic_back_rows();
 	} else if (pending_action->get_is_escape_skill()) {
 		exec_result.actor_id = actor->get_instance_id();
 		exec_result.action_type = act_type;
@@ -3675,6 +3819,7 @@ void BattleManager::handle_execute_action() {
 			summoned->set_steal_disabled(pending_action->get_summon_disable_steal());
 			summoned->set_item_morph_disabled(pending_action->get_summon_disable_item_morph());
 			battlers.push_back(summoned);
+			apply_formations_to_battlers();
 			const std::string tag_key(summon_data->get_summon_tag().strip_edges().utf8().get_data());
 			summon_count_by_tag[tag_key] += 1;
 			newly_summoned_battler = summoned;
@@ -3799,6 +3944,9 @@ void BattleManager::handle_execute_action() {
 				exec_ctx.element_db = element_database;
 				exec_ctx.skill_db = skill_database;
 				exec_ctx.system_db = game_system_database;
+				exec_ctx.formula_int_vars = &runtime_int_vars;
+				exec_ctx.formula_float_vars = &runtime_float_vars;
+				exec_ctx.formula_party_gold = party_gold;
 				if (enforce_party_resources) {
 					exec_ctx.party_gold = &party_gold;
 					exec_ctx.party_inventory = &party_inventory;
@@ -4189,6 +4337,22 @@ void BattleManager::finalize_victory() {
 		summary["ko_exp_rate"] = ko_exp_rate;
 		summary["ko_exp"] = ko_exp;
 		godot::Array level_ups;
+		// レベル参照グループごとに付与経験値を重複防止して集約し、共有グループ内で同期する
+		auto resolve_root_id = [this](const godot::Ref<BattlerState> &b) -> std::string {
+			if (!b.is_valid() || !b->get_source_data().is_valid()) {
+				return std::string();
+			}
+			const godot::String bid = b->get_source_data()->get_battler_id().strip_edges();
+			if (bid.is_empty()) {
+				return std::string();
+			}
+			const godot::String root_id = battler_database.is_valid()
+					? battler_database->resolve_level_reference_id(bid)
+					: bid;
+			return std::string(root_id.utf8().get_data());
+		};
+		std::unordered_map<std::string, int32_t> max_award_by_root;
+		std::unordered_map<std::string, godot::Ref<BattlerState>> carrier_by_root;
 		for (const auto &battler : battlers) {
 			if (!battler.is_valid() || battler->get_team() != BATTLE_TEAM_PLAYER || battler->is_escaped()) {
 				continue;
@@ -4198,7 +4362,56 @@ void BattleManager::finalize_victory() {
 			if (!is_alive_b && award_exp <= 0) {
 				continue;
 			}
-			const int32_t gained_lv = battler->gain_experience(award_exp);
+			const std::string root_key = resolve_root_id(battler);
+			if (root_key.empty()) {
+				const int32_t gained_lv = battler->gain_experience(award_exp);
+				if (gained_lv > 0) {
+					rebuild_battler_resolved_skills(battler, false);
+					godot::Dictionary lv_info;
+					lv_info["battler_id"] = battler->get_instance_id();
+					lv_info["display_name"] = battler->get_display_name();
+					lv_info["new_level"] = battler->get_level();
+					lv_info["levels_gained"] = gained_lv;
+					level_ups.push_back(lv_info);
+				}
+				emit_signal("battler_status_changed", battler->get_instance_id(), battler);
+				continue;
+			}
+			auto it = max_award_by_root.find(root_key);
+			if (it == max_award_by_root.end() || award_exp > it->second) {
+				max_award_by_root[root_key] = award_exp;
+				carrier_by_root[root_key] = battler;
+			}
+		}
+		std::unordered_map<std::string, int32_t> prev_levels;
+		for (const auto &battler : battlers) {
+			if (!battler.is_valid() || battler->get_team() != BATTLE_TEAM_PLAYER) {
+				continue;
+			}
+			const std::string key = std::to_string(battler->get_instance_id());
+			prev_levels[key] = battler->get_level();
+		}
+		for (const auto &kv : carrier_by_root) {
+			const std::string &root_key = kv.first;
+			const godot::Ref<BattlerState> &carrier = kv.second;
+			const int32_t award_exp = max_award_by_root[root_key];
+			carrier->gain_experience(award_exp);
+			for (const auto &b : battlers) {
+				if (!b.is_valid() || b->get_team() != BATTLE_TEAM_PLAYER) {
+					continue;
+				}
+				if (resolve_root_id(b) == root_key && b.ptr() != carrier.ptr()) {
+					b->copy_level_and_exp_from(carrier);
+				}
+			}
+		}
+		for (const auto &battler : battlers) {
+			if (!battler.is_valid() || battler->get_team() != BATTLE_TEAM_PLAYER || battler->is_escaped()) {
+				continue;
+			}
+			const std::string key = std::to_string(battler->get_instance_id());
+			const int32_t old_lv = prev_levels[key];
+			const int32_t gained_lv = battler->get_level() - old_lv;
 			if (gained_lv > 0) {
 				rebuild_battler_resolved_skills(battler, false);
 				godot::Dictionary lv_info;
@@ -4287,6 +4500,7 @@ bool BattleManager::proceed_to_chain_battle(const godot::String &p_next_troop_id
 			next_troop->get_victory_target_slot_indices(),
 			next_troop->get_turn_limit_result(),
 			next_troop->get_turn_limit_turns());
+	apply_formations_to_battlers();
 	const godot::String next_ce_end = next_troop->get_common_event_chain_end().strip_edges();
 	if (!next_ce_end.is_empty()) {
 		last_chain_end_common_event_id = next_ce_end;
@@ -4490,6 +4704,7 @@ void BattleManager::handle_round_end() {
 }
 
 void BattleManager::handle_check_battle_end() {
+	update_dynamic_back_rows();
 	// 勝敗判定の優先順位: 1. 引き分け（敵全滅 ＆ 味方全滅） → 2. 敗北（味方全滅） → 3. 勝利（敵全滅）
 	const bool player_lost = is_player_defeated();
 	const bool enemy_lost = is_enemy_defeated();
@@ -5003,6 +5218,135 @@ void BattleManager::set_enemy_troop_slot_indices(const godot::PackedInt32Array &
 		}
 		++idx;
 	}
+	apply_formations_to_battlers();
+}
+
+void BattleManager::refresh_formations() {
+	apply_formations_to_battlers();
+}
+
+void BattleManager::apply_formations_to_battlers() {
+	// 味方側: システムDBのパーティ人数別隊列設定 (1〜10人) を適用
+	std::vector<godot::Ref<BattlerState>> allies;
+	for (const auto &b : battlers) {
+		if (b.is_valid() && b->get_team() == BATTLE_TEAM_PLAYER) {
+			allies.push_back(b);
+		}
+	}
+	const int32_t ally_count = static_cast<int32_t>(allies.size());
+	for (int32_t i = 0; i < ally_count; ++i) {
+		const int32_t r = game_system_database.is_valid()
+				? game_system_database->get_party_member_row(ally_count, i)
+				: GameSystemDatabase::get_default_formation_row(ally_count, i);
+		const int32_t c = game_system_database.is_valid()
+				? game_system_database->get_party_member_col(ally_count, i)
+				: GameSystemDatabase::get_default_formation_col(ally_count, i);
+		allies[i]->set_formation(r, c);
+	}
+
+	// 敵側: 敵グループDBが存在すれば明示設定優先＋座標自動判定（許容幅付き）を適用
+	std::vector<godot::Ref<BattlerState>> enemies;
+	for (const auto &b : battlers) {
+		if (b.is_valid() && b->get_team() == BATTLE_TEAM_ENEMY) {
+			enemies.push_back(b);
+		}
+	}
+	const int32_t enemy_count = static_cast<int32_t>(enemies.size());
+	godot::Ref<EnemyTroopData> troop;
+	if (!current_troop_id.is_empty() && enemy_troop_database.is_valid()) {
+		troop = enemy_troop_database->get_troop_by_id(current_troop_id);
+	}
+	if (troop.is_valid()) {
+		const godot::Dictionary fdict = troop->compute_effective_formations(false);
+		const godot::PackedInt32Array rows = fdict.get("rows", godot::PackedInt32Array());
+		const godot::PackedInt32Array cols = fdict.get("cols", godot::PackedInt32Array());
+		for (int32_t i = 0; i < enemy_count; ++i) {
+			const int32_t sidx = std::clamp(enemies[i]->get_troop_slot_index() >= 0 ? enemies[i]->get_troop_slot_index() : i, 0, EnemyTroopData::MAX_TROOP_ENEMIES - 1);
+			const int32_t r = (sidx < rows.size()) ? rows[sidx] : (sidx / 5);
+			const int32_t c = (sidx < cols.size()) ? cols[sidx] : (sidx % 5);
+			enemies[i]->set_formation(r, c);
+		}
+	} else {
+		for (int32_t i = 0; i < enemy_count; ++i) {
+			const int32_t r = GameSystemDatabase::get_default_formation_row(enemy_count, i);
+			const int32_t c = GameSystemDatabase::get_default_formation_col(enemy_count, i);
+			enemies[i]->set_formation(r, c);
+		}
+	}
+	update_dynamic_back_rows();
+}
+
+int32_t BattleManager::get_front_row_for_team(int32_t p_team) const {
+	// 陣営内の生存・未逃走メンバーのうち最小の奥行き列番号 (formation_row) を返す。全員不能/不在なら -1。
+	int32_t front_row = -1;
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || b->get_team() != p_team || !b->is_alive() || b->is_escaped()) {
+			continue;
+		}
+		const int32_t r = b->get_formation_row();
+		if (front_row < 0 || r < front_row) {
+			front_row = r;
+		}
+	}
+	return front_row;
+}
+
+void BattleManager::update_dynamic_back_rows() {
+	// 元の formation_row / formation_col は書き換えず、後列補正の動的フラグ (back_row_flag) のみ再評価する。
+	const int32_t teams[2] = { BATTLE_TEAM_PLAYER, BATTLE_TEAM_ENEMY };
+	for (int32_t ti = 0; ti < 2; ++ti) {
+		const int32_t team = teams[ti];
+		const int32_t front_row = get_front_row_for_team(team);
+		if (front_row < 0) {
+			// 全滅またはメンバー0人の陣営は安全にスキップ
+			continue;
+		}
+		for (const auto &b : battlers) {
+			if (!b.is_valid() || b->get_team() != team) {
+				continue;
+			}
+			const bool prev_back = b->is_back_row();
+			const bool next_back = (b->get_formation_row() > front_row);
+			if (prev_back != next_back) {
+				b->set_back_row_active(next_back);
+				emit_signal("battler_status_changed", b->get_instance_id(), b);
+			}
+		}
+	}
+}
+
+void BattleManager::sync_shared_levels_in_battle() {
+	if (!battler_database.is_valid()) {
+		return;
+	}
+	std::unordered_map<std::string, godot::Ref<BattlerState>> root_sources;
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || b->get_team() != BATTLE_TEAM_PLAYER || !b->get_source_data().is_valid()) {
+			continue;
+		}
+		const godot::String bid = b->get_source_data()->get_battler_id().strip_edges();
+		const godot::String root_id = battler_database->resolve_level_reference_id(bid);
+		const std::string root_key(root_id.utf8().get_data());
+		if (bid == root_id || root_sources.find(root_key) == root_sources.end()) {
+			root_sources[root_key] = b;
+		}
+	}
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || b->get_team() != BATTLE_TEAM_PLAYER || !b->get_source_data().is_valid()) {
+			continue;
+		}
+		const godot::String bid = b->get_source_data()->get_battler_id().strip_edges();
+		const godot::String root_id = battler_database->resolve_level_reference_id(bid);
+		const std::string root_key(root_id.utf8().get_data());
+		auto it = root_sources.find(root_key);
+		if (it != root_sources.end() && it->second.is_valid() && it->second.ptr() != b.ptr()) {
+			const int32_t prev_lv = b->get_level();
+			b->copy_level_and_exp_from(it->second);
+			if (b->get_level() != prev_lv) {
+				rebuild_battler_resolved_skills(b, false);
+			}
+		}
+	}
 }
 
 void BattleManager::set_troop_battle_rules(
@@ -5369,6 +5713,14 @@ godot::Dictionary BattleManager::get_runtime_int_vars() const {
 	return runtime_int_vars;
 }
 
+void BattleManager::set_runtime_float_vars(const godot::Dictionary &p_vars) {
+	runtime_float_vars = p_vars;
+}
+
+godot::Dictionary BattleManager::get_runtime_float_vars() const {
+	return runtime_float_vars;
+}
+
 godot::Array BattleManager::get_active_covers() const {
 	godot::Array arr;
 	for (const auto &c : active_covers) {
@@ -5721,6 +6073,8 @@ void BattleManager::start_battle(
 		battlers.push_back(state);
 	}
 	clear_enemy_spawn_level_overrides();
+	apply_formations_to_battlers();
+	sync_shared_levels_in_battle();
 	next_instance_id_seq = next_instance_id;
 	current_actor_action_ordinal = 1;
 	event_paused = false;
@@ -5853,6 +6207,8 @@ void BattleManager::start_battle_with_party_states(
 		battlers.push_back(state);
 	}
 	clear_enemy_spawn_level_overrides();
+	apply_formations_to_battlers();
+	sync_shared_levels_in_battle();
 	next_instance_id_seq = next_instance_id;
 	current_actor_action_ordinal = 1;
 	event_paused = false;
@@ -6209,6 +6565,8 @@ godot::PackedInt32Array BattleManager::resolve_enemy_pattern_targets(
 		const bool needs_single_selection = (scope == TARGET_SCOPE_SINGLE_ENEMY ||
 				scope == TARGET_SCOPE_RANDOM_ENEMY ||
 				scope == TARGET_SCOPE_SELF_AND_SINGLE_ENEMY ||
+				scope == TARGET_SCOPE_ENEMY_ROW ||
+				scope == TARGET_SCOPE_ENEMY_COL ||
 				scope == TARGET_SCOPE_SINGLE_ALLY ||
 				scope == TARGET_SCOPE_RANDOM_ALLY ||
 				scope == TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF);
@@ -6918,7 +7276,11 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 		return sc == TARGET_SCOPE_ALL_ALLIES || sc == TARGET_SCOPE_ALL_ALLIES_EXCEPT_SELF || sc == TARGET_SCOPE_ALL_BOTH;
 	};
 	auto is_all_enemy_scope = [](int32_t sc) -> bool {
-		return sc == TARGET_SCOPE_ALL_ENEMIES || sc == TARGET_SCOPE_SELF_AND_ALL_ENEMIES || sc == TARGET_SCOPE_ALL_BOTH;
+		return sc == TARGET_SCOPE_ALL_ENEMIES ||
+				sc == TARGET_SCOPE_SELF_AND_ALL_ENEMIES ||
+				sc == TARGET_SCOPE_ALL_BOTH ||
+				sc == TARGET_SCOPE_RANDOM_ENEMY_ROW ||
+				sc == TARGET_SCOPE_RANDOM_ENEMY_COL;
 	};
 
 	// 使用可能なスキルを収集

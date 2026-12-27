@@ -1164,7 +1164,11 @@ func _compute_all_enemy_positions(
 		if sum_w + gap_x * float(maxi(0, count_in_row - 1)) > usable_w and count_in_row > 1:
 			gap_x = (usable_w - sum_w) / float(count_in_row - 1)
 		var row_w := sum_w + gap_x * float(maxi(0, count_in_row - 1))
-		var cur_x := (field_size.x - row_w) * 0.5
+		# 千鳥配置: 複数段ある場合、後列（上段）を少し横にずらして前列との画像重なりを軽減
+		var stagger_offset := 0.0
+		if row_groups.size() >= 2:
+			stagger_offset = 18.0 if r == 0 else -18.0
+		var cur_x := (field_size.x - row_w) * 0.5 + stagger_offset
 		var row_h := row_heights[r]
 
 		for idx_var in grp:
@@ -1401,10 +1405,49 @@ func _rebuild_party_grid() -> void:
 			if allies.size() >= 10:
 				break
 
-	# 5人以下の場合は1段のみ（下段6〜10枠は生成しない）
+	# システムDBの横列・縦列設定（formation_row / formation_col）に従ってグリッド配置する
+	if allies.is_empty():
+		party_grid.columns = 1
+		_refresh_highlight_states()
+		_update_status_icon_rotations()
+		return
+
+	var max_row := 0
+	var max_col := 0
+	var cell_map: Dictionary = {}
 	for st in allies:
-		var wrapper := _create_ally_status_window(st)
-		party_grid.add_child(wrapper)
+		var r := maxi(st.get_formation_row(), 0)
+		var c := clampi(st.get_formation_col(), 0, 4)
+		max_row = maxi(max_row, r)
+		max_col = maxi(max_col, c)
+		var key := Vector2i(r, c)
+		if not cell_map.has(key):
+			cell_map[key] = []
+		(cell_map[key] as Array).append(st)
+
+	var grid_cols := clampi(max_col + 1, 1, 5)
+	party_grid.columns = grid_cols
+	for r in range(max_row + 1):
+		for c in range(grid_cols):
+			var key := Vector2i(r, c)
+			if not cell_map.has(key):
+				var spacer := Control.new()
+				spacer.custom_minimum_size = Vector2(ALLY_CARD_MIN_SIZE.x, 1.0)
+				spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				party_grid.add_child(spacer)
+				continue
+			var members: Array = cell_map[key]
+			if members.size() == 1:
+				var wrapper := _create_ally_status_window(members[0] as BattlerState)
+				party_grid.add_child(wrapper)
+			else:
+				var stack := VBoxContainer.new()
+				stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				stack.add_theme_constant_override("separation", 4)
+				for st_var in members:
+					stack.add_child(_create_ally_status_window(st_var as BattlerState))
+				party_grid.add_child(stack)
 
 	_refresh_highlight_states()
 	_update_status_icon_rotations()
@@ -1458,7 +1501,8 @@ func _create_ally_status_window(state: BattlerState) -> Control:
 		suffix_tag = " [不能]"
 	elif state.get_is_guarding():
 		suffix_tag = " [防]"
-	name_lbl.text = "%s%s" % [state.get_display_name(), suffix_tag]
+	var row_tag := "[後]" if state.is_back_row() else "[前]"
+	name_lbl.text = "%s %s%s" % [row_tag, state.get_display_name(), suffix_tag]
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_lbl.clip_text = true
 	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -3425,6 +3469,87 @@ func _populate_target_select_list() -> void:
 				"team": BattleManager.BATTLE_TEAM_ENEMY,
 				"targets": PackedInt32Array(),
 			}, alive_enemies.is_empty(), 38)
+		SkillData.TARGET_SCOPE_ENEMY_ROW:
+			var row_groups: Dictionary = {}
+			for eid: int in alive_enemies:
+				var st := bm.get_battler_state(eid)
+				if st == null:
+					continue
+				var r := st.get_formation_row()
+				if not row_groups.has(r):
+					row_groups[r] = []
+				(row_groups[r] as Array).append(st)
+			var sorted_rows: Array = row_groups.keys()
+			sorted_rows.sort()
+			for r_var in sorted_rows:
+				var r := int(r_var)
+				var members: Array = row_groups[r]
+				var names: Array[String] = []
+				var first_id := -1
+				for st_var in members:
+					var st := st_var as BattlerState
+					if st == null:
+						continue
+					if first_id < 0:
+						first_id = st.get_instance_id()
+					names.append(_get_battler_display_with_suffix(st))
+				var rname := "横%d列(前列)" % (r + 1) if r == 0 else ("横%d列(後列)" % (r + 1) if r == 1 else "横%d列" % (r + 1))
+				_target_list.add_option("%s (%d体): %s" % [rname, members.size(), ", ".join(names)], {
+					"battler_id": first_id,
+					"team": BattleManager.BATTLE_TEAM_ENEMY,
+					"targets": PackedInt32Array([first_id]),
+				}, false, 36)
+		SkillData.TARGET_SCOPE_ENEMY_COL:
+			var col_groups: Dictionary = {}
+			for eid: int in alive_enemies:
+				var st := bm.get_battler_state(eid)
+				if st == null:
+					continue
+				var c := st.get_formation_col()
+				if not col_groups.has(c):
+					col_groups[c] = []
+				(col_groups[c] as Array).append(st)
+			var sorted_cols: Array = col_groups.keys()
+			sorted_cols.sort()
+			for c_var in sorted_cols:
+				var c := int(c_var)
+				var members: Array = col_groups[c]
+				var names: Array[String] = []
+				var first_id := -1
+				for st_var in members:
+					var st := st_var as BattlerState
+					if st == null:
+						continue
+					if first_id < 0:
+						first_id = st.get_instance_id()
+					names.append(_get_battler_display_with_suffix(st))
+				_target_list.add_option("縦%d列 (%d体): %s" % [c + 1, members.size(), ", ".join(names)], {
+					"battler_id": first_id,
+					"team": BattleManager.BATTLE_TEAM_ENEMY,
+					"targets": PackedInt32Array([first_id]),
+				}, false, 36)
+		SkillData.TARGET_SCOPE_RANDOM_ENEMY_ROW:
+			var alive_rows: Dictionary = {}
+			for eid: int in alive_enemies:
+				var st := bm.get_battler_state(eid)
+				if st != null:
+					alive_rows[st.get_formation_row()] = true
+			_target_list.add_option("敵横ランダム一列 (%d列候補)" % alive_rows.size(), {
+				"battler_id": -1,
+				"team": BattleManager.BATTLE_TEAM_ENEMY,
+				"targets": PackedInt32Array(),
+			}, alive_rows.is_empty(), 38)
+		SkillData.TARGET_SCOPE_RANDOM_ENEMY_COL:
+			var alive_cols: Dictionary = {}
+			for eid: int in alive_enemies:
+				var st := bm.get_battler_state(eid)
+				if st != null:
+					alive_cols[st.get_formation_col()] = true
+			_target_list.add_option("敵縦ランダム一列 (%d列候補)" % alive_cols.size(), {
+				"battler_id": -1,
+				"team": BattleManager.BATTLE_TEAM_ENEMY,
+				"targets": PackedInt32Array(),
+			}, alive_cols.is_empty(), 38)
 		SkillData.TARGET_SCOPE_SINGLE_ALLY, SkillData.TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF:
 			for st: BattlerState in bm.get_all_battler_states():
 				if st == null or st.get_team() != BattleManager.BATTLE_TEAM_PLAYER or st.is_escaped():
@@ -4071,6 +4196,7 @@ func _sync_battle_manager_to_session(sess: MapRuntimeSession) -> void:
 				sess.party.append(st)
 		sess.flags = bm.get_runtime_flags().duplicate(true)
 		sess.int_vars = bm.get_runtime_int_vars().duplicate(true)
+		sess.float_vars = bm.get_runtime_float_vars().duplicate(true)
 
 
 func _sync_session_to_battle_manager(sess: MapRuntimeSession) -> void:
@@ -4079,6 +4205,7 @@ func _sync_session_to_battle_manager(sess: MapRuntimeSession) -> void:
 	var bm := controller.battle_manager
 	bm.set_runtime_flags(sess.flags.duplicate(true))
 	bm.set_runtime_int_vars(sess.int_vars.duplicate(true))
+	bm.set_runtime_float_vars(sess.float_vars.duplicate(true))
 	bm.ally_level_cap = sess.ally_level_cap
 	bm.enemy_level_cap = sess.enemy_level_cap
 	bm.current_difficulty_id = sess.current_difficulty_id

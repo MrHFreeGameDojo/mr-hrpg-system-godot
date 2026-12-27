@@ -487,6 +487,67 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_ng_plus_count_int_var_key"), &GameSystemDatabase::get_ng_plus_count_int_var_key);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "ng_plus_count_int_var_key"), "set_ng_plus_count_int_var_key", "get_ng_plus_count_int_var_key");
 
+	ADD_GROUP("Damage Formula & Scripts", "");
+	ClassDB::bind_method(D_METHOD("set_attack_power_multiplier", "value"), &GameSystemDatabase::set_attack_power_multiplier);
+	ClassDB::bind_method(D_METHOD("get_attack_power_multiplier"), &GameSystemDatabase::get_attack_power_multiplier);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "attack_power_multiplier", PROPERTY_HINT_RANGE, "0.5,4.0,0.01"), "set_attack_power_multiplier", "get_attack_power_multiplier");
+
+	ClassDB::bind_method(D_METHOD("set_defense_power_multiplier", "value"), &GameSystemDatabase::set_defense_power_multiplier);
+	ClassDB::bind_method(D_METHOD("get_defense_power_multiplier"), &GameSystemDatabase::get_defense_power_multiplier);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "defense_power_multiplier", PROPERTY_HINT_RANGE, "0.25,4.0,0.01"), "set_defense_power_multiplier", "get_defense_power_multiplier");
+
+	ClassDB::bind_method(D_METHOD("set_critical_power_multiplier", "value"), &GameSystemDatabase::set_critical_power_multiplier);
+	ClassDB::bind_method(D_METHOD("get_critical_power_multiplier"), &GameSystemDatabase::get_critical_power_multiplier);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "critical_power_multiplier", PROPERTY_HINT_RANGE, "1.0,6.0,0.01"), "set_critical_power_multiplier", "get_critical_power_multiplier");
+
+	ClassDB::bind_method(D_METHOD("set_critical_defense_multiplier", "value"), &GameSystemDatabase::set_critical_defense_multiplier);
+	ClassDB::bind_method(D_METHOD("get_critical_defense_multiplier"), &GameSystemDatabase::get_critical_defense_multiplier);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "critical_defense_multiplier", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"), "set_critical_defense_multiplier", "get_critical_defense_multiplier");
+
+	ClassDB::bind_method(D_METHOD("set_dual_wield_power_multiplier", "value"), &GameSystemDatabase::set_dual_wield_power_multiplier);
+	ClassDB::bind_method(D_METHOD("get_dual_wield_power_multiplier"), &GameSystemDatabase::get_dual_wield_power_multiplier);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "dual_wield_power_multiplier", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"), "set_dual_wield_power_multiplier", "get_dual_wield_power_multiplier");
+
+	ClassDB::bind_method(D_METHOD("set_hit_rate_script", "script"), &GameSystemDatabase::set_hit_rate_script);
+	ClassDB::bind_method(D_METHOD("get_hit_rate_script"), &GameSystemDatabase::get_hit_rate_script);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "hit_rate_script"), "set_hit_rate_script", "get_hit_rate_script");
+
+	ClassDB::bind_method(D_METHOD("set_critical_rate_script", "script"), &GameSystemDatabase::set_critical_rate_script);
+	ClassDB::bind_method(D_METHOD("get_critical_rate_script"), &GameSystemDatabase::get_critical_rate_script);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "critical_rate_script"), "set_critical_rate_script", "get_critical_rate_script");
+
+	ClassDB::bind_method(D_METHOD("set_status_inflict_rate_script", "script"), &GameSystemDatabase::set_status_inflict_rate_script);
+	ClassDB::bind_method(D_METHOD("get_status_inflict_rate_script"), &GameSystemDatabase::get_status_inflict_rate_script);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "status_inflict_rate_script"), "set_status_inflict_rate_script", "get_status_inflict_rate_script");
+
+	ClassDB::bind_method(D_METHOD("set_status_duration_script", "script"), &GameSystemDatabase::set_status_duration_script);
+	ClassDB::bind_method(D_METHOD("get_status_duration_script"), &GameSystemDatabase::get_status_duration_script);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "status_duration_script"), "set_status_duration_script", "get_status_duration_script");
+
+	ADD_GROUP("Back Row & Party Formations", "");
+	ClassDB::bind_method(D_METHOD("set_back_row_stat_changes", "profile"), &GameSystemDatabase::set_back_row_stat_changes);
+	ClassDB::bind_method(D_METHOD("get_back_row_stat_changes"), &GameSystemDatabase::get_back_row_stat_changes);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::OBJECT, "back_row_stat_changes", PROPERTY_HINT_RESOURCE_TYPE, "StatModifierProfile"),
+			"set_back_row_stat_changes",
+			"get_back_row_stat_changes");
+
+	ClassDB::bind_method(D_METHOD("set_party_formation_rows", "rows"), &GameSystemDatabase::set_party_formation_rows);
+	ClassDB::bind_method(D_METHOD("get_party_formation_rows"), &GameSystemDatabase::get_party_formation_rows);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "party_formation_rows"), "set_party_formation_rows", "get_party_formation_rows");
+
+	ClassDB::bind_method(D_METHOD("set_party_formation_cols", "cols"), &GameSystemDatabase::set_party_formation_cols);
+	ClassDB::bind_method(D_METHOD("get_party_formation_cols"), &GameSystemDatabase::get_party_formation_cols);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "party_formation_cols"), "set_party_formation_cols", "get_party_formation_cols");
+
+	ClassDB::bind_method(D_METHOD("get_party_member_row", "party_size", "member_index"), &GameSystemDatabase::get_party_member_row);
+	ClassDB::bind_method(D_METHOD("get_party_member_col", "party_size", "member_index"), &GameSystemDatabase::get_party_member_col);
+	ClassDB::bind_method(D_METHOD("set_party_member_row", "party_size", "member_index", "row"), &GameSystemDatabase::set_party_member_row);
+	ClassDB::bind_method(D_METHOD("set_party_member_col", "party_size", "member_index", "col"), &GameSystemDatabase::set_party_member_col);
+	ClassDB::bind_method(D_METHOD("reset_party_formations_to_default"), &GameSystemDatabase::reset_party_formations_to_default);
+	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("get_default_formation_row", "party_size", "member_index"), &GameSystemDatabase::get_default_formation_row);
+	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("get_default_formation_col", "party_size", "member_index"), &GameSystemDatabase::get_default_formation_col);
+
 	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("calculate_level_diff_coeff", "enemy_level", "party_avg_level"), &GameSystemDatabase::calculate_level_diff_coeff);
 	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("apply_level_diff_reward_correction", "base_amount", "enemy_level", "party_avg_level"), &GameSystemDatabase::apply_level_diff_reward_correction);
 
@@ -992,6 +1053,126 @@ void GameSystemDatabase::set_reset_gold_on_new_game_plus(bool p_v) { reset_gold_
 bool GameSystemDatabase::get_reset_gold_on_new_game_plus() const { return reset_gold_on_new_game_plus; }
 void GameSystemDatabase::set_ng_plus_count_int_var_key(const godot::String &p_key) { ng_plus_count_int_var_key = p_key; }
 godot::String GameSystemDatabase::get_ng_plus_count_int_var_key() const { return ng_plus_count_int_var_key; }
+
+void GameSystemDatabase::set_attack_power_multiplier(double p_v) { attack_power_multiplier = std::clamp(p_v, 0.5, 4.0); }
+double GameSystemDatabase::get_attack_power_multiplier() const { return attack_power_multiplier; }
+void GameSystemDatabase::set_defense_power_multiplier(double p_v) { defense_power_multiplier = std::clamp(p_v, 0.25, 4.0); }
+double GameSystemDatabase::get_defense_power_multiplier() const { return defense_power_multiplier; }
+void GameSystemDatabase::set_critical_power_multiplier(double p_v) { critical_power_multiplier = std::clamp(p_v, 1.0, 6.0); }
+double GameSystemDatabase::get_critical_power_multiplier() const { return critical_power_multiplier; }
+void GameSystemDatabase::set_critical_defense_multiplier(double p_v) { critical_defense_multiplier = std::clamp(p_v, 0.0, 1.0); }
+double GameSystemDatabase::get_critical_defense_multiplier() const { return critical_defense_multiplier; }
+void GameSystemDatabase::set_dual_wield_power_multiplier(double p_v) { dual_wield_power_multiplier = std::clamp(p_v, 0.0, 1.0); }
+double GameSystemDatabase::get_dual_wield_power_multiplier() const { return dual_wield_power_multiplier; }
+
+void GameSystemDatabase::set_hit_rate_script(const godot::String &p_script) { hit_rate_script = p_script; }
+godot::String GameSystemDatabase::get_hit_rate_script() const { return hit_rate_script; }
+void GameSystemDatabase::set_critical_rate_script(const godot::String &p_script) { critical_rate_script = p_script; }
+godot::String GameSystemDatabase::get_critical_rate_script() const { return critical_rate_script; }
+void GameSystemDatabase::set_status_inflict_rate_script(const godot::String &p_script) { status_inflict_rate_script = p_script; }
+godot::String GameSystemDatabase::get_status_inflict_rate_script() const { return status_inflict_rate_script; }
+void GameSystemDatabase::set_status_duration_script(const godot::String &p_script) { status_duration_script = p_script; }
+godot::String GameSystemDatabase::get_status_duration_script() const { return status_duration_script; }
+
+void GameSystemDatabase::set_back_row_stat_changes(const godot::Ref<StatModifierProfile> &p_profile) { back_row_stat_changes = p_profile; }
+godot::Ref<StatModifierProfile> GameSystemDatabase::get_back_row_stat_changes() const { return back_row_stat_changes; }
+
+int32_t GameSystemDatabase::get_default_formation_row(int32_t p_party_size, int32_t p_member_index) {
+	const int32_t count = std::clamp(p_party_size, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);
+	const int32_t idx = std::clamp(p_member_index, 0, count - 1);
+	const int32_t num_cols = (count <= 2) ? count : std::clamp((count + 1) / 2, 1, 5);
+	return std::clamp(idx / num_cols, 0, 1);
+}
+
+int32_t GameSystemDatabase::get_default_formation_col(int32_t p_party_size, int32_t p_member_index) {
+	const int32_t count = std::clamp(p_party_size, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);
+	const int32_t idx = std::clamp(p_member_index, 0, count - 1);
+	const int32_t num_cols = (count <= 2) ? count : std::clamp((count + 1) / 2, 1, 5);
+	return std::clamp(idx % num_cols, 0, 4);
+}
+
+void GameSystemDatabase::set_party_formation_rows(const godot::PackedInt32Array &p_rows) {
+	party_formation_rows = p_rows;
+}
+
+godot::PackedInt32Array GameSystemDatabase::get_party_formation_rows() const {
+	return party_formation_rows;
+}
+
+void GameSystemDatabase::set_party_formation_cols(const godot::PackedInt32Array &p_cols) {
+	party_formation_cols = p_cols;
+}
+
+godot::PackedInt32Array GameSystemDatabase::get_party_formation_cols() const {
+	return party_formation_cols;
+}
+
+int32_t GameSystemDatabase::get_party_member_row(int32_t p_party_size, int32_t p_member_index) const {
+	const int32_t count = std::clamp(p_party_size, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);
+	const int32_t idx = std::clamp(p_member_index, 0, MAX_PARTY_MEMBERS_LIMIT - 1);
+	const int64_t flat = static_cast<int64_t>(count - 1) * MAX_PARTY_MEMBERS_LIMIT + idx;
+	if (flat >= 0 && flat < party_formation_rows.size() && party_formation_rows[flat] >= 0) {
+		return std::clamp(party_formation_rows[flat], 0, 1);
+	}
+	return get_default_formation_row(count, idx);
+}
+
+int32_t GameSystemDatabase::get_party_member_col(int32_t p_party_size, int32_t p_member_index) const {
+	const int32_t count = std::clamp(p_party_size, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);
+	const int32_t idx = std::clamp(p_member_index, 0, MAX_PARTY_MEMBERS_LIMIT - 1);
+	const int64_t flat = static_cast<int64_t>(count - 1) * MAX_PARTY_MEMBERS_LIMIT + idx;
+	if (flat >= 0 && flat < party_formation_cols.size() && party_formation_cols[flat] >= 0) {
+		return std::clamp(party_formation_cols[flat], 0, 4);
+	}
+	return get_default_formation_col(count, idx);
+}
+
+void GameSystemDatabase::set_party_member_row(int32_t p_party_size, int32_t p_member_index, int32_t p_row) {
+	const int32_t count = std::clamp(p_party_size, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);
+	const int32_t idx = std::clamp(p_member_index, 0, MAX_PARTY_MEMBERS_LIMIT - 1);
+	const int64_t total_size = static_cast<int64_t>(MAX_PARTY_MEMBERS_LIMIT) * MAX_PARTY_MEMBERS_LIMIT;
+	if (party_formation_rows.size() < total_size) {
+		const int64_t prev_size = party_formation_rows.size();
+		party_formation_rows.resize(total_size);
+		for (int64_t f = prev_size; f < total_size; ++f) {
+			const int32_t c = static_cast<int32_t>(f / MAX_PARTY_MEMBERS_LIMIT) + 1;
+			const int32_t m = static_cast<int32_t>(f % MAX_PARTY_MEMBERS_LIMIT);
+			party_formation_rows.set(f, get_default_formation_row(c, m));
+		}
+	}
+	const int64_t flat = static_cast<int64_t>(count - 1) * MAX_PARTY_MEMBERS_LIMIT + idx;
+	party_formation_rows.set(flat, std::clamp(p_row, 0, 1));
+}
+
+void GameSystemDatabase::set_party_member_col(int32_t p_party_size, int32_t p_member_index, int32_t p_col) {
+	const int32_t count = std::clamp(p_party_size, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);
+	const int32_t idx = std::clamp(p_member_index, 0, MAX_PARTY_MEMBERS_LIMIT - 1);
+	const int64_t total_size = static_cast<int64_t>(MAX_PARTY_MEMBERS_LIMIT) * MAX_PARTY_MEMBERS_LIMIT;
+	if (party_formation_cols.size() < total_size) {
+		const int64_t prev_size = party_formation_cols.size();
+		party_formation_cols.resize(total_size);
+		for (int64_t f = prev_size; f < total_size; ++f) {
+			const int32_t c = static_cast<int32_t>(f / MAX_PARTY_MEMBERS_LIMIT) + 1;
+			const int32_t m = static_cast<int32_t>(f % MAX_PARTY_MEMBERS_LIMIT);
+			party_formation_cols.set(f, get_default_formation_col(c, m));
+		}
+	}
+	const int64_t flat = static_cast<int64_t>(count - 1) * MAX_PARTY_MEMBERS_LIMIT + idx;
+	party_formation_cols.set(flat, std::clamp(p_col, 0, 4));
+}
+
+void GameSystemDatabase::reset_party_formations_to_default() {
+	const int64_t total_size = static_cast<int64_t>(MAX_PARTY_MEMBERS_LIMIT) * MAX_PARTY_MEMBERS_LIMIT;
+	party_formation_rows.resize(total_size);
+	party_formation_cols.resize(total_size);
+	for (int32_t c = MIN_PARTY_MEMBERS; c <= MAX_PARTY_MEMBERS_LIMIT; ++c) {
+		for (int32_t m = 0; m < MAX_PARTY_MEMBERS_LIMIT; ++m) {
+			const int64_t flat = static_cast<int64_t>(c - 1) * MAX_PARTY_MEMBERS_LIMIT + m;
+			party_formation_rows.set(flat, get_default_formation_row(c, m));
+			party_formation_cols.set(flat, get_default_formation_col(c, m));
+		}
+	}
+}
 
 int32_t GameSystemDatabase::calculate_level_diff_coeff(double p_enemy_level, double p_party_avg_level) {
 	const double enemy_lv = std::max(0.0, p_enemy_level);

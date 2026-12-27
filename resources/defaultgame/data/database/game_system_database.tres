@@ -1,5 +1,9 @@
 [gd_resource type="GameSystemDatabase" format=3]
 
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_aamnd"]
+physical_damage_bonus_rate = -0.5
+physical_damage_reduction_rate = 0.5
+
 [resource]
 game_name = "標準データ (Default)"
 credits_staff_roll_id = "staff_roll_true"
@@ -207,3 +211,4 @@ show_menu_job_command = true
 job_system_mode = 4
 job_point_max_allocated_jobs = 3
 job_point_tag_filters = PackedStringArray("melee", "magic", "trait")
+back_row_stat_changes = SubResource("StatModifierProfile_aamnd")

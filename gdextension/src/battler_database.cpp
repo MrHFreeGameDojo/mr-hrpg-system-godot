@@ -1,5 +1,8 @@
 #include "battler_database.h"
 
+#include <string>
+#include <unordered_set>
+
 namespace hrpg {
 
 void BattlerDatabase::_bind_methods() {
@@ -12,6 +15,7 @@ void BattlerDatabase::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("get_battler_by_id", "battler_id"), &BattlerDatabase::get_battler_by_id);
 	ClassDB::bind_method(D_METHOD("get_battlers_by_ids", "battler_ids"), &BattlerDatabase::get_battlers_by_ids);
+	ClassDB::bind_method(D_METHOD("resolve_level_reference_id", "battler_id"), &BattlerDatabase::resolve_level_reference_id);
 }
 
 void BattlerDatabase::set_battlers(const godot::TypedArray<BattlerData> &p_battlers) {
@@ -44,6 +48,37 @@ godot::TypedArray<BattlerData> BattlerDatabase::get_battlers_by_ids(const godot:
 		}
 	}
 	return resolved;
+}
+
+godot::String BattlerDatabase::resolve_level_reference_id(const godot::String &p_battler_id) const {
+	const godot::String start_id = p_battler_id.strip_edges();
+	if (start_id.is_empty()) {
+		return godot::String();
+	}
+	std::unordered_set<std::string> visited;
+	godot::String current_id = start_id;
+	while (true) {
+		const std::string cur_key(current_id.utf8().get_data());
+		if (visited.find(cur_key) != visited.end()) {
+			// 循環参照または自己参照を検出したため開始IDに安全にフォールバック
+			return start_id;
+		}
+		visited.insert(cur_key);
+		const godot::Ref<BattlerData> cur = get_battler_by_id(current_id);
+		if (!cur.is_valid() || !cur->get_is_ally()) {
+			return start_id;
+		}
+		const godot::String next_id = cur->get_level_reference_battler_id().strip_edges();
+		if (next_id.is_empty() || next_id == current_id) {
+			return current_id;
+		}
+		const godot::Ref<BattlerData> next = get_battler_by_id(next_id);
+		if (!next.is_valid() || !next->get_is_ally()) {
+			// 参照先が未存在または敵バトラーの場合は現在のIDを採用
+			return current_id;
+		}
+		current_id = next_id;
+	}
 }
 
 } // namespace hrpg

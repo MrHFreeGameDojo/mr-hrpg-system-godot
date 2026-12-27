@@ -79,6 +79,7 @@ private:
 	godot::Dictionary party_equipments;
 	godot::Dictionary runtime_flags;
 	godot::Dictionary runtime_int_vars;
+	godot::Dictionary runtime_float_vars;
 
 	// 戦闘中にスキル等で蓄積される経験値・金額・ドロップ獲得率操作（基準値 0.0、倍率 = 1.0 + 値）
 	double battle_exp_rate_modifier = 0.0;
@@ -172,6 +173,8 @@ private:
 	void reset_alive_tracking();
 	void refresh_alive_tracking_and_emit_ko();
 	void rebuild_timeline();
+	void apply_formations_to_battlers();
+	void sync_shared_levels_in_battle();
 	godot::TypedArray<SkillData> resolve_skills_for_battler(
 			const godot::Ref<BattlerData> &p_data,
 			int32_t p_level = 1,
@@ -370,6 +373,9 @@ public:
 			const godot::PackedStringArray &p_var_keys);
 	void clear_enemy_spawn_level_overrides();
 	void set_enemy_troop_slot_indices(const godot::PackedInt32Array &p_slot_indices);
+	void refresh_formations();
+	void update_dynamic_back_rows();
+	int32_t get_front_row_for_team(int32_t p_team) const;
 	void set_troop_battle_rules(
 			int32_t p_victory_condition,
 			const godot::PackedInt32Array &p_victory_target_slots,
@@ -423,6 +429,8 @@ public:
 	godot::Dictionary get_runtime_flags() const;
 	void set_runtime_int_vars(const godot::Dictionary &p_vars);
 	godot::Dictionary get_runtime_int_vars() const;
+	void set_runtime_float_vars(const godot::Dictionary &p_vars);
+	godot::Dictionary get_runtime_float_vars() const;
 	godot::Array get_active_covers() const;
 
 	void set_skill_database(const godot::Ref<SkillDatabase> &p_db);

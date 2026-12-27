@@ -163,14 +163,92 @@ func _draw() -> void:
 		draw_string(
 			font,
 			canvas_rect.position + Vector2(6.0, 14.0),
-			"戦闘フィールド基準サイズ: %.0f x %.0f（足元・下端中央基準）" % [BATTLE_FIELD_SIZE.x, BATTLE_FIELD_SIZE.y],
+			"戦闘フィールド基準サイズ: %.0f x %.0f（足元・下端中央基準 / 緑=自動判定・橙=手動設定）" % [BATTLE_FIELD_SIZE.x, BATTLE_FIELD_SIZE.y],
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
 			small_sz,
 			Color(0.68, 0.80, 0.96, 0.85)
 		)
 
+	_draw_formation_guides(canvas_rect, scale_factor, font, small_sz)
 	_sync_slot_visuals(canvas_rect, scale_factor, font_sz, small_sz)
+
+
+func _draw_formation_guides(canvas_rect: Rect2, scale_factor: float, font: Font, small_sz: int) -> void:
+	if _troop == null:
+		return
+	var fdict: Dictionary = _troop.compute_effective_formations(false)
+	var rows: PackedInt32Array = fdict.get("rows", PackedInt32Array())
+	var cols: PackedInt32Array = fdict.get("cols", PackedInt32Array())
+	if rows.is_empty() or cols.is_empty():
+		return
+
+	var row_points: Dictionary = {}
+	var col_points: Dictionary = {}
+	for i in range(EnemyTroopData.MAX_TROOP_ENEMIES):
+		var raw_id := _troop.enemy_ids[i].strip_edges() if i < _troop.enemy_ids.size() else ""
+		if raw_id.is_empty():
+			continue
+		var lpos := _get_effective_slot_position(i)
+		var fpos := canvas_rect.position + lpos * scale_factor
+		var r := int(rows[i]) if i < rows.size() else 0
+		var c := int(cols[i]) if i < cols.size() else 0
+		if not row_points.has(r):
+			row_points[r] = []
+		(row_points[r] as Array).append(fpos)
+		if not col_points.has(c):
+			col_points[c] = []
+		(col_points[c] as Array).append(fpos)
+
+	# 同じ横列（row）の水平ガイドラインとラベル
+	var row_colors: Array[Color] = [
+		Color(0.35, 0.85, 0.65, 0.42),
+		Color(0.55, 0.72, 1.0, 0.42),
+		Color(0.88, 0.65, 1.0, 0.42),
+		Color(1.0, 0.75, 0.45, 0.42),
+	]
+	var sorted_rows: Array = row_points.keys()
+	sorted_rows.sort()
+	for r_var in sorted_rows:
+		var r := int(r_var)
+		var pts: Array = row_points[r]
+		var avg_y := 0.0
+		for p in pts:
+			avg_y += (p as Vector2).y
+		avg_y /= maxf(1.0, float(pts.size()))
+		var rcol: Color = row_colors[r % row_colors.size()]
+		draw_line(Vector2(canvas_rect.position.x + 2.0, avg_y), Vector2(canvas_rect.end.x - 2.0, avg_y), rcol, 1.2)
+		if font != null:
+			var rlabel := "横%d(前)" % (r + 1) if r == 0 else ("横%d(後)" % (r + 1) if r == 1 else "横%d" % (r + 1))
+			draw_string(font, Vector2(canvas_rect.position.x + 6.0, avg_y - 4.0), rlabel, HORIZONTAL_ALIGNMENT_LEFT, -1, small_sz, Color(rcol.r, rcol.g, rcol.b, 0.95))
+
+	# 同じ縦列（col）の接続線とラベル
+	var col_colors: Array[Color] = [
+		Color(0.95, 0.85, 0.35, 0.45),
+		Color(0.45, 0.92, 0.95, 0.45),
+		Color(0.98, 0.55, 0.72, 0.45),
+		Color(0.68, 0.95, 0.52, 0.45),
+		Color(0.85, 0.68, 1.0, 0.45),
+	]
+	var sorted_cols: Array = col_points.keys()
+	sorted_cols.sort()
+	for c_var in sorted_cols:
+		var c := int(c_var)
+		var pts: Array = col_points[c]
+		var ccol: Color = col_colors[c % col_colors.size()]
+		if pts.size() >= 2:
+			pts.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.y < b.y)
+			for k in range(pts.size() - 1):
+				draw_dashed_line(pts[k] as Vector2, pts[k + 1] as Vector2, ccol, 1.5, 5.0)
+		var avg_x := 0.0
+		var top_y := canvas_rect.end.y
+		for p in pts:
+			var pv := p as Vector2
+			avg_x += pv.x
+			top_y = minf(top_y, pv.y)
+		avg_x /= maxf(1.0, float(pts.size()))
+		if font != null:
+			draw_string(font, Vector2(avg_x - 24.0, canvas_rect.position.y + 28.0), "縦%d" % (c + 1), HORIZONTAL_ALIGNMENT_CENTER, 48.0, small_sz, Color(ccol.r, ccol.g, ccol.b, 0.95))
 
 
 func _sync_slot_visuals(canvas_rect: Rect2, scale_factor: float, font_sz: int, small_sz: int) -> void:
@@ -185,6 +263,11 @@ func _sync_slot_visuals(canvas_rect: Rect2, scale_factor: float, font_sz: int, s
 		return
 
 	var enemy_ids: PackedStringArray = _troop.enemy_ids
+	var fdict: Dictionary = _troop.compute_effective_formations(false)
+	var f_rows: PackedInt32Array = fdict.get("rows", PackedInt32Array())
+	var f_cols: PackedInt32Array = fdict.get("cols", PackedInt32Array())
+	var f_row_auto: Array = fdict.get("row_auto", [])
+	var f_col_auto: Array = fdict.get("col_auto", [])
 	var draw_entries: Array[Dictionary] = []
 	for i in range(EnemyTroopData.MAX_TROOP_ENEMIES):
 		var logical_pos := _get_effective_slot_position(i)
@@ -209,6 +292,11 @@ func _sync_slot_visuals(canvas_rect: Rect2, scale_factor: float, font_sz: int, s
 		var slot_root := _slot_nodes[i]
 		var trect := _slot_textures[i]
 		var overlay := _slot_overlays[i]
+		var f_row: int = int(f_rows[i]) if i < f_rows.size() else (i / 5)
+		var f_col: int = int(f_cols[i]) if i < f_cols.size() else (i % 5)
+		var is_row_auto: bool = bool(f_row_auto[i]) if i < f_row_auto.size() else true
+		var is_col_auto: bool = bool(f_col_auto[i]) if i < f_col_auto.size() else true
+		var is_manual_any: bool = (not is_row_auto) or (not is_col_auto)
 		slot_root.visible = true
 		if slot_root.z_index != order_idx:
 			slot_root.z_index = order_idx
@@ -228,6 +316,11 @@ func _sync_slot_visuals(canvas_rect: Rect2, scale_factor: float, font_sz: int, s
 				"is_custom": is_custom,
 				"font_sz": font_sz,
 				"small_sz": small_sz,
+				"f_row": f_row,
+				"f_col": f_col,
+				"is_row_auto": is_row_auto,
+				"is_col_auto": is_col_auto,
+				"is_manual_any": is_manual_any,
 			}
 			overlay.queue_redraw()
 			continue
@@ -247,6 +340,11 @@ func _sync_slot_visuals(canvas_rect: Rect2, scale_factor: float, font_sz: int, s
 				"is_custom": is_custom,
 				"font_sz": font_sz,
 				"small_sz": small_sz,
+				"f_row": f_row,
+				"f_col": f_col,
+				"is_row_auto": is_row_auto,
+				"is_col_auto": is_col_auto,
+				"is_manual_any": is_manual_any,
 			}
 			overlay.queue_redraw()
 			continue
@@ -294,6 +392,11 @@ func _sync_slot_visuals(canvas_rect: Rect2, scale_factor: float, font_sz: int, s
 			"is_custom": is_custom,
 			"font_sz": font_sz,
 			"small_sz": small_sz,
+			"f_row": f_row,
+			"f_col": f_col,
+			"is_row_auto": is_row_auto,
+			"is_col_auto": is_col_auto,
+			"is_manual_any": is_manual_any,
 		}
 		overlay.queue_redraw()
 
@@ -312,17 +415,47 @@ func _draw_slot_overlay(overlay: Control, slot_index: int) -> void:
 	var is_custom: bool = bool(data.get("is_custom", false))
 	var font_sz: int = int(data.get("font_sz", 12))
 	var small_sz: int = int(data.get("small_sz", 10))
+	var f_row: int = int(data.get("f_row", 0))
+	var f_col: int = int(data.get("f_col", 0))
+	var is_manual_any: bool = bool(data.get("is_manual_any", false))
 
 	match mode:
 		"empty":
 			_draw_empty_slot_placeholder(overlay, feet_pos, scale_factor, slot_index, logical_pos, is_custom, font, small_sz)
 		"random":
 			_draw_random_group_slot(overlay, feet_pos, scale_factor, slot_index, int(data.get("group_index", 1)), logical_pos, is_custom, font, font_sz, small_sz)
+			_draw_formation_badge(overlay, feet_pos, small_sz, f_row, f_col, is_manual_any, font)
 		"enemy":
 			var rect: Rect2 = data.get("rect", Rect2()) as Rect2
 			var has_tex: bool = bool(data.get("has_tex", false))
 			var display_name: String = str(data.get("display_name", ""))
 			_draw_enemy_slot_overlay(overlay, rect, feet_pos, slot_index, display_name, has_tex, logical_pos, is_custom, font, font_sz, small_sz)
+			_draw_formation_badge(overlay, feet_pos, small_sz, f_row, f_col, is_manual_any, font)
+
+
+func _draw_formation_badge(
+		canvas: CanvasItem,
+		feet_pos: Vector2,
+		small_sz: int,
+		f_row: int,
+		f_col: int,
+		is_manual: bool,
+		font: Font) -> void:
+	if font == null:
+		return
+	var badge_sz := maxi(8, small_sz - 1)
+	var tag := "手動" if is_manual else "自動"
+	var text := "横%d・縦%d %s" % [f_row + 1, f_col + 1, tag]
+	var bg_col := Color(0.55, 0.30, 0.06, 0.90) if is_manual else Color(0.08, 0.32, 0.28, 0.90)
+	var bd_col := Color(1.0, 0.72, 0.28, 0.95) if is_manual else Color(0.42, 0.92, 0.78, 0.95)
+	var w := maxf(68.0, float(text.length()) * float(badge_sz) * 0.78)
+	var h := float(badge_sz) + 5.0
+	var bx := feet_pos.x - w * 0.5
+	var by := feet_pos.y + float(small_sz) + 4.0
+	var brect := Rect2(bx, by, w, h)
+	canvas.draw_rect(brect, bg_col, true)
+	canvas.draw_rect(brect, bd_col, false, 1.0)
+	canvas.draw_string(font, Vector2(bx, by + float(badge_sz) + 1.0), text, HORIZONTAL_ALIGNMENT_CENTER, w, badge_sz, Color(1.0, 0.98, 0.92, 1.0))
 
 
 func _draw_feet_origin_marker(canvas: CanvasItem, feet_pos: Vector2, color: Color) -> void:

@@ -5,12 +5,20 @@ troop_id = "troop_sandbag"
 display_name = "サンドバッグ君"
 enemy_ids = PackedStringArray("enemy_sandbag", "enemy_sandbag", "enemy_sandbag")
 enemy_spawn_rates = PackedFloat64Array(1, 1, 1)
+enemy_x_positions = PackedFloat64Array(398, 817, 439)
+enemy_y_positions = PackedFloat64Array(264, 264, 136)
+enemy_rows = PackedInt32Array(0, 0, 1)
+enemy_cols = PackedInt32Array(0, 1, 0)
 max_enemy_count = 5
 
 [sub_resource type="EnemyTroopData" id="EnemyTroopData_1"]
 troop_id = "troop_goblin_pair"
 display_name = "ゴブリン2体"
 enemy_ids = PackedStringArray("enemy_goblin", "enemy_goblin")
+enemy_x_positions = PackedFloat64Array(419, 837)
+enemy_y_positions = PackedFloat64Array(220, 220)
+enemy_rows = PackedInt32Array(0, 0)
+enemy_cols = PackedInt32Array(0, 1)
 max_enemy_count = 5
 escape_success_rate = 0.5
 escape_affected_by_enemy_level = true
@@ -19,6 +27,10 @@ escape_affected_by_enemy_level = true
 troop_id = "troop_metalslime"
 display_name = "メタルスライム"
 enemy_ids = PackedStringArray("enemy_metalslime")
+enemy_x_positions = PackedFloat64Array(628)
+enemy_y_positions = PackedFloat64Array(220)
+enemy_rows = PackedInt32Array(0)
+enemy_cols = PackedInt32Array(0)
 max_enemy_count = 5
 escape_success_rate = 0.5
 escape_affected_by_enemy_level = true
@@ -27,6 +39,11 @@ escape_affected_by_enemy_level = true
 troop_id = "troop_goblin_4man"
 display_name = "ゴブリン４体"
 enemy_ids = PackedStringArray("enemy_goblin", "enemy_goblin", "enemy_goblin", "enemy_goblin")
+enemy_spawn_rates = PackedFloat64Array(1, 1, 1, 0.5)
+enemy_x_positions = PackedFloat64Array(398, 817, 439, 858)
+enemy_y_positions = PackedFloat64Array(264, 264, 136, 136)
+enemy_rows = PackedInt32Array(0, 0, 1, 1)
+enemy_cols = PackedInt32Array(0, 1, 0, 1)
 escape_success_rate = 0.5
 escape_affected_by_enemy_level = true
 
@@ -35,6 +52,10 @@ troop_id = "troop_goblin_orc"
 display_name = "ゴブリン＆オーク隊長"
 enemy_ids = PackedStringArray("enemy_orc", "enemy_goblin", "enemy_goblin")
 enemy_spawn_rates = PackedFloat64Array(1, 0.5, 0.5)
+enemy_x_positions = PackedFloat64Array(398, 817, 439)
+enemy_y_positions = PackedFloat64Array(264, 264, 136)
+enemy_rows = PackedInt32Array(0, 0, 1)
+enemy_cols = PackedInt32Array(0, 1, 0)
 max_enemy_count = 5
 escape_success_rate = 0.5
 escape_affected_by_enemy_level = true
@@ -43,6 +64,8 @@ escape_affected_by_enemy_level = true
 troop_id = "troop_darkload"
 display_name = "ダークデビル総統"
 enemy_ids = PackedStringArray("enemy_darkload")
+enemy_rows = PackedInt32Array(0)
+enemy_cols = PackedInt32Array(0)
 max_enemy_count = 3
 
 [sub_resource type="EnemyTroopData" id="EnemyTroopData_defar"]
@@ -50,6 +73,8 @@ troop_id = "troop_darkdevil"
 display_name = "ダークデビル総統"
 enemy_ids = PackedStringArray("enemy_darkdevil")
 enemy_spawn_rates = PackedFloat64Array(1)
+enemy_rows = PackedInt32Array(0)
+enemy_cols = PackedInt32Array(0)
 enemy_level_override_fixed = PackedInt32Array(0)
 
 [sub_resource type="EnemyTroopData" id="EnemyTroopData_yc4hy"]
@@ -62,6 +87,10 @@ enemy_spawn_rates = PackedFloat64Array(1)
 troop_id = "troop_9"
 display_name = "敵グループ 9"
 enemy_ids = PackedStringArray("enemy_orc")
+enemy_x_positions = PackedFloat64Array(628)
+enemy_y_positions = PackedFloat64Array(220)
+enemy_rows = PackedInt32Array(0)
+enemy_cols = PackedInt32Array(0)
 enemy_level_override_fixed = PackedInt32Array(5)
 
 [resource]

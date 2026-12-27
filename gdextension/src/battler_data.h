@@ -52,6 +52,7 @@ private:
 	int32_t initial_level = 1;
 	int32_t max_level = 99;
 	int32_t experience = 0;
+	godot::String level_reference_battler_id; // 味方のみ：レベル・経験値を共有する参照先味方バトラーID（空欄=独立）
 	double exp_coeff_a = 10.0;
 	double exp_coeff_b = 20.0;
 	double exp_coeff_c = 30.0;
@@ -270,6 +271,8 @@ public:
 	int32_t get_max_level() const;
 	void set_experience(int32_t p_exp);
 	int32_t get_experience() const;
+	void set_level_reference_battler_id(const godot::String &p_id);
+	godot::String get_level_reference_battler_id() const;
 	void set_exp_coeff_a(double p_v);
 	double get_exp_coeff_a() const;
 	void set_exp_coeff_b(double p_v);

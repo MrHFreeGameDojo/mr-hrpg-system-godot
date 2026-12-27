@@ -120,6 +120,10 @@ private:
 	godot::PackedFloat64Array enemy_spawn_rates;
 	godot::PackedFloat64Array enemy_x_positions;
 	godot::PackedFloat64Array enemy_y_positions;
+	godot::PackedInt32Array enemy_rows; // 明示的な横列設定 (-1=自動判定, 0=前列/横1列, 1=後列/横2列, ...)
+	godot::PackedInt32Array enemy_cols; // 明示的な縦列設定 (-1=自動判定, 0..4=縦1列〜縦5列)
+	double row_tolerance_y = 48.0;      // 横列自動判定のY座標許容幅（しきい値）
+	double col_tolerance_x = 90.0;      // 縦列自動判定のX座標許容幅（千鳥配置吸収用しきい値）
 	godot::PackedInt32Array enemy_level_override_fixed;
 	godot::PackedStringArray enemy_level_override_var_keys;
 	int32_t max_enemy_count = 10;
@@ -191,6 +195,30 @@ public:
 	double get_enemy_y(int32_t p_index) const;
 	godot::Vector2 get_enemy_position(int32_t p_index) const;
 	bool has_custom_enemy_position(int32_t p_index) const;
+
+	// 横列・縦列の明示設定（-1=座標から自動判定）および自動判定許容幅
+	void set_enemy_rows(const godot::PackedInt32Array &p_rows);
+	godot::PackedInt32Array get_enemy_rows() const;
+	void set_enemy_cols(const godot::PackedInt32Array &p_cols);
+	godot::PackedInt32Array get_enemy_cols() const;
+	void set_enemy_row(int32_t p_index, int32_t p_row);
+	int32_t get_enemy_row(int32_t p_index) const;
+	void set_enemy_col(int32_t p_index, int32_t p_col);
+	int32_t get_enemy_col(int32_t p_index) const;
+	void set_enemy_formation(int32_t p_index, int32_t p_row, int32_t p_col);
+	void reset_enemy_formations_to_auto();
+	void set_row_tolerance_y(double p_v);
+	double get_row_tolerance_y() const;
+	void set_col_tolerance_x(double p_v);
+	double get_col_tolerance_x() const;
+
+	// デフォルト基準座標 / 千鳥配置自動整列 / 自動判定＋明示設定優先の実効列取得
+	static godot::Vector2 get_default_slot_position_static(int32_t p_slot_index);
+	static int32_t get_auto_arrange_cols(int32_t p_enemy_count);
+	static int32_t get_auto_arrange_rows(int32_t p_enemy_count);
+	godot::Array compute_auto_arranged_positions(int32_t p_enemy_count) const;
+	void apply_auto_arrange_with_stagger(bool p_also_set_explicit_formation = true);
+	godot::Dictionary compute_effective_formations(bool p_include_empty_slots = false) const;
 
 	void set_enemy_level_override_fixed(const godot::PackedInt32Array &p_levels);
 	godot::PackedInt32Array get_enemy_level_override_fixed() const;

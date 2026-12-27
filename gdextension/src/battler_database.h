@@ -35,6 +35,9 @@ public:
 
 	// battler_id 配列から BattlerData 配列を一括解決
 	godot::TypedArray<BattlerData> get_battlers_by_ids(const godot::PackedStringArray &p_battler_ids) const;
+
+	// レベル参照チェーンを循環参照ガード付きで解決し、共有元の味方バトラーIDを返す（未設定・無効・循環時は自身ID）
+	godot::String resolve_level_reference_id(const godot::String &p_battler_id) const;
 };
 
 } // namespace hrpg

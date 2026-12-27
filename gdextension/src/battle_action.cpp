@@ -40,10 +40,13 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::FLOAT, hp_damage_consumed_hp_multiplier);
 	BIND_PROP(Variant::FLOAT, hp_damage_consumed_mp_multiplier);
 	BIND_PROP(Variant::FLOAT, hp_damage_consumed_tp_multiplier);
+	BIND_PROP(Variant::FLOAT, hp_damage_consumed_gold_multiplier);
+	BIND_PROP(Variant::FLOAT, hp_damage_consumed_var_multiplier);
 	BIND_PROP(Variant::STRING, hp_effective_condition_id);
 	BIND_PROP(Variant::FLOAT, hp_effective_multiplier);
 	BIND_PROP(Variant::INT, hp_max_damage);
 	BIND_PROP(Variant::FLOAT, hp_damage_variance);
+	BIND_PROP(Variant::STRING, hp_damage_script);
 
 	BIND_PROP(Variant::FLOAT, mp_attack_power_multiplier);
 	BIND_PROP(Variant::FLOAT, mp_defense_power_multiplier);
@@ -53,23 +56,29 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::FLOAT, mp_damage_consumed_hp_multiplier);
 	BIND_PROP(Variant::FLOAT, mp_damage_consumed_mp_multiplier);
 	BIND_PROP(Variant::FLOAT, mp_damage_consumed_tp_multiplier);
+	BIND_PROP(Variant::FLOAT, mp_damage_consumed_gold_multiplier);
+	BIND_PROP(Variant::FLOAT, mp_damage_consumed_var_multiplier);
 	BIND_PROP(Variant::STRING, mp_effective_condition_id);
 	BIND_PROP(Variant::FLOAT, mp_effective_multiplier);
 	BIND_PROP(Variant::INT, mp_max_damage);
 	BIND_PROP(Variant::FLOAT, mp_damage_variance);
+	BIND_PROP(Variant::STRING, mp_damage_script);
 
 	BIND_PROP(Variant::FLOAT, tp_attack_power_multiplier);
 	BIND_PROP(Variant::FLOAT, tp_defense_power_multiplier);
-	BIND_PROP(Variant::FLOAT, tp_base_power);
+	BIND_PROP(Variant::INT, tp_base_power);
 	BIND_PROP(Variant::FLOAT, current_tp_power_rate);
 	BIND_PROP(Variant::FLOAT, max_tp_power_rate);
 	BIND_PROP(Variant::FLOAT, tp_damage_consumed_hp_multiplier);
 	BIND_PROP(Variant::FLOAT, tp_damage_consumed_mp_multiplier);
 	BIND_PROP(Variant::FLOAT, tp_damage_consumed_tp_multiplier);
+	BIND_PROP(Variant::FLOAT, tp_damage_consumed_gold_multiplier);
+	BIND_PROP(Variant::FLOAT, tp_damage_consumed_var_multiplier);
 	BIND_PROP(Variant::STRING, tp_effective_condition_id);
 	BIND_PROP(Variant::FLOAT, tp_effective_multiplier);
 	BIND_PROP(Variant::FLOAT, tp_max_damage);
 	BIND_PROP(Variant::FLOAT, tp_damage_variance);
+	BIND_PROP(Variant::STRING, tp_damage_script);
 
 	BIND_PROP(Variant::PACKED_STRING_ARRAY, cost_reduction_tags);
 	BIND_PROP(Variant::BOOL, ignore_hp_cost_rate);
@@ -349,6 +358,10 @@ void BattleAction::set_hp_damage_consumed_mp_multiplier(double p_v) { hp_damage_
 double BattleAction::get_hp_damage_consumed_mp_multiplier() const { return hp_damage_consumed_mp_multiplier; }
 void BattleAction::set_hp_damage_consumed_tp_multiplier(double p_v) { hp_damage_consumed_tp_multiplier = std::max(0.0, p_v); }
 double BattleAction::get_hp_damage_consumed_tp_multiplier() const { return hp_damage_consumed_tp_multiplier; }
+void BattleAction::set_hp_damage_consumed_gold_multiplier(double p_v) { hp_damage_consumed_gold_multiplier = std::max(0.0, p_v); }
+double BattleAction::get_hp_damage_consumed_gold_multiplier() const { return hp_damage_consumed_gold_multiplier; }
+void BattleAction::set_hp_damage_consumed_var_multiplier(double p_v) { hp_damage_consumed_var_multiplier = std::max(0.0, p_v); }
+double BattleAction::get_hp_damage_consumed_var_multiplier() const { return hp_damage_consumed_var_multiplier; }
 void BattleAction::set_hp_effective_condition_id(const godot::String &p_id) { hp_effective_condition_id = p_id; }
 godot::String BattleAction::get_hp_effective_condition_id() const { return hp_effective_condition_id; }
 void BattleAction::set_hp_effective_multiplier(double p_v) { hp_effective_multiplier = std::max(0.0, p_v); }
@@ -357,6 +370,8 @@ void BattleAction::set_hp_max_damage(int32_t p_v) { hp_max_damage = std::max(0, 
 int32_t BattleAction::get_hp_max_damage() const { return hp_max_damage; }
 void BattleAction::set_hp_damage_variance(double p_v) { hp_damage_variance = std::clamp(p_v, 0.0, 1.0); }
 double BattleAction::get_hp_damage_variance() const { return hp_damage_variance; }
+void BattleAction::set_hp_damage_script(const godot::String &p_script) { hp_damage_script = p_script; }
+godot::String BattleAction::get_hp_damage_script() const { return hp_damage_script; }
 
 void BattleAction::set_mp_attack_power_multiplier(double p_v) { mp_attack_power_multiplier = std::max(0.0, p_v); }
 double BattleAction::get_mp_attack_power_multiplier() const { return mp_attack_power_multiplier; }
@@ -374,6 +389,10 @@ void BattleAction::set_mp_damage_consumed_mp_multiplier(double p_v) { mp_damage_
 double BattleAction::get_mp_damage_consumed_mp_multiplier() const { return mp_damage_consumed_mp_multiplier; }
 void BattleAction::set_mp_damage_consumed_tp_multiplier(double p_v) { mp_damage_consumed_tp_multiplier = std::max(0.0, p_v); }
 double BattleAction::get_mp_damage_consumed_tp_multiplier() const { return mp_damage_consumed_tp_multiplier; }
+void BattleAction::set_mp_damage_consumed_gold_multiplier(double p_v) { mp_damage_consumed_gold_multiplier = std::max(0.0, p_v); }
+double BattleAction::get_mp_damage_consumed_gold_multiplier() const { return mp_damage_consumed_gold_multiplier; }
+void BattleAction::set_mp_damage_consumed_var_multiplier(double p_v) { mp_damage_consumed_var_multiplier = std::max(0.0, p_v); }
+double BattleAction::get_mp_damage_consumed_var_multiplier() const { return mp_damage_consumed_var_multiplier; }
 void BattleAction::set_mp_effective_condition_id(const godot::String &p_id) { mp_effective_condition_id = p_id; }
 godot::String BattleAction::get_mp_effective_condition_id() const { return mp_effective_condition_id; }
 void BattleAction::set_mp_effective_multiplier(double p_v) { mp_effective_multiplier = std::max(0.0, p_v); }
@@ -382,13 +401,15 @@ void BattleAction::set_mp_max_damage(int32_t p_v) { mp_max_damage = std::max(0, 
 int32_t BattleAction::get_mp_max_damage() const { return mp_max_damage; }
 void BattleAction::set_mp_damage_variance(double p_v) { mp_damage_variance = std::clamp(p_v, 0.0, 1.0); }
 double BattleAction::get_mp_damage_variance() const { return mp_damage_variance; }
+void BattleAction::set_mp_damage_script(const godot::String &p_script) { mp_damage_script = p_script; }
+godot::String BattleAction::get_mp_damage_script() const { return mp_damage_script; }
 
 void BattleAction::set_tp_attack_power_multiplier(double p_v) { tp_attack_power_multiplier = std::max(0.0, p_v); }
 double BattleAction::get_tp_attack_power_multiplier() const { return tp_attack_power_multiplier; }
 void BattleAction::set_tp_defense_power_multiplier(double p_v) { tp_defense_power_multiplier = std::max(0.0, p_v); }
 double BattleAction::get_tp_defense_power_multiplier() const { return tp_defense_power_multiplier; }
-void BattleAction::set_tp_base_power(double p_v) { tp_base_power = std::max(0.0, p_v); }
-double BattleAction::get_tp_base_power() const { return tp_base_power; }
+void BattleAction::set_tp_base_power(int32_t p_v) { tp_base_power = std::max(0, p_v); }
+int32_t BattleAction::get_tp_base_power() const { return tp_base_power; }
 void BattleAction::set_current_tp_power_rate(double p_v) { current_tp_power_rate = std::max(0.0, p_v); }
 double BattleAction::get_current_tp_power_rate() const { return current_tp_power_rate; }
 void BattleAction::set_max_tp_power_rate(double p_v) { max_tp_power_rate = std::max(0.0, p_v); }
@@ -399,6 +420,10 @@ void BattleAction::set_tp_damage_consumed_mp_multiplier(double p_v) { tp_damage_
 double BattleAction::get_tp_damage_consumed_mp_multiplier() const { return tp_damage_consumed_mp_multiplier; }
 void BattleAction::set_tp_damage_consumed_tp_multiplier(double p_v) { tp_damage_consumed_tp_multiplier = std::max(0.0, p_v); }
 double BattleAction::get_tp_damage_consumed_tp_multiplier() const { return tp_damage_consumed_tp_multiplier; }
+void BattleAction::set_tp_damage_consumed_gold_multiplier(double p_v) { tp_damage_consumed_gold_multiplier = std::max(0.0, p_v); }
+double BattleAction::get_tp_damage_consumed_gold_multiplier() const { return tp_damage_consumed_gold_multiplier; }
+void BattleAction::set_tp_damage_consumed_var_multiplier(double p_v) { tp_damage_consumed_var_multiplier = std::max(0.0, p_v); }
+double BattleAction::get_tp_damage_consumed_var_multiplier() const { return tp_damage_consumed_var_multiplier; }
 void BattleAction::set_tp_effective_condition_id(const godot::String &p_id) { tp_effective_condition_id = p_id; }
 godot::String BattleAction::get_tp_effective_condition_id() const { return tp_effective_condition_id; }
 void BattleAction::set_tp_effective_multiplier(double p_v) { tp_effective_multiplier = std::max(0.0, p_v); }
@@ -407,6 +432,8 @@ void BattleAction::set_tp_max_damage(double p_v) { tp_max_damage = std::max(0.0,
 double BattleAction::get_tp_max_damage() const { return tp_max_damage; }
 void BattleAction::set_tp_damage_variance(double p_v) { tp_damage_variance = std::clamp(p_v, 0.0, 1.0); }
 double BattleAction::get_tp_damage_variance() const { return tp_damage_variance; }
+void BattleAction::set_tp_damage_script(const godot::String &p_script) { tp_damage_script = p_script; }
+godot::String BattleAction::get_tp_damage_script() const { return tp_damage_script; }
 
 void BattleAction::set_hp_cost(int32_t p_cost) { hp_cost = std::max(0, p_cost); }
 int32_t BattleAction::get_hp_cost() const { return hp_cost; }

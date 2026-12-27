@@ -116,6 +116,7 @@ func restart_initial_encounter() -> void:
 	battle_manager.clear_party_resources()
 	battle_manager.set_runtime_flags({})
 	battle_manager.set_runtime_int_vars({})
+	battle_manager.set_runtime_float_vars({})
 	battle_manager.ally_level_cap = 0
 	battle_manager.enemy_level_cap = 0
 	battle_manager.current_difficulty_id = ""
@@ -195,6 +196,7 @@ func start_event_encounter(
 		battle_manager.set_party_equipments(session.inventory_equipments.duplicate(true))
 		battle_manager.set_runtime_flags(session.flags.duplicate(true))
 		battle_manager.set_runtime_int_vars(session.int_vars.duplicate(true))
+		battle_manager.set_runtime_float_vars(session.float_vars.duplicate(true))
 		battle_manager.ally_level_cap = session.ally_level_cap
 		battle_manager.enemy_level_cap = session.enemy_level_cap
 		battle_manager.current_difficulty_id = session.current_difficulty_id
@@ -245,6 +247,7 @@ func start_custom_test_encounter(
 	battle_manager.clear_party_resources()
 	battle_manager.set_runtime_flags({})
 	battle_manager.set_runtime_int_vars({})
+	battle_manager.set_runtime_float_vars({})
 	battle_manager.ally_level_cap = 0
 	battle_manager.enemy_level_cap = 0
 	battle_manager.current_difficulty_id = ""
