@@ -15,6 +15,12 @@ var _skill_db: SkillDatabase = null
 var _equipment_db: EquipmentDatabase = null
 var _status_db: StatusEffectDatabase = null
 var _enemy_troop_db: EnemyTroopDatabase = null
+var _battle_difficulty_db: BattleDifficultyDatabase = null
+var _face_graphic_db: FaceGraphicDatabase = null
+var _battle_background_db: BattleBackgroundDatabase = null
+var _common_event_db: CommonEventDatabase = null
+var _job_db: JobDatabase = null
+var _location_db: LocationDatabase = null
 var _flag_name_db: FlagNameDatabase = null
 var _int_var_name_db: IntVarNameDatabase = null
 var _float_var_name_db: FloatVarNameDatabase = null
@@ -40,6 +46,7 @@ var _cmd_list: ItemList = null
 var _add_type_opt: OptionButton = null
 var _detail_box: VBoxContainer = null
 var _map_pos_picker: MapPositionPickerDialog = null
+var _charachip_picker_dialog: CharachipPickerDialog = null
 
 
 func _init() -> void:
@@ -58,6 +65,12 @@ func _load_editor_databases(overrides: Dictionary = {}) -> void:
 	_equipment_db = (overrides["equipment_db"] as EquipmentDatabase) if overrides.has("equipment_db") else (DatabaseStorage.load_database(DatabaseStorage.EQUIPMENT_DB_FILE) as EquipmentDatabase)
 	_status_db = (overrides["status_db"] as StatusEffectDatabase) if overrides.has("status_db") else (DatabaseStorage.load_database(DatabaseStorage.STATUS_DB_FILE) as StatusEffectDatabase)
 	_enemy_troop_db = (overrides["enemy_troop_db"] as EnemyTroopDatabase) if overrides.has("enemy_troop_db") else (DatabaseStorage.load_database(DatabaseStorage.ENEMY_TROOP_DB_FILE) as EnemyTroopDatabase)
+	_battle_difficulty_db = (overrides["battle_difficulty_db"] as BattleDifficultyDatabase) if overrides.has("battle_difficulty_db") else (DatabaseStorage.load_database(DatabaseStorage.BATTLE_DIFFICULTY_DB_FILE) as BattleDifficultyDatabase)
+	_face_graphic_db = (overrides["face_graphic_db"] as FaceGraphicDatabase) if overrides.has("face_graphic_db") else DatabaseStorage.load_face_graphic_database()
+	_battle_background_db = (overrides["battle_background_db"] as BattleBackgroundDatabase) if overrides.has("battle_background_db") else DatabaseStorage.load_battle_background_database()
+	_common_event_db = (overrides["common_event_db"] as CommonEventDatabase) if overrides.has("common_event_db") else DatabaseStorage.load_common_event_database()
+	_job_db = (overrides["job_db"] as JobDatabase) if overrides.has("job_db") else DatabaseStorage.load_job_database()
+	_location_db = (overrides["location_db"] as LocationDatabase) if overrides.has("location_db") else DatabaseStorage.load_location_database()
 	_flag_name_db = (overrides["flag_name_db"] as FlagNameDatabase) if overrides.has("flag_name_db") else (DatabaseStorage.load_database(DatabaseStorage.FLAG_NAME_DB_FILE) as FlagNameDatabase)
 	_int_var_name_db = (overrides["int_var_name_db"] as IntVarNameDatabase) if overrides.has("int_var_name_db") else (DatabaseStorage.load_database(DatabaseStorage.INT_VAR_NAME_DB_FILE) as IntVarNameDatabase)
 	_float_var_name_db = (overrides["float_var_name_db"] as FloatVarNameDatabase) if overrides.has("float_var_name_db") else (DatabaseStorage.load_database(DatabaseStorage.FLOAT_VAR_NAME_DB_FILE) as FloatVarNameDatabase)
@@ -80,6 +93,12 @@ func _get_db_context() -> Dictionary:
 		"equipment_db": _equipment_db,
 		"status_db": _status_db,
 		"enemy_troop_db": _enemy_troop_db,
+		"battle_difficulty_db": _battle_difficulty_db,
+		"face_graphic_db": _face_graphic_db,
+		"battle_background_db": _battle_background_db,
+		"common_event_db": _common_event_db,
+		"job_db": _job_db,
+		"location_db": _location_db,
 		"flag_name_db": _flag_name_db,
 		"int_var_name_db": _int_var_name_db,
 		"float_var_name_db": _float_var_name_db,
@@ -375,7 +394,7 @@ func _apply_initial_db_defaults(cmd: Dictionary) -> void:
 				var st: StatusEffectData = _status_db.status_effects[0]
 				if st != null:
 					cmd["status_id"] = st.status_id
-		MapEventCommand.TYPE_CHANGE_PARTY:
+		MapEventCommand.TYPE_CHANGE_PARTY, MapEventCommand.TYPE_NAME_INPUT, MapEventCommand.TYPE_CHANGE_JOB, MapEventCommand.TYPE_CHANGE_JOB_LEVEL, MapEventCommand.TYPE_LOCK_JOB_TAG:
 			if _battler_db != null:
 				for b: BattlerData in _battler_db.battlers:
 					if b != null and b.is_ally:
@@ -460,8 +479,37 @@ func _rebuild_detail() -> void:
 			_build_transfer_player_detail(cmd)
 		MapEventCommand.TYPE_STAFF_ROLL:
 			_build_staff_roll_detail(cmd)
-		MapEventCommand.TYPE_SYSTEM_RESTRICT:
-			_build_system_restrict_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_MENU_ACCESS:
+			_build_access_permission_detail(cmd, "マップ画面でのメニュー開閉（Esc / キャンセル / メニューボタン）を許可または禁止します。\n※イベントコマンド「メニューの呼び出し」は禁止中でも開くことができます。")
+		MapEventCommand.TYPE_CHANGE_SAVE_ACCESS:
+			_build_access_permission_detail(cmd, "メニュー画面でのセーブ実行を許可または禁止します（ロードは禁止中でも利用できます）。")
+		MapEventCommand.TYPE_CHANGE_ENCOUNTER_ACCESS:
+			_build_access_permission_detail(cmd, "マップ移動中のランダムエンカウント発生を許可または禁止します。")
+		MapEventCommand.TYPE_EXECUTE_TELEPORT:
+			var tl := Label.new()
+			tl.text = "テレポート先の選択画面を開きます。\n確定すると黒の暗転演出ありで移動し、エスケープ位置とエスケープ許可フラグを初期化します。"
+			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(tl)
+		MapEventCommand.TYPE_SET_ESCAPE_LOCATION:
+			_build_set_escape_location_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_ESCAPE_ACCESS:
+			_build_change_escape_access_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_TELEPORT_ACCESS:
+			_build_access_permission_detail(cmd, "テレポートスキルおよびメニューのテレポートコマンドの使用を許可または禁止します。")
+		MapEventCommand.TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA:
+			var el := Label.new()
+			el.text = "エネミー図鑑画面を呼び出します（マップイベントでのみ有効）。"
+			el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(el)
+		MapEventCommand.TYPE_REGISTER_ENEMY_ENCYCLOPEDIA:
+			_build_register_enemy_encyclopedia_detail(cmd)
+		MapEventCommand.TYPE_EXECUTE_ITEM_ENCYCLOPEDIA:
+			var il := Label.new()
+			il.text = "アイテム図鑑画面を呼び出します（マップイベントでのみ有効）。"
+			il.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(il)
+		MapEventCommand.TYPE_REGISTER_ITEM_ENCYCLOPEDIA:
+			_build_register_item_encyclopedia_detail(cmd)
 		MapEventCommand.TYPE_PLAY_BGM:
 			_build_audio_command_detail(cmd, "再生するBGM:", _bgm_db, "（なし / BGM停止）", "指定したBGMをループ再生します（「なし」でBGMを停止します）。")
 		MapEventCommand.TYPE_PLAY_BGS:
@@ -506,6 +554,16 @@ func _rebuild_detail() -> void:
 			_build_change_level_detail(cmd)
 		MapEventCommand.TYPE_CHANGE_EXP:
 			_build_change_exp_detail(cmd)
+		MapEventCommand.TYPE_SET_ALLY_LEVEL_CAP:
+			_build_level_cap_detail(cmd, true)
+		MapEventCommand.TYPE_SET_ENEMY_LEVEL_CAP:
+			_build_level_cap_detail(cmd, false)
+		MapEventCommand.TYPE_SELECT_DIFFICULTY:
+			_build_select_difficulty_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_DIFFICULTY:
+			_build_change_difficulty_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_BATTLE_BACKGROUND:
+			_build_change_battle_background_detail(cmd)
 		MapEventCommand.TYPE_CHANGE_ITEM:
 			_build_change_item_detail(cmd)
 		MapEventCommand.TYPE_CHANGE_EQUIPMENT:
@@ -514,6 +572,28 @@ func _rebuild_detail() -> void:
 			_build_change_skill_detail(cmd)
 		MapEventCommand.TYPE_CHANGE_PARTY:
 			_build_change_party_detail(cmd)
+		MapEventCommand.TYPE_NAME_INPUT:
+			_build_name_input_detail(cmd)
+		MapEventCommand.TYPE_SET_JOB_UNLOCK_FLAG:
+			_build_set_job_unlock_flag_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_JOB:
+			_build_change_job_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_JOB_LEVEL:
+			_build_change_job_level_detail(cmd)
+		MapEventCommand.TYPE_LOCK_JOB_TAG:
+			_build_lock_job_tag_detail(cmd)
+		MapEventCommand.TYPE_GRANT_FORGED_EQUIP:
+			_build_grant_forged_equip_detail(cmd)
+		MapEventCommand.TYPE_FORGED_RECYCLE:
+			_build_forged_ui_note_detail("プレイヤーに所持中の非装備錬成装備を3つ選択させて消費し、新たな錬成装備を1つ生成します。\n※レベルは素材3つの平均値±1（最小〜最大の範囲・0〜999クランプ）で決定されます。")
+		MapEventCommand.TYPE_FORGED_REFORGE:
+			_build_forged_ui_note_detail("プレイヤーに所持中の非装備錬成装備を1つ選択させ、必要アイテムを消費して追加効果を再抽選します。")
+		MapEventCommand.TYPE_FORGED_SALVAGE:
+			_build_forged_ui_note_detail("プレイヤーに所持中の非装備錬成装備を1つ選択させて破棄し、分解時獲得アイテムを入手します。")
+		MapEventCommand.TYPE_NG_PLUS_RESET:
+			_build_ng_plus_note_detail("①画面を黒く暗転 → ②「周回時初期化」ONのデータと全イベントのセルフ状態を初期化（引き継ぎ対象のアイテム・装備・錬成装備は一時退避、錬成装備・エネミー図鑑・アイテム図鑑は常に保護）→ ③ゲーム開始位置へ移動 → ④ゲーム開始時の自動実行イベントを起動します。\n※システム設定の「周回プレイ数記憶通常変数」が指定されている場合、自動的に+1して保護します。")
+		MapEventCommand.TYPE_NG_PLUS_ITEM_CARRYOVER:
+			_build_ng_plus_note_detail("「周回時データ初期化」で一時退避していたアイテム・通常装備・錬成装備個体を、現在の所持データへ加算して引き継ぎます。\n※最大所持数・錬成装備所持個数上限を考慮します。退避データが無い場合は何もせずスキップされます。")
 		MapEventCommand.TYPE_SET_FLAG:
 			_build_set_flag_detail(cmd)
 		MapEventCommand.TYPE_SET_INT_VAR:
@@ -528,6 +608,8 @@ func _rebuild_detail() -> void:
 			_build_set_self_int_var_detail(cmd)
 		MapEventCommand.TYPE_CONDITIONAL_BRANCH:
 			_build_conditional_branch_detail(cmd)
+		MapEventCommand.TYPE_CALL_COMMON_EVENT:
+			_build_call_common_event_detail(cmd)
 
 	_is_rebuilding = false
 
@@ -694,10 +776,145 @@ func _add_party_target_selector(cmd: Dictionary) -> void:
 # 個別コマンド詳細フォーム
 # ============================================================================
 
+func _ensure_charachip_picker_dialog() -> CharachipPickerDialog:
+	if _charachip_picker_dialog == null:
+		_charachip_picker_dialog = CharachipPickerDialog.new()
+		add_child(_charachip_picker_dialog)
+	return _charachip_picker_dialog
+
+
 func _build_show_text_detail(cmd: Dictionary) -> void:
-	_add_labeled_line("話者名 (空=イベント名):", str(cmd.get("speaker", "")), func(t: String) -> void:
+	_add_labeled_line("話者名 (空=対象味方名またはイベント名):", str(cmd.get("speaker", "")), func(t: String) -> void:
 		cmd["speaker"] = t
-	, "空欄の場合はイベント名を使用")
+	, "空欄の場合は対象味方名またはイベント名を使用")
+
+	var cur_src_type := str(cmd.get("face_source_type", MapEventCommand.TEXT_FACE_SOURCE_ACTOR)).strip_edges()
+	if not cur_src_type in [
+		MapEventCommand.TEXT_FACE_SOURCE_ACTOR,
+		MapEventCommand.TEXT_FACE_SOURCE_FACE_DB,
+		MapEventCommand.TEXT_FACE_SOURCE_CHARACHIP,
+	]:
+		cur_src_type = MapEventCommand.TEXT_FACE_SOURCE_ACTOR
+
+	var src_opts: Array = []
+	for so in MapEventCommand.TEXT_FACE_SOURCE_OPTIONS:
+		src_opts.append({ "id": str(so["id"]), "label": str(so["label"]) })
+	_add_labeled_option("表示顔画像:", src_opts, cur_src_type, func(val: String) -> void:
+		cmd["face_source_type"] = val
+		_rebuild_detail()
+	)
+
+	var prev_row := HBoxContainer.new()
+	prev_row.add_theme_constant_override("separation", 10)
+	var prev_spacer := Control.new()
+	prev_spacer.custom_minimum_size = Vector2(160, 0)
+	prev_row.add_child(prev_spacer)
+	var prev_box := CharachipPickerDialog.create_preview_box(Vector2(64, 64))
+	var prev_panel: PanelContainer = prev_box["panel"]
+	var prev_tex_rect: TextureRect = prev_box["texture_rect"]
+	var prev_empty_lbl: Label = prev_box["empty_label"]
+	prev_row.add_child(prev_panel)
+	var prev_note := Label.new()
+	prev_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prev_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	prev_note.modulate = Color(0.80, 0.88, 0.96)
+	prev_row.add_child(prev_note)
+
+	var update_face_preview := func() -> void:
+		if not is_instance_valid(prev_tex_rect) or not is_instance_valid(prev_empty_lbl):
+			return
+		var tex := FaceGraphicHelper.resolve_message_face_texture(cmd, _battler_db, _face_graphic_db)
+		if tex != null:
+			prev_tex_rect.texture = tex
+			prev_tex_rect.visible = true
+			prev_empty_lbl.visible = false
+		else:
+			prev_tex_rect.texture = null
+			prev_tex_rect.visible = false
+			prev_empty_lbl.text = "非表示"
+			prev_empty_lbl.visible = true
+
+	match cur_src_type:
+		MapEventCommand.TEXT_FACE_SOURCE_ACTOR:
+			var actor_opts: Array = [{ "id": "", "label": "なし（顔画像を表示しない）" }]
+			if _battler_db != null:
+				for b: BattlerData in _battler_db.battlers:
+					if b != null and b.is_ally and not b.battler_id.is_empty():
+						actor_opts.append({ "id": b.battler_id, "label": "%s (%s)" % [b.display_name, b.battler_id] })
+			var cur_aid := str(cmd.get("face_actor_id", "")).strip_edges()
+			var found_aid := false
+			for ao in actor_opts:
+				if str(ao["id"]) == cur_aid:
+					found_aid = true
+					break
+			if not cur_aid.is_empty() and not found_aid:
+				actor_opts.append({ "id": cur_aid, "label": "(未登録) %s" % cur_aid })
+			_add_labeled_option("対象味方（バトラー）:", actor_opts, cur_aid, func(val: String) -> void:
+				cmd["face_actor_id"] = val
+				update_face_preview.call()
+			)
+			prev_note.text = "バトラーDB（味方）の「顔画像マップ」（未指定時は歩行画像）を表示します。"
+
+		MapEventCommand.TEXT_FACE_SOURCE_FACE_DB:
+			var face_opts: Array = [{ "id": "", "label": "なし（顔画像を表示しない）" }]
+			if _face_graphic_db != null:
+				for f: FaceGraphicData in _face_graphic_db.entries:
+					if f != null and not f.face_id.is_empty():
+						face_opts.append({ "id": f.face_id, "label": "%s (%s)" % [f.display_name, f.face_id] })
+			var cur_fid := str(cmd.get("face_graphic_id", "")).strip_edges()
+			var found_fid := false
+			for fo in face_opts:
+				if str(fo["id"]) == cur_fid:
+					found_fid = true
+					break
+			if not cur_fid.is_empty() and not found_fid:
+				face_opts.append({ "id": cur_fid, "label": "(未登録) %s" % cur_fid })
+			_add_labeled_option("顔画像（顔画像設定DB）:", face_opts, cur_fid, func(val: String) -> void:
+				cmd["face_graphic_id"] = val
+				update_face_preview.call()
+			)
+			prev_note.text = "顔画像設定DBに登録された顔画像を直接表示します。"
+
+		MapEventCommand.TEXT_FACE_SOURCE_CHARACHIP:
+			var chip_paths := MapViewNode.list_charachip_paths()
+			var cur_chip := str(cmd.get("face_charachip_path", "")).strip_edges()
+			if not cur_chip.is_empty() and not chip_paths.has(cur_chip):
+				chip_paths.push_back(cur_chip)
+			var chip_opts: Array = [{ "id": "", "label": "なし（顔画像を表示しない）" }]
+			for cp: String in chip_paths:
+				chip_opts.append({ "id": cp, "label": MapViewNode.format_asset_display_name(cp) })
+			var chip_opt_btn := _add_labeled_option("歩行画像（charachip）:", chip_opts, cur_chip, func(val: String) -> void:
+				cmd["face_charachip_path"] = val
+				update_face_preview.call()
+			)
+			var pick_btn := Button.new()
+			pick_btn.text = "画像から選ぶ..."
+			pick_btn.custom_minimum_size = Vector2(130, 0)
+			pick_btn.pressed.connect(func() -> void:
+				var picker := _ensure_charachip_picker_dialog()
+				var latest_paths := MapViewNode.list_charachip_paths()
+				var latest_cur := str(cmd.get("face_charachip_path", "")).strip_edges()
+				if not latest_cur.is_empty() and not latest_paths.has(latest_cur):
+					latest_paths.push_back(latest_cur)
+				picker.open_picker(
+					latest_paths,
+					latest_cur,
+					true,
+					MapEventData.Direction.DOWN,
+					"表示顔画像 歩行画像選択",
+					func(picked_path: String) -> void:
+						cmd["face_charachip_path"] = picked_path
+						_mark_changed()
+						_refresh_list()
+						_rebuild_detail()
+				)
+			)
+			if chip_opt_btn != null and chip_opt_btn.get_parent() is HBoxContainer:
+				chip_opt_btn.get_parent().add_child(pick_btn)
+			prev_note.text = "graphics/charachip の歩行画像（正面）を顔画像枠へ直接表示します。"
+
+	_detail_box.add_child(prev_row)
+	update_face_preview.call()
 
 	var pos_opts: Array = []
 	for p in MapEventCommand.TEXT_POSITION_OPTIONS:
@@ -915,16 +1132,204 @@ func _build_staff_roll_detail(cmd: Dictionary) -> void:
 	_detail_box.add_child(note)
 
 
-func _build_system_restrict_detail(cmd: Dictionary) -> void:
-	_add_labeled_option("対象のシステム禁止フラグ:", MapEventCommand.SYSTEM_RESTRICT_OPTIONS, str(cmd.get("flag_target", "save")), func(val: String) -> void:
-		cmd["flag_target"] = val
+func _build_access_permission_detail(cmd: Dictionary, description: String) -> void:
+	_add_labeled_option("設定:", MapEventCommand.ACCESS_PERMISSION_OPTIONS, "allow" if bool(cmd.get("enabled", true)) else "deny", func(val: String) -> void:
+		cmd["enabled"] = (val == "allow")
 	)
-	_add_labeled_option("状態:", [
-		{ "id": "on", "label": "ON（禁止する）" },
-		{ "id": "off", "label": "OFF（禁止解除・許可する）" },
-	], "on" if bool(cmd.get("disabled", true)) else "off", func(val: String) -> void:
-		cmd["disabled"] = (val == "on")
+	var note := Label.new()
+	note.text = description
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_set_escape_location_detail(cmd: Dictionary) -> void:
+	var opts: Array[Dictionary] = [{ "id": "", "label": "なし（未設定）" }]
+	if _location_db != null:
+		for loc: LocationData in _location_db.entries:
+			if loc != null and not loc.location_id.strip_edges().is_empty():
+				opts.append({ "id": loc.location_id, "label": "%s (%s)" % [loc.display_name, loc.location_id] })
+	_add_labeled_option("エスケープ位置:", opts, str(cmd.get("location_id", "")), func(val: String) -> void:
+		cmd["location_id"] = val
 	)
+	var note := Label.new()
+	note.text = "位置設定DBからエスケープスキルの戻り先を選択します（「なし」で未設定に戻します）。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_escape_access_detail(cmd: Dictionary) -> void:
+	var opts: Array[Dictionary] = [
+		{ "id": "0", "label": "禁止（デフォルト）" },
+		{ "id": "1", "label": "許可（テレポート禁止）" },
+		{ "id": "2", "label": "許可" },
+	]
+	_add_labeled_option("設定:", opts, str(clampi(int(cmd.get("permission", 0)), 0, 2)), func(val: String) -> void:
+		cmd["permission"] = clampi(int(val), 0, 2)
+	)
+	var note := Label.new()
+	note.text = "「許可（テレポート禁止）」を選ぶと、エスケープは使用可能ですがテレポートスキルおよびメニューのテレポートコマンドは選択不可になります。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_register_enemy_encyclopedia_detail(cmd: Dictionary) -> void:
+	var enemy_opts: Array[Dictionary] = []
+	if _battler_db != null:
+		for b: BattlerData in _battler_db.battlers:
+			if b != null and not b.is_ally and not b.battler_id.strip_edges().is_empty():
+				enemy_opts.append({ "id": b.battler_id, "label": "%s (%s)" % [b.display_name, b.battler_id] })
+	if enemy_opts.is_empty():
+		enemy_opts.append({ "id": "", "label": "（敵バトラー未登録）" })
+	_add_labeled_option("対象敵（敵バトラーのみ）:", enemy_opts, str(cmd.get("battler_id", "")), func(val: String) -> void:
+		cmd["battler_id"] = val
+	)
+	_add_labeled_option("操作種別:", [
+		{ "id": "register", "label": "登録（対象の敵をエネミー図鑑に登録する）" },
+		{ "id": "remove", "label": "削除（対象の敵をエネミー図鑑から削除する）" },
+	], str(cmd.get("operation", "register")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+
+
+func _build_register_item_encyclopedia_detail(cmd: Dictionary) -> void:
+	var cur_kind := "equipment" if str(cmd.get("entry_kind", "item")) == "equipment" else "item"
+	_add_labeled_option("参照DB:", [
+		{ "id": "item", "label": "スキルDB（アイテムのみ）" },
+		{ "id": "equipment", "label": "装備DB" },
+	], cur_kind, func(val: String) -> void:
+		cmd["entry_kind"] = val
+		cmd["entry_id"] = ""
+		_rebuild_detail()
+	)
+	var item_opts: Array[Dictionary] = []
+	if cur_kind == "equipment":
+		if _equipment_db != null:
+			for eq: EquipmentData in _equipment_db.equipments:
+				if eq != null and not eq.equipment_id.strip_edges().is_empty():
+					item_opts.append({ "id": eq.equipment_id, "label": "%s (%s)" % [eq.display_name, eq.equipment_id] })
+	else:
+		if _skill_db != null:
+			for sk: SkillData in _skill_db.skills:
+				if sk != null and sk.action_type == BattleAction.ACTION_TYPE_ITEM and not sk.skill_id.strip_edges().is_empty():
+					item_opts.append({ "id": sk.skill_id, "label": "%s (%s)" % [sk.display_name, sk.skill_id] })
+	if item_opts.is_empty():
+		item_opts.append({ "id": "", "label": "（項目未登録）" })
+	_add_labeled_option("対象アイテム:", item_opts, str(cmd.get("entry_id", "")), func(val: String) -> void:
+		cmd["entry_id"] = val
+	)
+	_add_labeled_option("操作種別:", [
+		{ "id": "register", "label": "登録（対象のアイテムをアイテム図鑑に登録する）" },
+		{ "id": "remove", "label": "削除（対象のアイテムをアイテム図鑑から削除する）" },
+	], str(cmd.get("operation", "register")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+
+
+func _build_level_cap_detail(cmd: Dictionary, is_ally_cap: bool) -> void:
+	var title := "味方レベル上限 (0=上限なし / 1〜999):" if is_ally_cap else "敵レベル上限 (0=上限なし / 1〜999):"
+	_add_labeled_spin(title, float(clampi(int(cmd.get("level_cap", 0)), 0, 999)), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["level_cap"] = clampi(int(v), 0, 999)
+	)
+	var note := Label.new()
+	if is_ally_cap:
+		note.text = "戦闘後の経験値獲得やレベルアップ処理時、1以上が設定されている場合はこの値を上限レベルとします。\n0 を設定すると上限を解除します。"
+	else:
+		note.text = "敵バトラー本来の基準Lvが 0 以下（動的レベル補正）の場合のみ、算出されたレベルをこの値以下に制限します。\n0 を設定すると上限を解除します。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_select_difficulty_detail(cmd: Dictionary) -> void:
+	_add_labeled_line("見出しテキスト:", str(cmd.get("prompt", "戦闘難易度を選択してください")), func(t: String) -> void:
+		cmd["prompt"] = t
+	, "戦闘難易度を選択してください")
+	_add_labeled_option("キャンセル許可:", [
+		{ "id": "yes", "label": "許可する（キャンセル時は変更しない）" },
+		{ "id": "no", "label": "禁止する（必ずいずれかを選択）" },
+	], "yes" if bool(cmd.get("allow_cancel", true)) else "no", func(val: String) -> void:
+		cmd["allow_cancel"] = (val == "yes")
+	)
+	var note := Label.new()
+	note.text = "戦闘難易度DBのうち、選択可能フラグ条件を満たす難易度一覧を表示し、プレイヤーに選択させます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_difficulty_detail(cmd: Dictionary) -> void:
+	var opts: Array = [{ "id": "", "label": "デフォルト（無補正 / 未設定）" }]
+	if _battle_difficulty_db != null:
+		for entry in _battle_difficulty_db.difficulties:
+			var d := entry as BattleDifficultyData
+			if d != null and not d.difficulty_id.is_empty():
+				opts.append({
+					"id": d.difficulty_id,
+					"label": "%s (%s)" % [d.display_name, d.difficulty_id],
+				})
+	var cur_id := str(cmd.get("difficulty_id", "")).strip_edges()
+	var found := false
+	for o in opts:
+		if str(o["id"]) == cur_id:
+			found = true
+			break
+	if not cur_id.is_empty() and not found:
+		opts.append({ "id": cur_id, "label": "(未登録) %s" % cur_id })
+	_add_labeled_option("変更先の戦闘難易度:", opts, cur_id, func(val: String) -> void:
+		cmd["difficulty_id"] = val
+	)
+
+
+func _build_change_battle_background_detail(cmd: Dictionary) -> void:
+	var opts: Array = [
+		{ "id": "", "label": "（上書き解除 / マップ設定に戻す）" },
+		{ "id": BattleBackgroundHelper.NONE_BG_ID, "label": "（なし / 単色背景）" },
+	]
+	if _battle_background_db != null:
+		for bg: BattleBackgroundData in _battle_background_db.backgrounds:
+			if bg != null and not bg.bg_id.is_empty():
+				opts.append({ "id": bg.bg_id, "label": "%s (%s)" % [bg.display_name, bg.bg_id] })
+	var cur_id := str(cmd.get("battle_background_id", "")).strip_edges()
+	var found := false
+	for o in opts:
+		if str(o["id"]) == cur_id:
+			found = true
+			break
+	if not cur_id.is_empty() and not found:
+		opts.append({ "id": cur_id, "label": "(未登録) %s" % cur_id })
+	_add_labeled_option("変更先の戦闘背景:", opts, cur_id, func(val: String) -> void:
+		cmd["battle_background_id"] = val
+	)
+
+
+func _build_call_common_event_detail(cmd: Dictionary) -> void:
+	var opts: Array = [{ "id": "", "label": "（未指定 / 実行しない）" }]
+	if _common_event_db != null:
+		for ev: CommonEventData in _common_event_db.events:
+			if ev != null and not ev.event_id.strip_edges().is_empty():
+				opts.append({
+					"id": ev.event_id,
+					"label": "%s (%s)" % [ev.display_name, ev.event_id],
+				})
+	var cur_id := str(cmd.get("common_event_id", "")).strip_edges()
+	var found := false
+	for o in opts:
+		if str(o["id"]) == cur_id:
+			found = true
+			break
+	if not cur_id.is_empty() and not found:
+		opts.append({ "id": cur_id, "label": "(未登録) %s" % cur_id })
+	_add_labeled_option("呼び出すコモンイベント:", opts, cur_id, func(val: String) -> void:
+		cmd["common_event_id"] = val
+	)
+	var note := Label.new()
+	note.text = "コモンイベントDBに登録されたイベントコマンドを順番に実行します。\nマップイベントから呼び出した場合（ネスト呼び出し含む）は呼び出し元マップイベントのセルフフラグ／セルフ通常変数が適用され、\n敵グループ・スキル・アイテム・装備などマップイベント以外から呼び出された場合はセルフフラグ／セルフ通常変数の操作・判定は無視されます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
 
 
 func _build_game_over_detail(cmd: Dictionary) -> void:
@@ -1175,6 +1580,34 @@ func _build_battle_detail(cmd: Dictionary) -> void:
 	_add_labeled_option("勝利BGM:", victory_bgm_opts, str(cmd.get("victory_bgm_id", "")), func(val: String) -> void:
 		cmd["victory_bgm_id"] = val
 	)
+
+	var bg_mode_opts: Array = [
+		{ "id": "map", "label": "マップの戦闘背景（デフォルト）" },
+		{ "id": "none", "label": "なし（単色背景）" },
+		{ "id": "db", "label": "戦闘背景DBを参照" },
+	]
+	var cur_bg_mode := str(cmd.get("battle_background_mode", "map"))
+	_add_labeled_option("戦闘背景:", bg_mode_opts, cur_bg_mode, func(val: String) -> void:
+		cmd["battle_background_mode"] = val
+		_rebuild_detail()
+	)
+	if cur_bg_mode == "db":
+		var bg_opts: Array = [{ "id": "", "label": "（未選択）" }]
+		if _battle_background_db != null:
+			for bg: BattleBackgroundData in _battle_background_db.backgrounds:
+				if bg != null and not bg.bg_id.is_empty():
+					bg_opts.append({ "id": bg.bg_id, "label": "%s (%s)" % [bg.display_name, bg.bg_id] })
+		var cur_bg_id := str(cmd.get("battle_background_id", "")).strip_edges()
+		var has_bg := false
+		for bo in bg_opts:
+			if str(bo["id"]) == cur_bg_id:
+				has_bg = true
+				break
+		if not cur_bg_id.is_empty() and not has_bg:
+			bg_opts.append({ "id": cur_bg_id, "label": "(未登録) %s" % cur_bg_id })
+		_add_labeled_option("指定する戦闘背景DB:", bg_opts, cur_bg_id, func(val: String) -> void:
+			cmd["battle_background_id"] = val
+		)
 
 	if cur_troop.is_empty():
 		if not cmd.has("enemy_ids") or typeof(cmd["enemy_ids"]) != TYPE_ARRAY:
@@ -1715,6 +2148,306 @@ func _build_change_party_detail(cmd: Dictionary) -> void:
 		note.modulate = Color(0.75, 0.88, 0.98)
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_box.add_child(note)
+
+
+func _build_name_input_detail(cmd: Dictionary) -> void:
+	var ally_opts := _build_ally_options(false)
+	if not ally_opts.is_empty():
+		var cur_aid := str(cmd.get("actor_id", ""))
+		if cur_aid.is_empty():
+			cur_aid = str(ally_opts[0]["id"])
+			cmd["actor_id"] = cur_aid
+		_add_labeled_option("対象味方キャラ:", ally_opts, cur_aid, func(val: String) -> void:
+			cmd["actor_id"] = val
+		)
+	else:
+		_add_labeled_line("対象味方キャラID:", str(cmd.get("actor_id", "")), func(t: String) -> void:
+			cmd["actor_id"] = t
+		)
+
+	_add_labeled_spin(
+		"入力文字数 (1〜16文字):",
+		clampi(int(cmd.get("max_length", 8)), NameInputOverlay.MIN_NAME_LENGTH, NameInputOverlay.MAX_NAME_LENGTH),
+		NameInputOverlay.MIN_NAME_LENGTH,
+		NameInputOverlay.MAX_NAME_LENGTH,
+		1.0,
+		func(val: float) -> void:
+			cmd["max_length"] = clampi(int(val), NameInputOverlay.MIN_NAME_LENGTH, NameInputOverlay.MAX_NAME_LENGTH)
+	)
+
+	var init_check := CheckBox.new()
+	init_check.text = "変更前名前初期入力（ONで現在の名前を入力欄に初期表示・最大文字数超過時は末尾切り詰め）"
+	init_check.button_pressed = bool(cmd.get("use_initial_name", true))
+	init_check.toggled.connect(func(p: bool) -> void:
+		if _is_rebuilding:
+			return
+		cmd["use_initial_name"] = p
+		_mark_changed()
+		_refresh_list()
+	)
+	_detail_box.add_child(init_check)
+
+	var cancel_check := CheckBox.new()
+	cancel_check.text = "キャンセル可能フラグ（ONでキャンセル操作による中断を許可 / OFFで無効化）"
+	cancel_check.button_pressed = bool(cmd.get("allow_cancel", true))
+	cancel_check.toggled.connect(func(p: bool) -> void:
+		if _is_rebuilding:
+			return
+		cmd["allow_cancel"] = p
+		_mark_changed()
+		_refresh_list()
+	)
+	_detail_box.add_child(cancel_check)
+
+	var note := Label.new()
+	note.text = "※使用可能文字種：ひらがな / カタカナ / 数字 / 大文字英字(A〜Z) / 小文字英字(a〜z)\n※決定時は空文字/空白のみ、数字・記号のみ、NGWord.txt、システム設定NGワード、重複防止味方リストを検証します。"
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_job_options() -> Array:
+	var out: Array = []
+	if _job_db == null:
+		return out
+	for j_raw in _job_db.jobs:
+		var j := j_raw as JobData
+		if j != null and not j.job_id.is_empty():
+			out.append({ "id": j.job_id, "label": "%s (%s)" % [j.display_name, j.job_id] })
+	return out
+
+
+func _build_job_multi_selector(cmd: Dictionary, key: String, title_text: String) -> void:
+	var hdr := Label.new()
+	hdr.text = title_text
+	hdr.modulate = Color(0.82, 0.92, 1.0)
+	_detail_box.add_child(hdr)
+
+	var job_opts := _build_job_options()
+	if job_opts.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "（職業DBに職業が登録されていません）"
+		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
+		_detail_box.add_child(empty_lbl)
+		return
+
+	var cur_ids: Array = []
+	var raw_arr = cmd.get(key, [])
+	if raw_arr is Array or raw_arr is PackedStringArray:
+		for x in raw_arr:
+			var s := str(x).strip_edges()
+			if not s.is_empty() and not cur_ids.has(s):
+				cur_ids.append(s)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 4)
+	_detail_box.add_child(grid)
+
+	for jo in job_opts:
+		var jid := str(jo["id"])
+		var cb := CheckBox.new()
+		cb.text = str(jo["label"])
+		cb.button_pressed = cur_ids.has(jid)
+		cb.toggled.connect(func(pressed: bool) -> void:
+			if _is_rebuilding:
+				return
+			var next_ids: Array = []
+			var src = cmd.get(key, [])
+			if src is Array or src is PackedStringArray:
+				for x in src:
+					var sx := str(x).strip_edges()
+					if not sx.is_empty() and sx != jid and not next_ids.has(sx):
+						next_ids.append(sx)
+			if pressed:
+				next_ids.append(jid)
+			cmd[key] = next_ids
+			_mark_changed()
+			_refresh_list()
+		)
+		grid.add_child(cb)
+
+
+func _build_set_job_unlock_flag_detail(cmd: Dictionary) -> void:
+	var job_opts := _build_job_options()
+	if not job_opts.is_empty():
+		var cur_jid := str(cmd.get("job_id", ""))
+		if cur_jid.is_empty():
+			cur_jid = str(job_opts[0]["id"])
+			cmd["job_id"] = cur_jid
+		_add_labeled_option("対象職業:", job_opts, cur_jid, func(val: String) -> void:
+			cmd["job_id"] = val
+		)
+	else:
+		_add_labeled_line("対象職業ID:", str(cmd.get("job_id", "")), func(t: String) -> void:
+			cmd["job_id"] = t
+		)
+
+	_add_labeled_option("フラグ:", [
+		{ "id": "on", "label": "ON（転職許可）" },
+		{ "id": "off", "label": "OFF（転職不可）" },
+	], "on" if bool(cmd.get("enabled", true)) else "off", func(val: String) -> void:
+		cmd["enabled"] = (val == "on")
+	)
+
+	var note := Label.new()
+	note.text = "※職業DBの「常時転職可フラグ」がOFFの職業を、イベントで転職可能／不可に切り替えます。"
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_job_detail(cmd: Dictionary) -> void:
+	var ally_opts := _build_ally_options(false)
+	if not ally_opts.is_empty():
+		var cur_aid := str(cmd.get("actor_id", ""))
+		if cur_aid.is_empty():
+			cur_aid = str(ally_opts[0]["id"])
+			cmd["actor_id"] = cur_aid
+		_add_labeled_option("対象味方:", ally_opts, cur_aid, func(val: String) -> void:
+			cmd["actor_id"] = val
+		)
+	else:
+		_add_labeled_line("対象味方ID:", str(cmd.get("actor_id", "")), func(t: String) -> void:
+			cmd["actor_id"] = t
+		)
+
+	_build_job_multi_selector(cmd, "job_ids", "対象職業（複数選択可・シングルクラス時は先頭1職のみ適用）:")
+
+	var note := Label.new()
+	note.text = "※職業変更禁止・転職禁止職業・クラスロックタグ・イベントによる職業タグロックは優先して制限されます。"
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_job_level_detail(cmd: Dictionary) -> void:
+	var ally_opts := _build_ally_options(false)
+	if not ally_opts.is_empty():
+		var cur_aid := str(cmd.get("actor_id", ""))
+		if cur_aid.is_empty():
+			cur_aid = str(ally_opts[0]["id"])
+			cmd["actor_id"] = cur_aid
+		_add_labeled_option("対象味方:", ally_opts, cur_aid, func(val: String) -> void:
+			cmd["actor_id"] = val
+		)
+	else:
+		_add_labeled_line("対象味方ID:", str(cmd.get("actor_id", "")), func(t: String) -> void:
+			cmd["actor_id"] = t
+		)
+
+	_build_job_multi_selector(cmd, "job_ids", "対象職業（複数選択可）:")
+
+	_add_labeled_spin(
+		"対象レベル (1〜999):",
+		clampi(int(cmd.get("target_level", 1)), 1, 999),
+		1,
+		999,
+		1.0,
+		func(val: float) -> void:
+			cmd["target_level"] = clampi(int(val), 1, 999)
+	)
+
+	_add_labeled_option("演算:", [
+		{ "id": "set", "label": "代入（対象レベルで上書き）" },
+		{ "id": "raise", "label": "引き上げ（現在Lvが上回っていれば維持）" },
+	], str(cmd.get("operation", "set")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+
+	var note := Label.new()
+	note.text = "※クラスロックタグ・イベントによる職業タグロック対象の職業はレベル操作されません。"
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_lock_job_tag_detail(cmd: Dictionary) -> void:
+	var ally_opts := _build_ally_options(false)
+	if not ally_opts.is_empty():
+		var cur_aid := str(cmd.get("actor_id", ""))
+		if cur_aid.is_empty():
+			cur_aid = str(ally_opts[0]["id"])
+			cmd["actor_id"] = cur_aid
+		_add_labeled_option("対象味方:", ally_opts, cur_aid, func(val: String) -> void:
+			cmd["actor_id"] = val
+		)
+	else:
+		_add_labeled_line("対象味方ID:", str(cmd.get("actor_id", "")), func(t: String) -> void:
+			cmd["actor_id"] = t
+		)
+
+	_add_labeled_line("対象職業タグ (1個):", str(cmd.get("class_tag", "")), func(t: String) -> void:
+		cmd["class_tag"] = t.strip_edges()
+	, "例: warrior")
+
+	_add_labeled_option("フラグ:", [
+		{ "id": "lock", "label": "ロック（レベル操作・所属変更を禁止）" },
+		{ "id": "unlock", "label": "ロック解除（許可）" },
+	], "lock" if bool(cmd.get("locked", true)) else "unlock", func(val: String) -> void:
+		cmd["locked"] = (val == "lock")
+	)
+
+	var note := Label.new()
+	note.text = "※対象職業タグは1個のみ指定してください。バトラー初期設定の「クラスロックタグ」と合わせて判定されます。"
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_grant_forged_equip_detail(cmd: Dictionary) -> void:
+	var forged_opts: Array = []
+	if _equipment_db != null:
+		for eq_raw in _equipment_db.equipments:
+			var eq := eq_raw as EquipmentData
+			if eq != null and eq.is_forged_equipment and not eq.equipment_id.is_empty():
+				forged_opts.append({ "id": eq.equipment_id, "label": "%s (%s)" % [eq.display_name, eq.equipment_id] })
+	if not forged_opts.is_empty():
+		var cur_eid := str(cmd.get("equipment_id", ""))
+		if cur_eid.is_empty():
+			cur_eid = str(forged_opts[0]["id"])
+			cmd["equipment_id"] = cur_eid
+		_add_labeled_option("入手装備（錬成装備のみ）:", forged_opts, cur_eid, func(val: String) -> void:
+			cmd["equipment_id"] = val
+		)
+	else:
+		var warn := Label.new()
+		warn.text = "※装備DBで「錬成装備フラグ」がONの装備が見つかりません。"
+		warn.modulate = Color(1.0, 0.72, 0.55)
+		_detail_box.add_child(warn)
+		_add_labeled_line("入手装備ID:", str(cmd.get("equipment_id", "")), func(t: String) -> void:
+			cmd["equipment_id"] = t.strip_edges()
+		)
+
+	_add_labeled_spin("装備レベル (0〜999):", clampi(int(cmd.get("equip_level", 0)), 0, 999), 0, 999, 1.0, func(val: float) -> void:
+		cmd["equip_level"] = clampi(int(val), 0, 999)
+	)
+	_add_labeled_spin("追加効果数 (0〜6):", clampi(int(cmd.get("affix_count", 0)), 0, 6), 0, 6, 1.0, func(val: float) -> void:
+		cmd["affix_count"] = clampi(int(val), 0, 6)
+	)
+	var note := Label.new()
+	note.text = "※所持数がシステム設定の「錬成装備所持個数上限」に達している場合は入手不可となります。"
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_forged_ui_note_detail(text: String) -> void:
+	var note := Label.new()
+	note.text = text + "\n※装備中の錬成装備は保護され、選択不可となります。"
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_ng_plus_note_detail(text: String) -> void:
+	var note := Label.new()
+	note.text = text
+	note.modulate = Color(0.75, 0.88, 0.98)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
 
 
 func _build_set_flag_detail(cmd: Dictionary) -> void:

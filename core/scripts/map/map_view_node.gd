@@ -7,6 +7,12 @@ class_name MapViewNode
 const CHARACHIP_DIR := "res://resources/rtp/notprodact/graphics/charachip/"
 const TILESET_DIR := "res://resources/rtp/notprodact/graphics/tileset/"
 const AUTOTILE_DIR := "res://resources/rtp/notprodact/graphics/autotile/"
+const RTP_STANDARD_CHARACHIP_DIR := "res://resources/rtp/standard/graphics/charachip/"
+const RTP_STANDARD_TILESET_DIR := "res://resources/rtp/standard/graphics/tileset/"
+const RTP_STANDARD_AUTOTILE_DIR := "res://resources/rtp/standard/graphics/autotile/"
+const RTP_SYSTEM_CHARACHIP_DIR := "res://resources/rtp/system/graphics/charachip/"
+const RTP_SYSTEM_TILESET_DIR := "res://resources/rtp/system/graphics/tileset/"
+const RTP_SYSTEM_AUTOTILE_DIR := "res://resources/rtp/system/graphics/autotile/"
 const AUTOTILE_ANIM_INTERVAL_SEC := 0.35
 
 var map_data: MapData = null
@@ -339,6 +345,8 @@ static func list_charachip_paths(game_id: String = "") -> PackedStringArray:
 	var dirs: Array[String] = [
 		DatabaseStorage.get_user_charachip_dir(gid),
 		DatabaseStorage.get_res_charachip_dir(gid),
+		RTP_STANDARD_CHARACHIP_DIR,
+		RTP_SYSTEM_CHARACHIP_DIR,
 		CHARACHIP_DIR,
 	]
 	return _list_png_assets_from_dirs(dirs)
@@ -349,6 +357,8 @@ static func list_tileset_paths(game_id: String = "") -> PackedStringArray:
 	var dirs: Array[String] = [
 		DatabaseStorage.get_user_tileset_dir(gid),
 		DatabaseStorage.get_res_tileset_dir(gid),
+		RTP_STANDARD_TILESET_DIR,
+		RTP_SYSTEM_TILESET_DIR,
 		TILESET_DIR,
 	]
 	return _list_png_assets_from_dirs(dirs)
@@ -359,6 +369,8 @@ static func list_autotile_paths(game_id: String = "") -> PackedStringArray:
 	var dirs: Array[String] = [
 		DatabaseStorage.get_user_autotile_dir(gid),
 		DatabaseStorage.get_res_autotile_dir(gid),
+		RTP_STANDARD_AUTOTILE_DIR,
+		RTP_SYSTEM_AUTOTILE_DIR,
 		AUTOTILE_DIR,
 	]
 	return _list_png_assets_from_dirs(dirs)
@@ -379,6 +391,8 @@ static func format_asset_display_name(asset_path: String, game_id: String = "") 
 		return "[%s] %s" % [gid, base]
 	if asset_path.begins_with(res_cc) or asset_path.begins_with(res_ts) or asset_path.begins_with(res_at):
 		return "[%s (res)] %s" % [gid, base]
+	if asset_path.begins_with("res://resources/rtp/standard/"):
+		return "[rtp/standard] %s" % base
 	if asset_path.begins_with("res://resources/rtp/notprodact/"):
 		return "[rtp/notprodact] %s" % base
 	if asset_path.begins_with("res://resources/rtp/system/"):

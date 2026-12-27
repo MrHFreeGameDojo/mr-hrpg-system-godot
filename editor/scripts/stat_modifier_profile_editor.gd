@@ -140,6 +140,7 @@ func _rebuild_ui() -> void:
 	_add_float_field(refl_grid, "魔法スキル反射率", "magic_skill_reflect_rate", 0.0, 1.0, 0.05)
 	_add_bool_field(refl_grid, "武器依存回避率無視", "ignore_weapon_evasion")
 	_add_bool_field(refl_grid, "武器依存ガード率無視", "ignore_weapon_guard")
+	_add_bool_field(refl_grid, "リバースダメージ（受けたダメージ⇔回復を反転）", "reverse_damage")
 
 	# 7. 属性耐性・属性威力上昇率・状態異常耐性
 	var elem_res_grid := _create_section_grid("属性耐性（0.5=半減, 1.0=無効, -0.5=弱点, 1.5=吸収）", 2)

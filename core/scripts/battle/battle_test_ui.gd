@@ -62,10 +62,15 @@ var _selected_enemy_id: int = -1
 var _selected_ally_id: int = -1
 var _hovered_battler_id: int = -1
 var _command_menu_mode: String = "main" # "main" | "skill" | "item" | "target"
+const AUTO_CANCEL_HOLD_SEC := 0.5
 var _main_command_cursor_idx: int = 0
+var _auto_battle_enabled: bool = false
+var _auto_cancel_holding: bool = false
+var _auto_cancel_hold_elapsed: float = 0.0
 var _pending_action_kind: String = "" # "" | "attack" | "skill"
 var _pending_skill: SkillData = null
 var _pending_equipment: EquipmentData = null
+var _pending_item_slot_index: int = -1
 var _target_return_mode: String = "main"
 var _target_select_box: VBoxContainer = null
 var _target_list_scroll: ScrollContainer = null
@@ -91,6 +96,8 @@ var _skill_item_cursor_slot: int = -1
 var _test_setup_button: Button = null
 var _test_setup_overlay: PanelContainer = null
 var _test_troop_opt: OptionButton = null
+var _test_bg_opt: OptionButton = null
+var _test_bg_entries: Array[Dictionary] = []
 var _test_troop_preview_lbl: Label = null
 var _test_ally_rows: Array[Dictionary] = []
 var _test_setup_error_lbl: Label = null
@@ -118,6 +125,9 @@ var _status_rotate_timer: float = 0.0
 var _status_rotate_step: int = 0
 var _battler_status_loop_indices: Dictionary = {} # battler_id -> int
 var _fallback_icon_set_db: IconSetDatabase = null
+var _fallback_face_graphic_db: FaceGraphicDatabase = null
+var _fallback_battle_bg_db: BattleBackgroundDatabase = null
+var _battle_bg_canvas: Dictionary = {}
 var _timeline_resize_queued: bool = false
 var _enemy_field_resize_queued: bool = false
 var _animation_player: Node2D = null
@@ -134,6 +144,20 @@ var _scan_next_btn: Button = null
 var _scan_page_lbl: Label = null
 var _scan_close_btn: Button = null
 var _cached_se_db: AudioDatabase = null
+var _battle_event_runner: MapEventRunner = null
+var _battle_msg_panel: PanelContainer = null
+var _battle_msg_speaker_lbl: Label = null
+var _battle_msg_body_lbl: Label = null
+var _battle_msg_close_btn: Button = null
+var _pending_common_event_queue: Array[String] = []
+var _is_running_battle_common_events: bool = false
+var _fallback_battle_session: MapRuntimeSession = null
+var _cutin_overlay: Control = null
+var _cutin_band: PanelContainer = null
+var _cutin_portrait: TextureRect = null
+var _cutin_actor_lbl: Label = null
+var _cutin_skill_lbl: Label = null
+var _cutin_tween: Tween = null
 const _BattleAnimationPlayer := preload("res://core/scripts/battle/battle_animation_player.gd")
 const _BattlePopupLayer := preload("res://core/scripts/battle/battle_popup_layer.gd")
 
@@ -161,6 +185,15 @@ func _ready() -> void:
 	controller.action_popup_ready.connect(_on_action_popup_ready)
 	controller.scan_results_ready.connect(_on_scan_results_ready)
 	controller.battle_initiative_announced.connect(_on_battle_initiative_announced)
+	controller.battle_started_notified.connect(_on_battle_started_notified)
+	controller.turn_started_notified.connect(_on_turn_started_notified)
+	controller.turn_ended_notified.connect(_on_turn_ended_notified)
+	controller.action_starting_notified.connect(_on_action_starting_notified)
+	controller.action_executed_notified.connect(_on_action_executed_notified)
+	controller.battler_knocked_out_notified.connect(_on_battler_knocked_out_notified)
+	controller.chain_battle_requested.connect(_on_chain_battle_requested)
+	controller.chain_battle_ended_notified.connect(_on_chain_battle_ended_notified)
+	controller.cutin_requested.connect(_on_cutin_requested)
 
 	_animation_player = _BattleAnimationPlayer.new()
 	_animation_player.name = "BattleAnimationPlayer"
@@ -170,7 +203,10 @@ func _ready() -> void:
 	_popup_layer.name = "BattlePopupLayer"
 	add_child(_popup_layer)
 
+	_setup_battle_common_event_overlay()
+
 	_apply_panel_styles()
+	_setup_battle_background_layers()
 	if turn_order_bar != null:
 		turn_order_bar.resized.connect(_on_turn_order_bar_resized)
 	if enemy_field_area != null:
@@ -189,6 +225,12 @@ func _process(delta: float) -> void:
 	if _status_rotate_timer >= STATUS_ROTATE_INTERVAL_SEC:
 		_status_rotate_timer = fmod(_status_rotate_timer, STATUS_ROTATE_INTERVAL_SEC)
 		_advance_status_icon_rotations()
+
+	# オートバトル中：マウス長押し／ロングタップで手動入力へ戻す
+	if _auto_battle_enabled and _auto_cancel_holding:
+		_auto_cancel_hold_elapsed += delta
+		if _auto_cancel_hold_elapsed >= AUTO_CANCEL_HOLD_SEC:
+			_cancel_auto_battle_to_manual()
 
 	# ターン進行中・ATB進行中にコマンドが閉じている場合はパネル非表示を維持
 	if command_panel != null and command_panel.visible and _active_player_id >= 0:
@@ -225,6 +267,12 @@ func start_event_battle(
 	_battle_audio_seq_id += 1
 	_active_player_id = -1
 	_active_player_state = null
+	_auto_battle_enabled = false
+	_auto_cancel_holding = false
+	_auto_cancel_hold_elapsed = 0.0
+	_pending_common_event_queue.clear()
+	_is_running_battle_common_events = false
+	_fallback_battle_session = null
 	_selected_enemy_id = -1
 	_selected_ally_id = -1
 	_hovered_battler_id = -1
@@ -248,6 +296,7 @@ func start_event_battle(
 		back_to_title_button.visible = false
 
 	visible = true
+	_apply_battle_background_by_id(str(audio_config.get("resolved_battle_background_id", "")))
 	_play_battle_start_bgm()
 	var max_enemies := int(audio_config.get("max_enemy_count", EnemyTroopData.MAX_TROOP_ENEMIES))
 	var esc_rate := float(audio_config.get("escape_success_rate", 1.0))
@@ -260,7 +309,31 @@ func start_event_battle(
 	elif raw_slots is Array:
 		for sv in raw_slots:
 			slot_indices.push_back(int(sv))
-	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected, slot_indices, pre_mode_val)
+	var lv_ov_fixed := PackedInt32Array()
+	var raw_lv_fixed: Variant = audio_config.get("enemy_level_override_fixed", PackedInt32Array())
+	if raw_lv_fixed is PackedInt32Array:
+		lv_ov_fixed = raw_lv_fixed
+	elif raw_lv_fixed is Array:
+		for lv in raw_lv_fixed:
+			lv_ov_fixed.push_back(int(lv))
+	var lv_ov_vars := PackedStringArray()
+	var raw_lv_vars: Variant = audio_config.get("enemy_level_override_var_keys", PackedStringArray())
+	if raw_lv_vars is PackedStringArray:
+		lv_ov_vars = raw_lv_vars
+	elif raw_lv_vars is Array:
+		for vk in raw_lv_vars:
+			lv_ov_vars.push_back(str(vk))
+	var victory_cond := int(audio_config.get("victory_condition", BattleManager.TROOP_VICTORY_ALL_ENEMIES))
+	var victory_slots := PackedInt32Array()
+	var raw_vslots: Variant = audio_config.get("victory_target_slot_indices", PackedInt32Array())
+	if raw_vslots is PackedInt32Array:
+		victory_slots = raw_vslots
+	elif raw_vslots is Array:
+		for vs in raw_vslots:
+			victory_slots.push_back(int(vs))
+	var turn_limit_res := int(audio_config.get("turn_limit_result", BattleManager.TROOP_TURN_RESULT_VICTORY))
+	var turn_limit_turns := int(audio_config.get("turn_limit_turns", 0))
+	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected, slot_indices, pre_mode_val, lv_ov_fixed, lv_ov_vars, victory_cond, victory_slots, turn_limit_res, turn_limit_turns, _current_troop_id)
 	_refresh_all_ui()
 
 
@@ -285,6 +358,7 @@ func _on_reward_exp_earned(total_exp: int) -> void:
 		var rm = _event_session.reserve_actors[aid]
 		if rm is BattlerState:
 			var bst := rm as BattlerState
+			bst.set_ally_level_cap(_event_session.ally_level_cap)
 			var gained_lv := bst.gain_experience(reserve_exp)
 			any_awarded = true
 			if gained_lv > 0:
@@ -365,10 +439,20 @@ func _on_player_command_opened(actor_id: int, actor_state: BattlerState) -> void
 	_reset_skill_item_navigation()
 	_ensure_valid_targets()
 	_refresh_all_ui()
+	if controller != null and controller.battle_manager != null and actor_state != null:
+		if _auto_battle_enabled or bool(actor_state.auto_battle_enabled):
+			var auto_act := controller.battle_manager.choose_auto_battle_action(actor_state)
+			if auto_act != null:
+				controller.battle_manager.submit_action(auto_act)
+				return
 	_rebuild_command_buttons()
 
 
 func _on_battle_finished(result_state: int) -> void:
+	# 戦闘終了時はオートバトルを解除し、次戦は手動入力に戻す
+	_auto_battle_enabled = false
+	_auto_cancel_holding = false
+	_auto_cancel_hold_elapsed = 0.0
 	if _animation_player != null:
 		_animation_player.call("clear_all")
 	_active_player_id = -1
@@ -380,6 +464,11 @@ func _on_battle_finished(result_state: int) -> void:
 	_reset_skill_item_navigation()
 	_clear_command_buttons()
 
+	# 敵グループの「戦闘終了時コモンイベント」を実行
+	var end_troop := _get_current_troop_data()
+	if end_troop != null and not end_troop.common_event_battle_end.strip_edges().is_empty():
+		_enqueue_battle_common_events(PackedStringArray([end_troop.common_event_battle_end.strip_edges()]))
+
 	if _is_event_battle:
 		# パーティの習得スキル（レベルアップ反映分含む）を再同期 ＆ 控えメンバーの戦闘回数CTを1減算
 		if _event_session != null:
@@ -389,8 +478,21 @@ func _on_battle_finished(result_state: int) -> void:
 					_event_session.refresh_member_skills(m, false)
 
 		if result_state == BattleManager.BATTLE_STATE_VICTORY:
+			if _event_session != null and _event_session.system_db != null and bool(_event_session.system_db.encyclopedia_register_on_enemy_defeat):
+				if controller != null and controller.battle_manager != null:
+					for bs_raw in controller.battle_manager.get_all_battler_states():
+						var bs := bs_raw as BattlerState
+						if bs != null and bs.get_team() == BattleManager.BATTLE_TEAM_ENEMY and not bs.is_alive() and not bs.is_escaped():
+							var src := bs.get_source_data()
+							if src != null and not src.battler_id.is_empty():
+								_event_session.register_enemy_encyclopedia(src.battler_id)
 			_pending_event_outcome = "win"
-			actor_prompt_label.text = "戦闘に勝利しました！「続ける」でイベントへ戻ります。"
+			var job_exp_msg := ""
+			if _event_session != null and not _current_troop_id.is_empty():
+				var jres := _event_session.grant_battle_job_exp(_current_troop_id)
+				if bool(jres.get("ok", false)) and int(jres.get("granted", 0)) > 0:
+					job_exp_msg = "（職業EXP +%d 獲得）" % int(jres.get("job_exp", 0))
+			actor_prompt_label.text = "戦闘に勝利しました！%s「続ける」でイベントへ戻ります。" % job_exp_msg
 			_battle_audio_seq_id += 1
 			_play_victory_audio_sequence(_battle_audio_seq_id)
 		elif result_state == BattleManager.BATTLE_STATE_ESCAPED:
@@ -398,6 +500,19 @@ func _on_battle_finished(result_state: int) -> void:
 			actor_prompt_label.text = "戦闘から逃げ出しました！「続ける」でイベントへ戻ります。"
 			_battle_audio_seq_id += 1
 			AudioManager.stop_bgm()
+		elif result_state == BattleManager.BATTLE_STATE_ABORTED:
+			_pending_event_outcome = "abort"
+			actor_prompt_label.text = "戦闘が中断されました！「続ける」でマップへ戻ります。"
+			_battle_audio_seq_id += 1
+			AudioManager.stop_bgm()
+		elif result_state == BattleManager.BATTLE_STATE_DRAW:
+			_pending_event_outcome = "lose"
+			_battle_audio_seq_id += 1
+			AudioManager.stop_bgm()
+			if _event_continue_on_lose:
+				actor_prompt_label.text = "引き分け（相打ち）になりました……「続ける」でイベントを続行します。"
+			else:
+				actor_prompt_label.text = "相打ちになってしまった……「ゲームオーバーへ」を押してください。"
 		else:
 			_pending_event_outcome = "lose"
 			_battle_audio_seq_id += 1
@@ -433,6 +548,8 @@ func _on_battle_finished(result_state: int) -> void:
 
 func _finish_event_battle_overlay() -> void:
 	if not _is_event_battle:
+		return
+	if _is_running_battle_common_events:
 		return
 	_battle_audio_seq_id += 1
 	AudioManager.stop_me(false)
@@ -545,6 +662,9 @@ func _compute_enemy_suffixes() -> void:
 	for st in states:
 		if st == null or st.get_team() != BattleManager.BATTLE_TEAM_ENEMY:
 			continue
+		var src: BattlerData = st.get_source_data()
+		if src != null and src.hide_name_suffix:
+			continue
 		var key := _get_enemy_group_key(st)
 		name_counts[key] = int(name_counts.get(key, 0)) + 1
 
@@ -553,6 +673,10 @@ func _compute_enemy_suffixes() -> void:
 		if st == null or st.get_team() != BattleManager.BATTLE_TEAM_ENEMY:
 			continue
 		var id := st.get_instance_id()
+		var src: BattlerData = st.get_source_data()
+		if src != null and src.hide_name_suffix:
+			_enemy_suffix_map[id] = ""
+			continue
 		var key := _get_enemy_group_key(st)
 		if int(name_counts.get(key, 0)) >= 2:
 			var idx := int(seen_counts.get(key, 0))
@@ -579,10 +703,16 @@ func _get_battler_display_with_suffix(state: BattlerState) -> String:
 	if state == null:
 		return "-"
 	var base := state.get_display_name()
-	var suffix := str(_enemy_suffix_map.get(state.get_instance_id(), ""))
-	if suffix.is_empty():
+	if state.get_team() != BattleManager.BATTLE_TEAM_ENEMY:
 		return base
-	return "%s %s" % [base, suffix]
+	var src: BattlerData = state.get_source_data()
+	var hide_suffix := (src != null and src.hide_name_suffix)
+	var hide_level := (src == null or src.hide_name_level)
+	var suffix := "" if hide_suffix else str(_enemy_suffix_map.get(state.get_instance_id(), ""))
+	var out := base if suffix.is_empty() else ("%s%s" % [base, suffix])
+	if not hide_level:
+		out += " Lv%d" % state.get_level()
+	return out
 
 
 # ============================================================================
@@ -656,17 +786,16 @@ func _get_battler_face_texture(state: BattlerState, prefer_battle_face: bool = t
 			return _extract_charachip_front_texture(src.walk_graphic_path)
 		return null
 
-	var face_candidates := PackedStringArray([
-		"battle_face_graphic_path", "face_battle_graphic_path", "face_graphic_path"
-	]) if prefer_battle_face else PackedStringArray([
-		"face_graphic_path", "battle_face_graphic_path", "face_battle_graphic_path"
-	])
-	var face_path := _get_safe_object_string(src, face_candidates)
-	var f_tex := _load_cached_texture(face_path)
-	if f_tex != null:
-		return f_tex
-	if not src.walk_graphic_path.strip_edges().is_empty():
-		return _extract_charachip_front_texture(src.walk_graphic_path)
+	var face_db: FaceGraphicDatabase = null
+	if _event_session != null and _event_session.face_graphic_db != null:
+		face_db = _event_session.face_graphic_db
+	else:
+		if _fallback_face_graphic_db == null:
+			_fallback_face_graphic_db = DatabaseStorage.load_face_graphic_database()
+		face_db = _fallback_face_graphic_db
+	var resolved_ally_face := FaceGraphicHelper.resolve_ally_face_texture(src, prefer_battle_face, face_db)
+	if resolved_ally_face != null:
+		return resolved_ally_face
 	return null
 
 
@@ -2213,16 +2342,42 @@ func _rebuild_command_buttons() -> void:
 		)
 		command_buttons_box.add_child(b)
 
-	# 6マス目（下段右）の空きマス
-	var empty_slot := Control.new()
-	empty_slot.name = "CommandEmptySlot"
-	empty_slot.custom_minimum_size = Vector2(96, 40)
-	empty_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	empty_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	empty_slot.focus_mode = Control.FOCUS_NONE
-	command_buttons_box.add_child(empty_slot)
+	# 6マス目（下段右）: システム設定でONならオートコマンドボタン、OFFなら空きマス
+	var show_auto := (bm != null and bm.game_system_database != null and bool(bm.game_system_database.show_battle_auto_command))
+	var auto_btn: Button = null
+	if show_auto:
+		auto_btn = Button.new()
+		auto_btn.name = "CommandAutoButton"
+		auto_btn.text = "オート: ON" if _auto_battle_enabled else "オート"
+		auto_btn.custom_minimum_size = Vector2(96, 40)
+		auto_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		auto_btn.tooltip_text = "オートバトルのON/OFFを切り替えます。"
+		auto_btn.pressed.connect(func() -> void:
+			AudioManager.play_system_ok()
+			_main_command_cursor_idx = 5
+			_auto_battle_enabled = not _auto_battle_enabled
+			if _auto_battle_enabled and _active_player_state != null and bm != null:
+				var auto_act := bm.choose_auto_battle_action(_active_player_state)
+				if auto_act != null:
+					bm.submit_action(auto_act)
+					return
+			_rebuild_command_buttons()
+		)
+		WindowSkinHelper.apply_runtime_button_style(auto_btn, _auto_battle_enabled, false, 10.0, 6.0, 10.0, 6.0)
+		auto_btn.focus_entered.connect(func() -> void:
+			_main_command_cursor_idx = 5
+		)
+		command_buttons_box.add_child(auto_btn)
+	else:
+		var empty_slot := Control.new()
+		empty_slot.name = "CommandEmptySlot"
+		empty_slot.custom_minimum_size = Vector2(96, 40)
+		empty_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		empty_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		empty_slot.focus_mode = Control.FOCUS_NONE
+		command_buttons_box.add_child(empty_slot)
 
-	var cells: Array[Button] = [attack_btn, skill_menu_btn, item_btn, guard_btn, escape_btn, null]
+	var cells: Array[Button] = [attack_btn, skill_menu_btn, item_btn, guard_btn, escape_btn, auto_btn]
 	_bind_main_command_grid_neighbors(cells)
 
 	if command_scroll != null:
@@ -2303,7 +2458,7 @@ func _on_escape_pressed() -> void:
 	if controller.submit_player_escape(actor_id):
 		var bm: BattleManager = controller.battle_manager
 		var st := bm.get_current_state() if bm != null else BattleManager.BATTLE_STATE_ESCAPED
-		if st != BattleManager.BATTLE_STATE_ESCAPED and st != BattleManager.BATTLE_STATE_VICTORY and st != BattleManager.BATTLE_STATE_DEFEAT:
+		if st != BattleManager.BATTLE_STATE_ESCAPED and st != BattleManager.BATTLE_STATE_VICTORY and st != BattleManager.BATTLE_STATE_DEFEAT and st != BattleManager.BATTLE_STATE_DRAW and st != BattleManager.BATTLE_STATE_ABORTED:
 			_on_command_submitted()
 
 
@@ -2333,12 +2488,13 @@ func _on_guard_pressed() -> void:
 		_on_command_submitted()
 
 
-func _on_skill_pressed(skill: SkillData, equipment: EquipmentData = null) -> void:
+func _on_skill_pressed(skill: SkillData, equipment: EquipmentData = null, item_slot_index: int = -1) -> void:
 	if _active_player_id < 0 or skill == null:
 		return
 	_pending_action_kind = "skill"
 	_pending_skill = skill
 	_pending_equipment = equipment
+	_pending_item_slot_index = item_slot_index
 	_target_return_mode = _command_menu_mode if (_command_menu_mode == "skill" or _command_menu_mode == "item") else "main"
 	_command_menu_mode = "target"
 	_rebuild_command_buttons()
@@ -2349,6 +2505,7 @@ func _cancel_target_selection() -> void:
 	_pending_action_kind = ""
 	_pending_skill = null
 	_pending_equipment = null
+	_pending_item_slot_index = -1
 	_command_menu_mode = ret_mode
 	_rebuild_command_buttons()
 
@@ -2367,7 +2524,7 @@ func _execute_pending_action_with_target_meta(meta: Variant) -> void:
 		if _pending_equipment != null:
 			submitted = controller.submit_player_equipment_item(_active_player_id, _pending_equipment, _pending_skill, targets)
 		else:
-			submitted = controller.submit_player_skill(_active_player_id, _pending_skill, targets)
+			submitted = controller.submit_player_skill(_active_player_id, _pending_skill, targets, _pending_item_slot_index)
 		if submitted:
 			_on_command_submitted()
 
@@ -2376,7 +2533,7 @@ func _on_command_submitted() -> void:
 	var bm: BattleManager = controller.battle_manager
 	if bm != null:
 		var st := bm.get_current_state()
-		if st == BattleManager.BATTLE_STATE_VICTORY or st == BattleManager.BATTLE_STATE_DEFEAT or st == BattleManager.BATTLE_STATE_ESCAPED:
+		if st == BattleManager.BATTLE_STATE_VICTORY or st == BattleManager.BATTLE_STATE_DEFEAT or st == BattleManager.BATTLE_STATE_ESCAPED or st == BattleManager.BATTLE_STATE_DRAW or st == BattleManager.BATTLE_STATE_ABORTED:
 			return
 	_active_player_id = -1
 	_active_player_state = null
@@ -2384,6 +2541,7 @@ func _on_command_submitted() -> void:
 	_pending_action_kind = ""
 	_pending_skill = null
 	_pending_equipment = null
+	_pending_item_slot_index = -1
 	_target_return_mode = "main"
 	_reset_skill_item_navigation()
 	_clear_command_buttons()
@@ -2490,6 +2648,18 @@ func _ensure_test_setup_overlay() -> void:
 	_test_troop_preview_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	troop_vb.add_child(_test_troop_preview_lbl)
 
+	var bg_row := HBoxContainer.new()
+	bg_row.add_theme_constant_override("separation", 10)
+	troop_vb.add_child(bg_row)
+
+	var bg_lbl := Label.new()
+	bg_lbl.text = "使用する戦闘背景:"
+	bg_row.add_child(bg_lbl)
+
+	_test_bg_opt = OptionButton.new()
+	_test_bg_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bg_row.add_child(_test_bg_opt)
+
 	# 味方編成スクロールエリア
 	var ally_hdr := Label.new()
 	ally_hdr.text = "戦闘に参加する味方・レベル・装備:"
@@ -2578,6 +2748,27 @@ func _populate_test_setup_ui(allow_cancel: bool) -> void:
 	_test_troop_opt.select(sel_troop_idx)
 	_refresh_test_troop_preview()
 
+	# 1.5. 戦闘背景リスト構築
+	_test_bg_entries.clear()
+	if _test_bg_opt != null:
+		_test_bg_opt.clear()
+		_test_bg_entries.append({ "bg_id": "", "label": "（なし / 単色背景）" })
+		_fallback_battle_bg_db = DatabaseStorage.load_battle_background_database()
+		if _fallback_battle_bg_db != null:
+			for bg: BattleBackgroundData in _fallback_battle_bg_db.backgrounds:
+				if bg != null and not bg.bg_id.is_empty():
+					_test_bg_entries.append({
+						"bg_id": bg.bg_id,
+						"label": "%s (%s)" % [bg.display_name, bg.bg_id],
+					})
+		var saved_bg_id := str(_saved_test_config.get("battle_background_id", ""))
+		var sel_bg_idx := 0
+		for i in range(_test_bg_entries.size()):
+			_test_bg_opt.add_item(str(_test_bg_entries[i]["label"]), i)
+			if str(_test_bg_entries[i]["bg_id"]) == saved_bg_id:
+				sel_bg_idx = i
+		_test_bg_opt.select(sel_bg_idx)
+
 	# 2. 味方リスト構築
 	var ally_box := _test_setup_overlay.find_child("AllyConfigList", true, false) as VBoxContainer
 	if ally_box == null:
@@ -2592,6 +2783,15 @@ func _populate_test_setup_ui(allow_cancel: bool) -> void:
 			saved_ally_map[str(entry.get("battler_id", ""))] = entry
 
 	var max_party := bm.game_system_database.max_party_members if bm.game_system_database != null else 4
+	var use_item_slots := bm.game_system_database != null and bm.game_system_database.use_item_slots
+	var item_candidates: Array[Dictionary] = [{ "id": "", "label": "(なし)" }]
+	if use_item_slots and bm.skill_database != null:
+		for sk: SkillData in bm.skill_database.skills:
+			if sk != null and sk.action_type == SkillData.ACTION_TYPE_ITEM and not sk.skill_id.is_empty():
+				item_candidates.append({
+					"id": sk.skill_id,
+					"label": "%s (%s)" % [sk.display_name, sk.skill_id],
+				})
 	var slot_list: Array[EquipmentSlotData] = []
 	if bm.equipment_slot_database != null:
 		for sl: EquipmentSlotData in bm.equipment_slot_database.slots:
@@ -2670,11 +2870,35 @@ func _populate_test_setup_ui(allow_cancel: bool) -> void:
 				eq_grid.add_child(eq_opt)
 				slot_opts[sl.slot_id] = { "opt": eq_opt, "candidates": eq_candidates }
 
+			var item_slot_opts: Array[OptionButton] = []
+			if use_item_slots and b.max_item_slots > 0:
+				var saved_islots: Array = saved_info.get("item_slots", [])
+				for is_i in range(b.max_item_slots):
+					var is_lbl := Label.new()
+					is_lbl.text = "アイテム枠%d:" % (is_i + 1)
+					is_lbl.custom_minimum_size = Vector2(120, 0)
+					eq_grid.add_child(is_lbl)
+
+					var is_opt := OptionButton.new()
+					is_opt.name = "TestItemSlotOption_%s_%d" % [b.battler_id, is_i]
+					is_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					var cur_iid := str(saved_islots[is_i]).strip_edges() if is_i < saved_islots.size() else ""
+					var sel_ii := 0
+					for ci in range(item_candidates.size()):
+						is_opt.add_item(str(item_candidates[ci]["label"]), ci)
+						if str(item_candidates[ci]["id"]) == cur_iid:
+							sel_ii = ci
+					is_opt.select(sel_ii)
+					eq_grid.add_child(is_opt)
+					item_slot_opts.append(is_opt)
+
 			_test_ally_rows.append({
 				"battler": b,
 				"check": chk,
 				"lv_spin": lv_spin,
 				"slot_opts": slot_opts,
+				"item_slot_opts": item_slot_opts,
+				"item_candidates": item_candidates,
 			})
 			ally_idx += 1
 
@@ -2737,10 +2961,21 @@ func _on_confirm_test_setup() -> void:
 				var eid := str(cands[si]["id"])
 				if not eid.is_empty():
 					eq_map[str(sid)] = eid
+		var item_slots_cfg: Array[String] = []
+		var is_opts: Array = row.get("item_slot_opts", [])
+		var is_cands: Array = row.get("item_candidates", [])
+		for opt_v in is_opts:
+			var iopt := opt_v as OptionButton
+			var ii := iopt.selected if iopt != null else 0
+			if ii >= 0 and ii < is_cands.size():
+				item_slots_cfg.append(str(is_cands[ii]["id"]))
+			else:
+				item_slots_cfg.append("")
 		sel_allies.append({
 			"battler_id": b.battler_id,
 			"level": int(lv_spin.value),
 			"equips": eq_map,
+			"item_slots": item_slots_cfg,
 		})
 
 	if sel_allies.is_empty():
@@ -2754,8 +2989,14 @@ func _on_confirm_test_setup() -> void:
 	if t_idx >= 0 and t_idx < _test_troop_entries.size():
 		tid = str(_test_troop_entries[t_idx]["troop_id"])
 
+	var bg_id := ""
+	var b_idx := _test_bg_opt.selected if _test_bg_opt != null else 0
+	if b_idx >= 0 and b_idx < _test_bg_entries.size():
+		bg_id = str(_test_bg_entries[b_idx]["bg_id"])
+
 	_saved_test_config = {
 		"troop_id": tid,
+		"battle_background_id": bg_id,
 		"allies": sel_allies,
 	}
 	_has_test_config = true
@@ -2772,6 +3013,12 @@ func _launch_configured_test_battle() -> void:
 
 	_active_player_id = -1
 	_active_player_state = null
+	_auto_battle_enabled = false
+	_auto_cancel_holding = false
+	_auto_cancel_hold_elapsed = 0.0
+	_pending_common_event_queue.clear()
+	_is_running_battle_common_events = false
+	_fallback_battle_session = null
 	_selected_enemy_id = -1
 	_selected_ally_id = -1
 	_hovered_battler_id = -1
@@ -2806,19 +3053,32 @@ func _launch_configured_test_battle() -> void:
 			var deferred: Array[Dictionary] = []
 			for sid in eq_map.keys():
 				var eq: EquipmentData = bm.equipment_database.get_equipment_by_id(str(eq_map[sid]))
-				if eq != null and not st.equip_item(str(sid), eq):
+				if eq != null and not st.equip_item_force(str(sid), eq):
 					deferred.append({ "slot": str(sid), "eq": eq })
 			for d in deferred:
-				st.equip_item(str(d["slot"]), d["eq"] as EquipmentData)
+				st.equip_item_force(str(d["slot"]), d["eq"] as EquipmentData)
+
+		var saved_islots: Array = a_cfg.get("item_slots", [])
+		if not saved_islots.is_empty():
+			var packed_islots := PackedStringArray()
+			for raw_iid in saved_islots:
+				packed_islots.push_back(str(raw_iid).strip_edges())
+			st.set_item_slots(packed_islots)
 
 		st.restore_runtime_state(st.get_level(), 0, st.get_max_hp(), st.get_max_mp(), float(b_data.initial_tp))
 		party_states.append(st)
 
 	var enemy_ids := PackedStringArray()
 	var slot_indices := PackedInt32Array()
+	var lv_ov_fixed := PackedInt32Array()
+	var lv_ov_vars := PackedStringArray()
 	var max_enemies := EnemyTroopData.MAX_TROOP_ENEMIES
 	var esc_rate := 1.0
 	var esc_lv_affected := false
+	var victory_cond := BattleManager.TROOP_VICTORY_ALL_ENEMIES
+	var victory_slots := PackedInt32Array()
+	var turn_limit_res := BattleManager.TROOP_TURN_RESULT_VICTORY
+	var turn_limit_turns := 0
 	var tid := str(_saved_test_config.get("troop_id", ""))
 	_current_troop_id = tid if tid != "__fallback__" else ""
 	if not tid.is_empty() and tid != "__fallback__" and bm.enemy_troop_database != null:
@@ -2831,16 +3091,51 @@ func _launch_configured_test_battle() -> void:
 					if not eid.is_empty():
 						enemy_ids.push_back(eid)
 						slot_indices.push_back(int(entry.get("slot_index", -1)))
+						lv_ov_fixed.push_back(int(entry.get("override_level_fixed", 0)))
+						lv_ov_vars.push_back(str(entry.get("override_level_var_key", "")))
 			max_enemies = tr.max_enemy_count
 			esc_rate = tr.escape_success_rate
 			esc_lv_affected = tr.escape_affected_by_enemy_level
+			victory_cond = tr.victory_condition
+			victory_slots = tr.victory_target_slot_indices
+			turn_limit_res = tr.turn_limit_result
+			turn_limit_turns = tr.turn_limit_turns
 
-	controller.start_custom_test_encounter(party_states, enemy_ids, max_enemies, esc_rate, esc_lv_affected, slot_indices)
+	controller.start_custom_test_encounter(party_states, enemy_ids, max_enemies, esc_rate, esc_lv_affected, slot_indices, lv_ov_fixed, lv_ov_vars, victory_cond, victory_slots, turn_limit_res, turn_limit_turns, _current_troop_id)
+	_apply_battle_background_by_id(str(_saved_test_config.get("battle_background_id", "")))
 	for st: BattlerState in bm.get_all_battler_states():
 		if st != null and st.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
 			st.restore_runtime_state(st.get_level(), st.get_experience(), st.get_max_hp(), st.get_max_mp(), st.get_current_tp())
 	_start_test_battle_audio()
 	_refresh_all_ui()
+
+
+func _setup_battle_background_layers() -> void:
+	if not _battle_bg_canvas.is_empty():
+		return
+	var bg_node := get_node_or_null("Background") as Control
+	var parent_ctrl: Control = self
+	_battle_bg_canvas = BattleBackgroundHelper.create_layered_canvas(parent_ctrl)
+	var bg_root := _battle_bg_canvas.get("root", null) as Control
+	if bg_root != null and bg_node != null:
+		move_child(bg_root, bg_node.get_index() + 1)
+
+
+func _apply_battle_background_by_id(bg_id: String) -> void:
+	_setup_battle_background_layers()
+	var clean := bg_id.strip_edges()
+	if clean.is_empty() or clean == BattleBackgroundHelper.NONE_BG_ID:
+		BattleBackgroundHelper.apply_background_to_canvas(_battle_bg_canvas, null)
+		return
+	var db: BattleBackgroundDatabase = null
+	if _event_session != null and _event_session.battle_background_db != null:
+		db = _event_session.battle_background_db
+	else:
+		if _fallback_battle_bg_db == null:
+			_fallback_battle_bg_db = DatabaseStorage.load_battle_background_database()
+		db = _fallback_battle_bg_db
+	var bg_data := db.get_background_by_id(clean) if db != null else null
+	BattleBackgroundHelper.apply_background_to_canvas(_battle_bg_canvas, bg_data)
 
 
 func _ensure_bottom_area_resize_hook() -> void:
@@ -2911,8 +3206,51 @@ func _sync_skill_item_state_from_view() -> void:
 	_skill_item_cursor_slot = _skill_item_view.get_cursor_slot()
 
 
+func _cancel_auto_battle_to_manual() -> void:
+	if not _auto_battle_enabled:
+		return
+	_auto_battle_enabled = false
+	_auto_cancel_holding = false
+	_auto_cancel_hold_elapsed = 0.0
+	AudioManager.play_system_cancel()
+	_append_log("[オート] オートバトルを解除し、手動入力に戻りました。")
+	if _active_player_id >= 0 and _active_player_state != null:
+		_rebuild_command_buttons()
+
+
 func _input(event: InputEvent) -> void:
 	if not visible:
+		return
+	# オートバトル中の解除（キャンセルキー / マウス左長押し / ロングタップ）
+	if _auto_battle_enabled:
+		if GameOptionsManager.is_cancel_pressed_event(event, false):
+			_cancel_auto_battle_to_manual()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventMouseButton:
+			var mb := event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_auto_cancel_holding = true
+					_auto_cancel_hold_elapsed = 0.0
+				else:
+					_auto_cancel_holding = false
+					_auto_cancel_hold_elapsed = 0.0
+		elif event is InputEventScreenTouch:
+			var st := event as InputEventScreenTouch
+			if st.pressed:
+				_auto_cancel_holding = true
+				_auto_cancel_hold_elapsed = 0.0
+			else:
+				_auto_cancel_holding = false
+				_auto_cancel_hold_elapsed = 0.0
+	if _battle_msg_panel != null and _battle_msg_panel.visible:
+		if event.is_action_pressed("ui_accept", false):
+			if _battle_event_runner != null:
+				_battle_event_runner.notify_message_confirmed()
+			get_viewport().set_input_as_handled()
+		return
+	if _battle_event_runner != null and _battle_event_runner.is_running():
 		return
 	if _scan_overlay != null and _scan_overlay.visible:
 		if event.is_action_pressed("ui_cancel", false) or event.is_action_pressed("ui_accept", false):
@@ -3150,8 +3488,9 @@ func _ensure_skill_item_ui() -> void:
 	_skill_item_view.entry_activated.connect(func(_global_idx: int, entry: Dictionary) -> void:
 		var skill := entry.get("skill", null) as SkillData
 		var eq := entry.get("equipment", null) as EquipmentData
+		var slot_idx := int(entry.get("item_slot_index", -1))
 		if skill != null:
-			_on_skill_pressed(skill, eq)
+			_on_skill_pressed(skill, eq, slot_idx)
 	)
 	_skill_item_view.back_requested.connect(func() -> void:
 		_command_menu_mode = "main"
@@ -3200,7 +3539,8 @@ func _collect_skill_entries() -> Array[Dictionary]:
 		if effective_tp > 0.0:
 			cost_parts.push_back("TP:%.1f" % effective_tp)
 		if effective_gold > 0:
-			cost_parts.push_back("%dG" % effective_gold)
+			var c_unit := bm.game_system_database.currency_unit.strip_edges() if (bm != null and bm.game_system_database != null and not bm.game_system_database.currency_unit.strip_edges().is_empty()) else "G"
+			cost_parts.push_back("%d%s" % [effective_gold, c_unit])
 		if not skill.var_cost_key.is_empty():
 			var cur_v := int(int_vars.get(skill.var_cost_key, 0))
 			var eff_var: int = _active_player_state.get_effective_skill_var_cost(skill, cur_v)
@@ -3238,63 +3578,127 @@ func _collect_item_entries() -> Array[Dictionary]:
 	var int_vars: Dictionary = bm.get_runtime_int_vars() if bm != null else {}
 	var inv: Dictionary = bm.get_party_inventory() if bm != null else {}
 	var enforce_inv: bool = (bm != null and not bm.is_test_battle)
+	var use_item_slots: bool = (bm != null and bm.game_system_database != null and bm.game_system_database.use_item_slots)
 
-	for item in skill_db.skills:
-		if item == null or item.action_type != SkillData.ACTION_TYPE_ITEM:
-			continue
-		if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, item):
-			continue
-		var owned := int(inv.get(item.skill_id, 0))
-		if enforce_inv and owned <= 0:
-			continue
-		var effective_hp: int = _active_player_state.get_effective_skill_hp_cost(item)
-		var effective_mp: int = _active_player_state.get_effective_skill_mp_cost(item)
-		var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(item)
-		var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(item, cur_gold)
-		var rem_cd := _active_player_state.get_skill_remaining_cooldown(item)
-		var cost_parts: PackedStringArray = PackedStringArray()
-		if enforce_inv:
-			cost_parts.push_back("所持:%d" % owned)
-		else:
-			cost_parts.push_back("テスト")
-		if effective_hp > 0:
-			cost_parts.push_back("HP:%d" % effective_hp)
-		if effective_mp > 0:
-			cost_parts.push_back("MP:%d" % effective_mp)
-		if effective_tp > 0.0:
-			cost_parts.push_back("TP:%.1f" % effective_tp)
-		if effective_gold > 0:
-			cost_parts.push_back("%dG" % effective_gold)
-		if not item.var_cost_key.is_empty():
-			var cur_v := int(int_vars.get(item.var_cost_key, 0))
-			var eff_var: int = _active_player_state.get_effective_skill_var_cost(item, cur_v)
-			if eff_var > 0:
-				cost_parts.push_back("変数[%s]:%d" % [item.var_cost_key, eff_var])
-		if rem_cd > 0:
-			cost_parts.push_back("CT:%d" % rem_cd)
-		var info_text := " ".join(cost_parts)
-		var label_text := "%s (%s)" % [item.display_name, info_text]
-		var can_use: bool = bm.can_battler_use_skill(_active_player_id, item) if bm != null else _active_player_state.can_use_skill(item)
-		entries.append({
-			"skill": item,
-			"label_text": label_text,
-			"description": item.description,
-			"icon": _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, item),
-			"can_use": can_use,
-		})
+	if use_item_slots:
+		# アイテムスロット制ON時：共有インベントリ残数が0でもスロット内の各枠を独立に表示・使用可能とする
+		var slots: PackedStringArray = _active_player_state.get_item_slots()
+		for sidx in range(slots.size()):
+			var iid := str(slots[sidx]).strip_edges()
+			if iid.is_empty():
+				continue
+			var item := skill_db.get_skill_by_id(iid)
+			if item == null or item.action_type != SkillData.ACTION_TYPE_ITEM:
+				continue
+			if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, item):
+				continue
+			var effective_hp: int = _active_player_state.get_effective_skill_hp_cost(item)
+			var effective_mp: int = _active_player_state.get_effective_skill_mp_cost(item)
+			var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(item)
+			var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(item, cur_gold)
+			var rem_cd := _active_player_state.get_skill_remaining_cooldown(item)
+			var cost_parts: PackedStringArray = PackedStringArray()
+			if not enforce_inv:
+				cost_parts.push_back("テスト")
+			if effective_hp > 0:
+				cost_parts.push_back("HP:%d" % effective_hp)
+			if effective_mp > 0:
+				cost_parts.push_back("MP:%d" % effective_mp)
+			if effective_tp > 0.0:
+				cost_parts.push_back("TP:%.1f" % effective_tp)
+			if effective_gold > 0:
+				var c_unit := bm.game_system_database.currency_unit.strip_edges() if (bm != null and bm.game_system_database != null and not bm.game_system_database.currency_unit.strip_edges().is_empty()) else "G"
+				cost_parts.push_back("%d%s" % [effective_gold, c_unit])
+			if not item.var_cost_key.is_empty():
+				var cur_v := int(int_vars.get(item.var_cost_key, 0))
+				var eff_var: int = _active_player_state.get_effective_skill_var_cost(item, cur_v)
+				if eff_var > 0:
+					cost_parts.push_back("変数[%s]:%d" % [item.var_cost_key, eff_var])
+			if rem_cd > 0:
+				cost_parts.push_back("CT:%d" % rem_cd)
+			var info_text := " ".join(cost_parts)
+			var label_text := "枠%d: %s (%s)" % [sidx + 1, item.display_name, info_text] if not info_text.is_empty() else "枠%d: %s" % [sidx + 1, item.display_name]
+			var can_use: bool = bm.can_battler_use_skill(_active_player_id, item) if bm != null else _active_player_state.can_use_skill(item)
+			entries.append({
+				"skill": item,
+				"item_slot_index": sidx,
+				"label_text": label_text,
+				"description": item.description,
+				"icon": _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, item),
+				"can_use": can_use,
+			})
+	else:
+		for item in skill_db.skills:
+			if item == null or item.action_type != SkillData.ACTION_TYPE_ITEM:
+				continue
+			if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, item):
+				continue
+			var owned := int(inv.get(item.skill_id, 0))
+			if enforce_inv and owned <= 0:
+				continue
+			var effective_hp: int = _active_player_state.get_effective_skill_hp_cost(item)
+			var effective_mp: int = _active_player_state.get_effective_skill_mp_cost(item)
+			var effective_tp: float = _active_player_state.get_effective_skill_tp_cost(item)
+			var effective_gold: int = _active_player_state.get_effective_skill_gold_cost(item, cur_gold)
+			var rem_cd := _active_player_state.get_skill_remaining_cooldown(item)
+			var cost_parts: PackedStringArray = PackedStringArray()
+			if enforce_inv:
+				cost_parts.push_back("所持:%d" % owned)
+			else:
+				cost_parts.push_back("テスト")
+			if effective_hp > 0:
+				cost_parts.push_back("HP:%d" % effective_hp)
+			if effective_mp > 0:
+				cost_parts.push_back("MP:%d" % effective_mp)
+			if effective_tp > 0.0:
+				cost_parts.push_back("TP:%.1f" % effective_tp)
+			if effective_gold > 0:
+				var c_unit := bm.game_system_database.currency_unit.strip_edges() if (bm != null and bm.game_system_database != null and not bm.game_system_database.currency_unit.strip_edges().is_empty()) else "G"
+				cost_parts.push_back("%d%s" % [effective_gold, c_unit])
+			if not item.var_cost_key.is_empty():
+				var cur_v := int(int_vars.get(item.var_cost_key, 0))
+				var eff_var: int = _active_player_state.get_effective_skill_var_cost(item, cur_v)
+				if eff_var > 0:
+					cost_parts.push_back("変数[%s]:%d" % [item.var_cost_key, eff_var])
+			if rem_cd > 0:
+				cost_parts.push_back("CT:%d" % rem_cd)
+			var info_text := " ".join(cost_parts)
+			var label_text := "%s (%s)" % [item.display_name, info_text]
+			var can_use: bool = bm.can_battler_use_skill(_active_player_id, item) if bm != null else _active_player_state.can_use_skill(item)
+			entries.append({
+				"skill": item,
+				"item_slot_index": -1,
+				"label_text": label_text,
+				"description": item.description,
+				"icon": _IconGraphicHelper.get_icon_atlas_for_data(icon_set_db, item),
+				"can_use": can_use,
+			})
 
-	# アイテムとして使用可能な装備も一覧へ追加
+	# アイテムとして使用可能な装備も一覧へ追加（使用スキル指定または戦闘時コモンイベント設定あり）
 	var equip_db: EquipmentDatabase = bm.equipment_database if bm != null else null
 	var eq_inv: Dictionary = bm.get_party_equipments() if bm != null else {}
 	if equip_db != null:
 		for eq: EquipmentData in equip_db.equipments:
-			if eq == null or eq.use_item_skill_id.is_empty():
+			if eq == null:
 				continue
-			var eq_item := skill_db.get_skill_by_id(eq.use_item_skill_id)
-			if eq_item == null or eq_item.action_type != SkillData.ACTION_TYPE_ITEM:
+			var has_battle_ce := (not eq.battle_pre_common_event_id.strip_edges().is_empty()) or (not eq.battle_post_common_event_id.strip_edges().is_empty())
+			var eq_item: SkillData = null
+			if not eq.use_item_skill_id.is_empty():
+				eq_item = skill_db.get_skill_by_id(eq.use_item_skill_id)
+				if eq_item != null and eq_item.action_type != SkillData.ACTION_TYPE_ITEM:
+					eq_item = null
+				if eq_item != null and bm != null and not bm.is_skill_visible_for_battler(_active_player_id, eq_item):
+					continue
+			if eq_item == null and not has_battle_ce:
 				continue
-			if bm != null and not bm.is_skill_visible_for_battler(_active_player_id, eq_item):
-				continue
+			if eq_item == null:
+				eq_item = SkillData.new()
+				eq_item.skill_id = ""
+				eq_item.display_name = eq.display_name
+				eq_item.description = eq.description
+				eq_item.action_type = SkillData.ACTION_TYPE_ITEM
+				eq_item.target_scope = SkillData.TARGET_SCOPE_SELF
+				eq_item.use_message = "%2 は %1 を使った！"
 			var eq_owned := int(eq_inv.get(eq.equipment_id, 0))
 			if enforce_inv and eq_owned <= 0:
 				continue
@@ -3563,3 +3967,380 @@ func _close_scan_overlay() -> void:
 	if _scan_overlay != null:
 		_scan_overlay.visible = false
 	_scan_entries.clear()
+
+
+# ============================================================================
+# 戦闘中コモンイベント実行連携（敵グループ7種・スキル/アイテム/装備の前後）
+# ============================================================================
+
+func _setup_battle_common_event_overlay() -> void:
+	if _battle_event_runner != null:
+		return
+	_battle_event_runner = MapEventRunner.new()
+	_battle_event_runner.name = "BattleCommonEventRunner"
+	_battle_event_runner.z_index = 95
+	_battle_event_runner.message_requested.connect(_on_battle_common_message_requested)
+	_battle_event_runner.message_hidden.connect(_on_battle_common_message_hidden)
+	add_child(_battle_event_runner)
+
+	_battle_msg_panel = PanelContainer.new()
+	_battle_msg_panel.name = "BattleCommonMessagePanel"
+	_battle_msg_panel.z_index = 96
+	_battle_msg_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_battle_msg_panel.offset_left = 48.0
+	_battle_msg_panel.offset_right = -48.0
+	_battle_msg_panel.offset_top = -170.0
+	_battle_msg_panel.offset_bottom = -20.0
+	_battle_msg_panel.visible = false
+	WindowSkinHelper.apply_window_style(_battle_msg_panel, 14.0, 10.0, 14.0, 10.0)
+	add_child(_battle_msg_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_battle_msg_panel.add_child(vb)
+
+	_battle_msg_speaker_lbl = Label.new()
+	_battle_msg_speaker_lbl.add_theme_font_size_override("font_size", 16)
+	_battle_msg_speaker_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.62))
+	vb.add_child(_battle_msg_speaker_lbl)
+
+	_battle_msg_body_lbl = Label.new()
+	_battle_msg_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_battle_msg_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_battle_msg_body_lbl.add_theme_font_size_override("font_size", 15)
+	vb.add_child(_battle_msg_body_lbl)
+
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_END
+	vb.add_child(foot)
+
+	_battle_msg_close_btn = Button.new()
+	_battle_msg_close_btn.text = "次へ (Enter)"
+	_battle_msg_close_btn.custom_minimum_size = Vector2(130, 34)
+	_battle_msg_close_btn.pressed.connect(func() -> void:
+		if _battle_event_runner != null:
+			_battle_event_runner.notify_message_confirmed()
+	)
+	foot.add_child(_battle_msg_close_btn)
+
+
+func _on_battle_common_message_requested(speaker: String, body: String, _options: Dictionary) -> void:
+	if _battle_msg_panel == null:
+		if _battle_event_runner != null:
+			_battle_event_runner.notify_message_confirmed()
+		return
+	_battle_msg_speaker_lbl.text = speaker
+	_battle_msg_speaker_lbl.visible = not speaker.strip_edges().is_empty()
+	_battle_msg_body_lbl.text = body
+	_battle_msg_panel.visible = true
+	if _battle_msg_close_btn != null:
+		_battle_msg_close_btn.grab_focus()
+
+
+func _on_battle_common_message_hidden() -> void:
+	if _battle_msg_panel != null:
+		_battle_msg_panel.visible = false
+
+
+func _get_current_troop_data() -> EnemyTroopData:
+	if _current_troop_id.is_empty() or controller == null or controller.battle_manager == null:
+		return null
+	var tdb: EnemyTroopDatabase = controller.battle_manager.enemy_troop_database
+	if tdb == null:
+		return null
+	return tdb.get_troop_by_id(_current_troop_id)
+
+
+func _get_or_create_battle_event_session() -> MapRuntimeSession:
+	if _event_session != null:
+		return _event_session
+	if _fallback_battle_session == null:
+		_fallback_battle_session = MapRuntimeSession.new()
+		_fallback_battle_session.initialize_from_databases(false)
+	return _fallback_battle_session
+
+
+func _sync_battle_manager_to_session(sess: MapRuntimeSession) -> void:
+	if sess == null or controller == null or controller.battle_manager == null:
+		return
+	var bm := controller.battle_manager
+	if sess == _fallback_battle_session:
+		sess.party.clear()
+		for st: BattlerState in bm.get_all_battler_states():
+			if st != null and st.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
+				sess.party.append(st)
+		sess.flags = bm.get_runtime_flags().duplicate(true)
+		sess.int_vars = bm.get_runtime_int_vars().duplicate(true)
+
+
+func _sync_session_to_battle_manager(sess: MapRuntimeSession) -> void:
+	if sess == null or controller == null or controller.battle_manager == null:
+		return
+	var bm := controller.battle_manager
+	bm.set_runtime_flags(sess.flags.duplicate(true))
+	bm.set_runtime_int_vars(sess.int_vars.duplicate(true))
+	bm.ally_level_cap = sess.ally_level_cap
+	bm.enemy_level_cap = sess.enemy_level_cap
+	bm.current_difficulty_id = sess.current_difficulty_id
+	if _is_event_battle:
+		bm.set_party_resources(sess.gold, sess.inventory_items.duplicate(true), true)
+		bm.set_party_equipments(sess.inventory_equipments.duplicate(true))
+
+
+func _enqueue_battle_common_events(common_event_ids: PackedStringArray) -> void:
+	if common_event_ids.is_empty() or _battle_event_runner == null:
+		return
+	var sess := _get_or_create_battle_event_session()
+	var ce_db: CommonEventDatabase = sess.common_event_db if (sess != null and sess.common_event_db != null) else DatabaseStorage.load_common_event_database()
+	if ce_db == null:
+		return
+	var added := false
+	for raw_id: String in common_event_ids:
+		var cid := raw_id.strip_edges()
+		if cid.is_empty():
+			continue
+		var ev := ce_db.get_event_by_id(cid)
+		if ev == null or ev.commands.is_empty():
+			continue
+		_pending_common_event_queue.append(cid)
+		added = true
+	if added:
+		_pump_battle_common_event_queue()
+
+
+func _pump_battle_common_event_queue() -> void:
+	if _is_running_battle_common_events or _pending_common_event_queue.is_empty():
+		return
+	var bm: BattleManager = controller.battle_manager if controller != null else null
+	_is_running_battle_common_events = true
+	if bm != null:
+		bm.set_event_paused(true)
+	var sess := _get_or_create_battle_event_session()
+	_sync_battle_manager_to_session(sess)
+	while not _pending_common_event_queue.is_empty():
+		var next_id: String = _pending_common_event_queue.pop_front()
+		# 戦闘中（敵グループ・スキル・アイテム・装備）からの呼び出しはマップイベント以外のため event_scope_key="" とする
+		await _battle_event_runner.run_common_event(next_id, sess, "")
+	_sync_session_to_battle_manager(sess)
+	_is_running_battle_common_events = false
+	if bm != null:
+		bm.set_event_paused(false)
+	_refresh_all_ui()
+
+
+func _on_battle_started_notified(_mode: int) -> void:
+	var tr := _get_current_troop_data()
+	if tr != null and not tr.common_event_battle_start.strip_edges().is_empty():
+		_enqueue_battle_common_events(PackedStringArray([tr.common_event_battle_start.strip_edges()]))
+
+
+func _on_turn_started_notified(_turn_number: int) -> void:
+	var tr := _get_current_troop_data()
+	if tr != null and not tr.common_event_turn_start.strip_edges().is_empty():
+		_enqueue_battle_common_events(PackedStringArray([tr.common_event_turn_start.strip_edges()]))
+
+
+func _on_turn_ended_notified(_turn_number: int) -> void:
+	var tr := _get_current_troop_data()
+	if tr != null and not tr.common_event_turn_end.strip_edges().is_empty():
+		_enqueue_battle_common_events(PackedStringArray([tr.common_event_turn_end.strip_edges()]))
+
+
+func _on_action_starting_notified(action_info: Dictionary) -> void:
+	var ids := PackedStringArray()
+	var tr := _get_current_troop_data()
+	if tr != null:
+		var astart := tr.common_event_action_start.strip_edges()
+		if not astart.is_empty():
+			ids.push_back(astart)
+	var bm: BattleManager = controller.battle_manager if controller != null else null
+	var sid := str(action_info.get("skill_id", "")).strip_edges()
+	if not sid.is_empty() and bm != null and bm.skill_database != null:
+		var sk: SkillData = bm.skill_database.get_skill_by_id(sid)
+		if sk != null and not sk.is_passive():
+			var pre_id := sk.battle_pre_common_event_id.strip_edges()
+			if not pre_id.is_empty() and not ids.has(pre_id):
+				ids.push_back(pre_id)
+	var eq_id := str(action_info.get("used_equipment_id", "")).strip_edges()
+	if not eq_id.is_empty() and bm != null and bm.equipment_database != null:
+		var eq: EquipmentData = bm.equipment_database.get_equipment_by_id(eq_id)
+		if eq != null:
+			var eq_pre := eq.battle_pre_common_event_id.strip_edges()
+			if not eq_pre.is_empty() and not ids.has(eq_pre):
+				ids.push_back(eq_pre)
+	if not ids.is_empty():
+		_enqueue_battle_common_events(ids)
+
+
+func _on_action_executed_notified(result: Dictionary) -> void:
+	var ids := PackedStringArray()
+	var bm: BattleManager = controller.battle_manager if controller != null else null
+	var sid := str(result.get("skill_id", "")).strip_edges()
+	if not sid.is_empty() and bm != null and bm.skill_database != null:
+		var sk: SkillData = bm.skill_database.get_skill_by_id(sid)
+		if sk != null and not sk.is_passive():
+			var post_id := sk.battle_post_common_event_id.strip_edges()
+			if not post_id.is_empty():
+				ids.push_back(post_id)
+	var eq_id := str(result.get("used_equipment_id", "")).strip_edges()
+	if not eq_id.is_empty() and bm != null and bm.equipment_database != null:
+		var eq: EquipmentData = bm.equipment_database.get_equipment_by_id(eq_id)
+		if eq != null:
+			var eq_post := eq.battle_post_common_event_id.strip_edges()
+			if not eq_post.is_empty() and not ids.has(eq_post):
+				ids.push_back(eq_post)
+	var tr := _get_current_troop_data()
+	if tr != null:
+		var aend := tr.common_event_action_end.strip_edges()
+		if not aend.is_empty() and not ids.has(aend):
+			ids.push_back(aend)
+	if not ids.is_empty():
+		_enqueue_battle_common_events(ids)
+
+
+func _on_battler_knocked_out_notified(_battler_id: int, _state: BattlerState) -> void:
+	var tr := _get_current_troop_data()
+	if tr != null and not tr.common_event_ko.strip_edges().is_empty():
+		_enqueue_battle_common_events(PackedStringArray([tr.common_event_ko.strip_edges()]))
+
+
+# ============================================================================
+# 敵グループ連戦・カットイン演出ハンドラ
+# ============================================================================
+
+func _run_battle_common_event_blocking(common_event_id: String) -> void:
+	var cid := common_event_id.strip_edges()
+	if cid.is_empty() or _battle_event_runner == null:
+		return
+	var sess := _get_or_create_battle_event_session()
+	var ce_db: CommonEventDatabase = sess.common_event_db if (sess != null and sess.common_event_db != null) else DatabaseStorage.load_common_event_database()
+	if ce_db == null:
+		return
+	var ev := ce_db.get_event_by_id(cid)
+	if ev == null or ev.commands.is_empty():
+		return
+	_sync_battle_manager_to_session(sess)
+	# 連戦前後コモンはマップイベント以外からの呼び出しのため event_scope_key="" とする
+	await _battle_event_runner.run_common_event(cid, sess, "")
+	_sync_session_to_battle_manager(sess)
+
+
+func _on_chain_battle_requested(chain_info: Dictionary) -> void:
+	var bm: BattleManager = controller.battle_manager if controller != null else null
+	if bm == null:
+		return
+	var next_tid := str(chain_info.get("next_troop_id", "")).strip_edges()
+	var pre_ce := str(chain_info.get("pre_common_event_id", "")).strip_edges()
+	var post_ce := str(chain_info.get("post_common_event_id", "")).strip_edges()
+
+	bm.set_event_paused(true)
+	if not pre_ce.is_empty():
+		await _run_battle_common_event_blocking(pre_ce)
+
+	_current_troop_id = next_tid
+	bm.proceed_to_chain_battle(next_tid)
+	_selected_enemy_id = -1
+	_ensure_valid_targets()
+	_refresh_all_ui()
+
+	if not post_ce.is_empty():
+		_enqueue_battle_common_events(PackedStringArray([post_ce]))
+
+
+func _on_chain_battle_ended_notified(chain_end_ce_id: String) -> void:
+	var cid := chain_end_ce_id.strip_edges()
+	if not cid.is_empty():
+		_enqueue_battle_common_events(PackedStringArray([cid]))
+
+
+func _ensure_cutin_overlay() -> void:
+	if _cutin_overlay != null:
+		return
+	_cutin_overlay = Control.new()
+	_cutin_overlay.name = "CutinOverlay"
+	_cutin_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cutin_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutin_overlay.z_index = 85
+	_cutin_overlay.visible = false
+	add_child(_cutin_overlay)
+
+	_cutin_band = PanelContainer.new()
+	_cutin_band.name = "CutinBand"
+	_cutin_band.set_anchors_preset(Control.PRESET_HCENTER_WIDE)
+	_cutin_band.anchor_top = 0.24
+	_cutin_band.anchor_bottom = 0.56
+	_cutin_band.offset_left = 0.0
+	_cutin_band.offset_right = 0.0
+	_cutin_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var band_style := StyleBoxFlat.new()
+	band_style.bg_color = Color(0.04, 0.08, 0.18, 0.86)
+	band_style.border_color = Color(1.0, 0.84, 0.35, 0.95)
+	band_style.border_width_top = 3
+	band_style.border_width_bottom = 3
+	band_style.content_margin_left = 28
+	band_style.content_margin_right = 28
+	band_style.content_margin_top = 8
+	band_style.content_margin_bottom = 8
+	_cutin_band.add_theme_stylebox_override("panel", band_style)
+	_cutin_overlay.add_child(_cutin_band)
+
+	var hb := HBoxContainer.new()
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hb.add_theme_constant_override("separation", 24)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutin_band.add_child(hb)
+
+	_cutin_portrait = TextureRect.new()
+	_cutin_portrait.name = "CutinPortraitTexture"
+	_cutin_portrait.custom_minimum_size = Vector2(200, 180)
+	_cutin_portrait.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_cutin_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cutin_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_cutin_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(_cutin_portrait)
+
+	var text_vb := VBoxContainer.new()
+	text_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	text_vb.add_theme_constant_override("separation", 6)
+	text_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(text_vb)
+
+	_cutin_actor_lbl = Label.new()
+	_cutin_actor_lbl.name = "CutinActorLabel"
+	_cutin_actor_lbl.add_theme_font_size_override("font_size", 20)
+	_cutin_actor_lbl.add_theme_color_override("font_color", Color(0.82, 0.92, 1.0))
+	text_vb.add_child(_cutin_actor_lbl)
+
+	_cutin_skill_lbl = Label.new()
+	_cutin_skill_lbl.name = "CutinSkillLabel"
+	_cutin_skill_lbl.add_theme_font_size_override("font_size", 32)
+	_cutin_skill_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42))
+	text_vb.add_child(_cutin_skill_lbl)
+
+
+func _on_cutin_requested(actor_state: BattlerState, action_name: String, cutin_tex: Texture2D) -> void:
+	_ensure_cutin_overlay()
+	if _cutin_tween != null and _cutin_tween.is_valid():
+		_cutin_tween.kill()
+	_cutin_actor_lbl.text = actor_state.get_display_name() if actor_state != null else ""
+	_cutin_skill_lbl.text = action_name
+	_cutin_portrait.texture = cutin_tex
+	_cutin_portrait.visible = (cutin_tex != null)
+	# 敵画像フォールバック時のみ敵色調シェーダーを適用
+	var src: BattlerData = actor_state.get_source_data() if actor_state != null else null
+	if src != null and not src.is_ally and src.cutin_graphic_path.strip_edges().is_empty():
+		_EnemyGraphicHelper.apply_color_material(_cutin_portrait, src)
+	else:
+		_cutin_portrait.material = null
+	_cutin_overlay.visible = true
+	_cutin_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_cutin_tween = create_tween()
+	_cutin_tween.tween_property(_cutin_overlay, "modulate:a", 1.0, 0.12)
+	_cutin_tween.tween_interval(0.32)
+	_cutin_tween.tween_property(_cutin_overlay, "modulate:a", 0.0, 0.18)
+	_cutin_tween.tween_callback(func() -> void:
+		if _cutin_overlay != null:
+			_cutin_overlay.visible = false
+	)

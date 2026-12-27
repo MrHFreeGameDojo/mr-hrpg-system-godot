@@ -18,6 +18,7 @@
 #include "animation_database.h"
 #include "battle_action.h"
 #include "battle_calculator.h"
+#include "battle_difficulty_database.h"
 #include "battle_timeline.h"
 #include "battle_types.h"
 #include "battler_data.h"
@@ -57,6 +58,19 @@ private:
 	bool surprise_escape_locked = false;
 	bool is_test_battle = false;
 	int32_t max_enemy_count = EnemyTroopData::MAX_TROOP_ENEMIES;
+	int32_t ally_level_cap = 0; // 0=上限なし, 1..999=味方レベル上限
+	int32_t enemy_level_cap = 0; // 0=上限なし, 1..999=敵動的レベル上限
+	int32_t troop_victory_condition = TROOP_VICTORY_ALL_ENEMIES;
+	godot::PackedInt32Array troop_victory_target_slots;
+	int32_t troop_turn_limit_result = TROOP_TURN_RESULT_VICTORY;
+	int32_t troop_turn_limit_turns = 0;
+	godot::Ref<StatusEffectData> active_battle_field_status;
+	int32_t active_battle_field_turns = 0;
+	int32_t actor_react_count_this_turn = 0;
+	bool actor_performed_real_action_this_turn = false;
+	int32_t atb_turn_action_counter = 0;
+	godot::PackedInt32Array pending_enemy_level_override_fixed;
+	godot::PackedStringArray pending_enemy_level_override_var_keys;
 
 	// パーティ所持金・所持アイテム・ランタイムフラグ/変数連携（味方スキル消費・フラグ条件評価用）
 	bool enforce_party_resources = false;
@@ -74,6 +88,21 @@ private:
 	// 戦闘中に盗む・アイテム変化で仮獲得したアイテム・装備（勝利時のみ確定、逃走・敗北時は破棄）
 	godot::Dictionary pending_loot_items;
 	godot::Dictionary pending_loot_equipments;
+
+	// 仲間呼びタグごとの召喚済み回数（現ウェーブ内・タグ無しは "" キー）
+	std::unordered_map<std::string, int32_t> summon_count_by_tag;
+
+	// 敵グループ連戦管理＆連戦報酬のまとめ蓄積バッファ
+	static constexpr int32_t MAX_CHAIN_BATTLES = 100;
+	godot::String current_troop_id;
+	int32_t chain_battle_count = 0;
+	godot::Dictionary pending_chain_info;
+	godot::String last_chain_end_common_event_id;
+	int32_t accumulated_base_exp = 0;
+	int32_t accumulated_base_gold = 0;
+	int32_t accumulated_recovered_gold = 0;
+	godot::Dictionary accumulated_loot_items;
+	godot::Dictionary accumulated_loot_equipments;
 
 	// ものまね用の行動履歴（戦闘全体の直前行動 ＆ バトラーごとの最終行動）
 	struct MimicActionRecord {
@@ -119,6 +148,8 @@ private:
 	godot::Ref<EquipmentDatabase> equipment_database;
 	godot::Ref<EquipmentSlotDatabase> equipment_slot_database;
 	godot::Ref<EnemyTroopDatabase> enemy_troop_database;
+	godot::Ref<BattleDifficultyDatabase> battle_difficulty_database;
+	godot::String current_difficulty_id;
 	godot::Ref<IconSetDatabase> icon_set_database;
 	godot::Ref<AnimationSetDatabase> animation_set_database;
 	godot::Ref<AnimationPartDatabase> animation_part_database;
@@ -133,8 +164,13 @@ private:
 	int32_t next_instance_id_seq = 1;
 	int32_t pending_restricted_mode = ACTION_RESTRICTION_NONE;
 	godot::Ref<BattleAction> pending_action;
+	bool event_paused = false;
+	bool pre_action_notified = false;
+	std::unordered_map<int32_t, bool> last_known_alive_by_battler;
 
 	void change_state(int32_t p_new_state);
+	void reset_alive_tracking();
+	void refresh_alive_tracking_and_emit_ko();
 	void rebuild_timeline();
 	godot::TypedArray<SkillData> resolve_skills_for_battler(
 			const godot::Ref<BattlerData> &p_data,
@@ -142,6 +178,10 @@ private:
 			const godot::PackedStringArray &p_extra_skill_ids = godot::PackedStringArray(),
 			const godot::PackedStringArray &p_forgotten_skill_ids = godot::PackedStringArray()) const;
 	void apply_initial_equipment_and_auto_statuses(const godot::Ref<BattlerState> &p_state, const godot::Ref<BattlerData> &p_data);
+	int32_t resolve_enemy_spawn_level(
+			const godot::Ref<BattlerData> &p_data,
+			int32_t p_fixed_override,
+			const godot::String &p_var_key_override) const;
 	void apply_battle_start_statuses_and_cooldowns(const godot::Ref<BattlerState> &p_state);
 	void apply_battle_end_status_removals();
 	void evaluate_and_apply_battle_initiative();
@@ -194,13 +234,21 @@ private:
 			const godot::Ref<JammerEntry> &p_jammer,
 			const godot::Ref<BattlerState> &p_owner,
 			const godot::Ref<SkillData> &p_jammer_skill) const;
+	void apply_jammer_self_effects(
+			const godot::Ref<BattlerState> &p_owner,
+			const godot::Ref<JammerEntry> &p_jammer,
+			ActionExecutionResult &r_res);
 	bool execute_jammer_action(
 			const godot::Ref<BattlerState> &p_owner,
 			const godot::Ref<JammerEntry> &p_jammer,
 			const godot::PackedInt32Array &p_target_ids,
 			const godot::Ref<BattlerState> &p_subject,
 			bool p_is_interrupt,
-			bool &r_party_escaped);
+			bool &r_party_escaped,
+			bool p_pattern_a = false,
+			bool p_force_fixed_enemy_targets = false,
+			bool p_allow_dead_owner = false);
+	bool process_timing_jammers(int32_t p_trigger_type);
 	bool process_interrupt_jammers(
 			const godot::Ref<BattlerState> &p_orig_actor,
 			const godot::Ref<BattleAction> &p_orig_action,
@@ -229,10 +277,21 @@ private:
 	void handle_wait_for_command(double p_delta);
 	void handle_execute_action();
 	void handle_check_battle_end();
+	void handle_round_end();
+	void accumulate_current_wave_rewards();
+	void clear_chain_reward_buffers();
+	bool can_summon_enemy_data(const godot::Ref<BattlerData> &p_summon_data) const;
+	void finalize_victory();
+	void finalize_battle_end_state(int32_t p_end_state);
+	void apply_battle_field_from_action(const godot::Ref<BattleAction> &p_action, ActionExecutionResult &r_exec_result);
+	void tick_battle_field_on_turn_end();
+	void sync_battle_field_to_all_battlers();
 
 	void emit_atb_update();
 	godot::Dictionary convert_execution_result_to_dict(const ActionExecutionResult &p_result) const;
 	bool has_alive_battler_in_team(int32_t p_team) const;
+	bool is_player_defeated() const;
+	bool is_enemy_defeated() const;
 	int32_t count_alive_enemies() const;
 	double get_player_party_average_level() const;
 	double get_enemy_party_average_level() const;
@@ -274,6 +333,9 @@ public:
 	void set_auto_finish_presentation(bool p_auto);
 	bool get_auto_finish_presentation() const;
 
+	void set_event_paused(bool p_paused);
+	bool is_event_paused() const;
+
 	void set_can_escape(bool p_can_escape);
 	bool get_can_escape() const;
 
@@ -285,6 +347,7 @@ public:
 
 	double get_effective_escape_rate() const;
 	bool is_escape_allowed() const;
+	bool is_preemptive_first_turn_guaranteed_escape() const;
 
 	void set_preemptive_mode(int32_t p_mode);
 	int32_t get_preemptive_mode() const;
@@ -298,7 +361,38 @@ public:
 
 	void set_max_enemy_count(int32_t p_count);
 	int32_t get_max_enemy_count() const;
+	void set_ally_level_cap(int32_t p_cap);
+	int32_t get_ally_level_cap() const;
+	void set_enemy_level_cap(int32_t p_cap);
+	int32_t get_enemy_level_cap() const;
+	void set_enemy_spawn_level_overrides(
+			const godot::PackedInt32Array &p_fixed_levels,
+			const godot::PackedStringArray &p_var_keys);
+	void clear_enemy_spawn_level_overrides();
 	void set_enemy_troop_slot_indices(const godot::PackedInt32Array &p_slot_indices);
+	void set_troop_battle_rules(
+			int32_t p_victory_condition,
+			const godot::PackedInt32Array &p_victory_target_slots,
+			int32_t p_turn_limit_result,
+			int32_t p_turn_limit_turns);
+	void clear_troop_battle_rules();
+	int32_t get_troop_victory_condition() const;
+	godot::PackedInt32Array get_troop_victory_target_slots() const;
+	int32_t get_troop_turn_limit_result() const;
+	int32_t get_troop_turn_limit_turns() const;
+	void set_current_troop_id(const godot::String &p_troop_id);
+	godot::String get_current_troop_id() const;
+	int32_t get_chain_battle_count() const;
+	bool has_pending_chain_battle() const;
+	godot::Dictionary get_pending_chain_info() const;
+	bool proceed_to_chain_battle(const godot::String &p_next_troop_id);
+	int32_t get_summon_count_for_tag(const godot::String &p_tag) const;
+	bool can_summon_battler_id(const godot::String &p_battler_id) const;
+	godot::Ref<StatusEffectData> get_active_battle_field_status() const;
+	godot::String get_active_battle_field_id() const;
+	godot::String get_active_battle_field_name() const;
+	int32_t get_active_battle_field_turns() const;
+	void clear_battle_field();
 
 	double get_battle_exp_rate_modifier() const;
 	double get_battle_gold_rate_modifier() const;
@@ -315,6 +409,7 @@ public:
 			int32_t p_end_timing,
 			godot::Array &r_messages);
 	void apply_item_or_equip_transform_after_use(
+			const godot::Ref<BattlerState> &p_actor,
 			const godot::Ref<BattleAction> &p_action,
 			ActionExecutionResult &r_exec_result);
 	void set_party_equipments(const godot::Dictionary &p_equipments);
@@ -354,6 +449,12 @@ public:
 	godot::Ref<EquipmentSlotDatabase> get_equipment_slot_database() const;
 	void set_enemy_troop_database(const godot::Ref<EnemyTroopDatabase> &p_db);
 	godot::Ref<EnemyTroopDatabase> get_enemy_troop_database() const;
+	void set_battle_difficulty_database(const godot::Ref<BattleDifficultyDatabase> &p_db);
+	godot::Ref<BattleDifficultyDatabase> get_battle_difficulty_database() const;
+	void set_current_difficulty_id(const godot::String &p_id);
+	godot::String get_current_difficulty_id() const;
+	godot::Ref<BattleDifficultyData> get_active_battle_difficulty() const;
+	void apply_post_battle_difficulty_recovery();
 	void set_icon_set_database(const godot::Ref<IconSetDatabase> &p_db);
 	godot::Ref<IconSetDatabase> get_icon_set_database() const;
 	void set_animation_set_database(const godot::Ref<AnimationSetDatabase> &p_db);
@@ -392,6 +493,8 @@ public:
 	godot::Ref<BattlerState> get_battler_state(int32_t p_battler_id) const;
 	godot::TypedArray<BattlerState> get_all_battler_states() const;
 	godot::PackedInt32Array get_alive_battler_ids(int32_t p_team) const;
+	godot::Ref<BattleAction> choose_auto_battle_action(const godot::Ref<BattlerState> &p_actor, int32_t p_tactic = -1);
+	static double get_auto_tactic_heal_threshold(int32_t p_tactic);
 	godot::PackedInt32Array get_timeline_preview() const;
 };
 

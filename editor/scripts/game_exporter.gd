@@ -559,9 +559,14 @@ static func _collect_game_data_entries(game_id: String, game_name: String, encry
 	for g_rel: String in [
 		DatabaseStorage.CHARACHIP_REL_DIR,
 		DatabaseStorage.CHARAPIC_REL_DIR,
+		DatabaseStorage.FACE_REL_DIR,
+		DatabaseStorage.GAMEOVER_REL_DIR,
 		DatabaseStorage.TILESET_REL_DIR,
 		DatabaseStorage.AUTOTILE_REL_DIR,
 		DatabaseStorage.ENEMY_REL_DIR,
+		DatabaseStorage.BATTLEBACK1_REL_DIR,
+		DatabaseStorage.BATTLEBACK2_REL_DIR,
+		DatabaseStorage.BATTLEBACK3_REL_DIR,
 		DatabaseStorage.ICONS_REL_DIR,
 		DatabaseStorage.WINDOW_REL_DIR,
 	]:

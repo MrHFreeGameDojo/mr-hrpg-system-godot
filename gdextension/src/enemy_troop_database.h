@@ -8,10 +8,13 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_float64_array.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 #include <godot_cpp/variant/vector2.hpp>
+
+#include "battle_types.h"
 
 namespace hrpg {
 
@@ -37,6 +40,67 @@ public:
 	double get_weight() const;
 };
 
+// 敵グループ連戦の条件1件分。
+class EnemyTroopChainCondition : public godot::Resource {
+	GDCLASS(EnemyTroopChainCondition, godot::Resource)
+
+private:
+	int32_t condition_type = CHAIN_COND_PROBABILITY;
+	double probability = 1.0; // A値の確率 (0.0〜1.0)
+	int32_t value_a = 0;      // B値 / C値 / D値 / F値 / G値 / H値
+	int32_t value_b = 1;      // E値 / I値
+	godot::String flag_key;   // フラグが ON / OFF 時のフラグキー
+
+protected:
+	static void _bind_methods();
+
+public:
+	EnemyTroopChainCondition() = default;
+	~EnemyTroopChainCondition() override = default;
+
+	void set_condition_type(int32_t p_type);
+	int32_t get_condition_type() const;
+	void set_probability(double p_prob);
+	double get_probability() const;
+	void set_value_a(int32_t p_v);
+	int32_t get_value_a() const;
+	void set_value_b(int32_t p_v);
+	int32_t get_value_b() const;
+	void set_flag_key(const godot::String &p_key);
+	godot::String get_flag_key() const;
+
+	bool evaluate(int32_t p_chain_count, int32_t p_current_turn, const godot::Dictionary &p_flags, double p_rand_01) const;
+};
+
+// 敵グループ連戦の1設定分（複数条件AND＋再戦先敵グループ＋連戦前後コモン）。
+class EnemyTroopChainEntry : public godot::Resource {
+	GDCLASS(EnemyTroopChainEntry, godot::Resource)
+
+private:
+	godot::TypedArray<EnemyTroopChainCondition> conditions;
+	godot::String next_troop_id;
+	godot::String pre_common_event_id;
+	godot::String post_common_event_id;
+
+protected:
+	static void _bind_methods();
+
+public:
+	EnemyTroopChainEntry() = default;
+	~EnemyTroopChainEntry() override = default;
+
+	void set_conditions(const godot::TypedArray<EnemyTroopChainCondition> &p_conditions);
+	godot::TypedArray<EnemyTroopChainCondition> get_conditions() const;
+	void set_next_troop_id(const godot::String &p_id);
+	godot::String get_next_troop_id() const;
+	void set_pre_common_event_id(const godot::String &p_id);
+	godot::String get_pre_common_event_id() const;
+	void set_post_common_event_id(const godot::String &p_id);
+	godot::String get_post_common_event_id() const;
+
+	bool evaluate_conditions(int32_t p_chain_count, int32_t p_current_turn, const godot::Dictionary &p_flags) const;
+};
+
 // 敵グループ1件の定義。
 // 初期出現する敵キャラは最大10体まで設定可能（同一敵キャラの重複指定・ランダムグループ1〜3指定可）。
 // 後続の「仲間呼び」機能を見据え、敵キャラの最大出現数上限 (max_enemy_count: 1〜10) も保持する。
@@ -56,12 +120,37 @@ private:
 	godot::PackedFloat64Array enemy_spawn_rates;
 	godot::PackedFloat64Array enemy_x_positions;
 	godot::PackedFloat64Array enemy_y_positions;
+	godot::PackedInt32Array enemy_level_override_fixed;
+	godot::PackedStringArray enemy_level_override_var_keys;
 	int32_t max_enemy_count = 10;
 	double escape_success_rate = 1.0;
 	bool escape_affected_by_enemy_level = false;
 	godot::TypedArray<EnemyTroopRandomEntry> random_group_1;
 	godot::TypedArray<EnemyTroopRandomEntry> random_group_2;
 	godot::TypedArray<EnemyTroopRandomEntry> random_group_3;
+
+	// コモンイベント呼び出し設定（空欄＝未指定）
+	godot::String common_event_battle_start;
+	godot::String common_event_battle_end;
+	godot::String common_event_turn_start;
+	godot::String common_event_turn_end;
+	godot::String common_event_action_start;
+	godot::String common_event_action_end;
+	godot::String common_event_ko;
+
+	// 勝利条件・ターン経過判定
+	int32_t victory_condition = TROOP_VICTORY_ALL_ENEMIES;
+	godot::PackedInt32Array victory_target_slot_indices;
+	int32_t turn_limit_result = TROOP_TURN_RESULT_VICTORY;
+	int32_t turn_limit_turns = 0;
+
+	// 連戦設定（複数設定可）＆ 連戦終了後コモン
+	godot::TypedArray<EnemyTroopChainEntry> chain_entries;
+	godot::String common_event_chain_end;
+
+	// 職業経験値（職業経験値制でのみ有効）
+	int32_t job_exp_level_cap = 0;  // 0以下=上限なし
+	int32_t reward_job_exp = 0;
 
 protected:
 	static void _bind_methods();
@@ -103,6 +192,16 @@ public:
 	godot::Vector2 get_enemy_position(int32_t p_index) const;
 	bool has_custom_enemy_position(int32_t p_index) const;
 
+	void set_enemy_level_override_fixed(const godot::PackedInt32Array &p_levels);
+	godot::PackedInt32Array get_enemy_level_override_fixed() const;
+	void set_enemy_level_override_fixed_at(int32_t p_index, int32_t p_level);
+	int32_t get_enemy_level_override_fixed_at(int32_t p_index) const;
+
+	void set_enemy_level_override_var_keys(const godot::PackedStringArray &p_keys);
+	godot::PackedStringArray get_enemy_level_override_var_keys() const;
+	void set_enemy_level_override_var_key_at(int32_t p_index, const godot::String &p_key);
+	godot::String get_enemy_level_override_var_key_at(int32_t p_index) const;
+
 	void set_max_enemy_count(int32_t p_count);
 	int32_t get_max_enemy_count() const;
 
@@ -122,6 +221,40 @@ public:
 
 	void set_random_group_3(const godot::TypedArray<EnemyTroopRandomEntry> &p_entries);
 	godot::TypedArray<EnemyTroopRandomEntry> get_random_group_3() const;
+
+	void set_common_event_battle_start(const godot::String &p_id);
+	godot::String get_common_event_battle_start() const;
+	void set_common_event_battle_end(const godot::String &p_id);
+	godot::String get_common_event_battle_end() const;
+	void set_common_event_turn_start(const godot::String &p_id);
+	godot::String get_common_event_turn_start() const;
+	void set_common_event_turn_end(const godot::String &p_id);
+	godot::String get_common_event_turn_end() const;
+	void set_common_event_action_start(const godot::String &p_id);
+	godot::String get_common_event_action_start() const;
+	void set_common_event_action_end(const godot::String &p_id);
+	godot::String get_common_event_action_end() const;
+	void set_common_event_ko(const godot::String &p_id);
+	godot::String get_common_event_ko() const;
+
+	void set_victory_condition(int32_t p_cond);
+	int32_t get_victory_condition() const;
+	void set_victory_target_slot_indices(const godot::PackedInt32Array &p_slots);
+	godot::PackedInt32Array get_victory_target_slot_indices() const;
+	void set_turn_limit_result(int32_t p_result);
+	int32_t get_turn_limit_result() const;
+	void set_turn_limit_turns(int32_t p_turns);
+	int32_t get_turn_limit_turns() const;
+
+	void set_chain_entries(const godot::TypedArray<EnemyTroopChainEntry> &p_entries);
+	godot::TypedArray<EnemyTroopChainEntry> get_chain_entries() const;
+	void set_common_event_chain_end(const godot::String &p_id);
+	godot::String get_common_event_chain_end() const;
+
+	void set_job_exp_level_cap(int32_t p_cap);
+	int32_t get_job_exp_level_cap() const;
+	void set_reward_job_exp(int32_t p_exp);
+	int32_t get_reward_job_exp() const;
 
 	godot::TypedArray<EnemyTroopRandomEntry> get_random_group_entries(int32_t p_group_index) const;
 	godot::String roll_random_group_enemy_id(int32_t p_group_index) const;

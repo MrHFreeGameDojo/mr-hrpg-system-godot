@@ -17,6 +17,7 @@ private:
 	godot::String key_id = "1";
 	godot::String display_name = godot::String::utf8("新規項目");
 	godot::String description;
+	bool reset_on_new_game_plus = true; // フラグ名／通常／小数点／文字列変数名：デフォルトON
 
 protected:
 	static void _bind_methods();
@@ -33,6 +34,9 @@ public:
 
 	void set_description(const godot::String &p_desc);
 	godot::String get_description() const;
+
+	void set_reset_on_new_game_plus(bool p_reset);
+	bool get_reset_on_new_game_plus() const;
 };
 
 // フラグ名データベース (flag_name_database.tres)

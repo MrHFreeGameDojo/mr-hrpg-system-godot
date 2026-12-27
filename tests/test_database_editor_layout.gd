@@ -29,9 +29,19 @@ func _initialize() -> void:
 	await process_frame
 
 	var main_tabs: TabContainer = ed.get_node("MarginContainer/RootVBox/MainTabs")
+	var find_tab := func(title: String) -> int:
+		for i in range(main_tabs.get_tab_count()):
+			if main_tabs.get_tab_title(i) == title:
+				return i
+		return -1
+	var sys_tab: int = find_tab.call("システムDB")
+	var battler_tab: int = find_tab.call("バトラーDB")
+	var skill_tab: int = find_tab.call("スキルDB")
+	var eq_tab: int = find_tab.call("装備DB")
+	var cond_tab: int = find_tab.call("汎用条件DB")
 
 	# 1. 他タブ切替でシステムDBへオーディオ設定が重複追加されないこと
-	main_tabs.current_tab = 13
+	main_tabs.current_tab = sys_tab
 	await process_frame
 	var sys_count_before: int = ed._system_detail_box.get_child_count()
 	for tab_i in [1, 5, 7, 9, 10]:
@@ -41,7 +51,7 @@ func _initialize() -> void:
 	_assert_true(sys_count_before == sys_count_after, "他タブ切替後もシステムDB子要素数が維持される (%d == %d)" % [sys_count_before, sys_count_after])
 
 	# 2. 対象4DB（バトラー/スキル/装備/汎用条件）の左リスト折り返し・右ペイン横幅収まり検証
-	for tab_i in [0, 2, 3, 6]:
+	for tab_i in [battler_tab, skill_tab, eq_tab, cond_tab]:
 		main_tabs.current_tab = tab_i
 		await process_frame
 		await process_frame
@@ -69,7 +79,7 @@ func _initialize() -> void:
 			)
 
 	# 3. バトラーDBの全サブタブ（味方・敵両方）とスキルDB（パッシブ含む）で横幅超過がないこと
-	main_tabs.current_tab = 0
+	main_tabs.current_tab = battler_tab
 	await process_frame
 	for idx in range(ed._battler_db.battlers.size()):
 		var b = ed._battler_db.battlers[idx]
@@ -88,10 +98,10 @@ func _initialize() -> void:
 				_assert_true(min_x <= sc.size.x, "バトラー[%d:%s] サブタブ%d 横収まり (%.1f <= %.1f)" % [idx, b.display_name, st, min_x, sc.size.x])
 
 	# 4. 装備DBの「装備時スキル習得」チェックボックス（データ名+ID）が折り返して右端からはみ出さないこと
-	main_tabs.current_tab = 3
+	main_tabs.current_tab = eq_tab
 	await process_frame
 	await process_frame
-	var eq_right: Control = main_tabs.get_tab_control(3).get_child(1)
+	var eq_right: Control = main_tabs.get_tab_control(eq_tab).get_child(1)
 	var wrapped_cb_count := 0
 	var overflow_cb_count := 0
 	var cbs: Array = []
@@ -115,10 +125,10 @@ func _initialize() -> void:
 	_assert_true(not prof_sc.get_h_scroll_bar().visible and prof_min_x <= prof_sc.size.x, "装備DB ステータス変化タブ 横収まり (%.1f <= %.1f)" % [prof_min_x, prof_sc.size.x])
 
 	# 6. 汎用条件DBのフラグ条件にてフラグIDが二重表示されないこと
-	main_tabs.current_tab = 6
+	main_tabs.current_tab = cond_tab
 	await process_frame
 	await process_frame
-	var cond_right: Control = main_tabs.get_tab_control(6).get_child(1)
+	var cond_right: Control = main_tabs.get_tab_control(cond_tab).get_child(1)
 	var cond_cbs: Array = []
 	_collect_checkboxes(cond_right, cond_cbs)
 	var found_boss_flag := false

@@ -46,15 +46,35 @@ void TurnBasedTimeline::set_first_round_allowed_team(int32_t p_team) {
 	first_round_allowed_team = p_team;
 }
 
+void TurnBasedTimeline::set_agility_atb_variance(double p_variance) {
+	agility_variance = std::clamp(p_variance, 0.0, 1.0);
+}
+
+void TurnBasedTimeline::set_random_seed(uint32_t p_seed) {
+	if (p_seed == 0) {
+		std::random_device rd;
+		rng.seed(rd());
+	} else {
+		rng.seed(p_seed);
+	}
+}
+
 void TurnBasedTimeline::start_round(const std::vector<godot::Ref<BattlerState>> &p_battlers) {
 	turn_queue.clear();
 
 	const int32_t allowed_team = first_round_allowed_team;
 	first_round_allowed_team = -1;
 
-	// 生存バトラーを抽出し、素早さ降順（同値は instance_id 昇順）で決定論的にソート
-	std::vector<godot::Ref<BattlerState>> alive_battlers;
-	alive_battlers.reserve(p_battlers.size());
+	// 生存バトラーを抽出し、行動優先度・揺らぎ込み敏捷性降順（同値は instance_id 昇順）でソート
+	struct SortEntry {
+		godot::Ref<BattlerState> battler;
+		int32_t priority = 0;
+		double rolled_agility = 0.0;
+	};
+	std::vector<SortEntry> alive_entries;
+	alive_entries.reserve(p_battlers.size());
+
+	std::uniform_real_distribution<double> var_dist(-agility_variance, agility_variance);
 
 	for (const auto &battler : p_battlers) {
 		if (battler.is_valid() && battler->is_alive()) {
@@ -63,28 +83,29 @@ void TurnBasedTimeline::start_round(const std::vector<godot::Ref<BattlerState>> 
 				battler->set_has_acted_this_turn(true);
 				continue;
 			}
-			alive_battlers.push_back(battler);
+			double eff_agi = static_cast<double>(battler->get_effective_agility());
+			if (agility_variance > 0.0) {
+				const double mult = std::max(0.01, 1.0 + var_dist(rng));
+				eff_agi *= mult;
+			}
+			alive_entries.push_back({ battler, battler->get_effective_action_priority(), eff_agi });
 		}
 	}
 
-	std::sort(alive_battlers.begin(), alive_battlers.end(),
-			[](const godot::Ref<BattlerState> &a, const godot::Ref<BattlerState> &b) {
+	std::sort(alive_entries.begin(), alive_entries.end(),
+			[](const SortEntry &a, const SortEntry &b) {
 				// 行動優先度が高いほど先に動く（素早さより優先）
-				const int32_t prio_a = a->get_effective_action_priority();
-				const int32_t prio_b = b->get_effective_action_priority();
-				if (prio_a != prio_b) {
-					return prio_a > prio_b;
+				if (a.priority != b.priority) {
+					return a.priority > b.priority;
 				}
-				const int32_t agi_a = a->get_effective_agility();
-				const int32_t agi_b = b->get_effective_agility();
-				if (agi_a != agi_b) {
-					return agi_a > agi_b;
+				if (std::abs(a.rolled_agility - b.rolled_agility) > 1e-6) {
+					return a.rolled_agility > b.rolled_agility;
 				}
-				return a->get_instance_id() < b->get_instance_id();
+				return a.battler->get_instance_id() < b.battler->get_instance_id();
 			});
 
-	for (const auto &battler : alive_battlers) {
-		turn_queue.push_back(battler->get_instance_id());
+	for (const auto &entry : alive_entries) {
+		turn_queue.push_back(entry.battler->get_instance_id());
 	}
 }
 
@@ -260,9 +281,32 @@ int32_t AtbTimeline::pop_next_ready_battler_id(const std::vector<godot::Ref<Batt
 	return next_id;
 }
 
+void AtbTimeline::set_agility_atb_variance(double p_variance) {
+	atb_variance = std::clamp(p_variance, 0.0, 1.0);
+}
+
+void AtbTimeline::set_random_seed(uint32_t p_seed) {
+	if (p_seed == 0) {
+		std::random_device rd;
+		rng.seed(rd());
+	} else {
+		rng.seed(p_seed);
+	}
+}
+
 void AtbTimeline::on_action_completed(const godot::Ref<BattlerState> &p_actor) {
+	on_action_completed_with_cost(p_actor, 1.0);
+}
+
+void AtbTimeline::on_action_completed_with_cost(const godot::Ref<BattlerState> &p_actor, double p_cost_multiplier) {
 	if (p_actor.is_valid()) {
-		p_actor->reset_atb();
+		double var_mult = 1.0;
+		if (atb_variance > 0.0) {
+			std::uniform_real_distribution<double> var_dist(-atb_variance, atb_variance);
+			var_mult = std::max(0.0, 1.0 + var_dist(rng));
+		}
+		const double total_cost_mult = std::max(0.0, p_cost_multiplier * var_mult);
+		p_actor->consume_atb_with_multiplier(total_cost_mult);
 		queued_ids.erase(p_actor->get_instance_id());
 	}
 }

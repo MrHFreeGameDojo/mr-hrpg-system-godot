@@ -26,8 +26,9 @@ enum MoveType {
 @export var move_type: int = MoveType.FIXED
 ## 基本は false（プレイヤーや他イベントとすり抜け不可）
 @export var through: bool = false
+## イベントのメモ（開発用・ゲーム実行時には表示しない。pages[0].message と同期）
 @export_multiline var message: String = ""
-## イベントコマンド列（MapEventCommand の Dictionary 配列。空の場合は後方互換として message を表示）
+## イベントコマンド列（MapEventCommand の Dictionary 配列）
 @export var commands: Array = []
 ## ページ配列（複数ページ・出現条件・グラフィック・半歩オフセット・起動トリガー・拡張接触判定）
 @export var pages: Array[MapEventPageData] = []

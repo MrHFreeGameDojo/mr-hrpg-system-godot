@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="CommonEventDatabase" format=3]
+
+[ext_resource type="Script" path="res://core/scripts/common/common_event_data.gd" id="1_ed2aq"]
+[ext_resource type="Script" path="res://core/scripts/common/common_event_database.gd" id="2_506xr"]
+
+[sub_resource type="Resource" id="Resource_gv2bj"]
+script = ExtResource("1_ed2aq")
+event_id = "common_event_healpoint001"
+display_name = "回復ポイント"
+commands = [{
+"cancel_type": -1,
+"choices": [{
+"commands": [{
+"actor_id": "",
+"target_scope": "all",
+"type": "full_recover"
+}, {
+"face_actor_id": "",
+"position": 0,
+"speaker": "",
+"text": "回復した！",
+"type": "show_text",
+"window_style": 0
+}],
+"label": "はい"
+}, {
+"commands": [],
+"label": "いいえ"
+}],
+"prompt": "回復しますか？",
+"type": "show_choices"
+}]
+
+[resource]
+script = ExtResource("2_506xr")
+events = Array[ExtResource("1_ed2aq")]([SubResource("Resource_gv2bj")])

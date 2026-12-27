@@ -153,6 +153,9 @@ private:
 	// --- 無敵フラグ（ダメージ・不利状態・即死状態を完全無効化、回復は有効） ---
 	bool is_invincible = false;
 
+	// --- リバースダメージ（受けたダメージが回復に、受けた回復がダメージに反転） ---
+	bool reverse_damage = false;
+
 	// --- 攻撃時属性付与・攻撃時状態付与（通常攻撃や物理スキルのみ有効） ---
 	godot::PackedStringArray attack_element_ids;
 	godot::TypedArray<StatusInflictEntry> attack_status_inflicts;
@@ -418,6 +421,10 @@ public:
 	// 無敵フラグ
 	void set_is_invincible(bool p_v);
 	bool get_is_invincible() const;
+
+	// リバースダメージ
+	void set_reverse_damage(bool p_v);
+	bool get_reverse_damage() const;
 
 	// 攻撃時属性付与・攻撃時状態付与（通常攻撃・物理スキルのみ）
 	void set_attack_element_ids(const godot::PackedStringArray &p_ids);

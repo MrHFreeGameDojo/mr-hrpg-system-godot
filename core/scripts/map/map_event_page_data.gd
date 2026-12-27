@@ -53,7 +53,7 @@ const CONDITION_TYPES: Array[Dictionary] = [
 @export var hit_expand_up: int = 0
 @export var hit_expand_down: int = 0
 
-## 実行内容（後方互換 message + イベントコマンド配列）
+## イベントのメモ（開発用・ゲーム実行時には表示しない）およびイベントコマンド配列
 @export_multiline var message: String = ""
 @export var commands: Array = []
 

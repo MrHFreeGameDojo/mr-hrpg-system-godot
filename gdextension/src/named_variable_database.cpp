@@ -46,6 +46,10 @@ void NamedKeyData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_description", "desc"), &NamedKeyData::set_description);
 	ClassDB::bind_method(D_METHOD("get_description"), &NamedKeyData::get_description);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "description"), "set_description", "get_description");
+
+	ClassDB::bind_method(D_METHOD("set_reset_on_new_game_plus", "reset"), &NamedKeyData::set_reset_on_new_game_plus);
+	ClassDB::bind_method(D_METHOD("get_reset_on_new_game_plus"), &NamedKeyData::get_reset_on_new_game_plus);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reset_on_new_game_plus"), "set_reset_on_new_game_plus", "get_reset_on_new_game_plus");
 }
 
 void NamedKeyData::set_key_id(const godot::String &p_id) { key_id = p_id; }
@@ -56,6 +60,9 @@ godot::String NamedKeyData::get_display_name() const { return display_name; }
 
 void NamedKeyData::set_description(const godot::String &p_desc) { description = p_desc; }
 godot::String NamedKeyData::get_description() const { return description; }
+
+void NamedKeyData::set_reset_on_new_game_plus(bool p_reset) { reset_on_new_game_plus = p_reset; }
+bool NamedKeyData::get_reset_on_new_game_plus() const { return reset_on_new_game_plus; }
 
 // ============================================================================
 // FlagNameDatabase

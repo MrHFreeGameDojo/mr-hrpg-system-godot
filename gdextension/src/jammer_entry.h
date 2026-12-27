@@ -6,8 +6,11 @@
 #include <godot_cpp/classes/resource.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
 
 #include "battle_types.h"
+#include "status_inflict_entry.h"
+#include "status_remove_entry.h"
 
 namespace hrpg {
 
@@ -25,6 +28,19 @@ private:
 	godot::String trigger_message;
 	int32_t stat_source = JAMMER_STAT_OWNER;
 	bool interrupt_flag = false;
+
+	// 追加効果項目（計算時は常に保持者自身の能力値を使用）
+	double self_hp_recover_flat = 0.0;
+	double self_hp_recover_max_rate = 0.0;
+	double self_hp_recover_level_rate = 0.0;
+	double self_mp_recover_flat = 0.0;
+	double self_mp_recover_max_rate = 0.0;
+	double self_mp_recover_level_rate = 0.0;
+	double self_tp_recover_flat = 0.0;
+	double self_tp_recover_max_rate = 0.0;
+	double self_tp_recover_level_rate = 0.0;
+	godot::TypedArray<StatusInflictEntry> self_status_inflicts;
+	godot::TypedArray<StatusRemoveEntry> self_status_removes;
 
 protected:
 	static void _bind_methods();
@@ -60,6 +76,34 @@ public:
 	void set_interrupt_flag(bool p_flag);
 	bool get_interrupt_flag() const;
 
+	void set_self_hp_recover_flat(double p_v);
+	double get_self_hp_recover_flat() const;
+	void set_self_hp_recover_max_rate(double p_v);
+	double get_self_hp_recover_max_rate() const;
+	void set_self_hp_recover_level_rate(double p_v);
+	double get_self_hp_recover_level_rate() const;
+
+	void set_self_mp_recover_flat(double p_v);
+	double get_self_mp_recover_flat() const;
+	void set_self_mp_recover_max_rate(double p_v);
+	double get_self_mp_recover_max_rate() const;
+	void set_self_mp_recover_level_rate(double p_v);
+	double get_self_mp_recover_level_rate() const;
+
+	void set_self_tp_recover_flat(double p_v);
+	double get_self_tp_recover_flat() const;
+	void set_self_tp_recover_max_rate(double p_v);
+	double get_self_tp_recover_max_rate() const;
+	void set_self_tp_recover_level_rate(double p_v);
+	double get_self_tp_recover_level_rate() const;
+
+	void set_self_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries);
+	godot::TypedArray<StatusInflictEntry> get_self_status_inflicts() const;
+	void set_self_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries);
+	godot::TypedArray<StatusRemoveEntry> get_self_status_removes() const;
+
+	// 追加効果項目が1つ以上設定されているかを返す
+	bool has_self_effects() const;
 	// 現在のトリガー種別が割り込みフラグに対応しているかを返す
 	bool supports_interrupt() const;
 	// 実効割り込みフラグ（非対応トリガー種別では常に false を返す）

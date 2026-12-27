@@ -32,10 +32,23 @@ signal action_popup_ready(result: Dictionary)
 signal scan_results_ready(scan_entries: Array)
 ## 先制攻撃・不意打ちの判定結果を UI へ通知するシグナル
 signal battle_initiative_announced(initiative: int, escape_locked: bool)
+## コモンイベント連携用の戦闘ライフサイクル中継シグナル
+signal battle_started_notified(mode: int)
+signal turn_started_notified(turn_number: int)
+signal turn_ended_notified(turn_number: int)
+signal action_starting_notified(action_info: Dictionary)
+signal action_executed_notified(result: Dictionary)
+signal battler_knocked_out_notified(battler_id: int, state: BattlerState)
+## 敵グループ連戦・カットイン演出中継シグナル
+signal chain_battle_requested(chain_info: Dictionary)
+signal chain_battle_ended_notified(chain_end_common_event_id: String)
+signal cutin_requested(actor_state: BattlerState, action_name: String, cutin_texture: Texture2D)
 
 const ANIM_WAIT_FPS := 60.0
+const CUTIN_MIN_WAIT_SEC := 0.45
 
 var _pending_action_followups: Array[Dictionary] = []
+var _cached_face_graphic_db: FaceGraphicDatabase = null
 
 @export var battle_manager: BattleManager
 @export var use_all_battlers_from_database: bool = true
@@ -67,12 +80,17 @@ func _connect_battle_signals() -> void:
 	battle_manager.battle_initiative_determined.connect(_on_battle_initiative_determined)
 	battle_manager.state_changed.connect(_on_state_changed)
 	battle_manager.turn_started.connect(_on_turn_started)
+	battle_manager.turn_ended.connect(_on_turn_ended)
 	battle_manager.status_timing_processed.connect(_on_status_timing_processed)
 	battle_manager.command_requested.connect(_on_command_requested)
+	battle_manager.action_starting.connect(_on_action_starting)
 	battle_manager.action_executed.connect(_on_action_executed)
+	battle_manager.battler_knocked_out.connect(_on_battler_knocked_out)
 	battle_manager.battler_status_changed.connect(_on_battler_status_changed)
 	battle_manager.atb_updated.connect(_on_atb_updated)
 	battle_manager.experience_awarded.connect(_on_experience_awarded)
+	battle_manager.chain_battle_triggered.connect(_on_chain_battle_triggered)
+	battle_manager.chain_battle_ended.connect(_on_chain_battle_ended)
 	battle_manager.battle_ended.connect(_on_battle_ended)
 
 
@@ -98,6 +116,11 @@ func restart_initial_encounter() -> void:
 	battle_manager.clear_party_resources()
 	battle_manager.set_runtime_flags({})
 	battle_manager.set_runtime_int_vars({})
+	battle_manager.ally_level_cap = 0
+	battle_manager.enemy_level_cap = 0
+	battle_manager.current_difficulty_id = ""
+	battle_manager.set_current_troop_id("")
+	battle_manager.clear_enemy_spawn_level_overrides()
 
 	if battle_manager.battler_database != null:
 		if use_all_battlers_from_database:
@@ -147,26 +170,42 @@ func start_event_encounter(
 		escape_success_rate: float = 1.0,
 		escape_affected_by_enemy_level: bool = false,
 		enemy_slot_indices: PackedInt32Array = PackedInt32Array(),
-		preemptive_mode_value: Variant = "none") -> void:
+		preemptive_mode_value: Variant = "none",
+		enemy_level_override_fixed: PackedInt32Array = PackedInt32Array(),
+		enemy_level_override_var_keys: PackedStringArray = PackedStringArray(),
+		victory_condition: int = BattleManager.TROOP_VICTORY_ALL_ENEMIES,
+		victory_target_slot_indices: PackedInt32Array = PackedInt32Array(),
+		turn_limit_result: int = BattleManager.TROOP_TURN_RESULT_VICTORY,
+		turn_limit_turns: int = 0,
+		troop_id: String = "") -> void:
 	if battle_manager == null:
 		return
 
 	DatabaseStorage.load_all_into_battle_manager(battle_manager)
+	battle_manager.set_current_troop_id(troop_id)
 	battle_manager.can_escape = can_escape
 	battle_manager.escape_success_rate = clampf(escape_success_rate, 0.0, 1.0)
 	battle_manager.escape_affected_by_enemy_level = escape_affected_by_enemy_level
 	battle_manager.preemptive_mode = parse_preemptive_mode(preemptive_mode_value)
 	battle_manager.is_test_battle = false
 	battle_manager.max_enemy_count = clampi(max_enemy_count, 1, EnemyTroopData.MAX_TROOP_ENEMIES)
+	battle_manager.set_troop_battle_rules(victory_condition, victory_target_slot_indices, turn_limit_result, turn_limit_turns)
 	if session != null:
 		battle_manager.set_party_resources(session.gold, session.inventory_items.duplicate(true), true)
 		battle_manager.set_party_equipments(session.inventory_equipments.duplicate(true))
 		battle_manager.set_runtime_flags(session.flags.duplicate(true))
 		battle_manager.set_runtime_int_vars(session.int_vars.duplicate(true))
+		battle_manager.ally_level_cap = session.ally_level_cap
+		battle_manager.enemy_level_cap = session.enemy_level_cap
+		battle_manager.current_difficulty_id = session.current_difficulty_id
 	else:
 		battle_manager.clear_party_resources()
 		battle_manager.set_runtime_flags({})
 		battle_manager.set_runtime_int_vars({})
+		battle_manager.ally_level_cap = 0
+		battle_manager.enemy_level_cap = 0
+		battle_manager.current_difficulty_id = ""
+	battle_manager.set_enemy_spawn_level_overrides(enemy_level_override_fixed, enemy_level_override_var_keys)
 
 	var enemies := _resolve_enemy_battler_list(enemy_ids)
 	var typed_party := Array(party_states, TYPE_OBJECT, &"BattlerState", null)
@@ -183,20 +222,33 @@ func start_custom_test_encounter(
 		max_enemy_count: int = EnemyTroopData.MAX_TROOP_ENEMIES,
 		escape_success_rate: float = 1.0,
 		escape_affected_by_enemy_level: bool = false,
-		enemy_slot_indices: PackedInt32Array = PackedInt32Array()) -> void:
+		enemy_slot_indices: PackedInt32Array = PackedInt32Array(),
+		enemy_level_override_fixed: PackedInt32Array = PackedInt32Array(),
+		enemy_level_override_var_keys: PackedStringArray = PackedStringArray(),
+		victory_condition: int = BattleManager.TROOP_VICTORY_ALL_ENEMIES,
+		victory_target_slot_indices: PackedInt32Array = PackedInt32Array(),
+		turn_limit_result: int = BattleManager.TROOP_TURN_RESULT_VICTORY,
+		turn_limit_turns: int = 0,
+		troop_id: String = "") -> void:
 	if battle_manager == null:
 		return
 
 	DatabaseStorage.load_all_into_battle_manager(battle_manager)
+	battle_manager.set_current_troop_id(troop_id)
 	battle_manager.can_escape = true
 	battle_manager.escape_success_rate = clampf(escape_success_rate, 0.0, 1.0)
 	battle_manager.escape_affected_by_enemy_level = escape_affected_by_enemy_level
 	battle_manager.preemptive_mode = BattleManager.PREEMPTIVE_MODE_NONE
 	battle_manager.is_test_battle = true
 	battle_manager.max_enemy_count = clampi(max_enemy_count, 1, EnemyTroopData.MAX_TROOP_ENEMIES)
+	battle_manager.set_troop_battle_rules(victory_condition, victory_target_slot_indices, turn_limit_result, turn_limit_turns)
 	battle_manager.clear_party_resources()
 	battle_manager.set_runtime_flags({})
 	battle_manager.set_runtime_int_vars({})
+	battle_manager.ally_level_cap = 0
+	battle_manager.enemy_level_cap = 0
+	battle_manager.current_difficulty_id = ""
+	battle_manager.set_enemy_spawn_level_overrides(enemy_level_override_fixed, enemy_level_override_var_keys)
 
 	var enemies := _resolve_enemy_battler_list(enemy_ids)
 	var typed_party := Array(party_states, TYPE_OBJECT, &"BattlerState", null)
@@ -281,18 +333,28 @@ func submit_player_guard(actor_id: int) -> bool:
 
 
 ## SkillData リソースから行動を生成して送信するヘルパー
-func submit_player_skill(actor_id: int, skill: SkillData, target_ids: PackedInt32Array = PackedInt32Array()) -> bool:
+func submit_player_skill(actor_id: int, skill: SkillData, target_ids: PackedInt32Array = PackedInt32Array(), item_slot_index: int = -1) -> bool:
 	if battle_manager == null or skill == null:
 		return false
 	var action: BattleAction = skill.to_battle_action(actor_id, target_ids)
+	action.item_slot_index = item_slot_index
 	return battle_manager.submit_action(action)
 
 
 ## 装備をアイテムとして使用する行動を生成して送信するヘルパー
 func submit_player_equipment_item(actor_id: int, equip: EquipmentData, item_skill: SkillData, target_ids: PackedInt32Array = PackedInt32Array()) -> bool:
-	if battle_manager == null or equip == null or item_skill == null:
+	if battle_manager == null or equip == null:
 		return false
-	var action: BattleAction = item_skill.to_battle_action(actor_id, target_ids)
+	var action: BattleAction = null
+	if item_skill != null:
+		action = item_skill.to_battle_action(actor_id, target_ids)
+	else:
+		action = BattleAction.new()
+		action.action_type = BattleAction.ACTION_TYPE_ITEM
+		action.target_scope = SkillData.TARGET_SCOPE_SELF
+		action.actor_id = actor_id
+		action.target_ids = target_ids
+		action.use_message = "%2 は %1 を使った！"
 	action.used_equipment_id = equip.equipment_id
 	action.action_name = equip.display_name
 	return battle_manager.submit_action(action)
@@ -307,6 +369,7 @@ func finish_presentation() -> void:
 func _on_battle_started(mode: int) -> void:
 	var mode_label := "ATB" if mode == BattleManager.BATTLE_MODE_ATB else "ターン制"
 	battle_log_emitted.emit("========== 戦闘開始（モード: %s） ==========" % mode_label)
+	battle_started_notified.emit(mode)
 	battle_ui_refresh_requested.emit()
 
 
@@ -328,7 +391,20 @@ func _on_state_changed(_old_state: int, _new_state: int) -> void:
 
 func _on_turn_started(turn_number: int) -> void:
 	battle_log_emitted.emit("--- ターン %d ---" % turn_number)
+	turn_started_notified.emit(turn_number)
 	battle_ui_refresh_requested.emit()
+
+
+func _on_turn_ended(turn_number: int) -> void:
+	turn_ended_notified.emit(turn_number)
+
+
+func _on_action_starting(action_info: Dictionary) -> void:
+	action_starting_notified.emit(action_info)
+
+
+func _on_battler_knocked_out(battler_id: int, state: BattlerState) -> void:
+	battler_knocked_out_notified.emit(battler_id, state)
 
 
 func _on_status_timing_processed(messages: Array) -> void:
@@ -491,6 +567,7 @@ func _on_action_executed(result: Dictionary) -> void:
 	var action_name: String = result.get("action_name", "")
 
 	var wait_frames := 0
+	var use_cutin := false
 	var delayed_logs := PackedStringArray()
 	if not result.get("succeeded", false):
 		if bool(result.get("jammer_interrupted", false)):
@@ -503,6 +580,12 @@ func _on_action_executed(result: Dictionary) -> void:
 			battle_log_emitted.emit("%s の %s は失敗した（%s）" % [actor_name, action_name, result.get("failure_reason", "")])
 	else:
 		wait_frames = compute_action_animation_wait_frames(result)
+		use_cutin = bool(result.get("use_cutin", false))
+		if use_cutin and actor_state != null:
+			if _cached_face_graphic_db == null:
+				_cached_face_graphic_db = DatabaseStorage.load_face_graphic_database()
+			var cutin_tex := resolve_cutin_texture(actor_state.get_source_data(), _cached_face_graphic_db)
+			cutin_requested.emit(actor_state, action_name, cutin_tex)
 		action_animation_requested.emit(result)
 		var use_msg: String = result.get("use_message", "")
 		var jammer_msg: String = str(result.get("jammer_message", ""))
@@ -532,14 +615,22 @@ func _on_action_executed(result: Dictionary) -> void:
 			for sm in s_msgs:
 				battle_log_emitted.emit("  [エラー] %s" % str(sm))
 
-		# コスト消費ログ＆セッション同期（HP / 所持金 / アイテム）
+		# コスト消費／自身回復ログ＆セッション同期（HP / MP / TP / 所持金 / アイテム）
 		var actor_hp_delta: int = result.get("actor_hp_delta", 0)
 		if actor_hp_delta < 0:
 			battle_log_emitted.emit("  [HP消費] %s は HP を %d 消費した。" % [actor_name, -actor_hp_delta])
+		elif actor_hp_delta > 0 and is_jammer:
+			battle_log_emitted.emit("  [HP回復] %s の HP が %d 回復した。" % [actor_name, actor_hp_delta])
+		var actor_mp_delta: int = result.get("actor_mp_delta", 0)
+		if actor_mp_delta > 0 and is_jammer:
+			battle_log_emitted.emit("  [MP回復] %s の MP が %d 回復した。" % [actor_name, actor_mp_delta])
+		var actor_tp_delta: float = float(result.get("actor_tp_delta", 0.0))
+		if actor_tp_delta > 0.0 and is_jammer:
+			battle_log_emitted.emit("  [TP回復] %s の TP が %.1f 回復した。" % [actor_name, actor_tp_delta])
 		var actor_gold_delta: int = result.get("actor_gold_delta", 0)
 		var consumed_items: Dictionary = result.get("consumed_items", {})
 		if actor_gold_delta < 0:
-			battle_log_emitted.emit("  [所持金消費] %d G を消費した。" % [-actor_gold_delta])
+			battle_log_emitted.emit("  [所持金消費] %d %s を消費した。" % [-actor_gold_delta, _get_currency_unit()])
 		if not consumed_items.is_empty():
 			var item_parts: PackedStringArray = PackedStringArray()
 			for item_id in consumed_items.keys():
@@ -751,7 +842,7 @@ func _on_action_executed(result: Dictionary) -> void:
 
 			var stolen_gold_amt: int = int(entry.get("stolen_gold", 0))
 			if stolen_gold_amt > 0:
-				emit_target_log.call("  [金奪取] %s は %s から %d G を奪った！" % [actor_name, target_name, stolen_gold_amt])
+				emit_target_log.call("  [金奪取] %s は %s から %d %s を奪った！" % [actor_name, target_name, stolen_gold_amt, _get_currency_unit()])
 
 			if entry.get("atb_reset", false):
 				emit_target_log.call("  [ATB初期化] %s の ATBゲージが初期化された！" % target_name)
@@ -809,6 +900,16 @@ func _on_action_executed(result: Dictionary) -> void:
 		elif regen_tp < -0.05:
 			battle_log_emitted.emit("  [TP減少] %s の TP が %.1f 減少！" % [actor_name, -regen_tp])
 
+		var field_name := str(result.get("applied_battle_field_name", ""))
+		if not field_name.is_empty():
+			var field_turns := int(result.get("applied_battle_field_turns", 0))
+			var ft_str := "永続" if field_turns < 0 else ("%dターン" % field_turns)
+			battle_log_emitted.emit("  [戦闘フィールド] 戦場が [%s]（%s）に変化した！" % [field_name, ft_str])
+
+		if bool(result.get("react_triggered", false)):
+			var react_reason := str(result.get("react_reason", ""))
+			battle_log_emitted.emit("  [再行動!] %s は %s により再び行動できる！" % [actor_name, react_reason])
+
 		var remaining_actions: int = result.get("remaining_actions", 0)
 		if remaining_actions > 0:
 			battle_log_emitted.emit("  [連続行動!] %s はさらに続けて行動できる（残り %d 回）" % [actor_name, remaining_actions])
@@ -833,14 +934,50 @@ func _on_action_executed(result: Dictionary) -> void:
 		else:
 			action_popup_ready.emit(result)
 
+	action_executed_notified.emit(result)
 	battle_ui_refresh_requested.emit()
 
 	# 演出自動完了が無効な場合は仮ウェイトまたはアニメセットウェイト後に C++ コアへ演出完了を通知
 	if not battle_manager.auto_finish_presentation:
 		var pres_wait := maxf(fallback_presentation_duration, float(wait_frames) / ANIM_WAIT_FPS)
+		if use_cutin:
+			pres_wait = maxf(pres_wait, CUTIN_MIN_WAIT_SEC)
 		if pres_wait > 0.0:
 			await get_tree().create_timer(pres_wait).timeout
 		finish_presentation()
+
+
+static func resolve_cutin_texture(battler_data: BattlerData, face_db: FaceGraphicDatabase = null) -> Texture2D:
+	if battler_data == null:
+		return null
+	var cpath := battler_data.cutin_graphic_path.strip_edges()
+	if not cpath.is_empty():
+		var ctex := DatabaseStorage.resolve_graphics_subdir_texture(cpath, "charapic")
+		if ctex != null:
+			return ctex
+	# フォールバック：味方は「顔画像バトル」設定、敵は「敵画像」
+	if battler_data.is_ally:
+		return FaceGraphicHelper.resolve_ally_face_texture(battler_data, true, face_db)
+	return EnemyGraphicHelper.load_enemy_texture(battler_data.enemy_graphic_path)
+
+
+func _on_chain_battle_triggered(chain_info: Dictionary) -> void:
+	var next_tid := str(chain_info.get("next_troop_id", "")).strip_edges()
+	var chain_num := int(chain_info.get("chain_count", 1))
+	var next_name := next_tid
+	if battle_manager != null and battle_manager.enemy_troop_database != null and not next_tid.is_empty():
+		next_name = battle_manager.enemy_troop_database.get_troop_display_name(next_tid)
+	battle_log_emitted.emit("========== 連戦 %d戦目：%s が現れた！ ==========" % [chain_num, next_name])
+	if chain_battle_requested.get_connections().is_empty():
+		if battle_manager != null and not next_tid.is_empty():
+			battle_manager.proceed_to_chain_battle(next_tid)
+			battle_ui_refresh_requested.emit()
+		return
+	chain_battle_requested.emit(chain_info)
+
+
+func _on_chain_battle_ended(chain_end_common_event_id: String) -> void:
+	chain_battle_ended_notified.emit(chain_end_common_event_id)
 
 
 func _on_battler_status_changed(_battler_id: int, _state: BattlerState) -> void:
@@ -863,14 +1000,15 @@ func _on_experience_awarded(summary: Dictionary) -> void:
 		reward_gold_earned.emit(total_gold)
 	if not loot_items.is_empty() or not loot_equipments.is_empty():
 		reward_loot_earned.emit(loot_items, loot_equipments)
+	var cur_unit := _get_currency_unit()
 	if recovered_gold > 0:
-		battle_log_emitted.emit("[奪還] 奪われていた %d G を取り返した！" % recovered_gold)
+		battle_log_emitted.emit("[奪還] 奪われていた %d %s を取り返した！" % [recovered_gold, cur_unit])
 	var ko_exp: int = int(summary.get("ko_exp", 0))
 	if total_exp > 0 or total_gold > 0:
 		if ko_exp > 0:
-			battle_log_emitted.emit("[報酬] 生存味方は %d EXP（戦闘不能: %d EXP）と %d G を獲得した！" % [total_exp, ko_exp, total_gold])
+			battle_log_emitted.emit("[報酬] 生存味方は %d EXP（戦闘不能: %d EXP）と %d %s を獲得した！" % [total_exp, ko_exp, total_gold, cur_unit])
 		else:
-			battle_log_emitted.emit("[報酬] 生存味方は %d EXP と %d G を獲得した！" % [total_exp, total_gold])
+			battle_log_emitted.emit("[報酬] 生存味方は %d EXP と %d %s を獲得した！" % [total_exp, total_gold, cur_unit])
 	var loot_entries: Array = summary.get("loot_display_entries", [])
 	if not loot_entries.is_empty():
 		var parts := PackedStringArray()
@@ -890,11 +1028,23 @@ func _on_experience_awarded(summary: Dictionary) -> void:
 		battle_log_emitted.emit("  [LEVEL UP!] %s は Lv.%d に上がった！" % [lv_info.get("display_name", ""), lv_info.get("new_level", 1)])
 
 
+func _get_currency_unit() -> String:
+	if battle_manager != null and battle_manager.game_system_database != null:
+		var u := battle_manager.game_system_database.currency_unit.strip_edges()
+		if not u.is_empty():
+			return u
+	return "G"
+
+
 func _on_battle_ended(result_state: int) -> void:
 	if result_state == BattleManager.BATTLE_STATE_VICTORY:
 		battle_log_emitted.emit("========== 戦闘に勝利した！ ==========")
 	elif result_state == BattleManager.BATTLE_STATE_ESCAPED:
 		battle_log_emitted.emit("========== 戦闘から逃げ出した！ ==========")
+	elif result_state == BattleManager.BATTLE_STATE_DRAW:
+		battle_log_emitted.emit("========== 相打ち（引き分け）になった…… ==========")
+	elif result_state == BattleManager.BATTLE_STATE_ABORTED:
+		battle_log_emitted.emit("========== 戦闘が中断された！ ==========")
 	else:
 		battle_log_emitted.emit("========== 全滅してしまった…… ==========")
 	battle_ui_refresh_requested.emit()

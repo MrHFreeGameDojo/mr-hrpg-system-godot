@@ -683,6 +683,7 @@ func _build_paged_list_entries(raw_entries: Array[Dictionary]) -> Array[Dictiona
 		var unit_price := int(e["price"])
 		var owned := _session.get_equipment_count(gid) if kind == "equipment" else _session.get_item_count(gid)
 		var max_own := _session.get_max_equipment_count(gid) if kind == "equipment" else _session.get_max_item_count(gid)
+		var addable := _session.get_equipment_addable_count(gid) if kind == "equipment" else _session.get_item_addable_count(gid)
 		var label_name := gid
 		var desc := ""
 		var icon_set_id := -1
@@ -702,12 +703,13 @@ func _build_paged_list_entries(raw_entries: Array[Dictionary]) -> Array[Dictiona
 				icon_set_id = item.icon_set_id
 				icon_pattern_index = item.icon_pattern_index
 
-		var is_unusable := (_current_tab == ShopTab.BUY and (_session.gold < unit_price or owned >= max_own))
+		var is_unusable := (_current_tab == ShopTab.BUY and (_session.gold < unit_price or addable <= 0))
+		var cur_unit := _session.get_currency_unit() if _session != null else "G"
 		out.append({
 			"kind": kind,
 			"id": gid,
 			"price": unit_price,
-			"label_text": "%s   %d G  (%d/%d)" % [label_name, unit_price, owned, max_own],
+			"label_text": "%s   %d %s  (%d/%d)" % [label_name, unit_price, cur_unit, owned, max_own],
 			"description": desc,
 			"icon_set_id": icon_set_id,
 			"icon_pattern_index": icon_pattern_index,
@@ -740,7 +742,7 @@ func _refresh_all(reset_nav: bool = false) -> void:
 	if _session == null:
 		return
 	_title_label.text = _shop_name + ("（購入専用）" if _purchase_only else "")
-	_gold_label.text = "所持金: %d G" % _session.gold
+	_gold_label.text = "所持金: %d %s" % [_session.gold, _session.get_currency_unit()]
 	WindowSkinHelper.apply_runtime_button_style(_buy_tab_btn, _current_tab == ShopTab.BUY, false, 10.0, 4.0, 10.0, 4.0)
 	_sell_tab_btn.disabled = _purchase_only
 	WindowSkinHelper.apply_runtime_button_style(_sell_tab_btn, _current_tab == ShopTab.SELL, _purchase_only, 10.0, 4.0, 10.0, 4.0)
@@ -787,18 +789,19 @@ func _clear_detail() -> void:
 
 
 func _update_detail_quantity_ui() -> void:
+	var cur_unit := _session.get_currency_unit() if _session != null else "G"
 	if _detail_qty_label != null and is_instance_valid(_detail_qty_label):
-		_detail_qty_label.text = "個数: %d   |   合計: %d G" % [_quantity, _detail_unit_price * _quantity]
+		_detail_qty_label.text = "個数: %d   |   合計: %d %s" % [_quantity, _detail_unit_price * _quantity, cur_unit]
 	for b: Button in _detail_qty_buttons:
 		if b != null and is_instance_valid(b):
 			b.disabled = (_detail_max_qty <= 0)
 			WindowSkinHelper.apply_runtime_button_style(b, false, b.disabled, 6.0, 4.0, 6.0, 4.0)
 	if _detail_exec_btn != null and is_instance_valid(_detail_exec_btn):
 		if _current_tab == ShopTab.BUY:
-			_detail_exec_btn.text = "購入する（%d G）" % (_detail_unit_price * _quantity)
+			_detail_exec_btn.text = "購入する（%d %s）" % [_detail_unit_price * _quantity, cur_unit]
 			_detail_exec_btn.disabled = (_detail_room <= 0 or _quantity > _detail_room or _session.gold < _detail_unit_price * _quantity)
 		else:
-			_detail_exec_btn.text = "売却する（+%d G）" % (_detail_unit_price * _quantity)
+			_detail_exec_btn.text = "売却する（+%d %s）" % [_detail_unit_price * _quantity, cur_unit]
 			_detail_exec_btn.disabled = (_detail_owned <= 0 or _quantity > _detail_owned)
 		WindowSkinHelper.apply_runtime_button_style(_detail_exec_btn, false, _detail_exec_btn.disabled, 10.0, 6.0, 10.0, 6.0)
 	_update_detail_focus_neighbors()
@@ -836,10 +839,21 @@ func _rebuild_detail(entry: Dictionary) -> void:
 			desc = item_data.description
 
 	var title := Label.new()
-	title.text = "%s   （単価: %d G / 所持数: %d/%d）" % [dname, unit_price, owned, max_own]
+	title.text = "%s   （単価: %d %s / 所持数: %d/%d）" % [dname, unit_price, _session.get_currency_unit(), owned, max_own]
 	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.70))
 	_detail_box.add_child(title)
+
+	var pos_tag := _session.get_equipment_possession_tag(gid) if kind == "equipment" else _session.get_item_possession_tag(gid)
+	var pos_tag_limit := _session.get_possession_tag_limit(pos_tag)
+	if pos_tag_limit > 0:
+		var pos_tag_total := _session.get_possession_tag_total_count(pos_tag)
+		var pos_tag_rem := _session.get_possession_tag_remaining_capacity(pos_tag)
+		var tag_lbl := Label.new()
+		tag_lbl.text = "共有所持数タグ「%s」: %d/%d（残り %d 個まで所持可）" % [pos_tag, pos_tag_total, pos_tag_limit, pos_tag_rem]
+		tag_lbl.add_theme_font_size_override("font_size", 13)
+		tag_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.50) if pos_tag_rem <= 0 else Color(0.68, 0.90, 1.0))
+		_detail_box.add_child(tag_lbl)
 
 	var desc_l := Label.new()
 	desc_l.text = desc if not desc.is_empty() else "（説明なし）"
@@ -848,7 +862,7 @@ func _rebuild_detail(entry: Dictionary) -> void:
 
 	# 売買数量コントロール
 	var max_qty := 99
-	var room := maxi(0, max_own - owned)
+	var room := _session.get_equipment_addable_count(gid) if kind == "equipment" else _session.get_item_addable_count(gid)
 	if _current_tab == ShopTab.BUY:
 		if unit_price > 0:
 			max_qty = mini(99, mini(room, int(_session.gold / unit_price)))
@@ -919,11 +933,10 @@ func _rebuild_detail(entry: Dictionary) -> void:
 	# 装備品ならパーティ全員の装備可否・装備条件・EP確認を表示
 	if eq_data != null and not _session.party.is_empty():
 		_detail_box.add_child(HSeparator.new())
+		var use_ep := _session.is_equipment_ep_enabled()
 		var eq_hdr := Label.new()
-		eq_hdr.text = "装備プレビュー（必要EP: %d / 装備可能箇所: %s）" % [
-			eq_data.required_ep,
-			", ".join(eq_data.equipable_slot_ids) if not eq_data.equipable_slot_ids.is_empty() else "全スロット",
-		]
+		var slots_txt := ", ".join(eq_data.equipable_slot_ids) if not eq_data.equipable_slot_ids.is_empty() else "全スロット"
+		eq_hdr.text = ("装備プレビュー（必要EP: %d / 装備可能箇所: %s）" % [eq_data.required_ep, slots_txt]) if use_ep else ("装備プレビュー（装備可能箇所: %s）" % slots_txt)
 		eq_hdr.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
 		_detail_box.add_child(eq_hdr)
 
@@ -937,11 +950,12 @@ func _rebuild_detail(entry: Dictionary) -> void:
 			if m == null:
 				continue
 			m.set_condition_context(_session.condition_db, _session.tag_condition_db, 1)
+			m.set_game_system_database(_session.system_db)
 			var cond_ok := m.is_equip_condition_met(eq_data)
 			var can_eq := not target_slot.is_empty() and m.can_equip(target_slot, eq_data)
-			var state_str := "装備可能" if can_eq else ("装備条件未達" if not cond_ok else "装備不可/EP不足")
+			var state_str := "装備可能" if can_eq else ("装備条件未達" if not cond_ok else ("装備不可/EP不足" if use_ep else "装備不可"))
 			var row_l := Label.new()
-			row_l.text = "  %s (Lv.%d / 残EP:%d): %s" % [m.get_display_name(), m.get_level(), m.get_remaining_ep(), state_str]
+			row_l.text = ("  %s (Lv.%d / 残EP:%d): %s" % [m.get_display_name(), m.get_level(), m.get_remaining_ep(), state_str]) if use_ep else ("  %s (Lv.%d): %s" % [m.get_display_name(), m.get_level(), state_str])
 			row_l.add_theme_font_size_override("font_size", 13)
 			row_l.modulate = Color(0.62, 0.96, 0.72) if can_eq else Color(0.85, 0.65, 0.65)
 			_detail_box.add_child(row_l)

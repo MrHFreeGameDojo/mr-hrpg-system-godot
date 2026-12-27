@@ -57,6 +57,7 @@ private:
 	// 行動制限 (0:なし, 1:敵攻撃, 2:敵味方攻撃, 3:味方攻撃, 4:自分攻撃, 5:行動不能) と確率
 	int32_t action_restriction = ACTION_RESTRICTION_NONE;
 	double action_restriction_chance = 1.0;
+	int32_t auto_battle_priority_bonus = 0;
 
 	// 状態耐性の属性耐性乗算（複数設定可）＆ 状態付与率の属性威力増加率参照（別項目で複数設定可）
 	godot::PackedStringArray resist_element_ids;
@@ -185,6 +186,8 @@ public:
 	int32_t get_action_restriction() const;
 	void set_action_restriction_chance(double p_chance);
 	double get_action_restriction_chance() const;
+	void set_auto_battle_priority_bonus(int32_t p_bonus);
+	int32_t get_auto_battle_priority_bonus() const;
 
 	// 属性連動
 	void set_resist_element_ids(const godot::PackedStringArray &p_ids);

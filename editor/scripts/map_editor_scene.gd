@@ -139,6 +139,14 @@ var _enemy_troop_db: EnemyTroopDatabase = null
 # マップ BGM 設定 UI
 var _bgm_db: AudioDatabase = null
 var _map_bgm_btn: Button = null
+var _map_battle_bg_btn: Button = null
+var _map_battle_bg_dialog: AcceptDialog = null
+var _map_battle_bg_default_opt: OptionButton = null
+var _map_battle_bg_opt_ids: PackedStringArray = PackedStringArray()
+var _map_battle_bg_tag_spin: SpinBox = null
+var _map_battle_bg_tag_opt: OptionButton = null
+var _map_battle_bg_tag_list_box: VBoxContainer = null
+var _battle_bg_db: BattleBackgroundDatabase = null
 var _map_bgm_dialog: AcceptDialog = null
 var _map_bgm_opt: OptionButton = null
 var _map_bgm_opt_ids: PackedStringArray = PackedStringArray()
@@ -348,6 +356,7 @@ func _setup_auxiliary_dialogs() -> void:
 
 	_setup_encounter_dialog()
 	_setup_map_bgm_dialog()
+	_setup_map_battle_bg_dialog()
 	_setup_event_condition_dialog()
 
 
@@ -515,6 +524,12 @@ func _setup_canvas_toolbar() -> void:
 		_map_bgm_btn.tooltip_text = "このマップに入った時に再生するBGMを設定します。"
 		_map_bgm_btn.pressed.connect(_open_map_bgm_dialog)
 		toolbar.add_child(_map_bgm_btn)
+
+		_map_battle_bg_btn = Button.new()
+		_map_battle_bg_btn.text = "戦闘背景: 未設定"
+		_map_battle_bg_btn.tooltip_text = "マップ全体の戦闘背景および背景タグ(1〜99)ごとの戦闘背景を設定します。"
+		_map_battle_bg_btn.pressed.connect(_open_map_battle_bg_dialog)
+		toolbar.add_child(_map_battle_bg_btn)
 	map_tileset_opt.item_selected.connect(func(idx: int) -> void:
 		if _is_rebuilding_ui or _map_data == null or _tileset_db == null:
 			return
@@ -590,6 +605,7 @@ func _load_data(target_map_id: String = "") -> void:
 	_refresh_map_list_ui()
 	_update_encounter_button_label()
 	_update_map_bgm_button_label()
+	_update_map_battle_bg_button_label()
 	_rebuild_map_tileset_selector()
 	_rebuild_tileset_options()
 	_rebuild_charachip_options()
@@ -1825,6 +1841,191 @@ func _update_map_bgm_button_label() -> void:
 
 
 # ============================================================================
+# マップ 戦闘背景設定ダイアログ（マップ全体 + 背景タグ1〜99別）
+# ============================================================================
+
+func _setup_map_battle_bg_dialog() -> void:
+	_map_battle_bg_dialog = AcceptDialog.new()
+	_map_battle_bg_dialog.title = "マップ 戦闘背景の設定"
+	_map_battle_bg_dialog.ok_button_text = "閉じる"
+	_map_battle_bg_dialog.min_size = Vector2(560, 420)
+	_map_battle_bg_dialog.confirmed.connect(_update_map_battle_bg_button_label)
+	_map_battle_bg_dialog.canceled.connect(_update_map_battle_bg_button_label)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	_map_battle_bg_dialog.add_child(vb)
+
+	var def_lbl := Label.new()
+	def_lbl.text = "■ マップ全体の戦闘背景（足元タイルの背景タグに一致しない場合に使用）"
+	def_lbl.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+	vb.add_child(def_lbl)
+
+	_map_battle_bg_default_opt = OptionButton.new()
+	_map_battle_bg_default_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_battle_bg_default_opt.clip_text = true
+	_map_battle_bg_default_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding_ui or _map_data == null:
+			return
+		if idx < 0 or idx >= _map_battle_bg_opt_ids.size():
+			return
+		var chosen := _map_battle_bg_opt_ids[idx]
+		if _map_data.default_battle_background_id != chosen:
+			_map_data.default_battle_background_id = chosen
+			_update_map_battle_bg_button_label()
+			_mark_dirty()
+	)
+	vb.add_child(_map_battle_bg_default_opt)
+
+	vb.add_child(HSeparator.new())
+
+	var tag_lbl := Label.new()
+	tag_lbl.text = "■ 背景タグごとの戦闘背景設定（タグ 1〜99 / タイルセット設定よりマップ設定を優先）"
+	tag_lbl.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+	vb.add_child(tag_lbl)
+
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 8)
+	vb.add_child(add_row)
+
+	var n_lbl := Label.new()
+	n_lbl.text = "背景タグ:"
+	add_row.add_child(n_lbl)
+
+	_map_battle_bg_tag_spin = SpinBox.new()
+	_map_battle_bg_tag_spin.min_value = 1
+	_map_battle_bg_tag_spin.max_value = 99
+	_map_battle_bg_tag_spin.step = 1
+	_map_battle_bg_tag_spin.value = 1
+	_map_battle_bg_tag_spin.custom_minimum_size = Vector2(76, 0)
+	add_row.add_child(_map_battle_bg_tag_spin)
+
+	_map_battle_bg_tag_opt = OptionButton.new()
+	_map_battle_bg_tag_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_battle_bg_tag_opt.clip_text = true
+	add_row.add_child(_map_battle_bg_tag_opt)
+
+	var set_btn := Button.new()
+	set_btn.text = "設定 / 更新"
+	set_btn.pressed.connect(func() -> void:
+		if _map_data == null or _map_battle_bg_tag_opt == null:
+			return
+		var sel := _map_battle_bg_tag_opt.selected
+		if sel < 0 or sel >= _map_battle_bg_opt_ids.size():
+			return
+		var tag_n := clampi(int(_map_battle_bg_tag_spin.value), 1, 99)
+		_map_data.set_battle_background_for_tag(tag_n, _map_battle_bg_opt_ids[sel])
+		_refresh_map_battle_bg_tag_list()
+		_update_map_battle_bg_button_label()
+		_mark_dirty()
+	)
+	add_row.add_child(set_btn)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 180)
+	vb.add_child(scroll)
+
+	_map_battle_bg_tag_list_box = VBoxContainer.new()
+	_map_battle_bg_tag_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_battle_bg_tag_list_box.add_theme_constant_override("separation", 4)
+	scroll.add_child(_map_battle_bg_tag_list_box)
+
+	add_child(_map_battle_bg_dialog)
+
+
+func _open_map_battle_bg_dialog() -> void:
+	if _map_data == null or _map_battle_bg_dialog == null:
+		return
+	_battle_bg_db = DatabaseStorage.load_battle_background_database()
+	_is_rebuilding_ui = true
+	_map_battle_bg_default_opt.clear()
+	_map_battle_bg_tag_opt.clear()
+	_map_battle_bg_opt_ids.clear()
+	_map_battle_bg_default_opt.add_item("（未設定 / なし）")
+	_map_battle_bg_tag_opt.add_item("（未設定 / 解除）")
+	_map_battle_bg_opt_ids.append("")
+	var cur_def := _map_data.default_battle_background_id.strip_edges()
+	var sel_def := 0
+	if _battle_bg_db != null:
+		for bg: BattleBackgroundData in _battle_bg_db.backgrounds:
+			if bg != null and not bg.bg_id.is_empty():
+				var lbl := "%s (%s)" % [bg.display_name, bg.bg_id]
+				_map_battle_bg_default_opt.add_item(lbl)
+				_map_battle_bg_tag_opt.add_item(lbl)
+				_map_battle_bg_opt_ids.append(bg.bg_id)
+				if bg.bg_id == cur_def:
+					sel_def = _map_battle_bg_opt_ids.size() - 1
+	if not cur_def.is_empty() and sel_def == 0:
+		var missing_lbl := "（未登録: %s）" % cur_def
+		_map_battle_bg_default_opt.add_item(missing_lbl)
+		_map_battle_bg_tag_opt.add_item(missing_lbl)
+		_map_battle_bg_opt_ids.append(cur_def)
+		sel_def = _map_battle_bg_opt_ids.size() - 1
+	_map_battle_bg_default_opt.select(sel_def)
+	_map_battle_bg_tag_opt.select(0)
+	_is_rebuilding_ui = false
+	_refresh_map_battle_bg_tag_list()
+	_map_battle_bg_dialog.popup_centered()
+
+
+func _refresh_map_battle_bg_tag_list() -> void:
+	if _map_battle_bg_tag_list_box == null or _map_data == null:
+		return
+	for ch in _map_battle_bg_tag_list_box.get_children():
+		ch.queue_free()
+	var tags: Array[int] = []
+	for k in _map_data.background_tag_battlebacks.keys():
+		var ti := int(str(k))
+		if ti >= 1 and ti <= 99 and not _map_data.get_battle_background_for_tag(ti).is_empty():
+			if not tags.has(ti):
+				tags.append(ti)
+	tags.sort()
+	if tags.is_empty():
+		var l := Label.new()
+		l.text = "（背景タグ別の戦闘背景は未設定です）"
+		l.modulate = Color(0.75, 0.78, 0.85)
+		_map_battle_bg_tag_list_box.add_child(l)
+		return
+	for tag_n: int in tags:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_map_battle_bg_tag_list_box.add_child(row)
+		var bg_id := _map_data.get_battle_background_for_tag(tag_n)
+		var bg_disp := _battle_bg_db.get_background_display_name(bg_id) if _battle_bg_db != null else bg_id
+		var lbl := Label.new()
+		lbl.text = "背景タグ %02d → %s (%s)" % [tag_n, bg_disp, bg_id]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var del_b := Button.new()
+		del_b.text = "解除"
+		var cap_tag := tag_n
+		del_b.pressed.connect(func() -> void:
+			_map_data.set_battle_background_for_tag(cap_tag, "")
+			_refresh_map_battle_bg_tag_list()
+			_update_map_battle_bg_button_label()
+			_mark_dirty()
+		)
+		row.add_child(del_b)
+
+
+func _update_map_battle_bg_button_label() -> void:
+	if _map_battle_bg_btn == null or _map_data == null:
+		return
+	if _battle_bg_db == null:
+		_battle_bg_db = DatabaseStorage.load_battle_background_database()
+	var cur_def := _map_data.default_battle_background_id.strip_edges()
+	var tag_cnt := _map_data.background_tag_battlebacks.size()
+	var def_disp := "未設定"
+	if not cur_def.is_empty():
+		def_disp = _battle_bg_db.get_background_display_name(cur_def) if _battle_bg_db != null else cur_def
+	if tag_cnt > 0:
+		_map_battle_bg_btn.text = "戦闘背景: %s (+タグ%d)" % [def_disp, tag_cnt]
+	else:
+		_map_battle_bg_btn.text = "戦闘背景: %s" % def_disp
+
+
+# ============================================================================
 # イベント複数ページ・グラフィック拡張・半歩ずらし・起動条件・拡張範囲・出現条件 UI
 # ============================================================================
 
@@ -2149,6 +2350,18 @@ func _setup_extended_event_controls() -> void:
 			)
 	)
 	entity_vbox.add_child(_ev_edit_commands_btn)
+
+	# 「イベントのメモ」を設定項目の末尾（「イベントコマンドを編集」の下）へ移動
+	var ev_msg_lbl := entity_vbox.get_node_or_null("EvMsgLbl") as Label
+	if ev_msg_lbl != null:
+		ev_msg_lbl.text = "イベントのメモ:"
+		ev_msg_lbl.tooltip_text = "開発者用のメモ欄です（ゲーム実行時には表示されません）。"
+		entity_vbox.move_child(ev_msg_lbl, entity_vbox.get_child_count() - 1)
+	if ev_msg_edit != null:
+		ev_msg_edit.placeholder_text = "開発用メモ（ゲーム実行時には表示されません）"
+		ev_msg_edit.tooltip_text = "開発者用のメモ欄です（ゲーム実行時には表示されません）。"
+		entity_vbox.move_child(ev_msg_edit, entity_vbox.get_child_count() - 1)
+
 	_update_player_chip_preview()
 	_update_event_graphic_preview()
 

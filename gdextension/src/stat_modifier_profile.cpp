@@ -239,6 +239,7 @@ void StatModifierProfile::_bind_methods() {
 	BIND_FLOAT_PROP(shield_damage_resistance, "-10.0,10.0,0.01");
 	BIND_FLOAT_PROP(surprise_reduction_rate, "-10.0,10.0,0.01");
 	BIND_FLOAT_PROP(preemptive_bonus_rate, "-10.0,10.0,0.01");
+	BIND_BOOL_PROP(reverse_damage);
 
 #undef BIND_FLOAT_PROP
 #undef BIND_INT_PROP
@@ -479,6 +480,8 @@ bool StatModifierProfile::get_evasion_coeff_other() const { return evasion_coeff
 // 無敵フラグ
 void StatModifierProfile::set_is_invincible(bool p_v) { is_invincible = p_v; }
 bool StatModifierProfile::get_is_invincible() const { return is_invincible; }
+void StatModifierProfile::set_reverse_damage(bool p_v) { reverse_damage = p_v; }
+bool StatModifierProfile::get_reverse_damage() const { return reverse_damage; }
 
 // 攻撃時属性付与・攻撃時状態付与
 void StatModifierProfile::set_attack_element_ids(const godot::PackedStringArray &p_ids) { attack_element_ids = p_ids; }

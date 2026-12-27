@@ -16,12 +16,16 @@
 #include <godot_cpp/variant/string.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 
+#include "battle_difficulty_database.h"
 #include "battle_types.h"
 #include "battler_data.h"
 #include "condition_database.h"
 #include "element_database.h"
 #include "equipment_database.h"
+#include "game_system_database.h"
 #include "jammer_entry.h"
+#include "job_database.h"
+#include "mastery_database.h"
 #include "skill_data.h"
 #include "stat_modifier_profile.h"
 #include "stat_reference_entry.h"
@@ -74,10 +78,12 @@ private:
 	godot::PackedStringArray forgotten_skill_ids;
 	godot::String captured_skill_id;                 // 捕獲済みスキルID（キャラごと1枠・戦闘終了後も維持）
 	godot::String captured_enemy_name;               // 捕獲した敵の表示名
+	godot::String custom_display_name;               // 名前入力等で変更された表示名（空欄時は元DB名を使用）
 	int32_t instance_id = -1;
 	int32_t team = BATTLE_TEAM_PLAYER;
 
 	int32_t current_level = 1;
+	int32_t ally_level_cap = 0; // 味方レベル上限（0以下=上限なし、1〜999=経験値/レベルアップ上限）
 	int32_t current_experience = 0;
 
 	int32_t current_hp = 1;
@@ -86,6 +92,8 @@ private:
 
 	double atb_gauge = 0.0;
 	bool is_guarding = false;
+	int32_t auto_battle_tactic = AUTO_TACTIC_BALANCED;
+	bool auto_battle_enabled = false;
 	bool has_acted_this_turn = false;
 	bool escaped_from_battle = false;
 	double reward_multiplier = 1.0;      // 旧互換（exp_reward_multiplierと同期）
@@ -112,6 +120,17 @@ private:
 	std::unordered_map<std::string, godot::Ref<EquipmentData>> equipped_items;
 	std::vector<std::string> equipped_slot_order;
 	std::vector<godot::Ref<StatModifierProfile>> equipment_profiles;
+	godot::PackedStringArray item_slots; // 味方用：アイテムスロット（最大 max_item_slots 個）
+	godot::PackedStringArray equipped_skill_slot_ids; // 味方用：スキルスロット装着済みスキル/パッシブID
+	godot::Dictionary mastery_levels; // 味方用：極意ID -> 現在レベル (int32_t)
+	// 味方用：職業システム動的状態
+	godot::Dictionary job_levels;                 // job_id -> int32_t (0=未割振/未習得, 1..999)
+	godot::Dictionary job_exps;                   // job_id -> int32_t (職業経験値制用累計/現在EXP)
+	godot::PackedStringArray active_job_ids;      // 現在所属中の職業ID（シングル最大1 / マルチ複数）
+	godot::Dictionary runtime_job_tag_locks;      // class_tag -> bool (イベントコマンド「職業タグのロック」)
+	int32_t job_points = 0;                       // 職業ポイント制：未使用ポイント
+	godot::Dictionary job_allocated_points;       // job_id -> int32_t (職業ポイント制で割り振り済みの累計ポイント)
+	godot::PackedStringArray unlocked_job_ids_ctx; // セッション側の職業転職許可フラグONリスト
 
 	// パッシブ発動条件評価・自動付与状態・属性耐性クランプ用のコンテキスト（無限再帰防止ガード付き）
 	godot::Ref<ConditionDatabase> condition_db_ctx;
@@ -119,6 +138,11 @@ private:
 	godot::Ref<StatusEffectDatabase> status_effect_db_ctx;
 	godot::Ref<ElementDatabase> element_db_ctx;
 	godot::Ref<EquipmentSlotDatabase> equipment_slot_db_ctx;
+	godot::Ref<BattleDifficultyData> battle_difficulty_ctx;
+	godot::Ref<GameSystemDatabase> system_db_ctx;
+	godot::Ref<MasteryDatabase> mastery_db_ctx;
+	godot::Ref<JobDatabase> job_db_ctx;
+	godot::Ref<StatusEffectData> battle_field_status_ctx;
 	godot::Dictionary runtime_flags_ctx;
 	int32_t current_turn_ctx = 1;
 	mutable bool is_evaluating_passive_condition = false;
@@ -166,6 +190,9 @@ private:
 			double p_min_value,
 			double p_max_value) const;
 
+	bool should_apply_battle_difficulty() const;
+	int32_t apply_difficulty_stat_rate(int32_t p_value, double p_rate, int32_t p_min_value) const;
+	int32_t apply_system_stat_cap(int32_t p_value, int32_t p_dep_stat) const;
 	double get_dependent_source_stat_base_value(int32_t p_dep_stat) const;
 	double collect_dependent_and_snapshot_bonus_for_stat(int32_t p_target_dep_stat) const;
 
@@ -350,6 +377,19 @@ public:
 			const godot::Ref<ElementDatabase> &p_element_db);
 	void set_equipment_slot_database(const godot::Ref<EquipmentSlotDatabase> &p_slot_db);
 	godot::Ref<EquipmentSlotDatabase> get_equipment_slot_database() const;
+	void set_battle_difficulty(const godot::Ref<BattleDifficultyData> &p_diff);
+	godot::Ref<BattleDifficultyData> get_battle_difficulty() const;
+	void set_game_system_database(const godot::Ref<GameSystemDatabase> &p_db);
+	godot::Ref<GameSystemDatabase> get_game_system_database() const;
+	void set_mastery_database(const godot::Ref<MasteryDatabase> &p_db);
+	godot::Ref<MasteryDatabase> get_mastery_database() const;
+	void set_job_database(const godot::Ref<JobDatabase> &p_db);
+	godot::Ref<JobDatabase> get_job_database() const;
+	void set_unlocked_job_ids_context(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_unlocked_job_ids_context() const;
+	void set_battle_field_status(const godot::Ref<StatusEffectData> &p_status);
+	godot::Ref<StatusEffectData> get_battle_field_status() const;
+	bool has_reverse_damage() const;
 	void set_runtime_flags(const godot::Dictionary &p_flags);
 	godot::Dictionary get_runtime_flags() const;
 	void set_current_turn_context(int32_t p_current_turn);
@@ -357,7 +397,9 @@ public:
 	bool is_equip_condition_met(const godot::Ref<EquipmentData> &p_equip) const;
 	void prepare_for_battle_start(int32_t p_instance_id);
 	void set_resolved_skills(const godot::TypedArray<SkillData> &p_skills, bool p_refill_resources = true);
+	godot::TypedArray<SkillData> get_learned_skills() const;
 	godot::TypedArray<SkillData> get_skills() const;
+	godot::Ref<SkillData> find_learned_skill_by_id(const godot::String &p_skill_id) const;
 	void set_extra_learned_skill_ids(const godot::PackedStringArray &p_ids);
 	godot::PackedStringArray get_extra_learned_skill_ids() const;
 	void set_temp_learned_skill_ids(const godot::PackedStringArray &p_ids);
@@ -376,11 +418,16 @@ public:
 	bool forget_skill_by_id(const godot::String &p_skill_id);
 	int32_t get_instance_id() const;
 	int32_t get_team() const;
+	void set_custom_display_name(const godot::String &p_name);
+	godot::String get_custom_display_name() const;
 	godot::String get_display_name() const;
 
 	// レベル・経験値（経験値は味方側のみ有効）
 	int32_t get_level() const;
 	int32_t get_max_level() const;
+	void set_ally_level_cap(int32_t p_cap);
+	int32_t get_ally_level_cap() const;
+	int32_t get_effective_max_level() const;
 	int32_t get_experience() const;
 	int64_t get_required_exp_for_next_level() const;
 	bool is_ally_character() const;
@@ -498,14 +545,113 @@ public:
 	int32_t get_used_ep() const;
 	int32_t get_remaining_ep() const;
 	godot::PackedStringArray get_unlocked_weapon_slot_ids(const godot::String &p_exclude_slot_id = "") const;
+	bool is_slot_locked(const godot::String &p_slot_id) const;
 	bool can_equip(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip) const;
+	bool can_equip_ex(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip, bool p_ignore_lock) const;
 	bool equip_item(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip);
+	bool equip_item_force(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip);
 	void unequip_slot(const godot::String &p_slot_id);
 	void clear_equipped_items();
 	godot::Dictionary get_equipped_items() const;
 	std::vector<godot::Ref<EquipmentData>> get_equipped_weapons() const;
 	int32_t get_equipped_weapon_count() const;
 	godot::PackedStringArray get_equipment_granted_skill_ids() const;
+
+	// 味方用：アイテムスロット管理
+	int32_t get_max_item_slots() const;
+	godot::PackedStringArray get_item_slots() const;
+	void set_item_slots(const godot::PackedStringArray &p_slots);
+	bool set_item_slot(int32_t p_index, const godot::String &p_item_id);
+	godot::String get_item_slot_at(int32_t p_index) const;
+	int32_t find_item_slot_index(const godot::String &p_item_id) const;
+	void clear_item_slot(int32_t p_index);
+	void clear_all_item_slots();
+	bool has_item_in_slots(const godot::String &p_item_id) const;
+	bool is_item_slot_system_enabled() const;
+
+	// 味方用：CP・スキルスロット制・極意強化管理
+	static godot::PackedStringArray parse_tags_csv(const godot::String &p_raw);
+	static bool has_overlapping_tag(const godot::PackedStringArray &p_a, const godot::PackedStringArray &p_b);
+	bool is_skill_slot_system_enabled() const;
+	bool is_skill_slot_cp_enabled() const;
+	bool is_skill_eligible_for_slot(const godot::Ref<SkillData> &p_skill) const;
+	bool is_skill_active_by_slot(const godot::Ref<SkillData> &p_skill) const;
+	int32_t get_equipment_mastery_cp_bonus() const;
+	int32_t get_equipment_mastery_bonus(const godot::String &p_mastery_id) const;
+	int32_t get_max_cp() const;
+	int32_t get_used_mastery_cp() const;
+	int32_t get_used_skill_slot_cp() const;
+	int32_t get_used_cp() const;
+	int32_t get_remaining_cp() const;
+	int32_t get_max_skill_slots() const;
+	int32_t get_used_skill_slot_count() const;
+	godot::PackedStringArray get_equipped_skill_slot_ids() const;
+	void set_equipped_skill_slot_ids(const godot::PackedStringArray &p_ids);
+	bool has_skill_in_slot(const godot::String &p_skill_id) const;
+	godot::Dictionary check_skill_slot_equip(const godot::String &p_skill_id) const;
+	bool equip_skill_slot(const godot::String &p_skill_id);
+	bool unequip_skill_slot(const godot::String &p_skill_id);
+	void clear_skill_slots();
+	godot::Dictionary sanitize_skill_slots();
+
+	int32_t get_raw_mastery_level(const godot::String &p_mastery_id) const;
+	int32_t get_mastery_level(const godot::String &p_mastery_id) const;
+	void set_mastery_level(const godot::String &p_mastery_id, int32_t p_level);
+	godot::Dictionary get_mastery_levels_for_save() const;
+	void restore_mastery_levels(const godot::Dictionary &p_dict);
+	void clear_mastery_levels();
+	godot::PackedStringArray get_equipment_granted_mastery_ids() const;
+	godot::PackedStringArray get_unlocked_mastery_ids() const;
+	godot::Dictionary sanitize_masteries();
+	bool are_mastery_requirements_met(const godot::String &p_mastery_id) const;
+	godot::PackedStringArray get_mastery_learned_skill_ids() const;
+
+	// 味方用：職業システム API
+	int32_t get_job_system_mode() const;
+	bool is_job_system_enabled() const;
+	bool is_job_multiclass() const;
+	bool is_job_point_mode() const;
+	bool is_job_exp_mode() const;
+	int32_t get_job_level(const godot::String &p_job_id) const;
+	int32_t get_raw_job_level(const godot::String &p_job_id) const;
+	void set_job_level_direct(const godot::String &p_job_id, int32_t p_level);
+	int32_t get_job_exp(const godot::String &p_job_id) const;
+	void set_job_exp(const godot::String &p_job_id, int32_t p_exp);
+	int32_t gain_job_exp(const godot::String &p_job_id, int32_t p_amount);
+	godot::PackedStringArray get_active_job_ids() const;
+	void set_active_job_ids(const godot::PackedStringArray &p_ids);
+	bool is_job_active(const godot::String &p_job_id) const;
+	int32_t get_job_points() const;
+	int32_t get_max_job_points() const;
+	int32_t get_max_job_points_for_level(int32_t p_level) const;
+	void set_job_points(int32_t p_points);
+	void add_job_points(int32_t p_delta);
+	int32_t get_used_job_points() const;
+	int32_t get_allocated_job_count() const;
+	int32_t get_allocated_job_count_for_tag(const godot::String &p_tag) const;
+	int32_t get_job_level_cap_for_job(const godot::String &p_job_id) const;
+	void set_runtime_job_tag_lock(const godot::String &p_tag, bool p_locked);
+	bool is_job_tag_locked(const godot::String &p_tag) const;
+	bool is_job_locked(const godot::String &p_job_id) const;
+	godot::Dictionary get_runtime_job_tag_locks_for_save() const;
+	void restore_runtime_job_tag_locks(const godot::Dictionary &p_dict);
+	bool are_job_requirements_met(const godot::TypedArray<JobRequirementEntry> &p_reqs) const;
+	godot::Dictionary check_job_change(const godot::String &p_job_id, bool p_ignore_unlock_or_req = false) const;
+	bool set_job_active(const godot::String &p_job_id, bool p_active, bool p_force = false);
+	godot::Dictionary check_job_point_allocate(const godot::String &p_job_id) const;
+	bool allocate_job_point_level(const godot::String &p_job_id);
+	bool deallocate_job_point_level(const godot::String &p_job_id);
+	int32_t reset_all_job_points();
+	godot::Dictionary get_job_levels_for_save() const;
+	void restore_job_levels(const godot::Dictionary &p_dict);
+	godot::Dictionary get_job_exps_for_save() const;
+	void restore_job_exps(const godot::Dictionary &p_dict);
+	godot::Dictionary get_job_allocated_points_for_save() const;
+	void restore_job_allocated_points(const godot::Dictionary &p_dict);
+	godot::PackedStringArray get_effective_job_ids_for_stats() const;
+	godot::PackedStringArray get_job_learned_skill_ids() const;
+	godot::PackedStringArray get_job_learned_mastery_ids() const;
+	int32_t get_job_learn_reference_level(const godot::Ref<JobData> &p_job) const;
 
 	// 行動優先度・連続行動・スキル種別発動回数増加
 	int32_t get_effective_action_priority() const;
@@ -699,6 +845,10 @@ public:
 			const godot::TypedArray<SkillData> &p_resolved_skills);
 	bool get_is_guarding() const;
 	void set_is_guarding(bool p_guarding);
+	void set_auto_battle_tactic(int32_t p_tactic);
+	int32_t get_auto_battle_tactic() const;
+	void set_auto_battle_enabled(bool p_enabled);
+	bool get_auto_battle_enabled() const;
 	bool get_has_acted_this_turn() const;
 	void set_has_acted_this_turn(bool p_acted);
 
@@ -735,6 +885,8 @@ public:
 	bool is_atb_ready() const;
 	void advance_atb(double p_delta, double p_speed_scale);
 	void reset_atb();
+	void set_atb_gauge(double p_value);
+	void consume_atb_with_multiplier(double p_cost_multiplier);
 	void set_atb_gauge_full();
 
 	// UI 同期スナップショット

@@ -22,6 +22,10 @@ const EMPTY_TILE := -1
 @export var encounter_entries: Array = []
 ## マップ進入時に再生するBGM ID（"" = 変更しない、AudioManager.NONE_AUDIO_ID = BGMを停止）
 @export var bgm_id: String = ""
+## マップ全体の戦闘背景ID（戦闘背景DB参照、"" = 未設定）
+@export var default_battle_background_id: String = ""
+## 背景タグごとの戦闘背景設定（"1".."99" -> 戦闘背景ID）
+@export var background_tag_battlebacks: Dictionary = {}
 
 
 func has_encounters() -> bool:
@@ -194,3 +198,68 @@ func is_counter_tile_at(pos: Vector2i, tileset: MapTilesetData) -> bool:
 		if (tid >= 0 or MapTilesetData.is_autotile_id(tid)) and tileset.is_counter(tid):
 			return true
 	return false
+
+
+func get_terrain_tag_at(pos: Vector2i, tileset: MapTilesetData) -> int:
+	if not is_in_bounds(pos) or tileset == null:
+		return 0
+	for layer_idx in [3, 2, 1]:
+		var tid := get_tile(layer_idx, pos)
+		if tid == EMPTY_TILE:
+			continue
+		if tid >= 0 or MapTilesetData.is_autotile_id(tid):
+			var tag := tileset.get_terrain_tag(tid)
+			if tag >= 1:
+				return tag
+	return 0
+
+
+func get_background_tag_at(pos: Vector2i, tileset: MapTilesetData) -> int:
+	if not is_in_bounds(pos) or tileset == null:
+		return 0
+	for layer_idx in [3, 2, 1]:
+		var tid := get_tile(layer_idx, pos)
+		if tid == EMPTY_TILE:
+			continue
+		if tid >= 0 or MapTilesetData.is_autotile_id(tid):
+			var tag := tileset.get_background_tag(tid)
+			if tag >= 1:
+				return tag
+	return 0
+
+
+func get_battle_background_for_tag(tag_num: int) -> String:
+	if tag_num < 1 or tag_num > 99:
+		return ""
+	var k := str(tag_num)
+	if background_tag_battlebacks.has(k):
+		return str(background_tag_battlebacks[k]).strip_edges()
+	if background_tag_battlebacks.has(tag_num):
+		return str(background_tag_battlebacks[tag_num]).strip_edges()
+	return ""
+
+
+func set_battle_background_for_tag(tag_num: int, bg_id: String) -> void:
+	if tag_num < 1 or tag_num > 99:
+		return
+	var k := str(tag_num)
+	var clean := bg_id.strip_edges()
+	background_tag_battlebacks.erase(tag_num)
+	if clean.is_empty():
+		background_tag_battlebacks.erase(k)
+	else:
+		background_tag_battlebacks[k] = clean
+
+
+## 足元タイルの背景タグ（マップ設定 > タイルセット設定） -> マップ全体背景の順で戦闘背景IDを解決する。
+func resolve_map_battle_background_id(pos: Vector2i, tileset: MapTilesetData) -> String:
+	var bg_tag := get_background_tag_at(pos, tileset)
+	if bg_tag >= 1:
+		var map_tag_bg := get_battle_background_for_tag(bg_tag)
+		if not map_tag_bg.is_empty():
+			return map_tag_bg
+		if tileset != null:
+			var ts_tag_bg := tileset.get_battle_background_for_tag(bg_tag)
+			if not ts_tag_bg.is_empty():
+				return ts_tag_bg
+	return default_battle_background_id.strip_edges()

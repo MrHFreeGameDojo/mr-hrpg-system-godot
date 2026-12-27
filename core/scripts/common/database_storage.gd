@@ -23,9 +23,15 @@ const DATA_DATABASE_REL_DIR := DATA_SUBDIR + DATABASE_SUBDIR
 const DATA_MAP_REL_DIR := DATA_SUBDIR + MAP_SUBDIR
 const CHARACHIP_REL_DIR := GRAPHICS_SUBDIR + "charachip/"
 const CHARAPIC_REL_DIR := GRAPHICS_SUBDIR + "charapic/"
+const FACE_REL_DIR := GRAPHICS_SUBDIR + "face/"
+const GAMEOVER_REL_DIR := GRAPHICS_SUBDIR + "gameover/"
+const PICTURE_REL_DIR := GRAPHICS_SUBDIR + "picture/"
 const TILESET_REL_DIR := GRAPHICS_SUBDIR + "tileset/"
 const AUTOTILE_REL_DIR := GRAPHICS_SUBDIR + "autotile/"
 const ENEMY_REL_DIR := GRAPHICS_SUBDIR + "enemy/"
+const BATTLEBACK1_REL_DIR := GRAPHICS_SUBDIR + "battleback1/"
+const BATTLEBACK2_REL_DIR := GRAPHICS_SUBDIR + "battleback2/"
+const BATTLEBACK3_REL_DIR := GRAPHICS_SUBDIR + "battleback3/"
 const ICONS_REL_DIR := GRAPHICS_SUBDIR + "icon/"
 const RTP_STANDARD_ICONS_DIR := RES_ROOT_DIR + "rtp/standard/" + ICONS_REL_DIR
 const EFFECTS_REL_DIR := "effects/"
@@ -53,6 +59,7 @@ const EQUIPMENT_SLOT_DB_FILE := "equipment_slot_database.tres"
 const EQUIPMENT_DB_FILE := "equipment_database.tres"
 const BATTLER_DB_FILE := "battler_database.tres"
 const ENEMY_TROOP_DB_FILE := "enemy_troop_database.tres"
+const BATTLE_DIFFICULTY_DB_FILE := "battle_difficulty_database.tres"
 const FLAG_NAME_DB_FILE := "flag_name_database.tres"
 const INT_VAR_NAME_DB_FILE := "int_var_name_database.tres"
 const FLOAT_VAR_NAME_DB_FILE := "float_var_name_database.tres"
@@ -65,8 +72,15 @@ const SE_DB_FILE := "se_database.tres"
 const SYSTEM_DB_FILE := "game_system_database.tres"
 const TILESET_DB_FILE := "tileset_database.tres"
 const ICON_SET_DB_FILE := "icon_set_database.tres"
+const FACE_GRAPHIC_DB_FILE := "face_graphic_database.tres"
+const BATTLE_BACKGROUND_DB_FILE := "battle_background_database.tres"
 const ANIMATION_SET_DB_FILE := "animation_set_database.tres"
 const ANIMATION_PART_DB_FILE := "animation_part_database.tres"
+const COMMON_EVENT_DB_FILE := "common_event_database.tres"
+const LOCATION_DB_FILE := "location_database.tres"
+const MASTERY_DB_FILE := "mastery_database.tres"
+const JOB_DB_FILE := "job_database.tres"
+const FORGED_EFFECT_DB_FILE := "forged_equipment_effect_database.tres"
 
 const ALL_DB_FILES: Array[String] = [
 	ELEMENT_DB_FILE,
@@ -78,6 +92,7 @@ const ALL_DB_FILES: Array[String] = [
 	SKILL_DB_FILE,
 	BATTLER_DB_FILE,
 	ENEMY_TROOP_DB_FILE,
+	BATTLE_DIFFICULTY_DB_FILE,
 	FLAG_NAME_DB_FILE,
 	INT_VAR_NAME_DB_FILE,
 	FLOAT_VAR_NAME_DB_FILE,
@@ -90,8 +105,15 @@ const ALL_DB_FILES: Array[String] = [
 	SYSTEM_DB_FILE,
 	TILESET_DB_FILE,
 	ICON_SET_DB_FILE,
+	FACE_GRAPHIC_DB_FILE,
+	BATTLE_BACKGROUND_DB_FILE,
 	ANIMATION_SET_DB_FILE,
 	ANIMATION_PART_DB_FILE,
+	COMMON_EVENT_DB_FILE,
+	LOCATION_DB_FILE,
+	MASTERY_DB_FILE,
+	JOB_DB_FILE,
+	FORGED_EFFECT_DB_FILE,
 ]
 
 
@@ -121,6 +143,22 @@ static func get_res_enemy_dir(game_id: String = "") -> String:
 
 static func get_res_charapic_dir(game_id: String = "") -> String:
 	return get_res_game_dir(game_id) + CHARAPIC_REL_DIR
+
+
+static func get_res_face_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + FACE_REL_DIR
+
+
+static func get_res_gameover_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + GAMEOVER_REL_DIR
+
+
+static func get_res_picture_dir(game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + PICTURE_REL_DIR
+
+
+static func get_res_battleback_dir(layer_num: int, game_id: String = "") -> String:
+	return get_res_game_dir(game_id) + (GRAPHICS_SUBDIR + "battleback%d/" % clampi(layer_num, 1, 3))
 
 
 static func get_res_icons_dir(game_id: String = "") -> String:
@@ -161,6 +199,22 @@ static func get_user_enemy_dir(game_id: String = "") -> String:
 
 static func get_user_charapic_dir(game_id: String = "") -> String:
 	return get_user_game_dir(_resolve_game_id(game_id)) + CHARAPIC_REL_DIR
+
+
+static func get_user_face_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + FACE_REL_DIR
+
+
+static func get_user_gameover_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + GAMEOVER_REL_DIR
+
+
+static func get_user_picture_dir(game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + PICTURE_REL_DIR
+
+
+static func get_user_battleback_dir(layer_num: int, game_id: String = "") -> String:
+	return get_user_game_dir(_resolve_game_id(game_id)) + (GRAPHICS_SUBDIR + "battleback%d/" % clampi(layer_num, 1, 3))
 
 
 static func get_user_icons_dir(game_id: String = "") -> String:
@@ -462,6 +516,8 @@ static func _create_empty_database(file_name: String) -> Resource:
 			return BattlerDatabase.new()
 		ENEMY_TROOP_DB_FILE:
 			return EnemyTroopDatabase.new()
+		BATTLE_DIFFICULTY_DB_FILE:
+			return BattleDifficultyDatabase.new()
 		FLAG_NAME_DB_FILE:
 			return FlagNameDatabase.new()
 		INT_VAR_NAME_DB_FILE:
@@ -482,10 +538,24 @@ static func _create_empty_database(file_name: String) -> Resource:
 			return tdb
 		ICON_SET_DB_FILE:
 			return IconSetDatabase.new()
+		FACE_GRAPHIC_DB_FILE:
+			return FaceGraphicDatabase.new()
+		BATTLE_BACKGROUND_DB_FILE:
+			return BattleBackgroundDatabase.new()
 		ANIMATION_SET_DB_FILE:
 			return AnimationSetDatabase.new()
 		ANIMATION_PART_DB_FILE:
 			return AnimationPartDatabase.new()
+		COMMON_EVENT_DB_FILE:
+			return CommonEventDatabase.new()
+		LOCATION_DB_FILE:
+			return LocationDatabase.new()
+		MASTERY_DB_FILE:
+			return MasteryDatabase.new()
+		JOB_DB_FILE:
+			return JobDatabase.new()
+		FORGED_EFFECT_DB_FILE:
+			return ForgedEquipmentEffectDatabase.new()
 	return null
 
 
@@ -554,6 +624,11 @@ static func create_game_profile_with_result(
 	DirAccess.make_dir_recursive_absolute(get_user_autotile_dir(new_id))
 	DirAccess.make_dir_recursive_absolute(get_user_enemy_dir(new_id))
 	DirAccess.make_dir_recursive_absolute(get_user_charapic_dir(new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_face_dir(new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_gameover_dir(new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_battleback_dir(1, new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_battleback_dir(2, new_id))
+	DirAccess.make_dir_recursive_absolute(get_user_battleback_dir(3, new_id))
 	DirAccess.make_dir_recursive_absolute(get_user_icons_dir(new_id))
 	DirAccess.make_dir_recursive_absolute(get_user_window_dir(new_id))
 	for audio_cat: String in [AUDIO_CATEGORY_BGM, AUDIO_CATEGORY_BGS, AUDIO_CATEGORY_ME, AUDIO_CATEGORY_SE]:
@@ -1008,6 +1083,83 @@ static func list_zip_files_in_downloads() -> PackedStringArray:
 	return result
 
 
+static func load_face_graphic_database() -> FaceGraphicDatabase:
+	var db := load_database(FACE_GRAPHIC_DB_FILE) as FaceGraphicDatabase
+	if db == null:
+		db = FaceGraphicDatabase.new()
+	return db
+
+
+static func load_battle_background_database() -> BattleBackgroundDatabase:
+	var db := load_database(BATTLE_BACKGROUND_DB_FILE) as BattleBackgroundDatabase
+	if db == null:
+		db = BattleBackgroundDatabase.new()
+	return db
+
+
+static func load_location_database() -> LocationDatabase:
+	var db := load_database(LOCATION_DB_FILE) as LocationDatabase
+	if db == null:
+		db = LocationDatabase.new()
+	return db
+
+
+static func load_mastery_database() -> MasteryDatabase:
+	var db := load_database(MASTERY_DB_FILE) as MasteryDatabase
+	if db == null:
+		db = MasteryDatabase.new()
+	return db
+
+
+static func load_job_database() -> JobDatabase:
+	var db := load_database(JOB_DB_FILE) as JobDatabase
+	if db == null:
+		db = JobDatabase.new()
+	return db
+
+
+static func load_forged_effect_database() -> ForgedEquipmentEffectDatabase:
+	var db := load_database(FORGED_EFFECT_DB_FILE) as ForgedEquipmentEffectDatabase
+	if db == null:
+		db = ForgedEquipmentEffectDatabase.new()
+	return db
+
+
+## graphics/picture 配下（アクティブゲーム・標準RTP）の画像パス一覧を返す
+static func list_picture_files() -> PackedStringArray:
+	var found := {}
+	var roots: Array[String] = [
+		get_res_picture_dir(),
+		get_user_picture_dir(),
+		RES_ROOT_DIR + "rtp/standard/" + PICTURE_REL_DIR,
+	]
+	for root_dir: String in roots:
+		var dir := DirAccess.open(root_dir)
+		if dir == null:
+			continue
+		dir.list_dir_begin()
+		while true:
+			var fname := dir.get_next()
+			if fname.is_empty():
+				break
+			if dir.current_is_dir() or fname.begins_with("."):
+				continue
+			var low := fname.to_lower()
+			if low.ends_with(".import") or low.ends_with(".uid"):
+				continue
+			if low.ends_with(".png") or low.ends_with(".jpg") or low.ends_with(".jpeg") or low.ends_with(".webp"):
+				var full_path := root_dir.path_join(fname)
+				if not found.has(fname):
+					found[fname] = full_path
+		dir.list_dir_end()
+	var keys: Array = found.keys()
+	keys.sort()
+	var result := PackedStringArray()
+	for k in keys:
+		result.push_back(str(found[k]))
+	return result
+
+
 static func load_all_into_battle_manager(bm: BattleManager) -> void:
 	if bm == null:
 		return
@@ -1047,6 +1199,10 @@ static func load_all_into_battle_manager(bm: BattleManager) -> void:
 	var troop_db := load_database(ENEMY_TROOP_DB_FILE) as EnemyTroopDatabase
 	if troop_db != null:
 		bm.enemy_troop_database = troop_db
+
+	var diff_db := load_database(BATTLE_DIFFICULTY_DB_FILE) as BattleDifficultyDatabase
+	if diff_db != null:
+		bm.battle_difficulty_database = diff_db
 
 	var sys_db := load_database(SYSTEM_DB_FILE) as GameSystemDatabase
 	if sys_db != null:
@@ -1194,6 +1350,20 @@ static func save_staff_roll_database(db: StaffRollDatabase) -> Error:
 		return ERR_INVALID_PARAMETER
 	db.ensure_valid_entries()
 	return save_database(db, STAFF_ROLL_DB_FILE)
+
+
+## コモンイベントデータベースを読み込む（未作成時は空のデータベースを返す）。
+static func load_common_event_database() -> CommonEventDatabase:
+	var db := load_database(COMMON_EVENT_DB_FILE) as CommonEventDatabase
+	if db != null:
+		return db
+	return CommonEventDatabase.new()
+
+
+static func save_common_event_database(db: CommonEventDatabase) -> Error:
+	if db == null:
+		return ERR_INVALID_PARAMETER
+	return save_database(db, COMMON_EVENT_DB_FILE)
 
 
 # ============================================================================
@@ -1536,6 +1706,119 @@ static func _load_image_texture_direct(file_path: String) -> Texture2D:
 	if err != OK or img.is_empty():
 		return null
 	return ImageTexture.create_from_image(img)
+
+
+## graphics/<subdir_name>/ 配下の画像ファイルパス一覧を返す（user -> res -> rtp/standard -> rtp/system -> rtp/notprodact）。
+static func list_graphics_subdir_paths(subdir_name: String, game_id: String = "") -> PackedStringArray:
+	var sub_lower := subdir_name.strip_edges().to_lower()
+	if sub_lower.is_empty():
+		return PackedStringArray()
+	var sub_camel := subdir_name.strip_edges()
+	var gid := _resolve_game_id(game_id)
+	var user_root := get_user_game_dir(gid)
+	var res_root := get_res_game_dir(gid)
+	var lower_rel := GRAPHICS_SUBDIR + sub_lower + "/"
+	var camel_rel := "Graphics/" + sub_camel + "/"
+	var dirs: Array[String] = [
+		user_root + lower_rel,
+		user_root + camel_rel,
+		res_root + lower_rel,
+		res_root + camel_rel,
+		RES_ROOT_DIR + "rtp/standard/" + lower_rel,
+		RES_ROOT_DIR + "rtp/standard/" + camel_rel,
+		RES_ROOT_DIR + "rtp/system/" + lower_rel,
+		RES_ROOT_DIR + "rtp/system/" + camel_rel,
+		RES_ROOT_DIR + "rtp/notprodact/" + lower_rel,
+		RES_ROOT_DIR + "rtp/notprodact/" + camel_rel,
+	]
+	var allowed_exts := PackedStringArray([".png", ".webp", ".jpg", ".jpeg", ".bmp"])
+	var out := PackedStringArray()
+	var seen := {}
+	for d: String in dirs:
+		var dir := DirAccess.open(d)
+		if dir == null:
+			continue
+		var dir_items := PackedStringArray()
+		dir.list_dir_begin()
+		var fname := dir.get_next()
+		while not fname.is_empty():
+			if not dir.current_is_dir():
+				var clean := fname
+				if clean.to_lower().ends_with(".import"):
+					clean = clean.substr(0, clean.length() - ".import".length())
+				var lower := clean.to_lower()
+				for ext: String in allowed_exts:
+					if lower.ends_with(ext):
+						dir_items.push_back(d + clean)
+						break
+			fname = dir.get_next()
+		dir.list_dir_end()
+		dir_items.sort()
+		for p: String in dir_items:
+			var key := p.to_lower() if OS.get_name() == "Windows" else p
+			if not seen.has(key):
+				seen[key] = true
+				out.push_back(p)
+	return out
+
+
+static func format_graphics_subdir_display_name(asset_path: String, category_label: String, game_id: String = "") -> String:
+	var clean := asset_path.strip_edges()
+	if clean.is_empty():
+		return "(未設定)"
+	var base := clean.get_file().get_basename()
+	var gid := _resolve_game_id(game_id)
+	if clean.begins_with(get_user_game_dir(gid)):
+		return "[%s/%s] %s" % [gid, category_label, base]
+	if clean.begins_with(get_res_game_dir(gid)):
+		return "[%s(res)/%s] %s" % [gid, category_label, base]
+	var lower := clean.to_lower()
+	if lower.contains("/rtp/standard/"):
+		return "[rtp/standard/%s] %s" % [category_label, base]
+	if lower.contains("/rtp/system/"):
+		return "[rtp/system/%s] %s" % [category_label, base]
+	if lower.contains("/rtp/notprodact/"):
+		return "[rtp/notprodact/%s] %s" % [category_label, base]
+	if lower.contains("/rtp/"):
+		return "[rtp/%s] %s" % [category_label, base]
+	return "[%s] %s" % [category_label, base]
+
+
+## 指定パスまたはファイル名を graphics/<subdir_name>/ 配下から解決して Texture2D を返す。
+static func resolve_graphics_subdir_texture(path_or_name: String, subdir_name: String, game_id: String = "") -> Texture2D:
+	var clean := path_or_name.strip_edges()
+	if clean.is_empty():
+		return null
+	# フルパス・既存データ指定がある場合は優先的にそのまま読み込む（後方互換）
+	if clean.contains("/") or clean.contains("\\"):
+		var direct := load_texture_from_path(clean)
+		if direct != null:
+			return direct
+	var target_file := clean.get_file().to_lower()
+	var target_base := clean.get_file().get_basename().to_lower()
+	var sub_lower := subdir_name.strip_edges().to_lower()
+	var gid := _resolve_game_id(game_id)
+	var candidate_paths := list_graphics_subdir_paths(subdir_name, gid)
+	for p: String in candidate_paths:
+		var pf := p.get_file().to_lower()
+		var pb := p.get_file().get_basename().to_lower()
+		if pf == target_file or pb == target_base:
+			var t := load_texture_from_path(p)
+			if t != null:
+				return t
+	# 配布ZIP(VirtualGameDataLoader)有効時など、DirAccess に出ない場合の直接候補構築
+	if not sub_lower.is_empty():
+		var file_name := clean.get_file()
+		var direct_rel_candidates: Array[String] = [
+			get_user_game_dir(gid) + GRAPHICS_SUBDIR + sub_lower + "/" + file_name,
+			get_res_game_dir(gid) + GRAPHICS_SUBDIR + sub_lower + "/" + file_name,
+			RES_ROOT_DIR + "rtp/standard/" + GRAPHICS_SUBDIR + sub_lower + "/" + file_name,
+		]
+		for c: String in direct_rel_candidates:
+			var t := load_texture_from_path(c)
+			if t != null:
+				return t
+	return null
 
 
 # ============================================================================

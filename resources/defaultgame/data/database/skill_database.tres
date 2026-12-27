@@ -83,6 +83,7 @@ affected_by_hit_rate = false
 can_critical = false
 animations = Array[SkillAnimationEntry]([SubResource("SkillAnimationEntry_wooq7")])
 extra_activation_skill_type = 2
+use_cutin = true
 element_ids = PackedStringArray("fire")
 skill_tags = PackedStringArray("magic", "spell")
 
@@ -334,6 +335,7 @@ target_scope = 3
 mp_cost = 10
 affected_by_hit_rate = false
 can_critical = false
+use_cutin = true
 status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_atk_up")])
 
 [sub_resource type="StatusInflictEntry" id="Inflict_poison"]
@@ -772,5 +774,14 @@ action_type = 8
 stat_changes = SubResource("StatModifierProfile_55sb4")
 jammers = Array[JammerEntry]([SubResource("JammerEntry_2s47g"), SubResource("JammerEntry_71cst")])
 
+[sub_resource type="SkillData" id="SkillData_2kt5y"]
+skill_id = "item_sairenseki001"
+display_name = "再錬成石"
+max_possession_count = 500
+transform_after_use_mode = 0
+icon_set_id = 0
+icon_pattern_index = 260
+action_type = 7
+
 [resource]
-skills = Array[SkillData]([SubResource("SkillData_heal"), SubResource("SkillData_revive"), SubResource("SkillData_fireball"), SubResource("SkillData_icj40"), SubResource("SkillData_wooq7"), SubResource("SkillData_6p51j"), SubResource("SkillData_nteje"), SubResource("SkillData_mfdwv"), SubResource("SkillData_we1y3"), SubResource("SkillData_1w4mj"), SubResource("SkillData_gewf7"), SubResource("SkillData_4bmme"), SubResource("SkillData_haste"), SubResource("SkillData_reflect_barrier"), SubResource("SkillData_power_slash"), SubResource("SkillData_flame_slash"), SubResource("SkillData_armor_break"), SubResource("SkillData_battle_cry"), SubResource("SkillData_poison_blade"), SubResource("SkillData_passive_warrior_spirit"), SubResource("SkillData_item_potion"), SubResource("SkillData_m068v"), SubResource("SkillData_n8ckw"), SubResource("SkillData_md2hc"), SubResource("SkillData_jjl7n"), SubResource("SkillData_f56nu"), SubResource("SkillData_s7sof"), SubResource("SkillData_2s47g"), SubResource("SkillData_eihfn"), SubResource("SkillData_1qudm"), SubResource("SkillData_21pej"), SubResource("SkillData_78css"), SubResource("SkillData_w787f"), SubResource("SkillData_dlh0g")])
+skills = Array[SkillData]([SubResource("SkillData_heal"), SubResource("SkillData_revive"), SubResource("SkillData_fireball"), SubResource("SkillData_icj40"), SubResource("SkillData_wooq7"), SubResource("SkillData_6p51j"), SubResource("SkillData_nteje"), SubResource("SkillData_mfdwv"), SubResource("SkillData_we1y3"), SubResource("SkillData_1w4mj"), SubResource("SkillData_gewf7"), SubResource("SkillData_4bmme"), SubResource("SkillData_haste"), SubResource("SkillData_reflect_barrier"), SubResource("SkillData_power_slash"), SubResource("SkillData_flame_slash"), SubResource("SkillData_armor_break"), SubResource("SkillData_battle_cry"), SubResource("SkillData_poison_blade"), SubResource("SkillData_passive_warrior_spirit"), SubResource("SkillData_item_potion"), SubResource("SkillData_m068v"), SubResource("SkillData_n8ckw"), SubResource("SkillData_md2hc"), SubResource("SkillData_jjl7n"), SubResource("SkillData_f56nu"), SubResource("SkillData_s7sof"), SubResource("SkillData_2s47g"), SubResource("SkillData_eihfn"), SubResource("SkillData_1qudm"), SubResource("SkillData_21pej"), SubResource("SkillData_78css"), SubResource("SkillData_w787f"), SubResource("SkillData_dlh0g"), SubResource("SkillData_2kt5y")])

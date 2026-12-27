@@ -43,6 +43,16 @@ const MARK_ALLOW_ICON_PATH := "res://resources/rtp/system/graphics/tileset/Mark2
 @export var autotile_passabilities: PackedInt32Array = PackedInt32Array()
 ## オートタイル (-8〜-79, 72スロット) の個別カウンター属性 (0:通常, 1:カウンター)。index = -8 - tile_id (0..71)
 @export var autotile_counters: PackedInt32Array = PackedInt32Array()
+## ベースタイルの地形タグ (0=未設定, 1〜99)
+@export var terrain_tags: PackedInt32Array = PackedInt32Array()
+## オートタイルの地形タグ (0=未設定, 1〜99)
+@export var autotile_terrain_tags: PackedInt32Array = PackedInt32Array()
+## ベースタイルの背景タグ (0=未設定, 1〜99)
+@export var background_tags: PackedInt32Array = PackedInt32Array()
+## オートタイルの背景タグ (0=未設定, 1〜99)
+@export var autotile_background_tags: PackedInt32Array = PackedInt32Array()
+## 背景タグ番号 (String "1".."99") -> 戦闘背景ID (String)
+@export var background_tag_battlebacks: Dictionary = {}
 
 
 static func is_autotile_id(tile_id: int) -> bool:
@@ -96,6 +106,22 @@ func ensure_autotile_arrays() -> void:
 	elif autotile_counters.size() > AUTOTILE_COUNT:
 		autotile_counters.resize(AUTOTILE_COUNT)
 
+	if autotile_terrain_tags.size() < AUTOTILE_COUNT:
+		var old_tt_len := autotile_terrain_tags.size()
+		autotile_terrain_tags.resize(AUTOTILE_COUNT)
+		for i in range(old_tt_len, AUTOTILE_COUNT):
+			autotile_terrain_tags[i] = 0
+	elif autotile_terrain_tags.size() > AUTOTILE_COUNT:
+		autotile_terrain_tags.resize(AUTOTILE_COUNT)
+
+	if autotile_background_tags.size() < AUTOTILE_COUNT:
+		var old_bt_len := autotile_background_tags.size()
+		autotile_background_tags.resize(AUTOTILE_COUNT)
+		for i in range(old_bt_len, AUTOTILE_COUNT):
+			autotile_background_tags[i] = 0
+	elif autotile_background_tags.size() > AUTOTILE_COUNT:
+		autotile_background_tags.resize(AUTOTILE_COUNT)
+
 
 func get_autotile_texture_path(tile_id: int) -> String:
 	var slot := autotile_id_to_slot(tile_id)
@@ -144,6 +170,16 @@ func ensure_size_for_texture(tex: Texture2D = null) -> void:
 		counters.resize(total)
 		for i in range(old_c_size, total):
 			counters[i] = 0
+	if terrain_tags.size() < total:
+		var old_t_size := terrain_tags.size()
+		terrain_tags.resize(total)
+		for i in range(old_t_size, total):
+			terrain_tags[i] = 0
+	if background_tags.size() < total:
+		var old_b_size := background_tags.size()
+		background_tags.resize(total)
+		for i in range(old_b_size, total):
+			background_tags[i] = 0
 
 
 func load_texture() -> Texture2D:
@@ -224,6 +260,83 @@ func toggle_counter(tile_id: int) -> bool:
 	var next_val := not is_counter(tile_id)
 	set_counter(tile_id, next_val)
 	return next_val
+
+
+func get_terrain_tag(tile_id: int) -> int:
+	if is_autotile_id(tile_id):
+		var slot := autotile_id_to_slot(tile_id)
+		ensure_autotile_arrays()
+		return clampi(autotile_terrain_tags[slot], 0, 99)
+	if tile_id < 0 or tile_id >= terrain_tags.size():
+		return 0
+	return clampi(terrain_tags[tile_id], 0, 99)
+
+
+func set_terrain_tag(tile_id: int, tag_num: int) -> void:
+	var val := clampi(tag_num, 0, 99)
+	if is_autotile_id(tile_id):
+		var slot := autotile_id_to_slot(tile_id)
+		ensure_autotile_arrays()
+		autotile_terrain_tags[slot] = val
+		return
+	if tile_id < 0:
+		return
+	if tile_id >= terrain_tags.size():
+		var old_size := terrain_tags.size()
+		terrain_tags.resize(tile_id + 1)
+		for i in range(old_size, tile_id + 1):
+			terrain_tags[i] = 0
+	terrain_tags[tile_id] = val
+
+
+func get_background_tag(tile_id: int) -> int:
+	if is_autotile_id(tile_id):
+		var slot := autotile_id_to_slot(tile_id)
+		ensure_autotile_arrays()
+		return clampi(autotile_background_tags[slot], 0, 99)
+	if tile_id < 0 or tile_id >= background_tags.size():
+		return 0
+	return clampi(background_tags[tile_id], 0, 99)
+
+
+func set_background_tag(tile_id: int, tag_num: int) -> void:
+	var val := clampi(tag_num, 0, 99)
+	if is_autotile_id(tile_id):
+		var slot := autotile_id_to_slot(tile_id)
+		ensure_autotile_arrays()
+		autotile_background_tags[slot] = val
+		return
+	if tile_id < 0:
+		return
+	if tile_id >= background_tags.size():
+		var old_size := background_tags.size()
+		background_tags.resize(tile_id + 1)
+		for i in range(old_size, tile_id + 1):
+			background_tags[i] = 0
+	background_tags[tile_id] = val
+
+
+func get_battle_background_for_tag(tag_num: int) -> String:
+	if tag_num < 1 or tag_num > 99:
+		return ""
+	var k := str(tag_num)
+	if background_tag_battlebacks.has(k):
+		return str(background_tag_battlebacks[k]).strip_edges()
+	if background_tag_battlebacks.has(tag_num):
+		return str(background_tag_battlebacks[tag_num]).strip_edges()
+	return ""
+
+
+func set_battle_background_for_tag(tag_num: int, bg_id: String) -> void:
+	if tag_num < 1 or tag_num > 99:
+		return
+	var k := str(tag_num)
+	var clean := bg_id.strip_edges()
+	background_tag_battlebacks.erase(tag_num)
+	if clean.is_empty():
+		background_tag_battlebacks.erase(k)
+	else:
+		background_tag_battlebacks[k] = clean
 
 
 static func get_counter_label(enabled: bool) -> String:

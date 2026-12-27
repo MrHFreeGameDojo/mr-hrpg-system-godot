@@ -83,6 +83,9 @@ void StatusEffectData::_bind_methods() {
 			"set_action_restriction",
 			"get_action_restriction");
 	BIND_FLOAT(action_restriction_chance, "0.0,1.0,0.01");
+	ClassDB::bind_method(D_METHOD("set_auto_battle_priority_bonus", "bonus"), &StatusEffectData::set_auto_battle_priority_bonus);
+	ClassDB::bind_method(D_METHOD("get_auto_battle_priority_bonus"), &StatusEffectData::get_auto_battle_priority_bonus);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "auto_battle_priority_bonus", PROPERTY_HINT_RANGE, "-9999,9999,1"), "set_auto_battle_priority_bonus", "get_auto_battle_priority_bonus");
 
 	ADD_GROUP("Element Link", "");
 	ClassDB::bind_method(D_METHOD("set_resist_element_ids", "ids"), &StatusEffectData::set_resist_element_ids);
@@ -249,6 +252,8 @@ void StatusEffectData::set_action_restriction(int32_t p_mode) { action_restricti
 int32_t StatusEffectData::get_action_restriction() const { return action_restriction; }
 void StatusEffectData::set_action_restriction_chance(double p_chance) { action_restriction_chance = std::clamp(p_chance, 0.0, 1.0); }
 double StatusEffectData::get_action_restriction_chance() const { return action_restriction_chance; }
+void StatusEffectData::set_auto_battle_priority_bonus(int32_t p_bonus) { auto_battle_priority_bonus = std::clamp(p_bonus, -9999, 9999); }
+int32_t StatusEffectData::get_auto_battle_priority_bonus() const { return auto_battle_priority_bonus; }
 
 void StatusEffectData::set_resist_element_ids(const godot::PackedStringArray &p_ids) { resist_element_ids = p_ids; }
 godot::PackedStringArray StatusEffectData::get_resist_element_ids() const { return resist_element_ids; }

@@ -202,7 +202,7 @@ func _count_existing_saves(session: MapRuntimeSession) -> int:
 	if session == null:
 		return 0
 	var count := 0
-	for slot_idx in range(1, MapRuntimeSession.SAVE_SLOT_COUNT + 1):
+	for slot_idx in range(1, session.get_save_slot_count() + 1):
 		if bool(session.get_slot_summary(slot_idx).get("exists", false)):
 			count += 1
 	return count
@@ -911,7 +911,7 @@ func _rebuild_load_slot_list(mode: int = _load_menu_mode, fallback_focus: Button
 	var first_enabled_card: Control = null
 	var first_enabled_slot: int = 0
 	var nav_buttons: Array[Button] = []
-	for slot_idx in range(1, MapRuntimeSession.SAVE_SLOT_COUNT + 1):
+	for slot_idx in range(1, session.get_save_slot_count() + 1):
 		var summary := session.get_slot_summary(slot_idx)
 		var exists := bool(summary.get("exists", false))
 
@@ -946,9 +946,10 @@ func _rebuild_load_slot_list(mode: int = _load_menu_mode, fallback_focus: Button
 				if typeof(p_entry) == TYPE_DICTIONARY:
 					party_parts.push_back("%s Lv.%d" % [str(p_entry.get("display_name", "")), int(p_entry.get("level", 1))])
 			var info := Label.new()
-			info.text = "場所: %s | 所持金: %d G | 時間: %s\n%s" % [
+			info.text = "場所: %s | 所持金: %d %s | 時間: %s\n%s" % [
 				str(summary.get("map_name", "")),
 				int(summary.get("gold", 0)),
+				session.get_currency_unit(),
 				MapRuntimeSession.format_play_time(float(summary.get("play_time_seconds", 0))),
 				" / ".join(party_parts),
 			]

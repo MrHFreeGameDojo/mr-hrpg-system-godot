@@ -26,6 +26,7 @@ var condition_db: ConditionDatabase = null
 var tag_condition_db: TagConditionDatabase = null
 var system_db: GameSystemDatabase = null
 var enemy_troop_db: EnemyTroopDatabase = null
+var battle_difficulty_db: BattleDifficultyDatabase = null
 var flag_name_db: FlagNameDatabase = null
 var int_var_name_db: IntVarNameDatabase = null
 var float_var_name_db: FloatVarNameDatabase = null
@@ -36,9 +37,21 @@ var bgs_db: AudioDatabase = null
 var me_db: AudioDatabase = null
 var se_db: AudioDatabase = null
 var icon_set_db: IconSetDatabase = null
+var face_graphic_db: FaceGraphicDatabase = null
+var battle_background_db: BattleBackgroundDatabase = null
+var common_event_db: CommonEventDatabase = null
+var location_db: LocationDatabase = null
+var mastery_db: MasteryDatabase = null
+var job_db: JobDatabase = null
+var forged_effect_db: ForgedEquipmentEffectDatabase = null
+
+const ESCAPE_PERMISSION_DENY := 0
+const ESCAPE_PERMISSION_ALLOW_NO_TELEPORT := 1
+const ESCAPE_PERMISSION_ALLOW := 2
 
 var party: Array[BattlerState] = []
 var reserve_actors: Dictionary = {}        # battler_id (String) -> BattlerState（離脱時の状態退避用）
+var actor_display_name_overrides: Dictionary = {} # battler_id (String) -> 変更後表示名（未加入キャラ含む）
 var inventory_items: Dictionary = {}       # skill_id (String) -> count (int)
 var inventory_equipments: Dictionary = {}  # equipment_id (String) -> count (int)
 var gold: int = 500
@@ -50,10 +63,40 @@ var encounter_step_counter: int = 0
 var encounter_rate_modifier_value: float = 0.0
 var encounter_rate_modifier_steps_remaining: int = 0
 
-## システム禁止フラグ（イベントコマンド「システム禁止フラグ操作」で切替）
+## システム禁止フラグ（イベントコマンド「メニュー／セーブ／エンカウントの許可」で切替）
 var save_disabled: bool = false
 var menu_disabled: bool = false
 var encounter_disabled: bool = false
+
+## テレポート・エスケープ制御（イベントコマンド・スキルで切替・セーブ対象）
+var escape_location_id: String = ""
+var escape_permission: int = ESCAPE_PERMISSION_DENY
+var teleport_allowed: bool = true
+var _test_play_override: Variant = null
+
+## 図鑑登録データ（セーブ対象）
+var registered_enemy_ids: Array[String] = []
+var registered_item_entries: Array[String] = [] # "item:<id>" | "equipment:<id>"
+
+## 職業転職許可フラグ（イベントコマンド「職業転職許可フラグ操作」で切替・セーブ対象）
+var job_unlock_flags: Dictionary = {} # job_id (String) -> bool
+var forged_instances: Dictionary = {} # instance_id (String) -> ForgedEquipmentInstance
+var _next_forged_instance_seq: int = 1
+# 二周目引き継ぎ一時退避領域（周回時データ初期化〜周回時アイテム引き継ぎの間保持）
+var ng_plus_stash_items: Dictionary = {}
+var ng_plus_stash_equipments: Dictionary = {}
+var ng_plus_stash_forged_instances: Array = []
+var has_pending_ng_plus_item_carryover: bool = false
+
+## レベル上限設定（イベントコマンドで切替・セーブ対象、0=上限なし）
+var ally_level_cap: int = 0
+var enemy_level_cap: int = 0
+
+## 現在の戦闘難易度ID（""=未設定／デフォルト無補正、セーブ対象）
+var current_difficulty_id: String = ""
+
+## イベントコマンド「戦闘背景の変更」による戦闘背景上書きID（""=上書きなし、"__none__"=なし、セーブ対象）
+var current_battle_background_override_id: String = ""
 
 ## セッション中のオーディオ設定（「戦闘BGMの変更」等コマンドで変更、セーブ対象）
 var current_battle_bgm_id: String = ""
@@ -84,6 +127,7 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	tag_condition_db = DatabaseStorage.load_database(DatabaseStorage.TAG_CONDITION_DB_FILE) as TagConditionDatabase
 	system_db = DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
 	enemy_troop_db = DatabaseStorage.load_database(DatabaseStorage.ENEMY_TROOP_DB_FILE) as EnemyTroopDatabase
+	battle_difficulty_db = DatabaseStorage.load_database(DatabaseStorage.BATTLE_DIFFICULTY_DB_FILE) as BattleDifficultyDatabase
 	flag_name_db = DatabaseStorage.load_database(DatabaseStorage.FLAG_NAME_DB_FILE) as FlagNameDatabase
 	int_var_name_db = DatabaseStorage.load_database(DatabaseStorage.INT_VAR_NAME_DB_FILE) as IntVarNameDatabase
 	float_var_name_db = DatabaseStorage.load_database(DatabaseStorage.FLOAT_VAR_NAME_DB_FILE) as FloatVarNameDatabase
@@ -94,10 +138,18 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	me_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_ME)
 	se_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_SE)
 	icon_set_db = DatabaseStorage.load_database(DatabaseStorage.ICON_SET_DB_FILE) as IconSetDatabase
+	face_graphic_db = DatabaseStorage.load_face_graphic_database()
+	battle_background_db = DatabaseStorage.load_battle_background_database()
+	common_event_db = DatabaseStorage.load_common_event_database()
+	location_db = DatabaseStorage.load_location_database()
+	mastery_db = DatabaseStorage.load_mastery_database()
+	job_db = DatabaseStorage.load_job_database()
+	forged_effect_db = DatabaseStorage.load_forged_effect_database()
 
 	# 仕様: ゲーム開始時はパーティメンバー0人で開始し、ゲーム開始時自動実行イベント等で加入させる
 	party.clear()
 	reserve_actors.clear()
+	actor_display_name_overrides.clear()
 	inventory_items.clear()
 	inventory_equipments.clear()
 	flags.clear()
@@ -116,6 +168,19 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	save_disabled = false
 	menu_disabled = false
 	encounter_disabled = false
+	escape_location_id = ""
+	escape_permission = ESCAPE_PERMISSION_DENY
+	teleport_allowed = true
+	registered_enemy_ids.clear()
+	registered_item_entries.clear()
+	job_unlock_flags.clear()
+	forged_instances.clear()
+	_next_forged_instance_seq = 1
+	clear_ng_plus_stash()
+	ally_level_cap = 0
+	enemy_level_cap = 0
+	current_difficulty_id = ""
+	current_battle_background_override_id = ""
 	current_battle_bgm_id = system_db.battle_bgm_id if system_db != null else ""
 	current_victory_me_id = system_db.victory_me_id if system_db != null else ""
 	current_victory_bgm_id = system_db.victory_bgm_id if system_db != null else ""
@@ -166,7 +231,549 @@ func _sync_member_contexts(state: BattlerState) -> void:
 	state.set_condition_context(condition_db, tag_condition_db, 1)
 	state.set_database_context(status_db, element_db)
 	state.set_equipment_slot_database(equipment_slot_db)
+	state.set_game_system_database(system_db)
+	state.set_mastery_database(mastery_db)
+	state.set_job_database(job_db)
+	var unlocked_jids := PackedStringArray()
+	for jk in job_unlock_flags.keys():
+		if bool(job_unlock_flags[jk]):
+			var jid_str := str(jk).strip_edges()
+			if not jid_str.is_empty():
+				unlocked_jids.push_back(jid_str)
+	state.set_unlocked_job_ids_context(unlocked_jids)
 	state.set_runtime_flags(flags)
+	state.set_ally_level_cap(ally_level_cap)
+
+
+func get_save_slot_count() -> int:
+	if system_db != null:
+		return clampi(int(system_db.save_file_count), 4, 100)
+	return SAVE_SLOT_COUNT
+
+
+func get_currency_unit() -> String:
+	if system_db != null:
+		var u := system_db.currency_unit.strip_edges()
+		if not u.is_empty():
+			return u
+	return "G"
+
+
+func get_max_gold() -> int:
+	if system_db != null:
+		return clampi(int(system_db.max_gold), 0, GOLD_MAX)
+	return GOLD_MAX
+
+
+func is_equipment_ep_enabled() -> bool:
+	if system_db != null:
+		return bool(system_db.use_equipment_ep)
+	return true
+
+
+func is_item_slot_system_enabled() -> bool:
+	if system_db != null:
+		return bool(system_db.use_item_slots)
+	return false
+
+
+func is_skill_slot_system_enabled() -> bool:
+	if system_db != null:
+		return bool(system_db.use_skill_slots)
+	return false
+
+
+func is_skill_slot_cp_enabled() -> bool:
+	if system_db != null:
+		return bool(system_db.use_skill_slot_cp)
+	return false
+
+
+func is_mastery_menu_enabled() -> bool:
+	if system_db != null:
+		return bool(system_db.show_menu_mastery_command)
+	return false
+
+
+func is_job_system_enabled() -> bool:
+	if system_db != null:
+		return int(system_db.job_system_mode) != JobDatabase.JOB_SYSTEM_NONE
+	return false
+
+
+func is_job_menu_enabled() -> bool:
+	if system_db != null:
+		return bool(system_db.show_menu_job_command) and int(system_db.job_system_mode) != JobDatabase.JOB_SYSTEM_NONE
+	return false
+
+
+func set_job_unlock_flag(job_id: String, enabled: bool) -> void:
+	var jid := job_id.strip_edges()
+	if jid.is_empty():
+		return
+	job_unlock_flags[jid] = enabled
+	for m: BattlerState in party:
+		if m != null:
+			_sync_member_contexts(m)
+	for aid in reserve_actors.keys():
+		var rm = reserve_actors[aid]
+		if rm is BattlerState:
+			_sync_member_contexts(rm as BattlerState)
+
+
+func is_job_unlocked_flag(job_id: String) -> bool:
+	var jid := job_id.strip_edges()
+	return bool(job_unlock_flags.get(jid, false))
+
+
+func _sync_all_job_contexts() -> void:
+	for m: BattlerState in party:
+		if m != null:
+			_sync_member_contexts(m)
+			refresh_member_skills(m, false)
+	for aid in reserve_actors.keys():
+		var rm = reserve_actors[aid]
+		if rm is BattlerState:
+			_sync_member_contexts(rm as BattlerState)
+			refresh_member_skills(rm as BattlerState, false)
+
+
+func change_actor_jobs(actor_id: String, job_ids: Array, force: bool = false) -> Dictionary:
+	var member := find_party_member(actor_id)
+	if member == null:
+		var aid := actor_id.strip_edges()
+		if not aid.is_empty() and reserve_actors.has(aid) and reserve_actors[aid] is BattlerState:
+			member = reserve_actors[aid] as BattlerState
+	if member == null or job_db == null:
+		return { "ok": false, "message": "対象味方または職業DBが見つかりません。" }
+	_sync_member_contexts(member)
+	if not member.is_job_system_enabled():
+		return { "ok": false, "message": "職業システムが無効です。" }
+	var applied := PackedStringArray()
+	var failed_msgs := PackedStringArray()
+	if member.is_job_multiclass():
+		for raw_jid in job_ids:
+			var jid := str(raw_jid).strip_edges()
+			if jid.is_empty():
+				continue
+			if force or bool(member.check_job_change(jid, false).get("ok", false)):
+				if member.set_job_active(jid, true, force):
+					applied.push_back(job_db.get_job_display_name(jid))
+			else:
+				failed_msgs.push_back(str(member.check_job_change(jid, false).get("message", jid)))
+	else:
+		# シングルクラス時は先頭1件を優先適用
+		for raw_jid in job_ids:
+			var jid := str(raw_jid).strip_edges()
+			if jid.is_empty():
+				continue
+			if force or bool(member.check_job_change(jid, false).get("ok", false)):
+				if member.set_job_active(jid, true, force):
+					applied.push_back(job_db.get_job_display_name(jid))
+					break
+			else:
+				failed_msgs.push_back(str(member.check_job_change(jid, false).get("message", jid)))
+	refresh_member_skills(member, false)
+	member.sanitize_skill_slots()
+	if applied.is_empty():
+		return { "ok": false, "message": " / ".join(failed_msgs) if not failed_msgs.is_empty() else "職業を変更できませんでした。" }
+	return { "ok": true, "message": "%s の職業を「%s」に変更しました。" % [member.get_display_name(), "、".join(applied)] }
+
+
+func change_actor_job_levels(actor_id: String, job_ids: Array, target_level: int, operation: String = "set") -> Dictionary:
+	var member := find_party_member(actor_id)
+	if member == null:
+		var aid := actor_id.strip_edges()
+		if not aid.is_empty() and reserve_actors.has(aid) and reserve_actors[aid] is BattlerState:
+			member = reserve_actors[aid] as BattlerState
+	if member == null or job_db == null:
+		return { "ok": false, "message": "対象味方または職業DBが見つかりません。" }
+	_sync_member_contexts(member)
+	var lv := clampi(target_level, 1, 999)
+	var changed := 0
+	for raw_jid in job_ids:
+		var jid := str(raw_jid).strip_edges()
+		if jid.is_empty() or member.is_job_locked(jid):
+			continue
+		var cur_lv := member.get_raw_job_level(jid)
+		if operation == "raise":
+			if cur_lv < lv:
+				member.set_job_level_direct(jid, lv)
+				changed += 1
+		else:
+			member.set_job_level_direct(jid, lv)
+			changed += 1
+	refresh_member_skills(member, false)
+	member.sanitize_skill_slots()
+	return { "ok": changed > 0, "changed": changed }
+
+
+func lock_actor_job_tag(actor_id: String, class_tag: String, locked: bool) -> bool:
+	var member := find_party_member(actor_id)
+	if member == null:
+		var aid := actor_id.strip_edges()
+		if not aid.is_empty() and reserve_actors.has(aid) and reserve_actors[aid] is BattlerState:
+			member = reserve_actors[aid] as BattlerState
+	if member == null:
+		return false
+	member.set_runtime_job_tag_lock(class_tag, locked)
+	return true
+
+
+func toggle_member_job_active(member_idx: int, job_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null or job_db == null:
+		return { "ok": false, "message": "対象キャラクターまたは職業DBが無効です。" }
+	_sync_member_contexts(m)
+	var jid := job_id.strip_edges()
+	var jname := job_db.get_job_display_name(jid)
+	if m.is_job_active(jid):
+		if not m.set_job_active(jid, false, false):
+			return { "ok": false, "message": "「%s」はロックまたは変更禁止のため外せません。" % jname }
+		refresh_member_skills(m, false)
+		m.sanitize_skill_slots()
+		return { "ok": true, "message": "%s の職業「%s」を解除しました。" % [m.get_display_name(), jname] }
+	var chk := m.check_job_change(jid, false)
+	if not bool(chk.get("ok", false)):
+		return chk
+	if not m.set_job_active(jid, true, false):
+		return { "ok": false, "message": "「%s」へ転職できませんでした（現在の職業がロック中の可能性があります）。" % jname }
+	refresh_member_skills(m, false)
+	m.sanitize_skill_slots()
+	return { "ok": true, "message": "%s は「%s」になった！" % [m.get_display_name(), jname] }
+
+
+func allocate_member_job_point(member_idx: int, job_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null or job_db == null:
+		return { "ok": false, "message": "対象キャラクターまたは職業DBが無効です。" }
+	_sync_member_contexts(m)
+	var chk := m.check_job_point_allocate(job_id)
+	if not bool(chk.get("ok", false)):
+		return chk
+	if not m.allocate_job_point_level(job_id):
+		return { "ok": false, "message": "職業ポイントの割り振りに失敗しました。" }
+	refresh_member_skills(m, false)
+	return { "ok": true, "message": "%s の「%s」が Lv%d になった！" % [m.get_display_name(), job_db.get_job_display_name(job_id), m.get_raw_job_level(job_id)] }
+
+
+func deallocate_member_job_point(member_idx: int, job_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null or job_db == null:
+		return { "ok": false, "message": "対象キャラクターまたは職業DBが無効です。" }
+	_sync_member_contexts(m)
+	var before_lvs := m.get_job_levels_for_save()
+	var before_actives := m.get_active_job_ids()
+	var before_pts := m.get_job_points()
+	if not m.deallocate_job_point_level(job_id):
+		return { "ok": false, "message": "この職業のレベルは下げられません（未割振またはロック中）。" }
+	refresh_member_skills(m, false)
+	m.sanitize_skill_slots()
+	var reset_names := PackedStringArray()
+	var target_id := job_id.strip_edges()
+	for k in before_lvs.keys():
+		var kid := str(k)
+		if kid == target_id:
+			continue
+		if int(before_lvs[k]) > 0 and m.get_raw_job_level(kid) <= 0:
+			reset_names.push_back(job_db.get_job_display_name(kid))
+	for aid: String in before_actives:
+		if aid == target_id:
+			continue
+		if not m.is_job_active(aid):
+			var dname := job_db.get_job_display_name(aid)
+			if not reset_names.has(dname):
+				reset_names.push_back(dname)
+	var refunded_total := maxi(0, m.get_job_points() - before_pts)
+	var msg := "%s の「%s」を Lv%d に下げました。" % [m.get_display_name(), job_db.get_job_display_name(job_id), m.get_raw_job_level(job_id)]
+	if not reset_names.is_empty():
+		msg += "（前提未達のため初期化・所属解除: %s / 返還計: %d pt）" % ["・".join(reset_names), refunded_total]
+	return { "ok": true, "reset_jobs": reset_names, "refunded_points": refunded_total, "message": msg }
+
+
+func reset_member_job_points(member_idx: int) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null:
+		return { "ok": false, "message": "対象キャラクターが無効です。" }
+	_sync_member_contexts(m)
+	var refunded := m.reset_all_job_points()
+	refresh_member_skills(m, false)
+	var san := m.sanitize_skill_slots()
+	var removed_ids: PackedStringArray = san.get("removed_skill_ids", PackedStringArray())
+	var msg := "%s の職業ポイント割り振りを一括初期化しました（返還: %d pt）。" % [m.get_display_name(), refunded]
+	if not removed_ids.is_empty():
+		msg += "\n忘却等によりスキルスロットから自動解除: %s" % _format_removed_skill_names(m, removed_ids)
+	return { "ok": true, "refunded_points": refunded, "removed_skill_ids": removed_ids, "message": msg }
+
+
+## 戦闘勝利時の職業経験値付与（職業経験値制でのみ有効）
+func grant_battle_job_exp(troop_id: String) -> Dictionary:
+	if system_db == null or int(system_db.job_system_mode) != JobDatabase.JOB_SYSTEM_EXP or enemy_troop_db == null:
+		return { "ok": false, "granted": 0 }
+	var troop: EnemyTroopData = enemy_troop_db.get_troop_by_id(troop_id.strip_edges())
+	if troop == null or troop.reward_job_exp <= 0:
+		return { "ok": false, "granted": 0 }
+	var cap_lv := troop.job_exp_level_cap
+	var granted_members := 0
+	for m: BattlerState in party:
+		if m == null or not m.is_alive():
+			continue
+		if cap_lv > 0 and m.get_level() > cap_lv:
+			continue
+		_sync_member_contexts(m)
+		var actives := m.get_active_job_ids()
+		if actives.is_empty():
+			continue
+		for jid: String in actives:
+			m.gain_job_exp(jid, troop.reward_job_exp)
+		refresh_member_skills(m, false)
+		granted_members += 1
+	return { "ok": true, "granted": granted_members, "job_exp": troop.reward_job_exp }
+
+
+func _format_removed_mastery_names(removed_ids: PackedStringArray) -> String:
+	var names := PackedStringArray()
+	for mid: String in removed_ids:
+		if mastery_db != null:
+			names.push_back(mastery_db.get_mastery_display_name(mid))
+		else:
+			names.push_back(mid)
+	return "、".join(names)
+
+
+func _format_removed_skill_names(member: BattlerState, removed_ids: PackedStringArray) -> String:
+	var names := PackedStringArray()
+	for sid: String in removed_ids:
+		var sk := get_item_data(sid)
+		if sk != null and not sk.display_name.is_empty():
+			names.push_back(sk.display_name)
+		elif member != null:
+			var lsk := member.find_learned_skill_by_id(sid)
+			names.push_back(lsk.display_name if (lsk != null and not lsk.display_name.is_empty()) else sid)
+		else:
+			names.push_back(sid)
+	return "、".join(names)
+
+
+func equip_member_skill_slot(member_idx: int, skill_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null:
+		return { "ok": false, "message": "対象キャラクターが無効です。" }
+	_sync_member_contexts(m)
+	var check := m.check_skill_slot_equip(skill_id)
+	if not bool(check.get("ok", false)):
+		return { "ok": false, "reason": str(check.get("reason", "")), "message": str(check.get("message", "セットできません。")) }
+	if not m.equip_skill_slot(skill_id):
+		return { "ok": false, "message": "スキルスロットへのセットに失敗しました。" }
+	var sk := m.find_learned_skill_by_id(skill_id)
+	var sname := sk.display_name if sk != null else skill_id
+	return { "ok": true, "message": "%s のスキルスロットに「%s」をセットしました。" % [m.get_display_name(), sname] }
+
+
+func unequip_member_skill_slot(member_idx: int, skill_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null:
+		return { "ok": false, "message": "対象キャラクターが無効です。" }
+	_sync_member_contexts(m)
+	if not m.unequip_skill_slot(skill_id):
+		return { "ok": false, "message": "指定スキルはセットされていません。" }
+	var sk := m.find_learned_skill_by_id(skill_id)
+	var sname := sk.display_name if sk != null else skill_id
+	return { "ok": true, "message": "%s のスキルスロットから「%s」を外しました。" % [m.get_display_name(), sname] }
+
+
+func check_mastery_level_up(member: BattlerState, mastery_id: String) -> Dictionary:
+	if member == null or mastery_db == null:
+		return { "ok": false, "reason": "invalid", "next_cost": 0, "message": "極意強化DBが読み込まれていません。" }
+	_sync_member_contexts(member)
+	var mid := mastery_id.strip_edges()
+	var mdata: MasteryData = mastery_db.get_mastery_by_id(mid)
+	if mdata == null:
+		return { "ok": false, "reason": "not_found", "next_cost": 0, "message": "指定された極意が見つかりません。" }
+	var unlocked := member.get_unlocked_mastery_ids()
+	if not unlocked.has(mid):
+		return { "ok": false, "reason": "locked", "next_cost": 0, "message": "未解放の極意です。" }
+	var cur_lv := member.get_raw_mastery_level(mid)
+	var max_lv := mdata.get_max_level()
+	if cur_lv >= max_lv:
+		return { "ok": false, "reason": "max_level", "next_cost": 0, "message": "すでに最大レベルです。" }
+	if not member.are_mastery_requirements_met(mid):
+		return { "ok": false, "reason": "requirements_not_met", "next_cost": mdata.get_required_points_for_step(cur_lv), "message": "必要極意の条件を満たしていません。" }
+	var next_cost := mdata.get_required_points_for_step(cur_lv)
+	if member.get_remaining_cp() < next_cost:
+		return { "ok": false, "reason": "insufficient_cp", "next_cost": next_cost, "message": "残りCPが不足しています（必要: %d / 残り: %d）。" % [next_cost, member.get_remaining_cp()] }
+	return { "ok": true, "reason": "", "next_cost": next_cost, "message": "" }
+
+
+func level_up_member_mastery(member_idx: int, mastery_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null or mastery_db == null:
+		return { "ok": false, "message": "対象キャラクターまたは極意強化DBが無効です。" }
+	_sync_member_contexts(m)
+	var mid := mastery_id.strip_edges()
+	var check := check_mastery_level_up(m, mid)
+	if not bool(check.get("ok", false)):
+		return check
+	var before_unlocked := m.get_unlocked_mastery_ids()
+	var next_lv := m.get_raw_mastery_level(mid) + 1
+	m.set_mastery_level(mid, next_lv)
+	refresh_member_skills(m, false)
+	var after_unlocked := m.get_unlocked_mastery_ids()
+	var newly_unlocked := PackedStringArray()
+	for uid: String in after_unlocked:
+		if not before_unlocked.has(uid):
+			newly_unlocked.push_back(mastery_db.get_mastery_display_name(uid))
+	var mdata: MasteryData = mastery_db.get_mastery_by_id(mid)
+	var mname := mdata.display_name if mdata != null else mid
+	var msg := "%s の極意「%s」が Lv%d になった！" % [m.get_display_name(), mname, next_lv]
+	if mdata != null and next_lv - 1 < mdata.skill_learns.size():
+		var sentry := mdata.skill_learns[next_lv - 1] as MasterySkillLearnEntry
+		if sentry != null and not sentry.skill_id.is_empty():
+			var sk := get_item_data(sentry.skill_id)
+			if sk != null and not sk.display_name.is_empty():
+				msg += "（スキル「%s」習得）" % sk.display_name
+	if not newly_unlocked.is_empty():
+		msg += "（派生極意「%s」解放）" % "、".join(newly_unlocked)
+	return { "ok": true, "level": next_lv, "newly_unlocked": newly_unlocked, "message": msg }
+
+
+func reset_member_masteries(member_idx: int) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null:
+		return { "ok": false, "message": "対象キャラクターが無効です。" }
+	_sync_member_contexts(m)
+	var refunded := m.get_used_mastery_cp()
+	m.clear_mastery_levels()
+	refresh_member_skills(m, false)
+	var san := m.sanitize_skill_slots()
+	var removed_ids: PackedStringArray = san.get("removed_skill_ids", PackedStringArray())
+	var msg := "%s の極意強化を一括リセットしました（返還CP: %d）。" % [m.get_display_name(), refunded]
+	if not removed_ids.is_empty():
+		msg += "\n忘却等によりスキルスロットから自動解除: %s" % _format_removed_skill_names(m, removed_ids)
+	return { "ok": true, "refunded_cp": refunded, "removed_skill_ids": removed_ids, "message": msg }
+
+
+func set_member_item_slot(member_idx: int, slot_idx: int, item_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null:
+		return { "ok": false, "message": "対象キャラクターが無効です。" }
+	var max_slots := m.get_max_item_slots()
+	if slot_idx < 0 or slot_idx >= max_slots:
+		return { "ok": false, "message": "スロット番号が範囲外です（最大 %d 枠）。" % max_slots }
+	var clean_id := item_id.strip_edges()
+	if clean_id.is_empty():
+		return clear_member_item_slot(member_idx, slot_idx)
+	var cur_id := m.get_item_slot_at(slot_idx).strip_edges()
+	# 同一アイテムが既にセットされている場合は何もせず終了する
+	if cur_id == clean_id:
+		var same_item := get_item_data(clean_id)
+		var same_name := same_item.display_name if same_item != null else clean_id
+		return { "ok": true, "unchanged": true, "message": "%s のアイテムスロット %d にはすでに「%s」がセットされています。" % [m.get_display_name(), slot_idx + 1, same_name] }
+	var item := get_item_data(clean_id)
+	if item == null:
+		return { "ok": false, "message": "指定されたアイテムが見つかりません。" }
+	# 共有インベントリの在庫チェック
+	if get_item_count(clean_id) < 1:
+		return { "ok": false, "message": "共有インベントリに「%s」がありません。" % item.display_name }
+	# 既に別のアイテムが装備されていた場合は、上書き前に共有インベントリへ +1 して返却（上限クランプによる消失を防止）
+	if not cur_id.is_empty():
+		inventory_items[cur_id] = get_item_count(cur_id) + 1
+	# 新しく装備するアイテムを共有インベントリから -1（0 になったらキー削除）
+	add_item(clean_id, -1)
+	if not m.set_item_slot(slot_idx, clean_id):
+		# 万一セットに失敗した場合はインベントリ変更をロールバック
+		inventory_items[clean_id] = get_item_count(clean_id) + 1
+		if not cur_id.is_empty():
+			add_item(cur_id, -1)
+		return { "ok": false, "message": "アイテムスロットへの設定に失敗しました。" }
+	var prev_note := ""
+	if not cur_id.is_empty():
+		var prev_item := get_item_data(cur_id)
+		var prev_name := prev_item.display_name if prev_item != null else cur_id
+		prev_note = "（「%s」を所持品へ返却）" % prev_name
+	return { "ok": true, "unchanged": false, "message": "%s のアイテムスロット %d に「%s」を装備しました。%s" % [m.get_display_name(), slot_idx + 1, item.display_name, prev_note] }
+
+
+func clear_member_item_slot(member_idx: int, slot_idx: int) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "対象キャラクターが見つかりません。" }
+	var m := party[member_idx]
+	if m == null:
+		return { "ok": false, "message": "対象キャラクターが無効です。" }
+	var max_slots := m.get_max_item_slots()
+	if slot_idx < 0 or slot_idx >= max_slots:
+		return { "ok": false, "message": "スロット番号が範囲外です（最大 %d 枠）。" % max_slots }
+	var cur_id := m.get_item_slot_at(slot_idx).strip_edges()
+	# 空きスロットなら処理しない
+	if cur_id.is_empty():
+		return { "ok": false, "message": "対象スロットはすでに空です。" }
+	# 共有インベントリへ +1 して返却（上限クランプによる消失を防止）
+	inventory_items[cur_id] = get_item_count(cur_id) + 1
+	m.clear_item_slot(slot_idx)
+	var item := get_item_data(cur_id)
+	var dname := item.display_name if item != null else cur_id
+	return { "ok": true, "unchanged": false, "message": "%s のアイテムスロット %d から「%s」を外して所持品に戻しました。" % [m.get_display_name(), slot_idx + 1, dname] }
+
+
+func is_custom_stat_shown(custom_index: int) -> bool:
+	if system_db != null:
+		return bool(system_db.is_custom_stat_shown(custom_index))
+	return true
+
+
+func set_ally_level_cap(cap: int) -> void:
+	ally_level_cap = clampi(cap, 0, 999)
+	for m: BattlerState in party:
+		if m != null:
+			m.set_ally_level_cap(ally_level_cap)
+	for aid in reserve_actors.keys():
+		var rm = reserve_actors[aid]
+		if rm is BattlerState:
+			(rm as BattlerState).set_ally_level_cap(ally_level_cap)
+
+
+func set_enemy_level_cap(cap: int) -> void:
+	enemy_level_cap = clampi(cap, 0, 999)
+
+
+func set_current_difficulty_id(diff_id: String) -> void:
+	current_difficulty_id = diff_id.strip_edges()
+
+
+func set_battle_background_override_id(bg_id: String) -> void:
+	current_battle_background_override_id = bg_id.strip_edges()
+
+
+func get_selectable_difficulties() -> Array[BattleDifficultyData]:
+	var result: Array[BattleDifficultyData] = []
+	if battle_difficulty_db == null:
+		return result
+	for entry in battle_difficulty_db.difficulties:
+		var d := entry as BattleDifficultyData
+		if d == null:
+			continue
+		var flag_key := d.selectable_flag_key.strip_edges()
+		if flag_key.is_empty() or get_flag(flag_key):
+			result.append(d)
+	return result
 
 
 func _sync_all_flag_contexts() -> void:
@@ -214,6 +821,327 @@ func is_system_restricted(flag_target: String) -> bool:
 		"encounter":
 			return encounter_disabled
 	return false
+
+
+## テストプレイ判定（テスト用オーバーライド対応）
+func is_test_play_mode() -> bool:
+	if _test_play_override != null:
+		return bool(_test_play_override)
+	return BuildMode.is_editor_available()
+
+
+func set_test_play_override_for_test(enabled: Variant) -> void:
+	_test_play_override = enabled
+
+
+func set_escape_location_id(loc_id: String) -> void:
+	escape_location_id = loc_id.strip_edges()
+
+
+func set_escape_permission(perm: int) -> void:
+	escape_permission = clampi(perm, ESCAPE_PERMISSION_DENY, ESCAPE_PERMISSION_ALLOW)
+
+
+func set_teleport_allowed(allowed: bool) -> void:
+	teleport_allowed = allowed
+
+
+## テレポート／エスケープ実行後の初期化処理（エスケープ位置=未設定 / エスケープ許可=禁止）
+func reset_escape_state_after_travel() -> void:
+	escape_location_id = ""
+	escape_permission = ESCAPE_PERMISSION_DENY
+
+
+## テレポート利用可否（テレポート許可がON かつ エスケープ許可が「許可（テレポート禁止）」以外）
+func can_use_teleport() -> bool:
+	return teleport_allowed and escape_permission != ESCAPE_PERMISSION_ALLOW_NO_TELEPORT
+
+
+## エスケープ先の LocationData を返す（未設定・無効なら null）
+func get_escape_location_data() -> LocationData:
+	if escape_location_id.is_empty() or location_db == null:
+		return null
+	return location_db.get_location_by_id(escape_location_id)
+
+
+## エスケープ利用可否
+func can_use_escape() -> bool:
+	return escape_permission != ESCAPE_PERMISSION_DENY and get_escape_location_data() != null
+
+
+## 位置設定1件のテレポート条件（AND評価）を判定する
+func is_location_condition_met(loc: LocationData) -> bool:
+	if loc == null:
+		return false
+	for cond in loc.teleport_conditions:
+		if typeof(cond) != TYPE_DICTIONARY:
+			continue
+		var ctype := str(cond.get("condition_type", LocationData.COND_TYPE_FLAG))
+		if ctype == LocationData.COND_TYPE_TEST_ONLY:
+			if not is_test_play_mode():
+				return false
+		else:
+			var fkey := str(cond.get("flag_key", "1")).strip_edges()
+			var expected := bool(cond.get("expected", true))
+			if get_flag(fkey) != expected:
+				return false
+	return true
+
+
+## テレポート選択画面に表示可能な位置一覧を返す
+func get_available_teleport_locations() -> Array[LocationData]:
+	var out: Array[LocationData] = []
+	if location_db == null:
+		return out
+	for loc: LocationData in location_db.entries:
+		if loc == null or not loc.show_in_teleport_command:
+			continue
+		if is_location_condition_met(loc):
+			out.append(loc)
+	return out
+
+
+## LocationData から黒暗転移動用設定 Dictionary を生成する
+func build_transfer_config_from_location(loc: LocationData) -> Dictionary:
+	if loc == null:
+		return {}
+	return {
+		"map_id": loc.map_id,
+		"target_x": loc.pos_x,
+		"target_y": loc.pos_y,
+		"direction": loc.direction,
+		"fade_type": 0, # 黒の暗転演出
+	}
+
+
+## マップスキル（テレポート・エスケープ）確定時のコスト支払い
+func consume_map_skill_cost(user_idx: int, skill: SkillData) -> Dictionary:
+	if user_idx < 0 or user_idx >= party.size() or skill == null:
+		return { "ok": false, "message": "スキル使用者またはスキルが無効です。" }
+	var user := party[user_idx]
+	if user == null or not user.is_alive():
+		return { "ok": false, "message": "使用者が戦闘不能のためスキルを使えません。" }
+	var cost_check := can_pay_skill_costs_on_map(user, skill)
+	if not bool(cost_check.get("ok", false)):
+		return { "ok": false, "message": str(cost_check.get("reason", "コストが不足しています。")) }
+	var hp_cost := int(cost_check.get("hp_cost", 0))
+	var mp_cost := int(cost_check.get("mp_cost", 0))
+	var tp_cost := float(cost_check.get("tp_cost", 0.0))
+	var gold_cost := int(cost_check.get("gold_cost", 0))
+	var var_cost_key := str(cost_check.get("var_cost_key", ""))
+	var var_cost := int(cost_check.get("var_cost", 0))
+	if hp_cost > 0:
+		user.consume_hp(hp_cost)
+	if mp_cost > 0:
+		user.consume_mp(mp_cost)
+	if tp_cost > 0.0:
+		user.consume_tp(tp_cost)
+	if gold_cost > 0:
+		add_gold(-gold_cost)
+	if not var_cost_key.is_empty() and var_cost > 0:
+		set_int_var(var_cost_key, get_int_var(var_cost_key) - var_cost)
+	for entry: ItemCostEntry in skill.item_costs:
+		if entry != null and not entry.item_id.is_empty() and entry.count > 0:
+			add_item(entry.item_id, -entry.count)
+	return { "ok": true, "message": "%s は %s を唱えた！" % [user.get_display_name(), skill.display_name] }
+
+
+# ============================================================================
+# エネミー図鑑・アイテム図鑑 API
+# ============================================================================
+
+## 図鑑ID共有を解決して登録キーのバトラーIDを返す（循環参照ガード付き）
+func resolve_enemy_encyclopedia_id(battler_id: String) -> String:
+	var cur := battler_id.strip_edges()
+	if cur.is_empty():
+		return ""
+	var visited := {}
+	while not cur.is_empty() and not visited.has(cur):
+		visited[cur] = true
+		var b: BattlerData = battler_db.get_battler_by_id(cur) if battler_db != null else null
+		if b == null:
+			break
+		var shared := b.encyclopedia_shared_battler_id.strip_edges()
+		if shared.is_empty() or shared == cur:
+			break
+		cur = shared
+	return cur
+
+
+func register_enemy_encyclopedia(battler_id: String) -> void:
+	var key := resolve_enemy_encyclopedia_id(battler_id)
+	if key.is_empty():
+		return
+	if not registered_enemy_ids.has(key):
+		registered_enemy_ids.append(key)
+
+
+func unregister_enemy_encyclopedia(battler_id: String) -> void:
+	var key := resolve_enemy_encyclopedia_id(battler_id)
+	registered_enemy_ids.erase(key)
+
+
+func is_enemy_encyclopedia_registered(battler_id: String) -> bool:
+	var key := resolve_enemy_encyclopedia_id(battler_id)
+	return not key.is_empty() and registered_enemy_ids.has(key)
+
+
+static func _make_item_encyclopedia_key(kind: String, id: String) -> String:
+	var clean_id := id.strip_edges()
+	if clean_id.is_empty():
+		return ""
+	var norm_kind := "equipment" if kind == "equipment" else "item"
+	return "%s:%s" % [norm_kind, clean_id]
+
+
+func register_item_encyclopedia(kind: String, id: String) -> void:
+	var key := _make_item_encyclopedia_key(kind, id)
+	if key.is_empty():
+		return
+	if not registered_item_entries.has(key):
+		registered_item_entries.append(key)
+
+
+func unregister_item_encyclopedia(kind: String, id: String) -> void:
+	var key := _make_item_encyclopedia_key(kind, id)
+	registered_item_entries.erase(key)
+
+
+func is_item_encyclopedia_registered(kind: String, id: String) -> bool:
+	var key := _make_item_encyclopedia_key(kind, id)
+	return not key.is_empty() and registered_item_entries.has(key)
+
+
+func _build_enemy_encyclopedia_description(b: BattlerData) -> String:
+	if b == null:
+		return ""
+	var lines: PackedStringArray = PackedStringArray()
+	var base_desc := b.description.strip_edges()
+	if not base_desc.is_empty():
+		lines.push_back(base_desc)
+	for extra in b.encyclopedia_extra_descriptions:
+		if typeof(extra) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = extra
+		var fkey := str(d.get("flag_key", "")).strip_edges()
+		var txt := str(d.get("text", "")).strip_edges()
+		if txt.is_empty():
+			continue
+		if fkey.is_empty() or get_flag(fkey):
+			lines.push_back(txt)
+	return "\n".join(lines)
+
+
+func get_enemy_encyclopedia_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if battler_db == null:
+		return out
+	var order_ids := PackedStringArray()
+	if system_db != null and not system_db.encyclopedia_enemy_order.is_empty():
+		order_ids = system_db.encyclopedia_enemy_order
+	else:
+		for b: BattlerData in battler_db.battlers:
+			if b != null and not b.is_ally and not b.battler_id.is_empty():
+				order_ids.push_back(b.battler_id)
+	for raw_id in order_ids:
+		var bid := str(raw_id).strip_edges()
+		var b: BattlerData = battler_db.get_battler_by_id(bid)
+		if b == null or b.is_ally:
+			continue
+		var disp_name := b.encyclopedia_display_name.strip_edges()
+		if disp_name.is_empty():
+			disp_name = b.display_name
+		var cat_tag := b.encyclopedia_category_tag.strip_edges()
+		var cat_name := b.encyclopedia_category_display_name.strip_edges()
+		var meta_parts := PackedStringArray()
+		if not cat_name.is_empty():
+			meta_parts.push_back("分類: %s" % cat_name)
+		meta_parts.push_back("HP: %d / ATK: %d / DEF: %d / AGI: %d" % [b.max_hp, b.attack, b.defense, b.agility])
+		var enemy_tex: Texture2D = null
+		if not b.enemy_graphic_path.strip_edges().is_empty():
+			enemy_tex = EnemyGraphicHelper.load_enemy_texture(b.enemy_graphic_path)
+		out.append({
+			"id": bid,
+			"display_name": disp_name,
+			"category_tag": cat_tag,
+			"category_display_name": cat_name,
+			"description": _build_enemy_encyclopedia_description(b),
+			"meta_text": "  |  ".join(meta_parts),
+			"registered": is_enemy_encyclopedia_registered(bid),
+			"texture": enemy_tex,
+		})
+	return out
+
+
+func get_enemy_encyclopedia_completion() -> Dictionary:
+	var entries := get_enemy_encyclopedia_entries()
+	var total := entries.size()
+	var reg := 0
+	for e: Dictionary in entries:
+		if bool(e.get("registered", false)):
+			reg += 1
+	return { "registered": reg, "total": total, "rate": (float(reg) / float(total)) if total > 0 else 0.0 }
+
+
+func get_item_encyclopedia_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var order: Array = []
+	if system_db != null and not system_db.encyclopedia_item_order.is_empty():
+		order = system_db.encyclopedia_item_order
+	else:
+		if skill_db != null:
+			for sk: SkillData in skill_db.skills:
+				if sk != null and sk.action_type == BattleAction.ACTION_TYPE_ITEM and not sk.skill_id.is_empty():
+					order.append({ "kind": "item", "id": sk.skill_id })
+		if equipment_db != null:
+			for eq: EquipmentData in equipment_db.equipments:
+				if eq != null and not eq.equipment_id.is_empty():
+					order.append({ "kind": "equipment", "id": eq.equipment_id })
+	for raw in order:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = raw
+		var kind := "equipment" if str(d.get("kind", "item")) == "equipment" else "item"
+		var eid := str(d.get("id", "")).strip_edges()
+		if eid.is_empty():
+			continue
+		if kind == "equipment":
+			var eq := get_equipment_data(eid)
+			if eq == null:
+				continue
+			out.append({
+				"kind": "equipment",
+				"id": eid,
+				"display_name": eq.display_name,
+				"description": eq.description,
+				"meta_text": "種別: 装備  |  価格: %d %s" % [eq.price, get_currency_unit()],
+				"registered": is_item_encyclopedia_registered("equipment", eid),
+				"texture": null,
+			})
+		else:
+			var sk := get_item_data(eid)
+			if sk == null:
+				continue
+			out.append({
+				"kind": "item",
+				"id": eid,
+				"display_name": sk.display_name,
+				"description": sk.description,
+				"meta_text": "種別: アイテム  |  価格: %d %s" % [sk.price, get_currency_unit()],
+				"registered": is_item_encyclopedia_registered("item", eid),
+				"texture": null,
+			})
+	return out
+
+
+func get_item_encyclopedia_completion() -> Dictionary:
+	var entries := get_item_encyclopedia_entries()
+	var total := entries.size()
+	var reg := 0
+	for e: Dictionary in entries:
+		if bool(e.get("registered", false)):
+			reg += 1
+	return { "registered": reg, "total": total, "rate": (float(reg) / float(total)) if total > 0 else 0.0 }
 
 
 ## パーティメンバー全員のエンカウント減少率を合算して返す（パッシブ・装備・状態異常＋マップスキル補正）
@@ -289,6 +1217,11 @@ func _create_actor_state(b_data: BattlerData) -> BattlerState:
 	var state := BattlerState.new()
 	state.initialize_from_data(b_data, _next_actor_instance_id, BattleManager.BATTLE_TEAM_PLAYER)
 	_next_actor_instance_id += 1
+	var bid := b_data.battler_id.strip_edges()
+	if not bid.is_empty() and actor_display_name_overrides.has(bid):
+		var override_name := str(actor_display_name_overrides[bid])
+		if not override_name.is_empty():
+			state.set_custom_display_name(override_name)
 	_sync_member_contexts(state)
 	refresh_member_skills(state, false)
 	_apply_initial_equipment(state)
@@ -344,6 +1277,49 @@ func remove_party_member(actor_id: String) -> Dictionary:
 			reserve_actors[aid] = m
 			return { "ok": true, "reason": "removed", "message": "%s がパーティから外れた。" % m.get_display_name() }
 	return { "ok": false, "reason": "not_in_party", "message": "指定された味方はパーティにいません。" }
+
+
+## 指定した味方バトラーの「現在の名前」を返す（パーティ → 控え → オーバーライド → DB既定名の優先順）
+func get_actor_current_name(actor_id: String) -> String:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return ""
+	for m: BattlerState in party:
+		if m != null and m.get_source_data() != null and m.get_source_data().battler_id == aid:
+			return m.get_display_name()
+	if reserve_actors.has(aid) and reserve_actors[aid] is BattlerState:
+		return (reserve_actors[aid] as BattlerState).get_display_name()
+	if actor_display_name_overrides.has(aid):
+		var ov := str(actor_display_name_overrides[aid])
+		if not ov.is_empty():
+			return ov
+	if battler_db != null:
+		var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+		if b_data != null:
+			return b_data.display_name
+	return ""
+
+
+## 指定した味方バトラーの「現在の名前」を更新する（パーティ・控え・未加入すべてに対応）
+func set_actor_current_name(actor_id: String, new_name: String) -> bool:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty() or new_name.is_empty():
+		return false
+	var found_state := false
+	for m: BattlerState in party:
+		if m != null and m.get_source_data() != null and m.get_source_data().battler_id == aid:
+			m.set_custom_display_name(new_name)
+			found_state = true
+			break
+	if reserve_actors.has(aid) and reserve_actors[aid] is BattlerState:
+		(reserve_actors[aid] as BattlerState).set_custom_display_name(new_name)
+		found_state = true
+	if not found_state and battler_db != null:
+		var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+		if b_data == null or not b_data.is_ally:
+			return false
+	actor_display_name_overrides[aid] = new_name
+	return true
 
 
 func _resolve_target_members(target_scope: String, actor_id: String) -> Array[BattlerState]:
@@ -441,8 +1417,8 @@ func _apply_initial_equipment(member: BattlerState) -> void:
 		if eq_id.is_empty():
 			continue
 		var eq: EquipmentData = equipment_db.get_equipment_by_id(eq_id)
-		if eq != null and member.can_equip(str(slot_id), eq):
-			member.equip_item(str(slot_id), eq)
+		if eq != null:
+			member.equip_item_force(str(slot_id), eq)
 
 
 func refresh_member_skills(member: BattlerState, refill_resources: bool = false) -> void:
@@ -478,6 +1454,12 @@ func refresh_member_skills(member: BattlerState, refill_resources: bool = false)
 
 	for extra_sid: String in member.get_extra_learned_skill_ids():
 		append_skill_by_id.call(extra_sid)
+
+	for mastery_sid: String in member.get_mastery_learned_skill_ids():
+		append_skill_by_id.call(mastery_sid)
+
+	for job_sid: String in member.get_job_learned_skill_ids():
+		append_skill_by_id.call(job_sid)
 
 	var typed := Array(resolved, TYPE_OBJECT, &"SkillData", null)
 	member.set_resolved_skills(typed, refill_resources)
@@ -525,6 +1507,16 @@ func can_use_item_on_map(item: SkillData) -> bool:
 
 func can_use_skill_on_map(skill: SkillData) -> bool:
 	return MenuSkillItemListModel.can_use_skill_on_map(skill)
+
+
+func can_use_equipment_on_map(eq: EquipmentData) -> bool:
+	if eq == null:
+		return false
+	if not eq.map_common_event_id.strip_edges().is_empty():
+		return true
+	if not eq.use_item_skill_id.is_empty():
+		return can_use_item_on_map(get_item_data(eq.use_item_skill_id))
+	return false
 
 
 func _resolve_map_skill_rate_multiplier(user: BattlerState, skill: SkillData, default_rate: float) -> float:
@@ -684,7 +1676,11 @@ func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedI
 	var item := get_item_data(item_id)
 	if not can_use_item_on_map(item):
 		return { "ok": false, "message": "このアイテムはマップ上では使用できません。" }
-	if target_indices.is_empty():
+	var common_event_ids := PackedStringArray()
+	var map_ce_id := item.map_common_event_id.strip_edges()
+	if not map_ce_id.is_empty():
+		common_event_ids.push_back(map_ce_id)
+	if target_indices.is_empty() and common_event_ids.is_empty():
 		return { "ok": false, "message": "使用対象が選択されていません。" }
 
 	var user: BattlerState = party[user_idx] if (user_idx >= 0 and user_idx < party.size()) else (party[0] if not party.is_empty() else null)
@@ -692,16 +1688,19 @@ func use_item_on_targets(item_id: String, user_idx: int, target_indices: PackedI
 	var any_effect := bool(eff.get("any_effect", false))
 	var logs: PackedStringArray = eff.get("logs", PackedStringArray())
 
-	if not any_effect:
+	if not any_effect and common_event_ids.is_empty():
 		return { "ok": false, "message": "効果がなかったため %s は消費されませんでした。" % item.display_name }
 
 	var tf_msg := _apply_transform_after_use_on_map(false, item_id, int(item.transform_after_use_mode), str(item.transform_after_use_id))
-	var msg := "%s を使用しました！（%s）" % [item.display_name, " / ".join(logs)]
+	var msg := "%s を使用しました！" % item.display_name
+	if not logs.is_empty():
+		msg = "%s を使用しました！（%s）" % [item.display_name, " / ".join(logs)]
 	if not tf_msg.is_empty():
 		msg += " " + tf_msg
 	return {
 		"ok": true,
 		"message": msg,
+		"common_event_ids": common_event_ids,
 	}
 
 
@@ -710,29 +1709,42 @@ func use_equipment_on_targets(equip_id: String, user_idx: int, target_indices: P
 	if count <= 0:
 		return { "ok": false, "message": "対象装備を所持していません。" }
 	var eq := get_equipment_data(equip_id)
-	if eq == null or eq.use_item_skill_id.is_empty():
-		return { "ok": false, "message": "この装備はアイテムとして使用できません。" }
-	var item := get_item_data(eq.use_item_skill_id)
-	if not can_use_item_on_map(item):
+	if eq == null or not can_use_equipment_on_map(eq):
 		return { "ok": false, "message": "この装備はマップ上では使用できません。" }
-	if target_indices.is_empty():
-		return { "ok": false, "message": "使用対象が選択されていません。" }
+	var item: SkillData = get_item_data(eq.use_item_skill_id) if not eq.use_item_skill_id.is_empty() else null
+	var common_event_ids := PackedStringArray()
+	if item != null:
+		var item_ce_id := item.map_common_event_id.strip_edges()
+		if not item_ce_id.is_empty():
+			common_event_ids.push_back(item_ce_id)
+	var eq_ce_id := eq.map_common_event_id.strip_edges()
+	if not eq_ce_id.is_empty() and not common_event_ids.has(eq_ce_id):
+		common_event_ids.push_back(eq_ce_id)
 
-	var user: BattlerState = party[user_idx] if (user_idx >= 0 and user_idx < party.size()) else (party[0] if not party.is_empty() else null)
-	var eff := _apply_map_item_effect_to_targets(item, user, target_indices)
-	var any_effect := bool(eff.get("any_effect", false))
-	var logs: PackedStringArray = eff.get("logs", PackedStringArray())
+	var any_effect := false
+	var logs: PackedStringArray = PackedStringArray()
+	if item != null and can_use_item_on_map(item):
+		if target_indices.is_empty() and common_event_ids.is_empty():
+			return { "ok": false, "message": "使用対象が選択されていません。" }
+		if not target_indices.is_empty():
+			var user: BattlerState = party[user_idx] if (user_idx >= 0 and user_idx < party.size()) else (party[0] if not party.is_empty() else null)
+			var eff := _apply_map_item_effect_to_targets(item, user, target_indices)
+			any_effect = bool(eff.get("any_effect", false))
+			logs = eff.get("logs", PackedStringArray())
 
-	if not any_effect:
+	if not any_effect and common_event_ids.is_empty():
 		return { "ok": false, "message": "効果がなかったため %s は使用されませんでした。" % eq.display_name }
 
 	var tf_msg := _apply_transform_after_use_on_map(true, equip_id, int(eq.transform_after_use_mode), str(eq.transform_after_use_id))
-	var msg := "%s を使用しました！（%s）" % [eq.display_name, " / ".join(logs)]
+	var msg := "%s を使用しました！" % eq.display_name
+	if not logs.is_empty():
+		msg = "%s を使用しました！（%s）" % [eq.display_name, " / ".join(logs)]
 	if not tf_msg.is_empty():
 		msg += " " + tf_msg
 	return {
 		"ok": true,
 		"message": msg,
+		"common_event_ids": common_event_ids,
 	}
 
 
@@ -744,7 +1756,11 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 		return { "ok": false, "message": "%s は戦闘不能のためスキルを使えません。" % user.get_display_name() }
 	if not can_use_skill_on_map(skill):
 		return { "ok": false, "message": "「%s」はマップ上では使用できません。" % (skill.display_name if skill != null else "") }
-	if target_indices.is_empty():
+	var common_event_ids := PackedStringArray()
+	var map_ce_id := skill.map_common_event_id.strip_edges()
+	if not map_ce_id.is_empty():
+		common_event_ids.push_back(map_ce_id)
+	if target_indices.is_empty() and common_event_ids.is_empty():
 		return { "ok": false, "message": "対象が選択されていません。" }
 
 	var cost_check := can_pay_skill_costs_on_map(user, skill)
@@ -868,7 +1884,7 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 		any_effect = true
 		logs.push_back("エンカウント率操作 %.2f（%d歩）" % [enc_mod, enc_steps])
 
-	if not any_effect:
+	if not any_effect and common_event_ids.is_empty():
 		return { "ok": false, "message": "回復・解除できる対象がいなかったため、コストは消費されませんでした。" }
 
 	if hp_cost > 0:
@@ -885,9 +1901,13 @@ func use_skill_on_targets(user_idx: int, skill: SkillData, target_indices: Packe
 		if entry != null and not entry.item_id.is_empty() and entry.count > 0:
 			add_item(entry.item_id, -entry.count)
 
+	var skill_msg := "%s は %s を唱えた！" % [user.get_display_name(), skill.display_name]
+	if not logs.is_empty():
+		skill_msg = "%s は %s を唱えた！（%s）" % [user.get_display_name(), skill.display_name, " / ".join(logs)]
 	return {
 		"ok": true,
-		"message": "%s は %s を唱えた！（%s）" % [user.get_display_name(), skill.display_name, " / ".join(logs)],
+		"message": skill_msg,
+		"common_event_ids": common_event_ids,
 	}
 
 
@@ -902,6 +1922,8 @@ func equip_from_inventory(member_idx: int, slot_id: String, equip_id: String) ->
 		return { "ok": false, "message": "装備データが見つかりません。" }
 
 	var member := party[member_idx]
+	if member.is_slot_locked(slot_id):
+		return { "ok": false, "message": "このスロットは装備固定のため変更できません。" }
 	member.set_condition_context(condition_db, tag_condition_db, 1)
 	if not member.is_equip_condition_met(eq):
 		var cond_name := eq.equip_condition_id
@@ -930,14 +1952,27 @@ func equip_from_inventory(member_idx: int, slot_id: String, equip_id: String) ->
 		if prev_eq == null:
 			continue
 		var after_eq: EquipmentData = after_equipped.get(prev_slot, null)
-		if after_eq == null or after_eq.equipment_id != prev_eq.equipment_id:
-			var pid := prev_eq.equipment_id
-			inventory_equipments[pid] = int(inventory_equipments.get(pid, 0)) + 1
+		if after_eq == null or after_eq.equipment_id != prev_eq.equipment_id or after_eq.get_forged_instance_id() != prev_eq.get_forged_instance_id():
+			if prev_eq.get_forged_instance_id().is_empty():
+				var pid := prev_eq.equipment_id
+				inventory_equipments[pid] = int(inventory_equipments.get(pid, 0)) + 1
 
+	var msan := member.sanitize_masteries()
+	var removed_masteries: PackedStringArray = msan.get("removed_mastery_ids", PackedStringArray())
+	var refunded_cp: int = int(msan.get("refunded_cp", 0))
 	refresh_member_skills(member, false)
+	var san := member.sanitize_skill_slots()
+	var removed_ids: PackedStringArray = san.get("removed_skill_ids", PackedStringArray())
+	var msg := "%s に「%s」を装備しました。" % [member.get_display_name(), eq.display_name]
+	if not removed_masteries.is_empty():
+		msg += "（未習得化により極意解除: %s / 返還CP:%d）" % [_format_removed_mastery_names(removed_masteries), refunded_cp]
+	if not removed_ids.is_empty():
+		msg += "（整合性調整で解除: %s）" % _format_removed_skill_names(member, removed_ids)
+	if bool(san.get("still_negative_cp", false)):
+		msg += " ※残りCPがマイナス（%d）です。極意強化の調整が必要です。" % int(san.get("remaining_cp", 0))
 	return {
 		"ok": true,
-		"message": "%s に「%s」を装備しました。" % [member.get_display_name(), eq.display_name],
+		"message": msg,
 	}
 
 
@@ -945,18 +1980,33 @@ func unequip_to_inventory(member_idx: int, slot_id: String) -> Dictionary:
 	if member_idx < 0 or member_idx >= party.size():
 		return { "ok": false, "message": "キャラクターが不正です。" }
 	var member := party[member_idx]
+	if member.is_slot_locked(slot_id):
+		return { "ok": false, "message": "このスロットは装備固定のため外せません。" }
 	var before_equipped: Dictionary = member.get_equipped_items().duplicate()
 	if not before_equipped.has(slot_id):
 		return { "ok": false, "message": "そのスロットには何も装備されていません。" }
 	var removed_eq: EquipmentData = before_equipped[slot_id]
 	member.unequip_slot(slot_id)
 	if removed_eq != null and not removed_eq.equipment_id.is_empty():
-		var rid := removed_eq.equipment_id
-		inventory_equipments[rid] = int(inventory_equipments.get(rid, 0)) + 1
+		if removed_eq.get_forged_instance_id().is_empty():
+			var rid := removed_eq.equipment_id
+			inventory_equipments[rid] = int(inventory_equipments.get(rid, 0)) + 1
+	var msan := member.sanitize_masteries()
+	var removed_masteries: PackedStringArray = msan.get("removed_mastery_ids", PackedStringArray())
+	var refunded_cp: int = int(msan.get("refunded_cp", 0))
 	refresh_member_skills(member, false)
+	var san := member.sanitize_skill_slots()
+	var removed_ids: PackedStringArray = san.get("removed_skill_ids", PackedStringArray())
+	var msg := "%s の「%s」を外しました。" % [member.get_display_name(), removed_eq.display_name if removed_eq != null else slot_id]
+	if not removed_masteries.is_empty():
+		msg += "（未習得化により極意解除: %s / 返還CP:%d）" % [_format_removed_mastery_names(removed_masteries), refunded_cp]
+	if not removed_ids.is_empty():
+		msg += "（整合性調整で解除: %s）" % _format_removed_skill_names(member, removed_ids)
+	if bool(san.get("still_negative_cp", false)):
+		msg += " ※残りCPがマイナス（%d）です。極意強化の調整が必要です。" % int(san.get("remaining_cp", 0))
 	return {
 		"ok": true,
-		"message": "%s の「%s」を外しました。" % [member.get_display_name(), removed_eq.display_name if removed_eq != null else slot_id],
+		"message": msg,
 	}
 
 
@@ -1010,8 +2060,9 @@ func get_last_saved_slot() -> int:
 	rf.close()
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return -1
+	var max_slots := get_save_slot_count()
 	var slot_idx := int((parsed as Dictionary).get("last_saved_slot", -1))
-	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+	if slot_idx < 1 or slot_idx > max_slots:
 		return -1
 	if not bool(get_slot_summary(slot_idx).get("exists", false)):
 		return -1
@@ -1026,9 +2077,10 @@ func get_default_load_screen_slot() -> int:
 
 
 func get_default_save_screen_slot() -> int:
-	if start_origin == "load_game" and loaded_from_slot >= 1 and loaded_from_slot <= SAVE_SLOT_COUNT:
+	var max_slots := get_save_slot_count()
+	if start_origin == "load_game" and loaded_from_slot >= 1 and loaded_from_slot <= max_slots:
 		return loaded_from_slot
-	for slot_idx in range(1, SAVE_SLOT_COUNT + 1):
+	for slot_idx in range(1, max_slots + 1):
 		if not bool(get_slot_summary(slot_idx).get("exists", false)):
 			return slot_idx
 	return 1
@@ -1054,14 +2106,19 @@ func get_slot_summary(slot_idx: int) -> Dictionary:
 func _serialize_actor_state(m: BattlerState) -> Dictionary:
 	var src: BattlerData = m.get_source_data()
 	var eq_ids := {}
+	var eq_forged_ids := {}
 	var eq_dict: Dictionary = m.get_equipped_items()
 	for slot_id in eq_dict.keys():
 		var eq: EquipmentData = eq_dict[slot_id]
 		if eq != null:
 			eq_ids[str(slot_id)] = eq.equipment_id
+			var fid := eq.get_forged_instance_id()
+			if not fid.is_empty():
+				eq_forged_ids[str(slot_id)] = fid
 	return {
 		"battler_id": src.battler_id if src != null else "",
 		"display_name": m.get_display_name(),
+		"custom_display_name": m.get_custom_display_name(),
 		"level": m.get_level(),
 		"experience": m.get_experience(),
 		"current_hp": m.get_current_hp(),
@@ -1070,6 +2127,7 @@ func _serialize_actor_state(m: BattlerState) -> Dictionary:
 		"max_mp": m.get_max_mp(),
 		"current_tp": m.get_current_tp(),
 		"equipped_ids": eq_ids,
+		"equipped_forged_instance_ids": eq_forged_ids,
 		"status_effects": m.get_active_status_effects_for_save(),
 		"extra_learned_skill_ids": Array(m.get_extra_learned_skill_ids()),
 		"forgotten_skill_ids": Array(m.get_forgotten_skill_ids()),
@@ -1077,6 +2135,16 @@ func _serialize_actor_state(m: BattlerState) -> Dictionary:
 		"captured_enemy_name": m.get_captured_enemy_name(),
 		"battle_cooldowns": m.get_battle_cooldowns_for_save(),
 		"permanent_stat_bonuses": m.get_permanent_stat_bonuses_for_save(),
+		"item_slots": Array(m.get_item_slots()),
+		"mastery_levels": m.get_mastery_levels_for_save(),
+		"equipped_skill_slot_ids": Array(m.get_equipped_skill_slot_ids()),
+		"job_levels": m.get_job_levels_for_save(),
+		"job_exps": m.get_job_exps_for_save(),
+		"active_job_ids": Array(m.get_active_job_ids()),
+		"runtime_job_tag_locks": m.get_runtime_job_tag_locks_for_save(),
+		"job_points": m.get_job_points(),
+		"job_allocated_points": m.get_job_allocated_points_for_save(),
+		"auto_battle_tactic": m.get_auto_battle_tactic(),
 	}
 
 
@@ -1090,6 +2158,7 @@ func _deserialize_actor_state(p_dict: Dictionary) -> BattlerState:
 	var st := BattlerState.new()
 	st.initialize_from_data(b_data, _next_actor_instance_id, BattleManager.BATTLE_TEAM_PLAYER)
 	_next_actor_instance_id += 1
+	st.set_custom_display_name(str(p_dict.get("custom_display_name", "")))
 	_sync_member_contexts(st)
 	st.clear_equipped_items()
 	var extra_learned := PackedStringArray()
@@ -1118,11 +2187,19 @@ func _deserialize_actor_state(p_dict: Dictionary) -> BattlerState:
 	)
 	refresh_member_skills(st, false)
 	var eq_ids = p_dict.get("equipped_ids", {})
+	var eq_forged_ids = p_dict.get("equipped_forged_instance_ids", {})
 	if typeof(eq_ids) == TYPE_DICTIONARY and equipment_db != null:
 		for slot_id in eq_ids.keys():
+			var s_slot := str(slot_id)
+			var fid := str(eq_forged_ids.get(s_slot, "")) if typeof(eq_forged_ids) == TYPE_DICTIONARY else ""
+			if not fid.is_empty() and forged_instances.has(fid):
+				var built_eq := build_forged_equipment_data(forged_instances[fid] as ForgedEquipmentInstance)
+				if built_eq != null:
+					st.equip_item_force(s_slot, built_eq)
+					continue
 			var eq: EquipmentData = equipment_db.get_equipment_by_id(str(eq_ids[slot_id]))
 			if eq != null:
-				st.equip_item(str(slot_id), eq)
+				st.equip_item_force(s_slot, eq)
 	# 付与中状態異常の復元
 	var saved_statuses = p_dict.get("status_effects", [])
 	if typeof(saved_statuses) == TYPE_ARRAY and status_db != null:
@@ -1148,6 +2225,56 @@ func _deserialize_actor_state(p_dict: Dictionary) -> BattlerState:
 	var saved_bcd = p_dict.get("battle_cooldowns", {})
 	if typeof(saved_bcd) == TYPE_DICTIONARY:
 		st.restore_battle_cooldowns(saved_bcd)
+	# アイテムスロットの復元（既存セーブ未記載時は空スロット）
+	var saved_item_slots = p_dict.get("item_slots", [])
+	if typeof(saved_item_slots) == TYPE_ARRAY:
+		var slot_arr := PackedStringArray()
+		for s_item in saved_item_slots:
+			slot_arr.push_back(str(s_item).strip_edges())
+		st.set_item_slots(slot_arr)
+	# 極意強化レベルの復元（既存セーブ未記載時は空辞書）
+	var saved_masteries = p_dict.get("mastery_levels", {})
+	if typeof(saved_masteries) == TYPE_DICTIONARY:
+		st.restore_mastery_levels(saved_masteries)
+	else:
+		st.clear_mastery_levels()
+	# スキルスロット装着済みIDの復元（既存セーブ未記載時は空配列）
+	var saved_skill_slots = p_dict.get("equipped_skill_slot_ids", [])
+	var skill_slot_arr := PackedStringArray()
+	if typeof(saved_skill_slots) == TYPE_ARRAY:
+		for s_sk in saved_skill_slots:
+			var s_clean := str(s_sk).strip_edges()
+			if not s_clean.is_empty():
+				skill_slot_arr.push_back(s_clean)
+	st.set_equipped_skill_slot_ids(skill_slot_arr)
+	# 職業システム状態の復元（既存セーブ未記載時はデフォルト値で安全に初期化）
+	var saved_job_lvs = p_dict.get("job_levels", {})
+	if typeof(saved_job_lvs) == TYPE_DICTIONARY and not (saved_job_lvs as Dictionary).is_empty():
+		st.restore_job_levels(saved_job_lvs)
+	var saved_job_exps = p_dict.get("job_exps", {})
+	if typeof(saved_job_exps) == TYPE_DICTIONARY:
+		st.restore_job_exps(saved_job_exps)
+	var saved_active_jobs = p_dict.get("active_job_ids", null)
+	if typeof(saved_active_jobs) == TYPE_ARRAY:
+		var aj_arr := PackedStringArray()
+		for j in saved_active_jobs:
+			var jid := str(j).strip_edges()
+			if not jid.is_empty():
+				aj_arr.push_back(jid)
+		st.set_active_job_ids(aj_arr)
+	var saved_jlocks = p_dict.get("runtime_job_tag_locks", {})
+	if typeof(saved_jlocks) == TYPE_DICTIONARY:
+		st.restore_runtime_job_tag_locks(saved_jlocks)
+	st.set_job_points(int(p_dict.get("job_points", 0)))
+	var saved_jalloc = p_dict.get("job_allocated_points", {})
+	if typeof(saved_jalloc) == TYPE_DICTIONARY:
+		st.restore_job_allocated_points(saved_jalloc)
+	# オートバトル作戦の復元（既存セーブ未記載時はバランス型）
+	st.set_auto_battle_tactic(clampi(
+		int(p_dict.get("auto_battle_tactic", BattleManager.AUTO_TACTIC_BALANCED)),
+		BattleManager.AUTO_TACTIC_BALANCED,
+		BattleManager.AUTO_TACTIC_SAVE
+	))
 	# 装備・状態異常補正適用後に現在値を再同期
 	st.restore_runtime_state(
 		int(p_dict.get("level", st.get_level())),
@@ -1157,6 +2284,7 @@ func _deserialize_actor_state(p_dict: Dictionary) -> BattlerState:
 		float(p_dict.get("current_tp", 0.0))
 	)
 	refresh_member_skills(st, false)
+	st.sanitize_skill_slots()
 	return st
 
 
@@ -1201,6 +2329,22 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"save_disabled": save_disabled,
 		"menu_disabled": menu_disabled,
 		"encounter_disabled": encounter_disabled,
+		"escape_location_id": escape_location_id,
+		"escape_permission": escape_permission,
+		"teleport_allowed": teleport_allowed,
+		"registered_enemy_ids": registered_enemy_ids.duplicate(),
+		"registered_item_entries": registered_item_entries.duplicate(),
+		"job_unlock_flags": job_unlock_flags.duplicate(true),
+		"forged_instances": serialize_forged_instances_for_save(),
+		"next_forged_instance_seq": _next_forged_instance_seq,
+		"ng_plus_stash_items": ng_plus_stash_items.duplicate(true),
+		"ng_plus_stash_equipments": ng_plus_stash_equipments.duplicate(true),
+		"ng_plus_stash_forged_instances": ng_plus_stash_forged_instances.duplicate(true),
+		"has_pending_ng_plus_item_carryover": has_pending_ng_plus_item_carryover,
+		"ally_level_cap": ally_level_cap,
+		"enemy_level_cap": enemy_level_cap,
+		"current_difficulty_id": current_difficulty_id,
+		"current_battle_background_override_id": current_battle_background_override_id,
 		"current_battle_bgm_id": current_battle_bgm_id,
 		"current_victory_me_id": current_victory_me_id,
 		"current_victory_bgm_id": current_victory_bgm_id,
@@ -1208,6 +2352,7 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"playing_bgs_id": save_bgs_id,
 		"party": party_arr,
 		"reserve_actors": reserve_dict,
+		"actor_display_name_overrides": actor_display_name_overrides.duplicate(true),
 		"inventory_items": inventory_items.duplicate(true),
 		"inventory_equipments": inventory_equipments.duplicate(true),
 		"flags": flags.duplicate(true),
@@ -1247,6 +2392,36 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	save_disabled = bool(summary.get("save_disabled", false))
 	menu_disabled = bool(summary.get("menu_disabled", false))
 	encounter_disabled = bool(summary.get("encounter_disabled", false))
+	escape_location_id = str(summary.get("escape_location_id", "")).strip_edges()
+	escape_permission = clampi(int(summary.get("escape_permission", ESCAPE_PERMISSION_DENY)), ESCAPE_PERMISSION_DENY, ESCAPE_PERMISSION_ALLOW)
+	teleport_allowed = bool(summary.get("teleport_allowed", true))
+	registered_enemy_ids.clear()
+	var saved_reg_e = summary.get("registered_enemy_ids", [])
+	if typeof(saved_reg_e) == TYPE_ARRAY:
+		for x in saved_reg_e:
+			var s := str(x).strip_edges()
+			if not s.is_empty() and not registered_enemy_ids.has(s):
+				registered_enemy_ids.append(s)
+	registered_item_entries.clear()
+	var saved_reg_i = summary.get("registered_item_entries", [])
+	if typeof(saved_reg_i) == TYPE_ARRAY:
+		for x in saved_reg_i:
+			var s := str(x).strip_edges()
+			if not s.is_empty() and not registered_item_entries.has(s):
+				registered_item_entries.append(s)
+	job_unlock_flags.clear()
+	var saved_j_unlocks = summary.get("job_unlock_flags", {})
+	if typeof(saved_j_unlocks) == TYPE_DICTIONARY:
+		for jk in saved_j_unlocks.keys():
+			var jid := str(jk).strip_edges()
+			if not jid.is_empty():
+				job_unlock_flags[jid] = bool(saved_j_unlocks[jk])
+	restore_forged_instances_from_save(summary.get("forged_instances", []), int(summary.get("next_forged_instance_seq", 1)))
+	restore_ng_plus_stash_from_save(summary)
+	ally_level_cap = clampi(int(summary.get("ally_level_cap", 0)), 0, 999)
+	enemy_level_cap = clampi(int(summary.get("enemy_level_cap", 0)), 0, 999)
+	current_difficulty_id = str(summary.get("current_difficulty_id", "")).strip_edges()
+	current_battle_background_override_id = str(summary.get("current_battle_background_override_id", "")).strip_edges()
 	current_battle_bgm_id = str(summary.get("current_battle_bgm_id", system_db.battle_bgm_id if system_db != null else "")) if summary.has("current_battle_bgm_id") else (system_db.battle_bgm_id if system_db != null else "")
 	current_victory_me_id = str(summary.get("current_victory_me_id", system_db.victory_me_id if system_db != null else "")) if summary.has("current_victory_me_id") else (system_db.victory_me_id if system_db != null else "")
 	current_victory_bgm_id = str(summary.get("current_victory_bgm_id", system_db.victory_bgm_id if system_db != null else "")) if summary.has("current_victory_bgm_id") else (system_db.victory_bgm_id if system_db != null else "")
@@ -1256,7 +2431,8 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	if typeof(saved_items) == TYPE_DICTIONARY:
 		for k in saved_items.keys():
 			var iid := str(k)
-			var cnt := mini(int(saved_items[k]), get_max_item_count(iid))
+			var raw_cnt := maxi(0, int(saved_items[k]))
+			var cnt := mini(raw_cnt, get_item_addable_count(iid))
 			if cnt > 0:
 				inventory_items[iid] = cnt
 
@@ -1265,7 +2441,8 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	if typeof(saved_equips) == TYPE_DICTIONARY:
 		for k in saved_equips.keys():
 			var eid := str(k)
-			var cnt := mini(int(saved_equips[k]), get_max_equipment_count(eid))
+			var raw_cnt := maxi(0, int(saved_equips[k]))
+			var cnt := mini(raw_cnt, get_equipment_addable_count(eid))
 			if cnt > 0:
 				inventory_equipments[eid] = cnt
 
@@ -1324,6 +2501,15 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 					self_int_vars[str(scope_k)] = restored_slots
 
 	# パーティおよび控えアクターの復元（0人パーティも正しく復元する）
+	actor_display_name_overrides.clear()
+	var saved_name_overrides = summary.get("actor_display_name_overrides", {})
+	if typeof(saved_name_overrides) == TYPE_DICTIONARY:
+		for k in saved_name_overrides.keys():
+			var ov_aid := str(k).strip_edges()
+			var ov_name := str(saved_name_overrides[k])
+			if not ov_aid.is_empty() and not ov_name.is_empty():
+				actor_display_name_overrides[ov_aid] = ov_name
+
 	_next_actor_instance_id = 1
 	if battler_db != null and summary.has("party"):
 		var saved_party: Array = summary.get("party", [])
@@ -1402,7 +2588,7 @@ func validate_external_save_file(src_path: String) -> Dictionary:
 
 
 func export_save_slot_to_file(slot_idx: int, dest_path: String) -> Dictionary:
-	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+	if slot_idx < 1 or slot_idx > get_save_slot_count():
 		return { "ok": false, "message": "不正なセーブスロット番号です: %d" % slot_idx }
 	var src_path := get_save_slot_path(slot_idx)
 	if not FileAccess.file_exists(src_path):
@@ -1434,7 +2620,7 @@ func export_save_slot_to_file(slot_idx: int, dest_path: String) -> Dictionary:
 
 
 func import_save_slot_from_file(slot_idx: int, src_path: String) -> Dictionary:
-	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+	if slot_idx < 1 or slot_idx > get_save_slot_count():
 		return { "ok": false, "message": "不正なセーブスロット番号です: %d" % slot_idx }
 	var check := validate_external_save_file(src_path)
 	if not bool(check.get("ok", false)):
@@ -1460,7 +2646,7 @@ func import_save_slot_from_file(slot_idx: int, src_path: String) -> Dictionary:
 
 
 func delete_save_slot(slot_idx: int) -> Dictionary:
-	if slot_idx < 1 or slot_idx > SAVE_SLOT_COUNT:
+	if slot_idx < 1 or slot_idx > get_save_slot_count():
 		return { "ok": false, "message": "不正なセーブスロット番号です: %d" % slot_idx }
 	var path := get_save_slot_path(slot_idx)
 	if not FileAccess.file_exists(path):
@@ -1792,6 +2978,78 @@ func get_max_equipment_count(equip_id: String) -> int:
 	return get_default_max_possession_count()
 
 
+func get_item_possession_tag(item_id: String) -> String:
+	var item := get_item_data(item_id)
+	if item != null:
+		return item.max_possession_tag.strip_edges()
+	return ""
+
+
+func get_equipment_possession_tag(equip_id: String) -> String:
+	var eq := get_equipment_data(equip_id)
+	if eq != null:
+		return eq.max_possession_tag.strip_edges()
+	return ""
+
+
+## システムDBのタグ共有最大所持数（0以下=制限なし）
+func get_possession_tag_limit(tag: String) -> int:
+	var clean_tag := tag.strip_edges()
+	if clean_tag.is_empty() or system_db == null:
+		return 0
+	return maxi(0, int(system_db.get_item_possession_tag_limit(clean_tag)))
+
+
+## 指定タグを持つ所持アイテム・装備の合計所持数
+func get_possession_tag_total_count(tag: String) -> int:
+	var clean_tag := tag.strip_edges()
+	if clean_tag.is_empty():
+		return 0
+	var total := 0
+	for k in inventory_items.keys():
+		var iid := str(k)
+		var cnt := maxi(0, int(inventory_items.get(k, 0)))
+		if cnt > 0 and get_item_possession_tag(iid) == clean_tag:
+			total += cnt
+	for k in inventory_equipments.keys():
+		var eid := str(k)
+		var cnt := maxi(0, int(inventory_equipments.get(k, 0)))
+		if cnt > 0 and get_equipment_possession_tag(eid) == clean_tag:
+			total += cnt
+	return total
+
+
+## 指定タグの残り空き枠（制限なしの場合は -1）
+func get_possession_tag_remaining_capacity(tag: String) -> int:
+	var limit := get_possession_tag_limit(tag)
+	if limit <= 0:
+		return -1
+	return maxi(0, limit - get_possession_tag_total_count(tag))
+
+
+## 個別最大所持数とタグ共有最大所持数の両方を考慮した追加可能数
+func get_item_addable_count(item_id: String) -> int:
+	var indiv_room := maxi(0, get_max_item_count(item_id) - get_item_count(item_id))
+	var tag := get_item_possession_tag(item_id)
+	var tag_room := get_possession_tag_remaining_capacity(tag)
+	if tag_room >= 0:
+		return mini(indiv_room, tag_room)
+	return indiv_room
+
+
+## 個別最大所持数とタグ共有最大所持数、および錬成装備所持上限を考慮した追加可能数
+func get_equipment_addable_count(equip_id: String) -> int:
+	var eq := get_equipment_data(equip_id)
+	if eq != null and eq.is_forged_equipment:
+		return maxi(0, get_forged_equipment_limit() - get_forged_equipment_count())
+	var indiv_room := maxi(0, get_max_equipment_count(equip_id) - get_equipment_count(equip_id))
+	var tag := get_equipment_possession_tag(equip_id)
+	var tag_room := get_possession_tag_remaining_capacity(tag)
+	if tag_room >= 0:
+		return mini(indiv_room, tag_room)
+	return indiv_room
+
+
 func get_item_count(item_id: String) -> int:
 	return maxi(0, int(inventory_items.get(item_id, 0)))
 
@@ -1799,7 +3057,15 @@ func get_item_count(item_id: String) -> int:
 func add_item(item_id: String, delta: int) -> void:
 	if item_id.is_empty():
 		return
-	var next := mini(get_item_count(item_id) + delta, get_max_item_count(item_id))
+	var cur := get_item_count(item_id)
+	var next := cur
+	if delta > 0:
+		var added := mini(delta, get_item_addable_count(item_id))
+		next = cur + added
+		if added > 0:
+			register_item_encyclopedia("item", item_id)
+	elif delta < 0:
+		next = cur + delta
 	if next <= 0:
 		inventory_items.erase(item_id)
 	else:
@@ -1807,13 +3073,48 @@ func add_item(item_id: String, delta: int) -> void:
 
 
 func get_equipment_count(equip_id: String) -> int:
+	var eq := get_equipment_data(equip_id)
+	if eq != null and eq.is_forged_equipment:
+		var cnt := 0
+		for inst_raw in forged_instances.values():
+			var inst := inst_raw as ForgedEquipmentInstance
+			if inst != null and inst.base_equipment_id == equip_id:
+				cnt += 1
+		return cnt
 	return maxi(0, int(inventory_equipments.get(equip_id, 0)))
 
 
 func add_equipment(equip_id: String, delta: int) -> void:
 	if equip_id.is_empty():
 		return
-	var next := mini(get_equipment_count(equip_id) + delta, get_max_equipment_count(equip_id))
+	var eq := get_equipment_data(equip_id)
+	if eq != null and eq.is_forged_equipment:
+		if delta > 0:
+			for _i in range(delta):
+				var res := grant_forged_equipment(equip_id, 0, 0)
+				if not bool(res.get("ok", false)):
+					break
+		elif delta < 0:
+			var need := -delta
+			var to_remove: Array[String] = []
+			for fid in forged_instances.keys():
+				if to_remove.size() >= need:
+					break
+				var inst := forged_instances[fid] as ForgedEquipmentInstance
+				if inst != null and inst.base_equipment_id == equip_id and not is_forged_instance_equipped(str(fid)):
+					to_remove.append(str(fid))
+			for fid in to_remove:
+				forged_instances.erase(fid)
+		return
+	var cur := get_equipment_count(equip_id)
+	var next := cur
+	if delta > 0:
+		var added := mini(delta, get_equipment_addable_count(equip_id))
+		next = cur + added
+		if added > 0:
+			register_item_encyclopedia("equipment", equip_id)
+	elif delta < 0:
+		next = cur + delta
 	if next <= 0:
 		inventory_equipments.erase(equip_id)
 	else:
@@ -1821,7 +3122,7 @@ func add_equipment(equip_id: String, delta: int) -> void:
 
 
 func add_gold(delta: int) -> int:
-	gold = clampi(gold + delta, 0, GOLD_MAX)
+	gold = clampi(gold + delta, 0, get_max_gold())
 	return gold
 
 
@@ -1917,6 +3218,8 @@ func get_effective_equipment_sell_price(equip_id: String) -> int:
 	var eq := get_equipment_data(equip_id)
 	if eq == null:
 		return 0
+	if eq.is_forged_equipment:
+		return eq.calculate_forged_sell_price(0)
 	if int(eq.sell_price) >= 0:
 		return int(eq.sell_price)
 	return get_sell_price(maxi(0, int(eq.price)))
@@ -1933,8 +3236,9 @@ func buy_goods(kind: String, goods_id: String, unit_price: int, quantity: int) -
 		return { "ok": false, "message": "購入個数は1以上を指定してください。" }
 	var price := maxi(0, unit_price)
 	var total := price * quantity
+	var unit := get_currency_unit()
 	if gold < total:
-		return { "ok": false, "message": "所持金が不足しています（必要: %d G / 所持: %d G）。" % [total, gold] }
+		return { "ok": false, "message": "所持金が不足しています（必要: %d %s / 所持: %d %s）。" % [total, unit, gold, unit] }
 
 	var dname := goods_id
 	if kind == "equipment":
@@ -1942,10 +3246,21 @@ func buy_goods(kind: String, goods_id: String, unit_price: int, quantity: int) -
 		if eq == null:
 			return { "ok": false, "message": "対象装備がデータベースに見つかりません。" }
 		dname = eq.display_name
-		var max_cnt := get_max_equipment_count(goods_id)
-		var owned := get_equipment_count(goods_id)
-		if owned + quantity > max_cnt:
-			return { "ok": false, "message": "「%s」は最大所持数（%d）を超えて購入できません。" % [dname, max_cnt] }
+		if eq.is_forged_equipment:
+			var f_rem := get_forged_equipment_limit() - get_forged_equipment_count()
+			if quantity > f_rem:
+				return { "ok": false, "message": "錬成装備の所持上限（%d個）に達しているため購入できません（残り %d 個まで）。" % [get_forged_equipment_limit(), maxi(0, f_rem)] }
+		else:
+			var max_cnt := get_max_equipment_count(goods_id)
+			var owned := get_equipment_count(goods_id)
+			if owned + quantity > max_cnt:
+				return { "ok": false, "message": "「%s」は最大所持数（%d）を超えて購入できません。" % [dname, max_cnt] }
+			var eq_tag := get_equipment_possession_tag(goods_id)
+			var eq_tag_limit := get_possession_tag_limit(eq_tag)
+			if eq_tag_limit > 0:
+				var eq_tag_rem := get_possession_tag_remaining_capacity(eq_tag)
+				if quantity > eq_tag_rem:
+					return { "ok": false, "message": "「%s」はタグ「%s」の共有最大所持数（%d）を超えて購入できません（残り %d 個まで）。" % [dname, eq_tag, eq_tag_limit, eq_tag_rem] }
 		add_equipment(goods_id, quantity)
 	else:
 		var item := get_item_data(goods_id)
@@ -1956,12 +3271,18 @@ func buy_goods(kind: String, goods_id: String, unit_price: int, quantity: int) -
 		var owned := get_item_count(goods_id)
 		if owned + quantity > max_cnt:
 			return { "ok": false, "message": "「%s」は最大所持数（%d）を超えて購入できません。" % [dname, max_cnt] }
+		var it_tag := get_item_possession_tag(goods_id)
+		var it_tag_limit := get_possession_tag_limit(it_tag)
+		if it_tag_limit > 0:
+			var it_tag_rem := get_possession_tag_remaining_capacity(it_tag)
+			if quantity > it_tag_rem:
+				return { "ok": false, "message": "「%s」はタグ「%s」の共有最大所持数（%d）を超えて購入できません（残り %d 個まで）。" % [dname, it_tag, it_tag_limit, it_tag_rem] }
 		add_item(goods_id, quantity)
 
 	gold = maxi(0, gold - total)
 	return {
 		"ok": true,
-		"message": "「%s」を %d 個購入しました（-%d G / 残高 %d G）。" % [dname, quantity, total, gold],
+		"message": "「%s」を %d 個購入しました（-%d %s / 残高 %d %s）。" % [dname, quantity, total, unit, gold, unit],
 	}
 
 
@@ -1986,7 +3307,720 @@ func sell_goods(kind: String, goods_id: String, unit_price: int, quantity: int) 
 
 	var total := maxi(0, unit_price) * quantity
 	add_gold(total)
+	var unit := get_currency_unit()
 	return {
 		"ok": true,
-		"message": "「%s」を %d 個売却しました（+%d G / 残高 %d G）。" % [dname, quantity, total, gold],
+		"message": "「%s」を %d 個売却しました（+%d %s / 残高 %d %s）。" % [dname, quantity, total, unit, gold, unit],
+	}
+
+
+# ============================================================================
+# 錬成装備システム API
+# ============================================================================
+
+func get_forged_equipment_limit() -> int:
+	if system_db == null:
+		return 100
+	return clampi(int(system_db.forged_equipment_limit), 100, 500)
+
+
+func get_forged_equipment_count() -> int:
+	return forged_instances.size()
+
+
+func serialize_forged_instances_for_save() -> Array:
+	var out: Array = []
+	for fid in forged_instances.keys():
+		var inst := forged_instances[fid] as ForgedEquipmentInstance
+		if inst != null:
+			out.append(inst.to_save_dict())
+	return out
+
+
+func restore_forged_instances_from_save(raw_list: Variant, saved_seq: int = 1) -> void:
+	forged_instances.clear()
+	_next_forged_instance_seq = maxi(1, saved_seq)
+	if raw_list is Array:
+		for row in raw_list:
+			if typeof(row) != TYPE_DICTIONARY:
+				continue
+			var inst := ForgedEquipmentInstance.from_save_dict(row as Dictionary)
+			if inst != null and not inst.instance_id.is_empty():
+				forged_instances[inst.instance_id] = inst
+				if inst.instance_id.begins_with("fg_"):
+					var n := int(inst.instance_id.substr(3))
+					if n >= _next_forged_instance_seq:
+						_next_forged_instance_seq = n + 1
+
+
+func _generate_forged_instance_id() -> String:
+	var fid := "fg_%d" % _next_forged_instance_seq
+	_next_forged_instance_seq += 1
+	while forged_instances.has(fid):
+		fid = "fg_%d" % _next_forged_instance_seq
+		_next_forged_instance_seq += 1
+	return fid
+
+
+func is_forged_instance_equipped(instance_id: String) -> bool:
+	var fid := instance_id.strip_edges()
+	if fid.is_empty():
+		return false
+	for m: BattlerState in party:
+		if m == null:
+			continue
+		var eq_dict: Dictionary = m.get_equipped_items()
+		for eq_raw in eq_dict.values():
+			var eq := eq_raw as EquipmentData
+			if eq != null and eq.get_forged_instance_id() == fid:
+				return true
+	for rm_raw in reserve_actors.values():
+		var rm := rm_raw as BattlerState
+		if rm == null:
+			continue
+		var eq_dict: Dictionary = rm.get_equipped_items()
+		for eq_raw in eq_dict.values():
+			var eq := eq_raw as EquipmentData
+			if eq != null and eq.get_forged_instance_id() == fid:
+				return true
+	return false
+
+
+func get_forged_instance(instance_id: String) -> ForgedEquipmentInstance:
+	var raw = forged_instances.get(instance_id.strip_edges(), null)
+	return raw as ForgedEquipmentInstance
+
+
+func get_all_forged_instances() -> Array[ForgedEquipmentInstance]:
+	var out: Array[ForgedEquipmentInstance] = []
+	for raw in forged_instances.values():
+		if raw is ForgedEquipmentInstance:
+			out.append(raw as ForgedEquipmentInstance)
+	out.sort_custom(func(a: ForgedEquipmentInstance, b: ForgedEquipmentInstance) -> bool:
+		return a.instance_id < b.instance_id
+	)
+	return out
+
+
+func get_unequipped_forged_instances() -> Array[ForgedEquipmentInstance]:
+	var out: Array[ForgedEquipmentInstance] = []
+	for inst: ForgedEquipmentInstance in get_all_forged_instances():
+		if not is_forged_instance_equipped(inst.instance_id):
+			out.append(inst)
+	return out
+
+
+func get_forged_instance_sell_price(instance_id: String) -> int:
+	var inst := get_forged_instance(instance_id)
+	if inst == null:
+		return 1
+	var base_eq := get_equipment_data(inst.base_equipment_id)
+	if base_eq == null:
+		return 1
+	return base_eq.calculate_forged_sell_price(inst.equip_level)
+
+
+func get_forged_instance_price(instance_id: String) -> int:
+	var inst := get_forged_instance(instance_id)
+	if inst == null:
+		return 0
+	var base_eq := get_equipment_data(inst.base_equipment_id)
+	if base_eq == null:
+		return 0
+	return base_eq.calculate_forged_price(inst.equip_level)
+
+
+func sell_forged_instance(instance_id: String) -> Dictionary:
+	var inst := get_forged_instance(instance_id)
+	if inst == null:
+		return { "ok": false, "message": "対象の錬成装備が見つかりません。" }
+	if is_forged_instance_equipped(inst.instance_id):
+		return { "ok": false, "message": "装備中の錬成装備は売却できません。" }
+	var price := get_forged_instance_sell_price(inst.instance_id)
+	var dname := get_forged_instance_display_name(inst)
+	forged_instances.erase(inst.instance_id)
+	add_gold(price)
+	var unit := get_currency_unit()
+	return { "ok": true, "gold": price, "message": "「%s」を売却しました（+%d %s）。" % [dname, price, unit] }
+
+
+func _pick_weighted_affix_candidate(slot: ForgedEquipmentAffixSlot) -> ForgedEquipmentAffixCandidate:
+	if slot == null or slot.candidates.is_empty():
+		return null
+	var valid: Array[ForgedEquipmentAffixCandidate] = []
+	var total_weight := 0
+	for c_raw in slot.candidates:
+		var c := c_raw as ForgedEquipmentAffixCandidate
+		if c == null or c.source_id.strip_edges().is_empty():
+			continue
+		var w := maxi(1, int(c.priority))
+		valid.append(c)
+		total_weight += w
+	if valid.is_empty() or total_weight <= 0:
+		return null
+	var roll := randi_range(1, total_weight)
+	var acc := 0
+	for c: ForgedEquipmentAffixCandidate in valid:
+		acc += maxi(1, int(c.priority))
+		if roll <= acc:
+			var picked := ForgedEquipmentAffixCandidate.new()
+			picked.source_kind = c.source_kind
+			picked.source_id = c.source_id
+			picked.priority = c.priority
+			return picked
+	return null
+
+
+func roll_forged_affixes(base_eq: EquipmentData, affix_count: int) -> Array[ForgedEquipmentAffixCandidate]:
+	var out: Array[ForgedEquipmentAffixCandidate] = []
+	if base_eq == null or affix_count <= 0:
+		return out
+	var max_n := clampi(affix_count, 0, ForgedEquipmentInstance.MAX_AFFIX_SLOTS)
+	var slots: Array = base_eq.forged_affix_slots
+	var valid_slots: Array[ForgedEquipmentAffixSlot] = []
+	for s_raw in slots:
+		var s := s_raw as ForgedEquipmentAffixSlot
+		if s != null and not s.candidates.is_empty():
+			valid_slots.append(s)
+	if valid_slots.is_empty():
+		return out
+	var limit := mini(max_n, valid_slots.size())
+	for i in range(limit):
+		var picked := _pick_weighted_affix_candidate(valid_slots[i])
+		if picked != null:
+			out.append(picked)
+	return out
+
+
+func grant_forged_equipment(equip_id: String, equip_level: int = 0, affix_count: int = 0) -> Dictionary:
+	var base_eq := get_equipment_data(equip_id)
+	if base_eq == null:
+		return { "ok": false, "message": "対象の装備データが見つかりません。" }
+	if not base_eq.is_forged_equipment:
+		return { "ok": false, "message": "「%s」は錬成装備フラグがONになっていません。" % base_eq.display_name }
+	var lim := get_forged_equipment_limit()
+	if forged_instances.size() >= lim:
+		return { "ok": false, "message": "錬成装備の所持上限（%d個）に達しているため入手できません。" % lim }
+	var inst := ForgedEquipmentInstance.new()
+	inst.instance_id = _generate_forged_instance_id()
+	inst.base_equipment_id = base_eq.equipment_id
+	inst.equip_level = clampi(equip_level, 0, 999)
+	inst.affixes = roll_forged_affixes(base_eq, affix_count)
+	forged_instances[inst.instance_id] = inst
+	register_item_encyclopedia("equipment", base_eq.equipment_id)
+	return {
+		"ok": true,
+		"instance": inst,
+		"instance_id": inst.instance_id,
+		"message": "「%s」を入手しました。" % get_forged_instance_display_name(inst),
+	}
+
+
+func get_forged_instance_display_name(inst: ForgedEquipmentInstance) -> String:
+	if inst == null:
+		return ""
+	var base_eq := get_equipment_data(inst.base_equipment_id)
+	var base_name := base_eq.display_name if base_eq != null else inst.base_equipment_id
+	var affixes_txt := PackedStringArray()
+	for a_raw in inst.affixes:
+		var a := a_raw as ForgedEquipmentAffixCandidate
+		if a == null or a.source_id.is_empty():
+			continue
+		if a.source_kind == ForgedEquipmentEffectDatabase.FORGED_AFFIX_SOURCE_EFFECT and forged_effect_db != null:
+			var eff := forged_effect_db.get_effect_by_id(a.source_id)
+			if eff != null and not eff.name_affix.strip_edges().is_empty():
+				affixes_txt.push_back(eff.name_affix.strip_edges())
+	var prefix := (" ".join(affixes_txt) + " ") if not affixes_txt.is_empty() else ""
+	var lv_suffix := (" +%d" % inst.equip_level) if inst.equip_level >= 1 else ""
+	return "%s%s%s" % [prefix, base_name, lv_suffix]
+
+
+func get_forged_instance_detail_text(inst: ForgedEquipmentInstance) -> String:
+	if inst == null:
+		return ""
+	var lines := PackedStringArray()
+	var base_eq := get_equipment_data(inst.base_equipment_id)
+	if base_eq != null:
+		if not base_eq.description.strip_edges().is_empty():
+			lines.push_back(base_eq.description.strip_edges())
+		lines.push_back("EP: %d / 売値: %d %s" % [
+			base_eq.calculate_forged_ep(inst.equip_level),
+			base_eq.calculate_forged_sell_price(inst.equip_level),
+			get_currency_unit()
+		])
+	for a_raw in inst.affixes:
+		var a := a_raw as ForgedEquipmentAffixCandidate
+		if a == null or a.source_id.is_empty():
+			continue
+		if a.source_kind == ForgedEquipmentEffectDatabase.FORGED_AFFIX_SOURCE_EFFECT and forged_effect_db != null:
+			var eff := forged_effect_db.get_effect_by_id(a.source_id)
+			if eff != null:
+				var d := eff.detail_description.strip_edges()
+				lines.push_back("・%s" % (d if not d.is_empty() else eff.display_name))
+		elif a.source_kind == ForgedEquipmentEffectDatabase.FORGED_AFFIX_SOURCE_SKILL and skill_db != null:
+			var sk := skill_db.get_skill_by_id(a.source_id)
+			if sk != null:
+				var kind_s := "パッシブ" if sk.action_type == BattleAction.ACTION_TYPE_PASSIVE else "スキル"
+				lines.push_back("・[%s] %s" % [kind_s, sk.display_name])
+	return "\n".join(lines)
+
+
+func build_forged_equipment_data(inst: ForgedEquipmentInstance) -> EquipmentData:
+	if inst == null:
+		return null
+	var base_eq := get_equipment_data(inst.base_equipment_id)
+	if base_eq == null:
+		return null
+	var copy := base_eq.duplicate(false) as EquipmentData
+	if copy == null:
+		return null
+	copy.set_forged_instance_id(inst.instance_id)
+	copy.set_forged_level(inst.equip_level)
+	copy.display_name = get_forged_instance_display_name(inst)
+	copy.description = get_forged_instance_detail_text(inst)
+	copy.required_ep = base_eq.calculate_forged_ep(inst.equip_level)
+	copy.price = base_eq.calculate_forged_price(inst.equip_level)
+	copy.sell_price = base_eq.calculate_forged_sell_price(inst.equip_level)
+
+	var extras: Array[StatModifierProfile] = []
+	var lv_prof := base_eq.build_forged_level_stat_profile(inst.equip_level)
+	if lv_prof != null:
+		extras.append(lv_prof)
+
+	var granted := PackedStringArray()
+	for sid: String in base_eq.granted_skill_ids:
+		if not sid.is_empty() and not granted.has(sid):
+			granted.push_back(sid)
+
+	for a_raw in inst.affixes:
+		var a := a_raw as ForgedEquipmentAffixCandidate
+		if a == null or a.source_id.is_empty():
+			continue
+		if a.source_kind == ForgedEquipmentEffectDatabase.FORGED_AFFIX_SOURCE_EFFECT and forged_effect_db != null:
+			var eff := forged_effect_db.get_effect_by_id(a.source_id)
+			if eff != null:
+				var eff_lv_prof := eff.build_level_stat_profile(inst.equip_level)
+				if eff_lv_prof != null:
+					extras.append(eff_lv_prof)
+				if eff.stat_changes != null:
+					extras.append(eff.stat_changes)
+		elif a.source_kind == ForgedEquipmentEffectDatabase.FORGED_AFFIX_SOURCE_SKILL and skill_db != null:
+			var sk := skill_db.get_skill_by_id(a.source_id)
+			if sk != null and sk.action_type != SkillData.ACTION_TYPE_ITEM and sk.action_type <= SkillData.ACTION_TYPE_PASSIVE:
+				# パッシブの stat_changes は granted_skill_ids 経由で BattlerState が1回のみ適用するため extra_stat_profiles へは二重登録しない
+				if not granted.has(sk.skill_id):
+					granted.push_back(sk.skill_id)
+
+	copy.granted_skill_ids = granted
+	copy.granted_mastery_ids = base_eq.granted_mastery_ids.duplicate()
+	copy.set_extra_stat_profiles(extras)
+	return copy
+
+
+func equip_forged_instance(member_idx: int, slot_id: String, instance_id: String) -> Dictionary:
+	if member_idx < 0 or member_idx >= party.size():
+		return { "ok": false, "message": "キャラクターが不正です。" }
+	var inst := get_forged_instance(instance_id)
+	if inst == null:
+		return { "ok": false, "message": "対象の錬成装備が見つかりません。" }
+	if is_forged_instance_equipped(inst.instance_id):
+		return { "ok": false, "message": "この錬成装備はすでに他のスロット／キャラが装備中です。" }
+	var eq := build_forged_equipment_data(inst)
+	if eq == null:
+		return { "ok": false, "message": "錬成装備データの構築に失敗しました。" }
+	var member := party[member_idx]
+	if member.is_slot_locked(slot_id):
+		return { "ok": false, "message": "このスロットは装備固定のため変更できません。" }
+	member.set_condition_context(condition_db, tag_condition_db, 1)
+	if not member.is_equip_condition_met(eq):
+		return { "ok": false, "message": "装備条件を満たしていません。" }
+	if not member.can_equip(slot_id, eq):
+		return { "ok": false, "message": "装備条件（スロット・同時装備禁止・EP上限）を満たしていません。" }
+	var before_equipped: Dictionary = member.get_equipped_items().duplicate()
+	if not member.equip_item(slot_id, eq):
+		return { "ok": false, "message": "装備の変更に失敗しました。" }
+	var after_equipped: Dictionary = member.get_equipped_items()
+	for prev_slot in before_equipped.keys():
+		var prev_eq: EquipmentData = before_equipped[prev_slot]
+		if prev_eq == null:
+			continue
+		var after_eq: EquipmentData = after_equipped.get(prev_slot, null)
+		if after_eq == null or after_eq.equipment_id != prev_eq.equipment_id or after_eq.get_forged_instance_id() != prev_eq.get_forged_instance_id():
+			if prev_eq.get_forged_instance_id().is_empty():
+				var pid := prev_eq.equipment_id
+				inventory_equipments[pid] = int(inventory_equipments.get(pid, 0)) + 1
+	var msan := member.sanitize_masteries()
+	var removed_masteries: PackedStringArray = msan.get("removed_mastery_ids", PackedStringArray())
+	var refunded_cp: int = int(msan.get("refunded_cp", 0))
+	refresh_member_skills(member, false)
+	var san := member.sanitize_skill_slots()
+	var removed_ids: PackedStringArray = san.get("removed_skill_ids", PackedStringArray())
+	var msg := "%s に「%s」を装備しました。" % [member.get_display_name(), eq.display_name]
+	if not removed_masteries.is_empty():
+		msg += "（未習得化により極意解除: %s / 返還CP:%d）" % [_format_removed_mastery_names(removed_masteries), refunded_cp]
+	if not removed_ids.is_empty():
+		msg += "（整合性調整で解除: %s）" % _format_removed_skill_names(member, removed_ids)
+	return { "ok": true, "message": msg }
+
+
+func calculate_recycle_result_level(lv1: int, lv2: int, lv3: int, rand_offset: int = 999) -> int:
+	var min_lv := mini(lv1, mini(lv2, lv3))
+	var max_lv := maxi(lv1, maxi(lv2, lv3))
+	var avg_lv := int(floor(float(lv1 + lv2 + lv3) / 3.0))
+	var offset := rand_offset if (rand_offset >= -1 and rand_offset <= 1) else randi_range(-1, 1)
+	return clampi(clampi(avg_lv + offset, min_lv, max_lv), 0, 999)
+
+
+func recycle_forged_instances(instance_ids: Array) -> Dictionary:
+	if instance_ids.size() != 3:
+		return { "ok": false, "message": "リサイクルする錬成装備を3つ選択してください。" }
+	var unique_ids: Array[String] = []
+	var mats: Array[ForgedEquipmentInstance] = []
+	for raw_id in instance_ids:
+		var fid := str(raw_id).strip_edges()
+		if fid.is_empty() or unique_ids.has(fid):
+			return { "ok": false, "message": "同じ錬成装備を重複して選択できません。" }
+		var inst := get_forged_instance(fid)
+		if inst == null:
+			return { "ok": false, "message": "選択された錬成装備が見つかりません。" }
+		if is_forged_instance_equipped(fid):
+			return { "ok": false, "message": "装備中の錬成装備はリサイクル素材に使用できません。" }
+		unique_ids.append(fid)
+		mats.append(inst)
+
+	# 素材3個消費後に1個生成されるため (現在数 - 3 + 1 <= 上限) で判定
+	var lim := get_forged_equipment_limit()
+	if forged_instances.size() - 3 + 1 > lim:
+		return { "ok": false, "message": "錬成装備の所持上限（%d個）を超えるため実行できません。" % lim }
+
+	var base_pick: ForgedEquipmentInstance = mats[randi_range(0, 2)]
+	var new_base_id := base_pick.base_equipment_id
+	var new_lv := calculate_recycle_result_level(mats[0].equip_level, mats[1].equip_level, mats[2].equip_level)
+	var avg_affix_cnt := int(floor(float(mats[0].affixes.size() + mats[1].affixes.size() + mats[2].affixes.size()) / 3.0))
+	var base_eq := get_equipment_data(new_base_id)
+	if base_eq != null and avg_affix_cnt == 0 and not base_eq.forged_affix_slots.is_empty():
+		avg_affix_cnt = 1
+
+	# 素材を先に消費してから生成
+	for fid in unique_ids:
+		forged_instances.erase(fid)
+
+	var gen := grant_forged_equipment(new_base_id, new_lv, avg_affix_cnt)
+	if not bool(gen.get("ok", false)):
+		return gen
+	return {
+		"ok": true,
+		"instance": gen.get("instance", null),
+		"instance_id": str(gen.get("instance_id", "")),
+		"message": "リサイクル成功！「%s」を生成しました。" % get_forged_instance_display_name(gen["instance"] as ForgedEquipmentInstance),
+	}
+
+
+func reforge_forged_instance(instance_id: String) -> Dictionary:
+	var inst := get_forged_instance(instance_id)
+	if inst == null:
+		return { "ok": false, "message": "対象の錬成装備が見つかりません。" }
+	if is_forged_instance_equipped(inst.instance_id):
+		return { "ok": false, "message": "装備中の錬成装備は再錬成できません。先に外してください。" }
+	var base_eq := get_equipment_data(inst.base_equipment_id)
+	if base_eq == null:
+		return { "ok": false, "message": "元装備データが見つかりません。" }
+	var req_item_id := base_eq.reforge_item_id.strip_edges()
+	var req_count := base_eq.calculate_reforge_item_count(inst.equip_level)
+	if not req_item_id.is_empty() and req_count > 0:
+		var have := get_item_count(req_item_id)
+		if have < req_count:
+			var item_data := get_item_data(req_item_id)
+			var iname := item_data.display_name if item_data != null else req_item_id
+			return { "ok": false, "message": "必要アイテム「%s」が不足しています（必要: %d / 所持: %d）。" % [iname, req_count, have] }
+		add_item(req_item_id, -req_count)
+	var target_affix_cnt := inst.affixes.size()
+	if target_affix_cnt <= 0:
+		target_affix_cnt = mini(base_eq.forged_affix_slots.size(), ForgedEquipmentInstance.MAX_AFFIX_SLOTS)
+	inst.affixes = roll_forged_affixes(base_eq, target_affix_cnt)
+	return {
+		"ok": true,
+		"instance": inst,
+		"message": "再錬成完了！「%s」に更新しました。" % get_forged_instance_display_name(inst),
+	}
+
+
+func salvage_forged_instance(instance_id: String) -> Dictionary:
+	var inst := get_forged_instance(instance_id)
+	if inst == null:
+		return { "ok": false, "message": "対象の錬成装備が見つかりません。" }
+	if is_forged_instance_equipped(inst.instance_id):
+		return { "ok": false, "message": "装備中の錬成装備は分解できません。先に外してください。" }
+	var base_eq := get_equipment_data(inst.base_equipment_id)
+	if base_eq == null:
+		return { "ok": false, "message": "元装備データが見つかりません。" }
+	var dname := get_forged_instance_display_name(inst)
+	var item_id := base_eq.salvage_item_id.strip_edges()
+	var gain_count := base_eq.calculate_salvage_item_count(inst.equip_level)
+	forged_instances.erase(inst.instance_id)
+	var gain_msg := ""
+	if not item_id.is_empty() and gain_count > 0:
+		add_item(item_id, gain_count)
+		var item_data := get_item_data(item_id)
+		var iname := item_data.display_name if item_data != null else item_id
+		gain_msg = "「%s」を %d 個入手しました。" % [iname, gain_count]
+	return {
+		"ok": true,
+		"item_id": item_id,
+		"count": gain_count,
+		"message": "「%s」を分解しました。%s" % [dname, gain_msg],
+	}
+
+
+# ============================================================================
+# 二周目引き継ぎ（強くてニューゲーム・周回リセット）API
+# ============================================================================
+
+func clear_ng_plus_stash() -> void:
+	ng_plus_stash_items.clear()
+	ng_plus_stash_equipments.clear()
+	ng_plus_stash_forged_instances.clear()
+	has_pending_ng_plus_item_carryover = false
+
+
+func restore_ng_plus_stash_from_save(summary: Dictionary) -> void:
+	clear_ng_plus_stash()
+	if typeof(summary) != TYPE_DICTIONARY:
+		return
+	var si = summary.get("ng_plus_stash_items", {})
+	if typeof(si) == TYPE_DICTIONARY:
+		for k in si.keys():
+			var c := maxi(0, int(si[k]))
+			if c > 0:
+				ng_plus_stash_items[str(k)] = c
+	var se = summary.get("ng_plus_stash_equipments", {})
+	if typeof(se) == TYPE_DICTIONARY:
+		for k in se.keys():
+			var c := maxi(0, int(se[k]))
+			if c > 0:
+				ng_plus_stash_equipments[str(k)] = c
+	var sf = summary.get("ng_plus_stash_forged_instances", [])
+	if sf is Array:
+		for row in sf:
+			if typeof(row) == TYPE_DICTIONARY:
+				ng_plus_stash_forged_instances.append((row as Dictionary).duplicate(true))
+	has_pending_ng_plus_item_carryover = bool(summary.get("has_pending_ng_plus_item_carryover", false))
+
+
+func _should_reset_named_key_on_ng_plus(db: Object, key_str: String) -> bool:
+	if db == null or not db.has_method("get_entry_by_id"):
+		return true
+	var entry = db.call("get_entry_by_id", key_str)
+	if entry == null:
+		return true
+	return bool(entry.reset_on_new_game_plus)
+
+
+func _filter_dict_for_ng_plus(src: Dictionary, db: Object) -> Dictionary:
+	var kept: Dictionary = {}
+	for k in src.keys():
+		var ks := str(k)
+		if not _should_reset_named_key_on_ng_plus(db, ks):
+			kept[ks] = src[k]
+	return kept
+
+
+func _process_actor_for_ng_plus(member: BattlerState, kept_forged_ids: Dictionary) -> BattlerState:
+	if member == null:
+		return null
+	var src := member.get_source_data()
+	if src == null:
+		return member
+	if src.reset_on_new_game_plus:
+		actor_display_name_overrides.erase(src.battler_id)
+		var fresh := BattlerState.new()
+		fresh.initialize_from_data(src, _next_actor_instance_id, BattleManager.BATTLE_TEAM_PLAYER)
+		_next_actor_instance_id += 1
+		_sync_member_contexts(fresh)
+		_apply_initial_equipment(fresh)
+		refresh_member_skills(fresh, false)
+		return fresh
+
+	# 引き継ぎ味方：装備中の通常装備で「周回時初期化」ONのものは安全に解除。錬成装備は常に保持。
+	var eq_dict: Dictionary = member.get_equipped_items().duplicate()
+	var changed_eq := false
+	for slot_id in eq_dict.keys():
+		var eq := eq_dict[slot_id] as EquipmentData
+		if eq == null:
+			continue
+		var fid := eq.get_forged_instance_id()
+		if not fid.is_empty():
+			kept_forged_ids[fid] = true
+			continue
+		var base_eq := get_equipment_data(eq.equipment_id)
+		if base_eq != null and not base_eq.is_forged_equipment and base_eq.reset_on_new_game_plus:
+			member.unequip_slot(str(slot_id))
+			changed_eq = true
+	if changed_eq:
+		_sync_member_contexts(member)
+		refresh_member_skills(member, false)
+		member.sanitize_skill_slots()
+	return member
+
+
+## 周回時データ初期化：
+## - 引き継ぎ対象のアイテム・装備・非装備錬成装備を一時退避領域へ保持してインベントリを初期化
+## - 錬成装備・エネミー図鑑・アイテム図鑑は常に引き継ぎ対象として保護
+## - 全マップイベントのセルフフラグ・セルフ通常変数は例外なく初期化
+## - 周回プレイ数記憶通常変数を +1 して初期化から保護
+func execute_new_game_plus_reset() -> Dictionary:
+	clear_ng_plus_stash()
+
+	# 1. アイテムの一時退避（スキルDBのアイテムのみ・reset_on_new_game_plus==false）
+	for iid_raw in inventory_items.keys():
+		var iid := str(iid_raw)
+		var cnt := maxi(0, int(inventory_items[iid_raw]))
+		if cnt <= 0:
+			continue
+		var item_data := get_item_data(iid)
+		if item_data != null and not item_data.reset_on_new_game_plus:
+			ng_plus_stash_items[iid] = cnt
+
+	# 2. 通常装備の一時退避（非錬成かつ reset_on_new_game_plus==false）
+	for eid_raw in inventory_equipments.keys():
+		var eid := str(eid_raw)
+		var cnt := maxi(0, int(inventory_equipments[eid_raw]))
+		if cnt <= 0:
+			continue
+		var eq_data := get_equipment_data(eid)
+		if eq_data != null and not eq_data.is_forged_equipment and not eq_data.reset_on_new_game_plus:
+			ng_plus_stash_equipments[eid] = cnt
+
+	# 3. 味方バトラー（party + reserve_actors）の処理と、引き継ぎ味方が装備中の錬成装備ID記録
+	var kept_forged_ids: Dictionary = {}
+	var next_party: Array[BattlerState] = []
+	for m: BattlerState in party:
+		var processed := _process_actor_for_ng_plus(m, kept_forged_ids)
+		if processed != null:
+			next_party.append(processed)
+	party = next_party
+
+	var next_reserve: Dictionary = {}
+	for aid in reserve_actors.keys():
+		var rm := reserve_actors[aid] as BattlerState
+		var processed_rm := _process_actor_for_ng_plus(rm, kept_forged_ids)
+		if processed_rm != null:
+			next_reserve[str(aid)] = processed_rm
+	reserve_actors = next_reserve
+
+	# 4. 非装備（またはリセット対象味方が装備していた）錬成装備を個体リストとして退避し、いったん除去
+	var remaining_forged: Dictionary = {}
+	for fid_raw in forged_instances.keys():
+		var fid := str(fid_raw)
+		var inst := forged_instances[fid_raw] as ForgedEquipmentInstance
+		if inst == null:
+			continue
+		if kept_forged_ids.has(fid):
+			remaining_forged[fid] = inst
+		else:
+			ng_plus_stash_forged_instances.append(inst.to_save_dict())
+	forged_instances = remaining_forged
+
+	inventory_items.clear()
+	inventory_equipments.clear()
+	has_pending_ng_plus_item_carryover = true
+
+	# 5. 周回プレイ数記憶通常変数の事前退避＆+1
+	var count_key := ""
+	var next_ng_count := 0
+	if system_db != null:
+		count_key = system_db.ng_plus_count_int_var_key.strip_edges()
+		if not count_key.is_empty():
+			next_ng_count = int(int_vars.get(count_key, 0)) + 1
+
+	# 6. フラグ・各種変数の選択初期化（デフォルトON）
+	flags = _filter_dict_for_ng_plus(flags, flag_name_db)
+	int_vars = _filter_dict_for_ng_plus(int_vars, int_var_name_db)
+	float_vars = _filter_dict_for_ng_plus(float_vars, float_var_name_db)
+	string_vars = _filter_dict_for_ng_plus(string_vars, string_var_name_db)
+
+	if not count_key.is_empty():
+		int_vars[count_key] = clamp_int_var(next_ng_count)
+
+	# 7. 全イベントのセルフフラグ・セルフ通常変数を例外なく初期化
+	self_flags.clear()
+	self_int_vars.clear()
+
+	# 8. 所持金
+	if system_db != null and system_db.reset_gold_on_new_game_plus:
+		gold = 0
+
+	# 9. 進行状態・ゲーム開始フラグ初期化（※図鑑 registered_enemy_ids / registered_item_entries は絶対に維持）
+	has_run_game_start_event = false
+	current_map_id = resolve_initial_start_map_id()
+	encounter_step_counter = 0
+	encounter_rate_modifier_value = 0.0
+	encounter_rate_modifier_steps_remaining = 0
+	save_disabled = false
+	menu_disabled = false
+	encounter_disabled = false
+	escape_location_id = ""
+	escape_permission = ESCAPE_PERMISSION_DENY
+	teleport_allowed = true
+
+	return {
+		"ok": true,
+		"stashed_items": ng_plus_stash_items.size(),
+		"stashed_equipments": ng_plus_stash_equipments.size(),
+		"stashed_forged": ng_plus_stash_forged_instances.size(),
+		"ng_plus_count": next_ng_count if not count_key.is_empty() else -1,
+		"start_map_id": current_map_id,
+	}
+
+
+## 周回時アイテム引き継ぎ：一時退避していたアイテム・通常装備・錬成装備個体を現在の所持データへ加算復元する。
+func execute_new_game_plus_item_carryover() -> Dictionary:
+	if not has_pending_ng_plus_item_carryover:
+		return { "ok": false, "skipped": true, "message": "引き継ぎ待ちの退避データがありません。" }
+
+	var added_items := 0
+	for iid_raw in ng_plus_stash_items.keys():
+		var iid := str(iid_raw)
+		var cnt := maxi(0, int(ng_plus_stash_items[iid_raw]))
+		if cnt <= 0:
+			continue
+		var before := get_item_count(iid)
+		add_item(iid, cnt)
+		added_items += maxi(0, get_item_count(iid) - before)
+
+	var added_equips := 0
+	for eid_raw in ng_plus_stash_equipments.keys():
+		var eid := str(eid_raw)
+		var cnt := maxi(0, int(ng_plus_stash_equipments[eid_raw]))
+		if cnt <= 0:
+			continue
+		var before := get_equipment_count(eid)
+		add_equipment(eid, cnt)
+		added_equips += maxi(0, get_equipment_count(eid) - before)
+
+	var added_forged := 0
+	var skipped_forged := 0
+	var lim := get_forged_equipment_limit()
+	for row in ng_plus_stash_forged_instances:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		if forged_instances.size() >= lim:
+			skipped_forged += 1
+			continue
+		var inst := ForgedEquipmentInstance.from_save_dict(row as Dictionary)
+		if inst == null or inst.base_equipment_id.strip_edges().is_empty():
+			continue
+		if inst.instance_id.strip_edges().is_empty() or forged_instances.has(inst.instance_id):
+			inst.instance_id = _generate_forged_instance_id()
+		forged_instances[inst.instance_id] = inst
+		added_forged += 1
+
+	clear_ng_plus_stash()
+	return {
+		"ok": true,
+		"skipped": false,
+		"added_items": added_items,
+		"added_equipments": added_equips,
+		"added_forged": added_forged,
+		"skipped_forged": skipped_forged,
 	}

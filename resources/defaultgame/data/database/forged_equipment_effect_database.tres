@@ -1,0 +1,71 @@
+[gd_resource type="ForgedEquipmentEffectDatabase" format=3]
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_s6noi"]
+attack_rate = 0.05
+attack_flat = 8
+critical_rate_flat = 0.03
+
+[sub_resource type="ForgedEquipmentEffectData" id="ForgedEquipmentEffectData_s5fsi"]
+effect_id = "fg_eff_fierce"
+display_name = "猛攻の刻印"
+name_affix = "猛攻の"
+detail_description = "攻撃力+8・攻撃力+5%・会心率+3%（装備Lvごとに攻撃力+1.5）"
+level_attack = 1.5
+stat_changes = SubResource("StatModifierProfile_s6noi")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_52543"]
+max_hp_flat = 25
+defense_flat = 8
+guard_rate_flat = 0.05
+
+[sub_resource type="ForgedEquipmentEffectData" id="ForgedEquipmentEffectData_7t48r"]
+effect_id = "fg_eff_aegis"
+display_name = "鉄壁の刻印"
+name_affix = "鉄壁の"
+detail_description = "最大HP+25・防御力+8・ガード率+5%（装備LvごとにHP+3.0・防御+1.2）"
+level_max_hp = 3.0
+level_defense = 1.2
+stat_changes = SubResource("StatModifierProfile_52543")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_pd3jn"]
+max_mp_flat = 15
+magic_attack_flat = 10
+magic_damage_bonus_rate = 0.08
+
+[sub_resource type="ForgedEquipmentEffectData" id="ForgedEquipmentEffectData_guv82"]
+effect_id = "fg_eff_arcane"
+display_name = "魔導の刻印"
+name_affix = "魔導の"
+detail_description = "最大MP+15・魔法力+10・魔法与ダメ+8%（装備LvごとにMP+2.0・魔法力+1.5・抵抗+0.8）"
+level_max_mp = 2.0
+level_magic_attack = 1.5
+level_magic_defense = 0.8
+stat_changes = SubResource("StatModifierProfile_pd3jn")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_nylx6"]
+agility_flat = 8
+hit_rate_flat = 0.05
+evasion_rate_flat = 0.05
+
+[sub_resource type="ForgedEquipmentEffectData" id="ForgedEquipmentEffectData_j3rf5"]
+effect_id = "fg_eff_gale"
+display_name = "疾風の刻印"
+name_affix = "疾風の"
+detail_description = "敏捷性+8・命中率+5%・回避率+5%（装備Lvごとに敏捷性+1.25）"
+level_agility = 1.25
+stat_changes = SubResource("StatModifierProfile_nylx6")
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_idgvv"]
+exp_gain_bonus_rate = 0.15
+gold_gain_bonus_rate = 0.15
+
+[sub_resource type="ForgedEquipmentEffectData" id="ForgedEquipmentEffectData_o2f5f"]
+effect_id = "fg_eff_fortune"
+display_name = "幸運の刻印"
+name_affix = "幸運の"
+detail_description = "獲得EXP+15%・獲得ゴールド+15%（装備Lvごとにカスタム1+0.5）"
+level_custom_stat_1 = 0.5
+stat_changes = SubResource("StatModifierProfile_idgvv")
+
+[resource]
+effects = Array[ForgedEquipmentEffectData]([SubResource("ForgedEquipmentEffectData_s5fsi"), SubResource("ForgedEquipmentEffectData_7t48r"), SubResource("ForgedEquipmentEffectData_guv82"), SubResource("ForgedEquipmentEffectData_j3rf5"), SubResource("ForgedEquipmentEffectData_o2f5f")])

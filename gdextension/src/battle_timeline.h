@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <random>
 #include <unordered_set>
 #include <vector>
 
@@ -38,6 +39,15 @@ public:
 	// 行動完了時の後処理（ATBゲージリセット、行動済みフラグ更新など）
 	virtual void on_action_completed(const godot::Ref<BattlerState> &p_actor) = 0;
 
+	// 行動完了時の後処理（ATB消費倍率指定付き：通常 1.0、無行動時補正適用など）
+	virtual void on_action_completed_with_cost(const godot::Ref<BattlerState> &p_actor, double /*p_cost_multiplier*/) {
+		on_action_completed(p_actor);
+	}
+
+	// 敏捷性・ATB揺らぎ幅の設定（±variance）と乱数シード同期
+	virtual void set_agility_atb_variance(double /*p_variance*/) {}
+	virtual void set_random_seed(uint32_t /*p_seed*/) {}
+
 	// ATBゲージが強制リセットされたバトラーを待機キューから除外する
 	virtual void on_battler_atb_reset(int32_t /*p_battler_id*/) {}
 
@@ -60,6 +70,8 @@ class TurnBasedTimeline : public IBattleTimeline {
 private:
 	std::deque<int32_t> turn_queue;
 	int32_t first_round_allowed_team = -1;
+	double agility_variance = 0.0;
+	std::mt19937 rng{ std::random_device{}() };
 
 	static godot::Ref<BattlerState> find_battler(const std::vector<godot::Ref<BattlerState>> &p_battlers, int32_t p_id);
 	void prune_invalid_entries(const std::vector<godot::Ref<BattlerState>> &p_battlers);
@@ -71,6 +83,8 @@ public:
 	bool has_ready_battler(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	int32_t pop_next_ready_battler_id(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	void on_action_completed(const godot::Ref<BattlerState> &p_actor) override;
+	void set_agility_atb_variance(double p_variance) override;
+	void set_random_seed(uint32_t p_seed) override;
 	void set_first_round_allowed_team(int32_t p_team) override;
 	bool is_round_finished(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;
 	godot::PackedInt32Array get_preview_order(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;
@@ -83,6 +97,8 @@ class AtbTimeline : public IBattleTimeline {
 private:
 	std::deque<int32_t> ready_queue;
 	std::unordered_set<int32_t> queued_ids;
+	double atb_variance = 0.0;
+	std::mt19937 rng{ std::random_device{}() };
 
 	static godot::Ref<BattlerState> find_battler(const std::vector<godot::Ref<BattlerState>> &p_battlers, int32_t p_id);
 	void prune_invalid_entries(const std::vector<godot::Ref<BattlerState>> &p_battlers);
@@ -94,6 +110,9 @@ public:
 	bool has_ready_battler(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	int32_t pop_next_ready_battler_id(const std::vector<godot::Ref<BattlerState>> &p_battlers) override;
 	void on_action_completed(const godot::Ref<BattlerState> &p_actor) override;
+	void on_action_completed_with_cost(const godot::Ref<BattlerState> &p_actor, double p_cost_multiplier) override;
+	void set_agility_atb_variance(double p_variance) override;
+	void set_random_seed(uint32_t p_seed) override;
 	void on_battler_atb_reset(int32_t p_battler_id) override;
 	bool is_round_finished(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;
 	godot::PackedInt32Array get_preview_order(const std::vector<godot::Ref<BattlerState>> &p_battlers) const override;

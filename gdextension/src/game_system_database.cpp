@@ -1,8 +1,55 @@
 #include "game_system_database.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace hrpg {
+
+// ============================================================================
+// SummonLimitEntry
+// ============================================================================
+
+void SummonLimitEntry::_bind_methods() {
+	using namespace godot;
+
+	ClassDB::bind_method(D_METHOD("set_tag_name", "tag"), &SummonLimitEntry::set_tag_name);
+	ClassDB::bind_method(D_METHOD("get_tag_name"), &SummonLimitEntry::get_tag_name);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "tag_name"), "set_tag_name", "get_tag_name");
+
+	ClassDB::bind_method(D_METHOD("set_max_count", "count"), &SummonLimitEntry::set_max_count);
+	ClassDB::bind_method(D_METHOD("get_max_count"), &SummonLimitEntry::get_max_count);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_count", PROPERTY_HINT_RANGE, "0,9999,1"), "set_max_count", "get_max_count");
+}
+
+void SummonLimitEntry::set_tag_name(const godot::String &p_tag) { tag_name = p_tag.strip_edges(); }
+godot::String SummonLimitEntry::get_tag_name() const { return tag_name; }
+void SummonLimitEntry::set_max_count(int32_t p_count) { max_count = std::max(0, p_count); }
+int32_t SummonLimitEntry::get_max_count() const { return max_count; }
+
+// ============================================================================
+// ItemPossessionTagLimitEntry
+// ============================================================================
+
+void ItemPossessionTagLimitEntry::_bind_methods() {
+	using namespace godot;
+
+	ClassDB::bind_method(D_METHOD("set_tag_name", "tag"), &ItemPossessionTagLimitEntry::set_tag_name);
+	ClassDB::bind_method(D_METHOD("get_tag_name"), &ItemPossessionTagLimitEntry::get_tag_name);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "tag_name"), "set_tag_name", "get_tag_name");
+
+	ClassDB::bind_method(D_METHOD("set_max_count", "count"), &ItemPossessionTagLimitEntry::set_max_count);
+	ClassDB::bind_method(D_METHOD("get_max_count"), &ItemPossessionTagLimitEntry::get_max_count);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_count", PROPERTY_HINT_RANGE, "0,999999,1"), "set_max_count", "get_max_count");
+}
+
+void ItemPossessionTagLimitEntry::set_tag_name(const godot::String &p_tag) { tag_name = p_tag.strip_edges(); }
+godot::String ItemPossessionTagLimitEntry::get_tag_name() const { return tag_name; }
+void ItemPossessionTagLimitEntry::set_max_count(int32_t p_count) { max_count = std::clamp(p_count, 0, 999999); }
+int32_t ItemPossessionTagLimitEntry::get_max_count() const { return max_count; }
+
+// ============================================================================
+// GameSystemDatabase
+// ============================================================================
 
 void GameSystemDatabase::_bind_methods() {
 	using namespace godot;
@@ -207,8 +254,246 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_window_skin_path"), &GameSystemDatabase::get_window_skin_path);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "window_skin_path"), "set_window_skin_path", "get_window_skin_path");
 
+	ClassDB::bind_method(D_METHOD("set_gameover_image_path", "path"), &GameSystemDatabase::set_gameover_image_path);
+	ClassDB::bind_method(D_METHOD("get_gameover_image_path"), &GameSystemDatabase::get_gameover_image_path);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "gameover_image_path"), "set_gameover_image_path", "get_gameover_image_path");
+
+	ADD_GROUP("Save, Currency & Equipment", "");
+	ClassDB::bind_method(D_METHOD("set_save_file_count", "count"), &GameSystemDatabase::set_save_file_count);
+	ClassDB::bind_method(D_METHOD("get_save_file_count"), &GameSystemDatabase::get_save_file_count);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "save_file_count", PROPERTY_HINT_RANGE, "4,100,1"), "set_save_file_count", "get_save_file_count");
+
+	ClassDB::bind_method(D_METHOD("set_currency_unit", "unit"), &GameSystemDatabase::set_currency_unit);
+	ClassDB::bind_method(D_METHOD("get_currency_unit"), &GameSystemDatabase::get_currency_unit);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "currency_unit"), "set_currency_unit", "get_currency_unit");
+
+	ClassDB::bind_method(D_METHOD("set_max_gold", "max_gold"), &GameSystemDatabase::set_max_gold);
+	ClassDB::bind_method(D_METHOD("get_max_gold"), &GameSystemDatabase::get_max_gold);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_gold", PROPERTY_HINT_RANGE, "0,999999999999,1"), "set_max_gold", "get_max_gold");
+
+	ClassDB::bind_method(D_METHOD("set_use_equipment_ep", "enabled"), &GameSystemDatabase::set_use_equipment_ep);
+	ClassDB::bind_method(D_METHOD("get_use_equipment_ep"), &GameSystemDatabase::get_use_equipment_ep);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "use_equipment_ep"), "set_use_equipment_ep", "get_use_equipment_ep");
+
+	ADD_GROUP("Battle Rules & Reflection", "");
+	ClassDB::bind_method(D_METHOD("set_preemptive_rate_min", "rate"), &GameSystemDatabase::set_preemptive_rate_min);
+	ClassDB::bind_method(D_METHOD("get_preemptive_rate_min"), &GameSystemDatabase::get_preemptive_rate_min);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "preemptive_rate_min", PROPERTY_HINT_RANGE, "0.0,1.0,0.0001"), "set_preemptive_rate_min", "get_preemptive_rate_min");
+
+	ClassDB::bind_method(D_METHOD("set_preemptive_rate_max", "rate"), &GameSystemDatabase::set_preemptive_rate_max);
+	ClassDB::bind_method(D_METHOD("get_preemptive_rate_max"), &GameSystemDatabase::get_preemptive_rate_max);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "preemptive_rate_max", PROPERTY_HINT_RANGE, "0.0,1.0,0.0001"), "set_preemptive_rate_max", "get_preemptive_rate_max");
+
+	ClassDB::bind_method(D_METHOD("set_surprise_rate_min", "rate"), &GameSystemDatabase::set_surprise_rate_min);
+	ClassDB::bind_method(D_METHOD("get_surprise_rate_min"), &GameSystemDatabase::get_surprise_rate_min);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "surprise_rate_min", PROPERTY_HINT_RANGE, "0.0,1.0,0.0001"), "set_surprise_rate_min", "get_surprise_rate_min");
+
+	ClassDB::bind_method(D_METHOD("set_surprise_rate_max", "rate"), &GameSystemDatabase::set_surprise_rate_max);
+	ClassDB::bind_method(D_METHOD("get_surprise_rate_max"), &GameSystemDatabase::get_surprise_rate_max);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "surprise_rate_max", PROPERTY_HINT_RANGE, "0.0,1.0,0.0001"), "set_surprise_rate_max", "get_surprise_rate_max");
+
+	ClassDB::bind_method(D_METHOD("set_allow_slip_damage_ko", "allow"), &GameSystemDatabase::set_allow_slip_damage_ko);
+	ClassDB::bind_method(D_METHOD("get_allow_slip_damage_ko"), &GameSystemDatabase::get_allow_slip_damage_ko);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "allow_slip_damage_ko"), "set_allow_slip_damage_ko", "get_allow_slip_damage_ko");
+
+	ClassDB::bind_method(D_METHOD("set_battle_defeat_condition", "condition"), &GameSystemDatabase::set_battle_defeat_condition);
+	ClassDB::bind_method(D_METHOD("get_battle_defeat_condition"), &GameSystemDatabase::get_battle_defeat_condition);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "battle_defeat_condition", PROPERTY_HINT_ENUM, "AllAlliesKO:0,LeaderKO:1"), "set_battle_defeat_condition", "get_battle_defeat_condition");
+
+	ClassDB::bind_method(D_METHOD("set_post_battle_recover_revive", "value"), &GameSystemDatabase::set_post_battle_recover_revive);
+	ClassDB::bind_method(D_METHOD("get_post_battle_recover_revive"), &GameSystemDatabase::get_post_battle_recover_revive);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "post_battle_recover_revive"), "set_post_battle_recover_revive", "get_post_battle_recover_revive");
+
+	ClassDB::bind_method(D_METHOD("set_post_battle_recover_hp", "value"), &GameSystemDatabase::set_post_battle_recover_hp);
+	ClassDB::bind_method(D_METHOD("get_post_battle_recover_hp"), &GameSystemDatabase::get_post_battle_recover_hp);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "post_battle_recover_hp"), "set_post_battle_recover_hp", "get_post_battle_recover_hp");
+
+	ClassDB::bind_method(D_METHOD("set_post_battle_recover_mp", "value"), &GameSystemDatabase::set_post_battle_recover_mp);
+	ClassDB::bind_method(D_METHOD("get_post_battle_recover_mp"), &GameSystemDatabase::get_post_battle_recover_mp);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "post_battle_recover_mp"), "set_post_battle_recover_mp", "get_post_battle_recover_mp");
+
+	ClassDB::bind_method(D_METHOD("set_reflect_multiplier_physical", "value"), &GameSystemDatabase::set_reflect_multiplier_physical);
+	ClassDB::bind_method(D_METHOD("get_reflect_multiplier_physical"), &GameSystemDatabase::get_reflect_multiplier_physical);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "reflect_multiplier_physical", PROPERTY_HINT_RANGE, "0.0,100.0,0.01"), "set_reflect_multiplier_physical", "get_reflect_multiplier_physical");
+
+	ClassDB::bind_method(D_METHOD("set_reflect_multiplier_magic", "value"), &GameSystemDatabase::set_reflect_multiplier_magic);
+	ClassDB::bind_method(D_METHOD("get_reflect_multiplier_magic"), &GameSystemDatabase::get_reflect_multiplier_magic);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "reflect_multiplier_magic", PROPERTY_HINT_RANGE, "0.0,100.0,0.01"), "set_reflect_multiplier_magic", "get_reflect_multiplier_magic");
+
+	ClassDB::bind_method(D_METHOD("set_reflect_multiplier_other", "value"), &GameSystemDatabase::set_reflect_multiplier_other);
+	ClassDB::bind_method(D_METHOD("get_reflect_multiplier_other"), &GameSystemDatabase::get_reflect_multiplier_other);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "reflect_multiplier_other", PROPERTY_HINT_RANGE, "0.0,100.0,0.01"), "set_reflect_multiplier_other", "get_reflect_multiplier_other");
+
+	ClassDB::bind_method(D_METHOD("set_critical_ignore_element_resist", "value"), &GameSystemDatabase::set_critical_ignore_element_resist);
+	ClassDB::bind_method(D_METHOD("get_critical_ignore_element_resist"), &GameSystemDatabase::get_critical_ignore_element_resist);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "critical_ignore_element_resist"), "set_critical_ignore_element_resist", "get_critical_ignore_element_resist");
+
+	ClassDB::bind_method(D_METHOD("set_initial_atb", "value"), &GameSystemDatabase::set_initial_atb);
+	ClassDB::bind_method(D_METHOD("get_initial_atb"), &GameSystemDatabase::get_initial_atb);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "initial_atb", PROPERTY_HINT_RANGE, "0.0,100.0,0.5"), "set_initial_atb", "get_initial_atb");
+
+	ClassDB::bind_method(D_METHOD("set_agility_atb_variance", "value"), &GameSystemDatabase::set_agility_atb_variance);
+	ClassDB::bind_method(D_METHOD("get_agility_atb_variance"), &GameSystemDatabase::get_agility_atb_variance);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "agility_atb_variance", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"), "set_agility_atb_variance", "get_agility_atb_variance");
+
+	ClassDB::bind_method(D_METHOD("set_idle_action_atb_cost_modifier", "value"), &GameSystemDatabase::set_idle_action_atb_cost_modifier);
+	ClassDB::bind_method(D_METHOD("get_idle_action_atb_cost_modifier"), &GameSystemDatabase::get_idle_action_atb_cost_modifier);
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "idle_action_atb_cost_modifier", PROPERTY_HINT_RANGE, "-1.0,10.0,0.01"), "set_idle_action_atb_cost_modifier", "get_idle_action_atb_cost_modifier");
+
+	ADD_GROUP("Custom Stat Visibility", "");
+#define BIND_SYS_BOOL(name)                                                                     \
+	ClassDB::bind_method(D_METHOD("set_" #name, "value"), &GameSystemDatabase::set_##name);     \
+	ClassDB::bind_method(D_METHOD("get_" #name), &GameSystemDatabase::get_##name);              \
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, #name), "set_" #name, "get_" #name)
+	BIND_SYS_BOOL(show_custom_stat_1);
+	BIND_SYS_BOOL(show_custom_stat_2);
+	BIND_SYS_BOOL(show_custom_stat_3);
+	BIND_SYS_BOOL(show_custom_stat_4);
+	BIND_SYS_BOOL(show_custom_stat_5);
+#undef BIND_SYS_BOOL
+	ClassDB::bind_method(D_METHOD("is_custom_stat_shown", "index"), &GameSystemDatabase::is_custom_stat_shown);
+
+	ADD_GROUP("Stat Caps", "");
+#define BIND_SYS_CAP(name)                                                                      \
+	ClassDB::bind_method(D_METHOD("set_" #name, "value"), &GameSystemDatabase::set_##name);     \
+	ClassDB::bind_method(D_METHOD("get_" #name), &GameSystemDatabase::get_##name);              \
+	ADD_PROPERTY(PropertyInfo(Variant::INT, #name, PROPERTY_HINT_RANGE, "0,999999999999,1"), "set_" #name, "get_" #name)
+	BIND_SYS_CAP(stat_cap_max_hp);
+	BIND_SYS_CAP(stat_cap_max_mp);
+	BIND_SYS_CAP(stat_cap_attack);
+	BIND_SYS_CAP(stat_cap_defense);
+	BIND_SYS_CAP(stat_cap_magic_attack);
+	BIND_SYS_CAP(stat_cap_magic_defense);
+	BIND_SYS_CAP(stat_cap_agility);
+	BIND_SYS_CAP(stat_cap_custom_1);
+	BIND_SYS_CAP(stat_cap_custom_2);
+	BIND_SYS_CAP(stat_cap_custom_3);
+	BIND_SYS_CAP(stat_cap_custom_4);
+	BIND_SYS_CAP(stat_cap_custom_5);
+#undef BIND_SYS_CAP
+	ClassDB::bind_method(D_METHOD("get_stat_cap_for_dependent_stat", "dep_stat"), &GameSystemDatabase::get_stat_cap_for_dependent_stat);
+
+	ADD_GROUP("Summon Limits, Level Diff Rewards & Item Slots", "");
+	ClassDB::bind_method(D_METHOD("set_summon_limits", "entries"), &GameSystemDatabase::set_summon_limits);
+	ClassDB::bind_method(D_METHOD("get_summon_limits"), &GameSystemDatabase::get_summon_limits);
+	const String summon_limit_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":SummonLimitEntry";
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "summon_limits", PROPERTY_HINT_ARRAY_TYPE, summon_limit_hint), "set_summon_limits", "get_summon_limits");
+	ClassDB::bind_method(D_METHOD("get_summon_limit_for_tag", "tag"), &GameSystemDatabase::get_summon_limit_for_tag);
+
+	ClassDB::bind_method(D_METHOD("set_item_possession_tag_limits", "entries"), &GameSystemDatabase::set_item_possession_tag_limits);
+	ClassDB::bind_method(D_METHOD("get_item_possession_tag_limits"), &GameSystemDatabase::get_item_possession_tag_limits);
+	const String item_tag_limit_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":ItemPossessionTagLimitEntry";
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "item_possession_tag_limits", PROPERTY_HINT_ARRAY_TYPE, item_tag_limit_hint), "set_item_possession_tag_limits", "get_item_possession_tag_limits");
+	ClassDB::bind_method(D_METHOD("get_item_possession_tag_limit", "tag"), &GameSystemDatabase::get_item_possession_tag_limit);
+
+	ClassDB::bind_method(D_METHOD("set_enable_exp_level_diff_correction", "enabled"), &GameSystemDatabase::set_enable_exp_level_diff_correction);
+	ClassDB::bind_method(D_METHOD("get_enable_exp_level_diff_correction"), &GameSystemDatabase::get_enable_exp_level_diff_correction);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "enable_exp_level_diff_correction"), "set_enable_exp_level_diff_correction", "get_enable_exp_level_diff_correction");
+
+	ClassDB::bind_method(D_METHOD("set_enable_gold_level_diff_correction", "enabled"), &GameSystemDatabase::set_enable_gold_level_diff_correction);
+	ClassDB::bind_method(D_METHOD("get_enable_gold_level_diff_correction"), &GameSystemDatabase::get_enable_gold_level_diff_correction);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "enable_gold_level_diff_correction"), "set_enable_gold_level_diff_correction", "get_enable_gold_level_diff_correction");
+
+	ClassDB::bind_method(D_METHOD("set_use_item_slots", "enabled"), &GameSystemDatabase::set_use_item_slots);
+	ClassDB::bind_method(D_METHOD("get_use_item_slots"), &GameSystemDatabase::get_use_item_slots);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "use_item_slots"), "set_use_item_slots", "get_use_item_slots");
+
+	ClassDB::bind_method(D_METHOD("set_show_menu_teleport_command", "enabled"), &GameSystemDatabase::set_show_menu_teleport_command);
+	ClassDB::bind_method(D_METHOD("get_show_menu_teleport_command"), &GameSystemDatabase::get_show_menu_teleport_command);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_menu_teleport_command"), "set_show_menu_teleport_command", "get_show_menu_teleport_command");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_show_completion_rate", "enabled"), &GameSystemDatabase::set_encyclopedia_show_completion_rate);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_show_completion_rate"), &GameSystemDatabase::get_encyclopedia_show_completion_rate);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "encyclopedia_show_completion_rate"), "set_encyclopedia_show_completion_rate", "get_encyclopedia_show_completion_rate");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_register_on_enemy_defeat", "enabled"), &GameSystemDatabase::set_encyclopedia_register_on_enemy_defeat);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_register_on_enemy_defeat"), &GameSystemDatabase::get_encyclopedia_register_on_enemy_defeat);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "encyclopedia_register_on_enemy_defeat"), "set_encyclopedia_register_on_enemy_defeat", "get_encyclopedia_register_on_enemy_defeat");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_enemy_order", "ids"), &GameSystemDatabase::set_encyclopedia_enemy_order);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_enemy_order"), &GameSystemDatabase::get_encyclopedia_enemy_order);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "encyclopedia_enemy_order"), "set_encyclopedia_enemy_order", "get_encyclopedia_enemy_order");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_item_order", "entries"), &GameSystemDatabase::set_encyclopedia_item_order);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_item_order"), &GameSystemDatabase::get_encyclopedia_item_order);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "encyclopedia_item_order"), "set_encyclopedia_item_order", "get_encyclopedia_item_order");
+
+	ClassDB::bind_method(D_METHOD("set_show_menu_enemy_encyclopedia_command", "enabled"), &GameSystemDatabase::set_show_menu_enemy_encyclopedia_command);
+	ClassDB::bind_method(D_METHOD("get_show_menu_enemy_encyclopedia_command"), &GameSystemDatabase::get_show_menu_enemy_encyclopedia_command);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_menu_enemy_encyclopedia_command"), "set_show_menu_enemy_encyclopedia_command", "get_show_menu_enemy_encyclopedia_command");
+
+	ClassDB::bind_method(D_METHOD("set_show_menu_item_encyclopedia_command", "enabled"), &GameSystemDatabase::set_show_menu_item_encyclopedia_command);
+	ClassDB::bind_method(D_METHOD("get_show_menu_item_encyclopedia_command"), &GameSystemDatabase::get_show_menu_item_encyclopedia_command);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_menu_item_encyclopedia_command"), "set_show_menu_item_encyclopedia_command", "get_show_menu_item_encyclopedia_command");
+
+	ClassDB::bind_method(D_METHOD("set_show_battle_auto_command", "enabled"), &GameSystemDatabase::set_show_battle_auto_command);
+	ClassDB::bind_method(D_METHOD("get_show_battle_auto_command"), &GameSystemDatabase::get_show_battle_auto_command);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_battle_auto_command"), "set_show_battle_auto_command", "get_show_battle_auto_command");
+
+	ADD_GROUP("Name Input", "");
+	ClassDB::bind_method(D_METHOD("set_name_input_unique_ally_ids", "ids"), &GameSystemDatabase::set_name_input_unique_ally_ids);
+	ClassDB::bind_method(D_METHOD("get_name_input_unique_ally_ids"), &GameSystemDatabase::get_name_input_unique_ally_ids);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "name_input_unique_ally_ids"), "set_name_input_unique_ally_ids", "get_name_input_unique_ally_ids");
+
+	ClassDB::bind_method(D_METHOD("set_name_input_ng_words", "words"), &GameSystemDatabase::set_name_input_ng_words);
+	ClassDB::bind_method(D_METHOD("get_name_input_ng_words"), &GameSystemDatabase::get_name_input_ng_words);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "name_input_ng_words"), "set_name_input_ng_words", "get_name_input_ng_words");
+
+	ADD_GROUP("Mastery & Skill Slots", "");
+	ClassDB::bind_method(D_METHOD("set_show_menu_mastery_command", "enabled"), &GameSystemDatabase::set_show_menu_mastery_command);
+	ClassDB::bind_method(D_METHOD("get_show_menu_mastery_command"), &GameSystemDatabase::get_show_menu_mastery_command);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_menu_mastery_command"), "set_show_menu_mastery_command", "get_show_menu_mastery_command");
+
+	ClassDB::bind_method(D_METHOD("set_use_skill_slots", "enabled"), &GameSystemDatabase::set_use_skill_slots);
+	ClassDB::bind_method(D_METHOD("get_use_skill_slots"), &GameSystemDatabase::get_use_skill_slots);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "use_skill_slots"), "set_use_skill_slots", "get_use_skill_slots");
+
+	ClassDB::bind_method(D_METHOD("set_use_skill_slot_cp", "enabled"), &GameSystemDatabase::set_use_skill_slot_cp);
+	ClassDB::bind_method(D_METHOD("get_use_skill_slot_cp"), &GameSystemDatabase::get_use_skill_slot_cp);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "use_skill_slot_cp"), "set_use_skill_slot_cp", "get_use_skill_slot_cp");
+
+	ADD_GROUP("Job System", "");
+	ClassDB::bind_method(D_METHOD("set_show_menu_job_command", "enabled"), &GameSystemDatabase::set_show_menu_job_command);
+	ClassDB::bind_method(D_METHOD("get_show_menu_job_command"), &GameSystemDatabase::get_show_menu_job_command);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_menu_job_command"), "set_show_menu_job_command", "get_show_menu_job_command");
+
+	ClassDB::bind_method(D_METHOD("set_job_system_mode", "mode"), &GameSystemDatabase::set_job_system_mode);
+	ClassDB::bind_method(D_METHOD("get_job_system_mode"), &GameSystemDatabase::get_job_system_mode);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "job_system_mode", PROPERTY_HINT_ENUM, "None:0,SyncActorLevel:1,JobPoint:2,JobExp:3,JobPointMulti:4"), "set_job_system_mode", "get_job_system_mode");
+
+	ClassDB::bind_method(D_METHOD("set_job_point_max_allocated_jobs", "max_jobs"), &GameSystemDatabase::set_job_point_max_allocated_jobs);
+	ClassDB::bind_method(D_METHOD("get_job_point_max_allocated_jobs"), &GameSystemDatabase::get_job_point_max_allocated_jobs);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "job_point_max_allocated_jobs", PROPERTY_HINT_RANGE, "0,999,1"), "set_job_point_max_allocated_jobs", "get_job_point_max_allocated_jobs");
+
+	const String job_tag_lim_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":JobTagAllocationLimitEntry";
+	ClassDB::bind_method(D_METHOD("set_job_tag_allocation_limits", "entries"), &GameSystemDatabase::set_job_tag_allocation_limits);
+	ClassDB::bind_method(D_METHOD("get_job_tag_allocation_limits"), &GameSystemDatabase::get_job_tag_allocation_limits);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "job_tag_allocation_limits", PROPERTY_HINT_ARRAY_TYPE, job_tag_lim_hint), "set_job_tag_allocation_limits", "get_job_tag_allocation_limits");
+	ClassDB::bind_method(D_METHOD("get_job_tag_allocation_limit", "tag"), &GameSystemDatabase::get_job_tag_allocation_limit);
+
+	ClassDB::bind_method(D_METHOD("set_job_point_tag_filters", "tags"), &GameSystemDatabase::set_job_point_tag_filters);
+	ClassDB::bind_method(D_METHOD("get_job_point_tag_filters"), &GameSystemDatabase::get_job_point_tag_filters);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "job_point_tag_filters"), "set_job_point_tag_filters", "get_job_point_tag_filters");
+
+	ClassDB::bind_method(D_METHOD("set_forged_equipment_limit", "limit"), &GameSystemDatabase::set_forged_equipment_limit);
+	ClassDB::bind_method(D_METHOD("get_forged_equipment_limit"), &GameSystemDatabase::get_forged_equipment_limit);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "forged_equipment_limit", PROPERTY_HINT_RANGE, "100,500,1"), "set_forged_equipment_limit", "get_forged_equipment_limit");
+
+	ClassDB::bind_method(D_METHOD("set_reset_gold_on_new_game_plus", "reset"), &GameSystemDatabase::set_reset_gold_on_new_game_plus);
+	ClassDB::bind_method(D_METHOD("get_reset_gold_on_new_game_plus"), &GameSystemDatabase::get_reset_gold_on_new_game_plus);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reset_gold_on_new_game_plus"), "set_reset_gold_on_new_game_plus", "get_reset_gold_on_new_game_plus");
+
+	ClassDB::bind_method(D_METHOD("set_ng_plus_count_int_var_key", "key"), &GameSystemDatabase::set_ng_plus_count_int_var_key);
+	ClassDB::bind_method(D_METHOD("get_ng_plus_count_int_var_key"), &GameSystemDatabase::get_ng_plus_count_int_var_key);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "ng_plus_count_int_var_key"), "set_ng_plus_count_int_var_key", "get_ng_plus_count_int_var_key");
+
+	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("calculate_level_diff_coeff", "enemy_level", "party_avg_level"), &GameSystemDatabase::calculate_level_diff_coeff);
+	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("apply_level_diff_reward_correction", "base_amount", "enemy_level", "party_avg_level"), &GameSystemDatabase::apply_level_diff_reward_correction);
+
 	BIND_CONSTANT(MIN_PARTY_MEMBERS);
 	BIND_CONSTANT(MAX_PARTY_MEMBERS_LIMIT);
+	BIND_CONSTANT(BATTLE_DEFEAT_ALL_KO);
+	BIND_CONSTANT(BATTLE_DEFEAT_LEADER_KO);
 }
 
 void GameSystemDatabase::set_game_name(const godot::String &p_name) {
@@ -321,6 +606,31 @@ void GameSystemDatabase::set_max_possession_count(int32_t p_count) {
 
 int32_t GameSystemDatabase::get_max_possession_count() const {
 	return max_possession_count;
+}
+
+void GameSystemDatabase::set_item_possession_tag_limits(const godot::TypedArray<ItemPossessionTagLimitEntry> &p_entries) {
+	item_possession_tag_limits = p_entries;
+}
+
+godot::TypedArray<ItemPossessionTagLimitEntry> GameSystemDatabase::get_item_possession_tag_limits() const {
+	return item_possession_tag_limits;
+}
+
+int32_t GameSystemDatabase::get_item_possession_tag_limit(const godot::String &p_tag) const {
+	const godot::String target_tag = p_tag.strip_edges();
+	if (target_tag.is_empty()) {
+		return 0;
+	}
+	for (int64_t i = 0; i < item_possession_tag_limits.size(); ++i) {
+		const godot::Ref<ItemPossessionTagLimitEntry> entry = item_possession_tag_limits[i];
+		if (!entry.is_valid()) {
+			continue;
+		}
+		if (entry->get_tag_name().strip_edges() == target_tag) {
+			return std::max(0, entry->get_max_count());
+		}
+	}
+	return 0;
 }
 
 void GameSystemDatabase::set_game_start_event_commands(const godot::Array &p_commands) {
@@ -489,6 +799,226 @@ void GameSystemDatabase::set_credits_staff_roll_id(const godot::String &p_id) {
 
 godot::String GameSystemDatabase::get_credits_staff_roll_id() const {
 	return credits_staff_roll_id;
+}
+
+void GameSystemDatabase::set_gameover_image_path(const godot::String &p_path) { gameover_image_path = p_path.strip_edges(); }
+godot::String GameSystemDatabase::get_gameover_image_path() const { return gameover_image_path; }
+void GameSystemDatabase::set_save_file_count(int32_t p_count) { save_file_count = std::clamp(p_count, 4, 100); }
+int32_t GameSystemDatabase::get_save_file_count() const { return save_file_count; }
+void GameSystemDatabase::set_currency_unit(const godot::String &p_unit) { currency_unit = p_unit; }
+godot::String GameSystemDatabase::get_currency_unit() const { return currency_unit; }
+void GameSystemDatabase::set_max_gold(int64_t p_max_gold) { max_gold = std::clamp<int64_t>(p_max_gold, 0, 999999999999LL); }
+int64_t GameSystemDatabase::get_max_gold() const { return max_gold; }
+void GameSystemDatabase::set_use_equipment_ep(bool p_enabled) { use_equipment_ep = p_enabled; }
+bool GameSystemDatabase::get_use_equipment_ep() const { return use_equipment_ep; }
+void GameSystemDatabase::set_preemptive_rate_min(double p_rate) { preemptive_rate_min = std::clamp(p_rate, 0.0, 1.0); }
+double GameSystemDatabase::get_preemptive_rate_min() const { return preemptive_rate_min; }
+void GameSystemDatabase::set_preemptive_rate_max(double p_rate) { preemptive_rate_max = std::clamp(p_rate, 0.0, 1.0); }
+double GameSystemDatabase::get_preemptive_rate_max() const { return preemptive_rate_max; }
+void GameSystemDatabase::set_surprise_rate_min(double p_rate) { surprise_rate_min = std::clamp(p_rate, 0.0, 1.0); }
+double GameSystemDatabase::get_surprise_rate_min() const { return surprise_rate_min; }
+void GameSystemDatabase::set_surprise_rate_max(double p_rate) { surprise_rate_max = std::clamp(p_rate, 0.0, 1.0); }
+double GameSystemDatabase::get_surprise_rate_max() const { return surprise_rate_max; }
+void GameSystemDatabase::set_allow_slip_damage_ko(bool p_allow) { allow_slip_damage_ko = p_allow; }
+bool GameSystemDatabase::get_allow_slip_damage_ko() const { return allow_slip_damage_ko; }
+void GameSystemDatabase::set_battle_defeat_condition(int32_t p_cond) {
+	battle_defeat_condition = std::clamp(p_cond, static_cast<int32_t>(BATTLE_DEFEAT_ALL_KO), static_cast<int32_t>(BATTLE_DEFEAT_LEADER_KO));
+}
+int32_t GameSystemDatabase::get_battle_defeat_condition() const { return battle_defeat_condition; }
+void GameSystemDatabase::set_post_battle_recover_revive(bool p_v) { post_battle_recover_revive = p_v; }
+bool GameSystemDatabase::get_post_battle_recover_revive() const { return post_battle_recover_revive; }
+void GameSystemDatabase::set_post_battle_recover_hp(bool p_v) { post_battle_recover_hp = p_v; }
+bool GameSystemDatabase::get_post_battle_recover_hp() const { return post_battle_recover_hp; }
+void GameSystemDatabase::set_post_battle_recover_mp(bool p_v) { post_battle_recover_mp = p_v; }
+bool GameSystemDatabase::get_post_battle_recover_mp() const { return post_battle_recover_mp; }
+void GameSystemDatabase::set_reflect_multiplier_physical(double p_v) { reflect_multiplier_physical = std::max(0.0, p_v); }
+double GameSystemDatabase::get_reflect_multiplier_physical() const { return reflect_multiplier_physical; }
+void GameSystemDatabase::set_reflect_multiplier_magic(double p_v) { reflect_multiplier_magic = std::max(0.0, p_v); }
+double GameSystemDatabase::get_reflect_multiplier_magic() const { return reflect_multiplier_magic; }
+void GameSystemDatabase::set_reflect_multiplier_other(double p_v) { reflect_multiplier_other = std::max(0.0, p_v); }
+double GameSystemDatabase::get_reflect_multiplier_other() const { return reflect_multiplier_other; }
+void GameSystemDatabase::set_critical_ignore_element_resist(bool p_v) { critical_ignore_element_resist = p_v; }
+bool GameSystemDatabase::get_critical_ignore_element_resist() const { return critical_ignore_element_resist; }
+void GameSystemDatabase::set_initial_atb(double p_v) { initial_atb = std::clamp(p_v, 0.0, 100.0); }
+double GameSystemDatabase::get_initial_atb() const { return initial_atb; }
+void GameSystemDatabase::set_agility_atb_variance(double p_v) { agility_atb_variance = std::clamp(p_v, 0.0, 1.0); }
+double GameSystemDatabase::get_agility_atb_variance() const { return agility_atb_variance; }
+void GameSystemDatabase::set_idle_action_atb_cost_modifier(double p_v) { idle_action_atb_cost_modifier = std::clamp(p_v, -1.0, 10.0); }
+double GameSystemDatabase::get_idle_action_atb_cost_modifier() const { return idle_action_atb_cost_modifier; }
+void GameSystemDatabase::set_show_custom_stat_1(bool p_v) { show_custom_stat_1 = p_v; }
+bool GameSystemDatabase::get_show_custom_stat_1() const { return show_custom_stat_1; }
+void GameSystemDatabase::set_show_custom_stat_2(bool p_v) { show_custom_stat_2 = p_v; }
+bool GameSystemDatabase::get_show_custom_stat_2() const { return show_custom_stat_2; }
+void GameSystemDatabase::set_show_custom_stat_3(bool p_v) { show_custom_stat_3 = p_v; }
+bool GameSystemDatabase::get_show_custom_stat_3() const { return show_custom_stat_3; }
+void GameSystemDatabase::set_show_custom_stat_4(bool p_v) { show_custom_stat_4 = p_v; }
+bool GameSystemDatabase::get_show_custom_stat_4() const { return show_custom_stat_4; }
+void GameSystemDatabase::set_show_custom_stat_5(bool p_v) { show_custom_stat_5 = p_v; }
+bool GameSystemDatabase::get_show_custom_stat_5() const { return show_custom_stat_5; }
+bool GameSystemDatabase::is_custom_stat_shown(int32_t p_index) const {
+	switch (p_index) {
+		case 1: return show_custom_stat_1;
+		case 2: return show_custom_stat_2;
+		case 3: return show_custom_stat_3;
+		case 4: return show_custom_stat_4;
+		case 5: return show_custom_stat_5;
+		default: return false;
+	}
+}
+void GameSystemDatabase::set_stat_cap_max_hp(int64_t p_v) { stat_cap_max_hp = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_max_hp() const { return stat_cap_max_hp; }
+void GameSystemDatabase::set_stat_cap_max_mp(int64_t p_v) { stat_cap_max_mp = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_max_mp() const { return stat_cap_max_mp; }
+void GameSystemDatabase::set_stat_cap_attack(int64_t p_v) { stat_cap_attack = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_attack() const { return stat_cap_attack; }
+void GameSystemDatabase::set_stat_cap_defense(int64_t p_v) { stat_cap_defense = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_defense() const { return stat_cap_defense; }
+void GameSystemDatabase::set_stat_cap_magic_attack(int64_t p_v) { stat_cap_magic_attack = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_magic_attack() const { return stat_cap_magic_attack; }
+void GameSystemDatabase::set_stat_cap_magic_defense(int64_t p_v) { stat_cap_magic_defense = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_magic_defense() const { return stat_cap_magic_defense; }
+void GameSystemDatabase::set_stat_cap_agility(int64_t p_v) { stat_cap_agility = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_agility() const { return stat_cap_agility; }
+void GameSystemDatabase::set_stat_cap_custom_1(int64_t p_v) { stat_cap_custom_1 = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_custom_1() const { return stat_cap_custom_1; }
+void GameSystemDatabase::set_stat_cap_custom_2(int64_t p_v) { stat_cap_custom_2 = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_custom_2() const { return stat_cap_custom_2; }
+void GameSystemDatabase::set_stat_cap_custom_3(int64_t p_v) { stat_cap_custom_3 = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_custom_3() const { return stat_cap_custom_3; }
+void GameSystemDatabase::set_stat_cap_custom_4(int64_t p_v) { stat_cap_custom_4 = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_custom_4() const { return stat_cap_custom_4; }
+void GameSystemDatabase::set_stat_cap_custom_5(int64_t p_v) { stat_cap_custom_5 = std::max<int64_t>(0, p_v); }
+int64_t GameSystemDatabase::get_stat_cap_custom_5() const { return stat_cap_custom_5; }
+
+int64_t GameSystemDatabase::get_stat_cap_for_dependent_stat(int32_t p_dep_stat) const {
+	switch (p_dep_stat) {
+		case DEP_STAT_MAX_HP: return stat_cap_max_hp;
+		case DEP_STAT_MAX_MP: return stat_cap_max_mp;
+		case DEP_STAT_ATTACK: return stat_cap_attack;
+		case DEP_STAT_DEFENSE: return stat_cap_defense;
+		case DEP_STAT_MAGIC_ATTACK: return stat_cap_magic_attack;
+		case DEP_STAT_MAGIC_DEFENSE: return stat_cap_magic_defense;
+		case DEP_STAT_AGILITY: return stat_cap_agility;
+		case DEP_STAT_CUSTOM_1: return stat_cap_custom_1;
+		case DEP_STAT_CUSTOM_2: return stat_cap_custom_2;
+		case DEP_STAT_CUSTOM_3: return stat_cap_custom_3;
+		case DEP_STAT_CUSTOM_4: return stat_cap_custom_4;
+		case DEP_STAT_CUSTOM_5: return stat_cap_custom_5;
+		default: return 0;
+	}
+}
+
+void GameSystemDatabase::set_summon_limits(const godot::TypedArray<SummonLimitEntry> &p_entries) {
+	summon_limits = p_entries;
+}
+
+godot::TypedArray<SummonLimitEntry> GameSystemDatabase::get_summon_limits() const {
+	return summon_limits;
+}
+
+int32_t GameSystemDatabase::get_summon_limit_for_tag(const godot::String &p_tag) const {
+	const godot::String target_tag = p_tag.strip_edges();
+	for (int64_t i = 0; i < summon_limits.size(); ++i) {
+		const godot::Ref<SummonLimitEntry> entry = summon_limits[i];
+		if (!entry.is_valid()) {
+			continue;
+		}
+		if (entry->get_tag_name().strip_edges() == target_tag) {
+			return entry->get_max_count();
+		}
+	}
+	return 0;
+}
+
+void GameSystemDatabase::set_enable_exp_level_diff_correction(bool p_v) { enable_exp_level_diff_correction = p_v; }
+bool GameSystemDatabase::get_enable_exp_level_diff_correction() const { return enable_exp_level_diff_correction; }
+void GameSystemDatabase::set_enable_gold_level_diff_correction(bool p_v) { enable_gold_level_diff_correction = p_v; }
+bool GameSystemDatabase::get_enable_gold_level_diff_correction() const { return enable_gold_level_diff_correction; }
+void GameSystemDatabase::set_use_item_slots(bool p_v) { use_item_slots = p_v; }
+bool GameSystemDatabase::get_use_item_slots() const { return use_item_slots; }
+void GameSystemDatabase::set_show_menu_teleport_command(bool p_v) { show_menu_teleport_command = p_v; }
+bool GameSystemDatabase::get_show_menu_teleport_command() const { return show_menu_teleport_command; }
+void GameSystemDatabase::set_encyclopedia_show_completion_rate(bool p_v) { encyclopedia_show_completion_rate = p_v; }
+bool GameSystemDatabase::get_encyclopedia_show_completion_rate() const { return encyclopedia_show_completion_rate; }
+void GameSystemDatabase::set_encyclopedia_register_on_enemy_defeat(bool p_v) { encyclopedia_register_on_enemy_defeat = p_v; }
+bool GameSystemDatabase::get_encyclopedia_register_on_enemy_defeat() const { return encyclopedia_register_on_enemy_defeat; }
+void GameSystemDatabase::set_encyclopedia_enemy_order(const godot::PackedStringArray &p_ids) { encyclopedia_enemy_order = p_ids; }
+godot::PackedStringArray GameSystemDatabase::get_encyclopedia_enemy_order() const { return encyclopedia_enemy_order; }
+void GameSystemDatabase::set_encyclopedia_item_order(const godot::Array &p_entries) { encyclopedia_item_order = p_entries; }
+godot::Array GameSystemDatabase::get_encyclopedia_item_order() const { return encyclopedia_item_order; }
+void GameSystemDatabase::set_show_menu_enemy_encyclopedia_command(bool p_v) { show_menu_enemy_encyclopedia_command = p_v; }
+bool GameSystemDatabase::get_show_menu_enemy_encyclopedia_command() const { return show_menu_enemy_encyclopedia_command; }
+void GameSystemDatabase::set_show_menu_item_encyclopedia_command(bool p_v) { show_menu_item_encyclopedia_command = p_v; }
+bool GameSystemDatabase::get_show_menu_item_encyclopedia_command() const { return show_menu_item_encyclopedia_command; }
+void GameSystemDatabase::set_show_battle_auto_command(bool p_v) { show_battle_auto_command = p_v; }
+bool GameSystemDatabase::get_show_battle_auto_command() const { return show_battle_auto_command; }
+void GameSystemDatabase::set_name_input_unique_ally_ids(const godot::PackedStringArray &p_ids) { name_input_unique_ally_ids = p_ids; }
+godot::PackedStringArray GameSystemDatabase::get_name_input_unique_ally_ids() const { return name_input_unique_ally_ids; }
+void GameSystemDatabase::set_name_input_ng_words(const godot::PackedStringArray &p_words) { name_input_ng_words = p_words; }
+godot::PackedStringArray GameSystemDatabase::get_name_input_ng_words() const { return name_input_ng_words; }
+void GameSystemDatabase::set_show_menu_mastery_command(bool p_v) { show_menu_mastery_command = p_v; }
+bool GameSystemDatabase::get_show_menu_mastery_command() const { return show_menu_mastery_command; }
+void GameSystemDatabase::set_use_skill_slots(bool p_v) { use_skill_slots = p_v; }
+bool GameSystemDatabase::get_use_skill_slots() const { return use_skill_slots; }
+void GameSystemDatabase::set_use_skill_slot_cp(bool p_v) { use_skill_slot_cp = p_v; }
+bool GameSystemDatabase::get_use_skill_slot_cp() const { return use_skill_slot_cp; }
+void GameSystemDatabase::set_show_menu_job_command(bool p_v) { show_menu_job_command = p_v; }
+bool GameSystemDatabase::get_show_menu_job_command() const { return show_menu_job_command; }
+void GameSystemDatabase::set_job_system_mode(int32_t p_mode) { job_system_mode = std::clamp(p_mode, 0, 4); }
+int32_t GameSystemDatabase::get_job_system_mode() const { return job_system_mode; }
+void GameSystemDatabase::set_job_point_max_allocated_jobs(int32_t p_max) { job_point_max_allocated_jobs = std::clamp(p_max, 0, 999); }
+int32_t GameSystemDatabase::get_job_point_max_allocated_jobs() const { return job_point_max_allocated_jobs; }
+void GameSystemDatabase::set_job_tag_allocation_limits(const godot::TypedArray<JobTagAllocationLimitEntry> &p_entries) { job_tag_allocation_limits = p_entries; }
+godot::TypedArray<JobTagAllocationLimitEntry> GameSystemDatabase::get_job_tag_allocation_limits() const { return job_tag_allocation_limits; }
+godot::Ref<JobTagAllocationLimitEntry> GameSystemDatabase::get_job_tag_allocation_limit(const godot::String &p_tag) const {
+	const godot::String target = p_tag.strip_edges();
+	if (target.is_empty()) {
+		return godot::Ref<JobTagAllocationLimitEntry>();
+	}
+	for (int64_t i = 0; i < job_tag_allocation_limits.size(); ++i) {
+		const godot::Ref<JobTagAllocationLimitEntry> e = job_tag_allocation_limits[i];
+		if (e.is_valid() && e->get_class_tag().strip_edges() == target) {
+			return e;
+		}
+	}
+	return godot::Ref<JobTagAllocationLimitEntry>();
+}
+void GameSystemDatabase::set_job_point_tag_filters(const godot::PackedStringArray &p_tags) { job_point_tag_filters = p_tags; }
+godot::PackedStringArray GameSystemDatabase::get_job_point_tag_filters() const { return job_point_tag_filters; }
+
+void GameSystemDatabase::set_forged_equipment_limit(int32_t p_limit) { forged_equipment_limit = std::clamp<int32_t>(p_limit, 100, 500); }
+int32_t GameSystemDatabase::get_forged_equipment_limit() const { return forged_equipment_limit; }
+void GameSystemDatabase::set_reset_gold_on_new_game_plus(bool p_v) { reset_gold_on_new_game_plus = p_v; }
+bool GameSystemDatabase::get_reset_gold_on_new_game_plus() const { return reset_gold_on_new_game_plus; }
+void GameSystemDatabase::set_ng_plus_count_int_var_key(const godot::String &p_key) { ng_plus_count_int_var_key = p_key; }
+godot::String GameSystemDatabase::get_ng_plus_count_int_var_key() const { return ng_plus_count_int_var_key; }
+
+int32_t GameSystemDatabase::calculate_level_diff_coeff(double p_enemy_level, double p_party_avg_level) {
+	const double enemy_lv = std::max(0.0, p_enemy_level);
+	const double party_avg = std::max(0.0, p_party_avg_level);
+	double raw_coeff = 0.0;
+	if (party_avg < 21.0) {
+		raw_coeff = (enemy_lv - party_avg) / 4.0;
+	} else {
+		const double denom = enemy_lv + party_avg;
+		if (denom <= 1e-9) {
+			raw_coeff = 0.0;
+		} else {
+			raw_coeff = 20.0 * (enemy_lv / denom) - 10.0;
+		}
+	}
+	const int64_t rounded = static_cast<int64_t>(std::llround(raw_coeff));
+	return static_cast<int32_t>(std::clamp<int64_t>(rounded, -5, 5));
+}
+
+int32_t GameSystemDatabase::apply_level_diff_reward_correction(int32_t p_base_amount, double p_enemy_level, double p_party_avg_level) {
+	if (p_base_amount <= 0) {
+		return 0;
+	}
+	const int32_t coeff = calculate_level_diff_coeff(p_enemy_level, p_party_avg_level);
+	const double scaled = static_cast<double>(p_base_amount) * std::pow(5.0 / 4.0, static_cast<double>(coeff));
+	const int64_t rounded = static_cast<int64_t>(std::llround(scaled));
+	return static_cast<int32_t>(std::clamp<int64_t>(rounded, 0, 2147483647LL));
 }
 
 } // namespace hrpg

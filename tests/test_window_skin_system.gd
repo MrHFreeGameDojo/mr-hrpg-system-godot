@@ -542,7 +542,10 @@ func _test_runtime_scenes_and_editor_isolation() -> void:
 	await process_frame
 	await process_frame
 	var main_tabs: TabContainer = ed.get_node("MarginContainer/RootVBox/MainTabs")
-	main_tabs.current_tab = 13
+	for i in range(main_tabs.get_tab_count()):
+		if main_tabs.get_tab_title(i) == "システムDB":
+			main_tabs.current_tab = i
+			break
 	await process_frame
 	var opt := ed._system_detail_box.find_child("SystemWindowSkinOption", true, false) as OptionButton
 	var edit := ed._system_detail_box.find_child("SystemWindowSkinPathEdit", true, false) as LineEdit

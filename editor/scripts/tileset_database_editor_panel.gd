@@ -40,6 +40,12 @@ var _palette_hint_label: Label = null
 var _pal_mode_pass_btn: Button = null
 var _pal_mode_counter_btn: Button = null
 var _pal_selected_counter_check: CheckBox = null
+var _pal_terrain_tag_spin: SpinBox = null
+var _pal_bg_tag_spin: SpinBox = null
+var _ts_bg_tag_num_spin: SpinBox = null
+var _ts_bg_tag_opt: OptionButton = null
+var _ts_bg_tag_opt_ids: PackedStringArray = PackedStringArray()
+var _ts_bg_tag_list_box: VBoxContainer = null
 
 var _base_file_dialog: FileDialog = null
 var _auto_file_dialog: FileDialog = null
@@ -522,8 +528,57 @@ func _ensure_ui_built() -> void:
 
 	_palette_hint_label = Label.new()
 	_palette_hint_label.add_theme_font_size_override("font_size", 12)
-	_palette_hint_label.text = "タイルをクリックして通行判定・カウンター属性を設定してください。"
+	_palette_hint_label.text = "タイルをクリックして通行判定・カウンター属性・地形タグ・背景タグを設定してください。"
 	detail_vbox.add_child(_palette_hint_label)
+
+	# 選択タイルの地形タグ・背景タグ設定（ベースタイル・オートタイル共通、0=未設定, 1〜99）
+	var tag_row := HBoxContainer.new()
+	tag_row.add_theme_constant_override("separation", 10)
+	detail_vbox.add_child(tag_row)
+
+	var ttag_lbl := Label.new()
+	ttag_lbl.text = "選択タイルの地形タグ (0=未設定, 1〜99):"
+	tag_row.add_child(ttag_lbl)
+
+	_pal_terrain_tag_spin = SpinBox.new()
+	_pal_terrain_tag_spin.min_value = 0
+	_pal_terrain_tag_spin.max_value = 99
+	_pal_terrain_tag_spin.step = 1
+	_pal_terrain_tag_spin.custom_minimum_size = Vector2(78, 0)
+	_pal_terrain_tag_spin.value_changed.connect(func(v: float) -> void:
+		var ts := _get_selected_tileset()
+		if _is_rebuilding or ts == null or _palette == null:
+			return
+		var tid := _palette.selected_tile_id
+		if not MapTilesetData.can_edit_passability(tid):
+			return
+		ts.set_terrain_tag(tid, int(v))
+		_update_palette_hint(tid)
+		modified.emit()
+	)
+	tag_row.add_child(_pal_terrain_tag_spin)
+
+	var btag_lbl := Label.new()
+	btag_lbl.text = "背景タグ (0=未設定, 1〜99):"
+	tag_row.add_child(btag_lbl)
+
+	_pal_bg_tag_spin = SpinBox.new()
+	_pal_bg_tag_spin.min_value = 0
+	_pal_bg_tag_spin.max_value = 99
+	_pal_bg_tag_spin.step = 1
+	_pal_bg_tag_spin.custom_minimum_size = Vector2(78, 0)
+	_pal_bg_tag_spin.value_changed.connect(func(v: float) -> void:
+		var ts := _get_selected_tileset()
+		if _is_rebuilding or ts == null or _palette == null:
+			return
+		var tid := _palette.selected_tile_id
+		if not MapTilesetData.can_edit_passability(tid):
+			return
+		ts.set_background_tag(tid, int(v))
+		_update_palette_hint(tid)
+		modified.emit()
+	)
+	tag_row.add_child(_pal_bg_tag_spin)
 
 	var pal_scroll := ScrollContainer.new()
 	pal_scroll.custom_minimum_size = Vector2(0, 320)
@@ -551,6 +606,55 @@ func _ensure_ui_built() -> void:
 		modified.emit()
 	)
 	pal_scroll.add_child(_palette)
+
+	detail_vbox.add_child(HSeparator.new())
+
+	# 背景タグごとの戦闘背景設定（1〜99 -> 戦闘背景DB）
+	var bgtag_title := Label.new()
+	bgtag_title.text = "■ 背景タグごとの戦闘背景設定（タグ番号 1〜99 に対して戦闘背景DBを指定）"
+	bgtag_title.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+	detail_vbox.add_child(bgtag_title)
+
+	var bgtag_add_row := HBoxContainer.new()
+	bgtag_add_row.add_theme_constant_override("separation", 8)
+	detail_vbox.add_child(bgtag_add_row)
+
+	var bgtag_num_lbl := Label.new()
+	bgtag_num_lbl.text = "背景タグ番号:"
+	bgtag_add_row.add_child(bgtag_num_lbl)
+
+	_ts_bg_tag_num_spin = SpinBox.new()
+	_ts_bg_tag_num_spin.min_value = 1
+	_ts_bg_tag_num_spin.max_value = 99
+	_ts_bg_tag_num_spin.step = 1
+	_ts_bg_tag_num_spin.value = 1
+	_ts_bg_tag_num_spin.custom_minimum_size = Vector2(76, 0)
+	bgtag_add_row.add_child(_ts_bg_tag_num_spin)
+
+	_ts_bg_tag_opt = OptionButton.new()
+	_ts_bg_tag_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ts_bg_tag_opt.clip_text = true
+	bgtag_add_row.add_child(_ts_bg_tag_opt)
+
+	var bgtag_set_btn := Button.new()
+	bgtag_set_btn.text = "設定 / 更新"
+	bgtag_set_btn.pressed.connect(func() -> void:
+		var ts := _get_selected_tileset()
+		if ts == null or _ts_bg_tag_opt == null:
+			return
+		var sel := _ts_bg_tag_opt.selected
+		if sel < 0 or sel >= _ts_bg_tag_opt_ids.size():
+			return
+		var tag_n := clampi(int(_ts_bg_tag_num_spin.value), 1, 99)
+		ts.set_battle_background_for_tag(tag_n, _ts_bg_tag_opt_ids[sel])
+		_refresh_tileset_bg_tag_list()
+		modified.emit()
+	)
+	bgtag_add_row.add_child(bgtag_set_btn)
+
+	_ts_bg_tag_list_box = VBoxContainer.new()
+	_ts_bg_tag_list_box.add_theme_constant_override("separation", 4)
+	detail_vbox.add_child(_ts_bg_tag_list_box)
 
 	# ファイル選択ダイアログ
 	_base_file_dialog = FileDialog.new()
@@ -687,6 +791,61 @@ func _refresh_palette() -> void:
 	if _palette != null:
 		_palette.setup(ts)
 		_update_palette_hint(_palette.selected_tile_id)
+	_refresh_tileset_bg_tag_list()
+
+
+func _refresh_tileset_bg_tag_list() -> void:
+	if _ts_bg_tag_opt == null or _ts_bg_tag_list_box == null:
+		return
+	var bg_db := DatabaseStorage.load_battle_background_database()
+	_ts_bg_tag_opt.clear()
+	_ts_bg_tag_opt_ids.clear()
+	_ts_bg_tag_opt.add_item("（未設定 / 解除）")
+	_ts_bg_tag_opt_ids.append("")
+	if bg_db != null:
+		for bg: BattleBackgroundData in bg_db.backgrounds:
+			if bg != null and not bg.bg_id.is_empty():
+				_ts_bg_tag_opt.add_item("%s (%s)" % [bg.display_name, bg.bg_id])
+				_ts_bg_tag_opt_ids.append(bg.bg_id)
+	_ts_bg_tag_opt.select(0)
+
+	for ch in _ts_bg_tag_list_box.get_children():
+		ch.queue_free()
+	var ts := _get_selected_tileset()
+	if ts == null:
+		return
+	var tags: Array[int] = []
+	for k in ts.background_tag_battlebacks.keys():
+		var ti := int(str(k))
+		if ti >= 1 and ti <= 99 and not ts.get_battle_background_for_tag(ti).is_empty():
+			if not tags.has(ti):
+				tags.append(ti)
+	tags.sort()
+	if tags.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "（背景タグ別の戦闘背景は未設定です）"
+		empty_l.modulate = Color(0.75, 0.78, 0.85)
+		_ts_bg_tag_list_box.add_child(empty_l)
+		return
+	for tag_n: int in tags:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_ts_bg_tag_list_box.add_child(row)
+		var bg_id := ts.get_battle_background_for_tag(tag_n)
+		var bg_lbl := bg_db.get_background_display_name(bg_id) if bg_db != null else bg_id
+		var lbl := Label.new()
+		lbl.text = "背景タグ %02d → %s (%s)" % [tag_n, bg_lbl, bg_id]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var del_b := Button.new()
+		del_b.text = "解除"
+		var cap_tag := tag_n
+		del_b.pressed.connect(func() -> void:
+			ts.set_battle_background_for_tag(cap_tag, "")
+			_refresh_tileset_bg_tag_list()
+			modified.emit()
+		)
+		row.add_child(del_b)
 
 
 func _set_palette_counter_mode(counter_mode: bool) -> void:
@@ -721,12 +880,20 @@ func _update_palette_hint(tid: int) -> void:
 		_is_rebuilding = true
 		_pal_selected_counter_check.disabled = not can_counter
 		_pal_selected_counter_check.button_pressed = is_cnt
+		if _pal_terrain_tag_spin != null:
+			_pal_terrain_tag_spin.editable = MapTilesetData.can_edit_passability(tid)
+			_pal_terrain_tag_spin.value = ts.get_terrain_tag(tid)
+		if _pal_bg_tag_spin != null:
+			_pal_bg_tag_spin.editable = MapTilesetData.can_edit_passability(tid)
+			_pal_bg_tag_spin.value = ts.get_background_tag(tid)
 		_is_rebuilding = prev
 	if not MapTilesetData.can_edit_passability(tid):
 		_palette_hint_label.text = "%s（全タイルセット共通固定: %s）" % [MapTilesetData.get_tile_display_label(tid), p_label]
 	else:
 		var cnt_label := MapTilesetData.get_counter_label(is_cnt)
-		_palette_hint_label.text = "%s: %s / %s" % [MapTilesetData.get_tile_display_label(tid), p_label, cnt_label]
+		var tt := ts.get_terrain_tag(tid)
+		var bt := ts.get_background_tag(tid)
+		_palette_hint_label.text = "%s: %s / %s / 地形タグ:%d / 背景タグ:%d" % [MapTilesetData.get_tile_display_label(tid), p_label, cnt_label, tt, bt]
 
 
 func _apply_tileset_id(raw_id: String) -> void:

@@ -68,6 +68,10 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_stop_bgm_impl()
+	_stop_bgs_impl()
+	_stop_me_impl(false)
+	_stop_all_se_impl()
 	if _instance == self:
 		_instance = null
 
@@ -336,6 +340,14 @@ func _cancel_bgm_fade() -> void:
 	_bgm_fade_tween = null
 
 
+static func _should_skip_ogg_playback_on_dummy(stream: AudioStream) -> bool:
+	# Godot 4.7.2 の Dummy オーディオドライバー（--headless）で AudioStreamOggVorbis を再生すると
+	# stop() / stream = null 後も内部の OggPlayback 4件が ObjectDB リークするため再生のみ抑止する。
+	if stream == null or AudioServer.get_driver_name() != "Dummy":
+		return false
+	return (stream is AudioStreamOggVorbis) or (stream is AudioStreamOggLoopWrapper)
+
+
 # ============================================================================
 # BGM 制御
 # ============================================================================
@@ -388,7 +400,11 @@ func _play_bgm_entry_impl(entry: AudioEntryData, from_position: float = 0.0) -> 
 
 	_bgm_player.stop()
 	_bgm_player.stream_paused = false
-	_bgm_player.stream = built["stream"] as AudioStream
+	var bgm_stream: AudioStream = built["stream"] as AudioStream
+	if _should_skip_ogg_playback_on_dummy(bgm_stream):
+		_bgm_player.stream = null
+		return true
+	_bgm_player.stream = bgm_stream
 	_bgm_player.pitch_scale = float(built["pitch_scale"])
 	_bgm_player.volume_db = _bgm_target_db
 	_bgm_player.play(maxf(0.0, from_position))
@@ -503,7 +519,11 @@ func _play_bgs_entry_impl(entry: AudioEntryData) -> bool:
 	_current_bgs_id = entry.audio_id
 	_bgs_target_linear = float(built["volume_linear"])
 	_bgs_player.stop()
-	_bgs_player.stream = built["stream"] as AudioStream
+	var bgs_stream: AudioStream = built["stream"] as AudioStream
+	if _should_skip_ogg_playback_on_dummy(bgs_stream):
+		_bgs_player.stream = null
+		return true
+	_bgs_player.stream = bgs_stream
 	_bgs_player.pitch_scale = float(built["pitch_scale"])
 	_bgs_player.volume_db = _linear_to_safe_db(_get_effective_bgs_linear())
 	_bgs_player.play()
@@ -688,12 +708,15 @@ func _play_se_entry_impl(entry: AudioEntryData) -> bool:
 	if built.is_empty():
 		return false
 
+	var se_stream: AudioStream = built["stream"] as AudioStream
+	if _should_skip_ogg_playback_on_dummy(se_stream):
+		return true
 	var player := _acquire_se_player()
 	if player == null or not player.is_inside_tree():
 		return false
 	var se_lin := float(built["volume_linear"]) * volume_to_linear(_se_master_volume)
 	player.stop()
-	player.stream = built["stream"] as AudioStream
+	player.stream = se_stream
 	player.pitch_scale = float(built["pitch_scale"])
 	player.volume_db = _linear_to_safe_db(se_lin)
 	player.play()

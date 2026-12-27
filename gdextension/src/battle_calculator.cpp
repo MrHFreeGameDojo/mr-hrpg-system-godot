@@ -44,6 +44,42 @@ void BattleCalculator::set_seed(uint32_t p_seed) { rng.seed(p_seed); }
 void BattleCalculator::set_critical_multiplier(double p_multiplier) { critical_multiplier = std::max(1.0, p_multiplier); }
 void BattleCalculator::set_guard_damage_reduction_rate(double p_rate) { guard_damage_multiplier = std::clamp(1.0 - p_rate, 0.0, 1.0); }
 void BattleCalculator::set_variance_ratio(double p_ratio) { variance_ratio = std::clamp(p_ratio, 0.0, 1.0); }
+void BattleCalculator::set_critical_ignore_element_resist(bool p_ignore) { critical_ignore_element_resist = p_ignore; }
+void BattleCalculator::set_game_system_database(const godot::Ref<GameSystemDatabase> &p_db) {
+	system_db_ref = p_db;
+	if (system_db_ref.is_valid()) {
+		critical_ignore_element_resist = system_db_ref->get_critical_ignore_element_resist();
+	}
+}
+
+double BattleCalculator::compute_reflect_damage_scale(
+		const godot::Ref<GameSystemDatabase> &p_system_db,
+		int32_t p_damage_type,
+		int32_t p_reflector_team,
+		int32_t p_receiver_team) {
+	if (!p_system_db.is_valid()) {
+		return 1.0;
+	}
+	double base_mult = p_system_db->get_reflect_multiplier_other();
+	if (p_damage_type == DAMAGE_TYPE_PHYSICAL) {
+		base_mult = p_system_db->get_reflect_multiplier_physical();
+	} else if (p_damage_type == DAMAGE_TYPE_MAGIC) {
+		base_mult = p_system_db->get_reflect_multiplier_magic();
+	}
+	// 0指定時のゼロ除算を安全にガード（反射ダメージ 0 扱い）
+	if (base_mult <= 1e-9) {
+		return 0.0;
+	}
+	if (p_reflector_team == BATTLE_TEAM_PLAYER && p_receiver_team == BATTLE_TEAM_ENEMY) {
+		// 味方→敵への反射：0.5 で 2.0 倍
+		return 1.0 / base_mult;
+	}
+	if (p_reflector_team == BATTLE_TEAM_ENEMY && p_receiver_team == BATTLE_TEAM_PLAYER) {
+		// 敵→味方への反射：0.5 で 0.5 倍
+		return base_mult;
+	}
+	return 1.0;
+}
 
 double BattleCalculator::roll_variance() {
 	return roll_variance(variance_ratio);
@@ -1138,10 +1174,14 @@ int32_t BattleCalculator::compute_skill_damage(
 		raw_damage *= guard_mult;
 	}
 
-	raw_damage *= reduction_mult * p_element_resist_multiplier * p_effective_multiplier * roll_variance(p_action->get_hp_damage_variance());
+	const double eff_elem_resist = (r_is_critical && critical_ignore_element_resist && p_element_resist_multiplier < 1.0)
+			? 1.0
+			: p_element_resist_multiplier;
+
+	raw_damage *= reduction_mult * eff_elem_resist * p_effective_multiplier * roll_variance(p_action->get_hp_damage_variance());
 	raw_damage *= p_element_power_multiplier;
 
-	if (p_element_resist_multiplier == 0.0 || p_element_power_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
+	if (eff_elem_resist == 0.0 || p_element_power_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
 		return 0;
 	}
 	if (raw_damage < 0.0) {
@@ -1232,9 +1272,12 @@ int32_t BattleCalculator::compute_mp_damage(
 		guard_mult = state_guard ? p_target->get_effective_guard_damage_multiplier() : guard_damage_multiplier;
 		raw_dmg *= guard_mult;
 	}
-	raw_dmg *= reduction_mult * p_element_resist_multiplier * p_effective_multiplier * roll_variance(p_action->get_mp_damage_variance());
+	const double eff_elem_resist = (p_is_critical && critical_ignore_element_resist && p_element_resist_multiplier < 1.0)
+			? 1.0
+			: p_element_resist_multiplier;
+	raw_dmg *= reduction_mult * eff_elem_resist * p_effective_multiplier * roll_variance(p_action->get_mp_damage_variance());
 	raw_dmg *= p_element_power_multiplier;
-	if (p_element_resist_multiplier == 0.0 || p_element_power_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
+	if (eff_elem_resist == 0.0 || p_element_power_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
 		return 0;
 	}
 	if (raw_dmg < 0.0) {
@@ -1325,9 +1368,12 @@ double BattleCalculator::compute_tp_damage(
 		guard_mult = state_guard ? p_target->get_effective_guard_damage_multiplier() : guard_damage_multiplier;
 		raw_dmg *= guard_mult;
 	}
-	raw_dmg *= reduction_mult * p_element_resist_multiplier * p_effective_multiplier * roll_variance(p_action->get_tp_damage_variance());
+	const double eff_elem_resist = (p_is_critical && critical_ignore_element_resist && p_element_resist_multiplier < 1.0)
+			? 1.0
+			: p_element_resist_multiplier;
+	raw_dmg *= reduction_mult * eff_elem_resist * p_effective_multiplier * roll_variance(p_action->get_tp_damage_variance());
 	raw_dmg *= p_element_power_multiplier;
-	if (p_element_resist_multiplier == 0.0 || p_element_power_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
+	if (eff_elem_resist == 0.0 || p_element_power_multiplier == 0.0 || reduction_mult <= 0.0 || p_effective_multiplier <= 0.0 || guard_mult <= 0.0) {
 		return 0.0;
 	}
 	double final_tp_dmg = std::round(raw_dmg * 10.0) / 10.0;
@@ -1406,6 +1452,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 	result.action_type = p_action->get_action_type();
 	result.skill_id = p_action->get_skill_id();
 	result.action_name = p_action->get_action_name();
+	result.use_cutin = p_action->get_use_cutin();
 
 	// 使用時文章の展開 (%1 = スキル名, %2 = 発動者名)
 	godot::String msg = p_action->get_use_message();
@@ -1414,7 +1461,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 		result.use_message = msg;
 	}
 
-	if (!p_actor->is_alive()) {
+	if (!p_actor->is_alive() && !p_ctx.allow_dead_actor) {
 		result.succeeded = false;
 		result.failure_reason = "Actor is defeated.";
 		return result;
@@ -1424,6 +1471,28 @@ ActionExecutionResult BattleCalculator::execute_action(
 		result.succeeded = false;
 		result.failure_reason = "Passive skills cannot be manually executed.";
 		return result;
+	}
+
+	// アイテムスロット制：有効時、味方が装備由来でない通常アイテムを使う場合はアイテムスロットへのセットが必須
+	if (p_actor->get_team() == BATTLE_TEAM_PLAYER &&
+			p_action->get_action_type() == ACTION_TYPE_ITEM &&
+			p_action->get_used_equipment_id().is_empty()) {
+		const godot::Ref<GameSystemDatabase> sys_db = p_ctx.system_db.is_valid() ? p_ctx.system_db : p_actor->get_game_system_database();
+		if (sys_db.is_valid() && sys_db->get_use_item_slots()) {
+			const int32_t slot_idx = p_action->get_item_slot_index();
+			const godot::String target_iid = p_action->get_skill_id().strip_edges();
+			if (slot_idx >= 0) {
+				if (p_actor->get_item_slot_at(slot_idx) != target_iid || target_iid.is_empty()) {
+					result.succeeded = false;
+					result.failure_reason = "Item slot is empty or mismatched.";
+					return result;
+				}
+			} else if (!p_actor->has_item_in_slots(target_iid)) {
+				result.succeeded = false;
+				result.failure_reason = "Item is not equipped in item slot.";
+				return result;
+			}
+		}
 	}
 
 	const godot::PackedStringArray action_skill_tags = p_action->get_skill_tags();
@@ -1547,7 +1616,9 @@ ActionExecutionResult BattleCalculator::execute_action(
 			}
 		}
 		if (p_ctx.party_inventory != nullptr) {
-			if (p_ctx.consume_self_item && p_action->get_action_type() == ACTION_TYPE_ITEM && !p_action->get_skill_id().is_empty()) {
+			const godot::Ref<GameSystemDatabase> sys_db_inv = p_ctx.system_db.is_valid() ? p_ctx.system_db : p_actor->get_game_system_database();
+			const bool item_slot_mode = sys_db_inv.is_valid() && sys_db_inv->get_use_item_slots() && p_action->get_used_equipment_id().is_empty();
+			if (!item_slot_mode && p_ctx.consume_self_item && p_action->get_action_type() == ACTION_TYPE_ITEM && !p_action->get_skill_id().is_empty()) {
 				const godot::String self_iid = p_action->get_skill_id();
 				const int32_t prev_req = required_items.has(self_iid) ? static_cast<int32_t>(required_items[self_iid]) : 0;
 				required_items[self_iid] = prev_req + 1;
@@ -1773,6 +1844,8 @@ ActionExecutionResult BattleCalculator::execute_action(
 			}
 
 			// スキル反射判定（汎用反射条件 OR 物理/魔法スキル反射率）
+			const godot::Ref<GameSystemDatabase> eff_sys_db = p_ctx.system_db.is_valid() ? p_ctx.system_db : system_db_ref;
+			double skill_reflect_scale = 1.0;
 			const bool reflectable_action = (act_type == ACTION_TYPE_SKILL_PHYSICAL ||
 					act_type == ACTION_TYPE_SKILL_MAGIC ||
 					act_type == ACTION_TYPE_BUFF_DEBUFF);
@@ -1794,6 +1867,11 @@ ActionExecutionResult BattleCalculator::execute_action(
 				if (reflected) {
 					effect.is_skill_reflected = true;
 					effect.reflected_by_id = target->get_instance_id();
+					skill_reflect_scale = compute_reflect_damage_scale(
+							eff_sys_db,
+							dmg_type,
+							target->get_team(),
+							p_actor->get_team());
 					target = p_actor;
 					cover_dmg_reduction = 0;
 				}
@@ -1911,6 +1989,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 
 			// 行動種別ごとの効果適用
 			const bool use_stat_weapon_filter = pass.filter_by_weapon && !has_stat_override;
+			const bool target_reverse_damage = target->is_alive() && target->has_reverse_damage();
 			if (act_type == ACTION_TYPE_HEAL) {
 				int32_t heal_val = 0;
 				{
@@ -1944,10 +2023,24 @@ ActionExecutionResult BattleCalculator::execute_action(
 								&effect.applied_debuff_status);
 					}
 				} else if (heal_val > 0) {
-					effect.hp_delta = target->apply_heal_ex(heal_val, allow_overheal_hp);
+					if (target_reverse_damage) {
+						if (target->is_invincible()) {
+							effect.invincible_blocked = true;
+						} else {
+							std::vector<godot::Ref<StatusEffectData>> auto_rem;
+							const int32_t dealt = target->apply_damage_detailed(heal_val, effect.auto_revived, auto_rem);
+							effect.hp_delta = -dealt;
+							effect.defeated = !target->is_alive();
+							if (!auto_rem.empty()) {
+								handle_removed_statuses(p_actor, target, auto_rem, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
+							}
+						}
+					} else {
+						effect.hp_delta = target->apply_heal_ex(heal_val, allow_overheal_hp);
+					}
 				}
 
-				// 回復スキルに MP/TP 回復量が設定されている場合も適用
+				// 回復スキルに MP/TP 回復量が設定されている場合も適用（リバースダメージ時は減少へ反転）
 				if (target->is_alive()) {
 					int32_t mp_heal = 0;
 					{
@@ -1955,7 +2048,15 @@ ActionExecutionResult BattleCalculator::execute_action(
 						mp_heal = compute_mp_damage(stat_actor, target, p_action, 1.0, 1.0, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true);
 					}
 					if (mp_heal > 0) {
-						effect.mp_delta = target->apply_mp_change_ex(mp_heal, allow_overheal_mp);
+						if (target_reverse_damage) {
+							if (target->is_invincible()) {
+								effect.invincible_blocked = true;
+							} else {
+								effect.mp_delta = target->apply_mp_change(-mp_heal);
+							}
+						} else {
+							effect.mp_delta = target->apply_mp_change_ex(mp_heal, allow_overheal_mp);
+						}
 					}
 					double tp_heal = 0.0;
 					{
@@ -1963,7 +2064,15 @@ ActionExecutionResult BattleCalculator::execute_action(
 						tp_heal = compute_tp_damage(stat_actor, target, p_action, 1.0, 1.0, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, false, false, true);
 					}
 					if (tp_heal > 0.0) {
-						effect.tp_damage_delta = target->apply_tp_change_ex(tp_heal, allow_overheal_tp);
+						if (target_reverse_damage) {
+							if (target->is_invincible()) {
+								effect.invincible_blocked = true;
+							} else {
+								effect.tp_damage_delta = target->apply_tp_change(-tp_heal);
+							}
+						} else {
+							effect.tp_damage_delta = target->apply_tp_change_ex(tp_heal, allow_overheal_tp);
+						}
 					}
 
 					{
@@ -2014,6 +2123,9 @@ ActionExecutionResult BattleCalculator::execute_action(
 							scaled = std::max(0, 1 + metal_bonus);
 							effect.is_metal_body_reduced = true;
 						}
+						if (target_reverse_damage) {
+							scaled = -scaled;
+						}
 						if (scaled > 0) {
 							if (target->is_invincible()) {
 								effect.invincible_blocked = true;
@@ -2034,7 +2146,19 @@ ActionExecutionResult BattleCalculator::execute_action(
 							effect.hp_delta = target->apply_heal_ex(-scaled, allow_overheal_hp);
 						}
 					} else {
-						effect.hp_delta = target->apply_heal_ex(amount, allow_overheal_hp);
+						if (target_reverse_damage && amount > 0) {
+							if (target->is_invincible()) {
+								effect.invincible_blocked = true;
+							} else {
+								std::vector<godot::Ref<StatusEffectData>> auto_removed;
+								const int32_t dealt = target->apply_damage_detailed(amount, effect.auto_revived, auto_removed);
+								effect.hp_delta = -dealt;
+								effect.defeated = !target->is_alive();
+								handle_removed_statuses(p_actor, target, auto_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
+							}
+						} else {
+							effect.hp_delta = target->apply_heal_ex(amount, allow_overheal_hp);
+						}
 					}
 				}
 				const bool allow_item_additional_effects = (!has_item_hp_damage || item_applied_damage > 0);
@@ -2141,6 +2265,23 @@ ActionExecutionResult BattleCalculator::execute_action(
 					actor_metal_bonus = stat_actor->get_effective_metal_bonus_damage();
 				}
 
+				// スキル反射時の反射倍率を適用（0指定時はダメージ0）
+				if (effect.is_skill_reflected && damage != 0) {
+					if (skill_reflect_scale <= 1e-9) {
+						damage = 0;
+					} else {
+						const double scaled_refl = static_cast<double>(damage) * skill_reflect_scale;
+						damage = (scaled_refl >= 0.0)
+								? std::max(1, static_cast<int32_t>(std::lround(scaled_refl)))
+								: std::min(-1, static_cast<int32_t>(std::lround(scaled_refl)));
+					}
+				}
+
+				// クリティカル時属性耐性無視が適用された場合、表示上の耐性倍率も 1.0 に揃える
+				if (is_crit && critical_ignore_element_resist && elem_resist_mult < 1.0) {
+					effect.element_multiplier = 1.0;
+				}
+
 				// かばうダメージ防御値（肩代わりした場合のみ軽減・本人が直接狙われた場合は適用しない）
 				if (effect.is_covered && cover_dmg_reduction > 0 && damage > 0) {
 					damage = std::max(0, damage - cover_dmg_reduction);
@@ -2155,6 +2296,11 @@ ActionExecutionResult BattleCalculator::execute_action(
 						damage = std::max(0, 1 + total_metal_hp);
 						effect.is_metal_body_reduced = true;
 					}
+				}
+
+				// リバースダメージ（ダメージ⇔回復を反転）
+				if (target_reverse_damage) {
+					damage = -damage;
 				}
 
 				int32_t applied_damage = 0;
@@ -2207,9 +2353,20 @@ ActionExecutionResult BattleCalculator::execute_action(
 						BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
 						mp_dmg = compute_mp_damage(stat_actor, target, p_action, elem_resist_mult, elem_power_mult, mp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false);
 					}
+					if (effect.is_skill_reflected && mp_dmg != 0) {
+						if (skill_reflect_scale <= 1e-9) {
+							mp_dmg = 0;
+						} else {
+							const double sr = static_cast<double>(mp_dmg) * skill_reflect_scale;
+							mp_dmg = (sr >= 0.0) ? std::max(1, static_cast<int32_t>(std::lround(sr))) : std::min(-1, static_cast<int32_t>(std::lround(sr)));
+						}
+					}
 					if (mp_dmg > 0 && target->is_metal_body()) {
 						const int32_t total_metal_mp = p_action->get_metal_bonus_mp_damage() + actor_metal_bonus;
 						mp_dmg = is_crit ? std::max(0, mp_dmg + total_metal_mp) : std::max(0, 1 + total_metal_mp);
+					}
+					if (target_reverse_damage) {
+						mp_dmg = -mp_dmg;
 					}
 					if (mp_dmg > 0) {
 						if (target->is_invincible()) {
@@ -2230,11 +2387,21 @@ ActionExecutionResult BattleCalculator::execute_action(
 						BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
 						tp_dmg = compute_tp_damage(stat_actor, target, p_action, elem_resist_mult, elem_power_mult, tp_eff_mult, consumed_hp, consumed_mp, consumed_tp, is_crit, is_guarded, false);
 					}
+					if (effect.is_skill_reflected && std::abs(tp_dmg) > 1e-9) {
+						if (skill_reflect_scale <= 1e-9) {
+							tp_dmg = 0.0;
+						} else {
+							tp_dmg = std::round(tp_dmg * skill_reflect_scale * 10.0) / 10.0;
+						}
+					}
 					if (tp_dmg > 0.0 && target->is_metal_body()) {
 						const double total_metal_tp = p_action->get_metal_bonus_tp_damage() + static_cast<double>(actor_metal_bonus);
 						tp_dmg = is_crit
 								? std::max(0.0, std::round((tp_dmg + total_metal_tp) * 10.0) / 10.0)
 								: std::max(0.0, std::round((1.0 + total_metal_tp) * 10.0) / 10.0);
+					}
+					if (target_reverse_damage) {
+						tp_dmg = -tp_dmg;
 					}
 					if (tp_dmg > 0.0) {
 						if (target->is_invincible()) {
@@ -2377,7 +2544,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 
 				effect.defeated = !target->is_alive();
 
-				// ダメージタイプ別のダメージ反射率
+				// ダメージタイプ別のダメージ反射率（システムDBの反射倍率・0除算ガード適用）
 				if (applied_damage > 0 && target->get_instance_id() != p_actor->get_instance_id() && p_actor->is_alive() && !p_actor->is_invincible()) {
 					double reflect_rate = 0.0;
 					if (dmg_type == DAMAGE_TYPE_PHYSICAL) {
@@ -2386,12 +2553,24 @@ ActionExecutionResult BattleCalculator::execute_action(
 						reflect_rate = target->get_effective_magic_damage_reflect_rate();
 					}
 					if (reflect_rate > 0.0) {
-						const int32_t raw_reflect = std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(applied_damage) * reflect_rate)));
-						bool actor_auto_rev = false;
-						std::vector<godot::Ref<StatusEffectData>> actor_rem;
-						effect.reflected_damage = p_actor->apply_damage_detailed(raw_reflect, actor_auto_rev, actor_rem);
-						if (!actor_rem.empty()) {
-							handle_removed_statuses(target, p_actor, actor_rem, false, p_status_db, result.self_applied_status_names, result.self_applied_status_turns, result.status_messages, actor_auto_rev, 0);
+						const double refl_scale = compute_reflect_damage_scale(
+								eff_sys_db,
+								dmg_type,
+								target->get_team(),
+								p_actor->get_team());
+						if (refl_scale > 1e-9) {
+							const int32_t raw_reflect = std::max(1, static_cast<int32_t>(std::lround(static_cast<double>(applied_damage) * reflect_rate * refl_scale)));
+							if (p_actor->has_reverse_damage()) {
+								p_actor->apply_heal_ex(raw_reflect, allow_overheal_hp);
+								effect.reflected_damage = -raw_reflect;
+							} else {
+								bool actor_auto_rev = false;
+								std::vector<godot::Ref<StatusEffectData>> actor_rem;
+								effect.reflected_damage = p_actor->apply_damage_detailed(raw_reflect, actor_auto_rev, actor_rem);
+								if (!actor_rem.empty()) {
+									handle_removed_statuses(target, p_actor, actor_rem, false, p_status_db, result.self_applied_status_names, result.self_applied_status_turns, result.status_messages, actor_auto_rev, 0);
+								}
+							}
 						}
 					}
 				}

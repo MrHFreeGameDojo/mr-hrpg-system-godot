@@ -749,6 +749,12 @@ func _initialize() -> void:
 			mrf.close()
 	var orig_start_origin := session.start_origin
 	var orig_loaded_slot := session.loaded_from_slot
+	var orig_system_db: GameSystemDatabase = session.system_db
+	# DatabaseStorage.load_database() が CACHE_MODE_REPLACE で共有 Resource を再読込するため、
+	# テスト中は独立インスタンスに差し替えて save_file_count = 5 に固定する。
+	var test_system_db: GameSystemDatabase = orig_system_db.duplicate(true) as GameSystemDatabase if orig_system_db != null else GameSystemDatabase.new()
+	test_system_db.save_file_count = MapRuntimeSession.SAVE_SLOT_COUNT
+	session.system_db = test_system_db
 	for si in range(1, MapRuntimeSession.SAVE_SLOT_COUNT + 1):
 		var sp := session.get_save_slot_path(si)
 		if FileAccess.file_exists(sp):
@@ -865,6 +871,7 @@ func _initialize() -> void:
 	session.gold = gold_before_load
 	session.start_origin = orig_start_origin
 	session.loaded_from_slot = orig_loaded_slot
+	session.system_db = orig_system_db
 
 	root.size = Vector2i(1280, 720)
 	for si in range(1, MapRuntimeSession.SAVE_SLOT_COUNT + 1):

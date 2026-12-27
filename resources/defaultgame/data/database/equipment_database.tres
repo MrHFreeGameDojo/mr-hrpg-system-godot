@@ -295,5 +295,68 @@ equipable_slot_ids = PackedStringArray("right_hand", "left_hand")
 granted_skill_ids = PackedStringArray("test_skill_decimal_tp_var_cost", "power_slash")
 stat_changes = SubResource("StatModifierProfile_prdu3")
 
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_08afb"]
+source_id = "fg_eff_fierce"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_4pc77"]
+source_id = "fg_eff_aegis"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_prdu3"]
+source_id = "fg_eff_arcane"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_11oqx"]
+source_id = "fg_eff_gale"
+
+[sub_resource type="ForgedEquipmentAffixSlot" id="ForgedEquipmentAffixSlot_f2b1t"]
+candidates = Array[ForgedEquipmentAffixCandidate]([SubResource("ForgedEquipmentAffixCandidate_08afb"), SubResource("ForgedEquipmentAffixCandidate_4pc77"), SubResource("ForgedEquipmentAffixCandidate_prdu3"), SubResource("ForgedEquipmentAffixCandidate_11oqx")])
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_x5d5y"]
+source_id = "fg_eff_fierce"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_0nyqj"]
+source_id = "fg_eff_aegis"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_uhgj5"]
+source_id = "fg_eff_arcane"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_j1u0f"]
+source_id = "fg_eff_gale"
+
+[sub_resource type="ForgedEquipmentAffixSlot" id="ForgedEquipmentAffixSlot_tcl2b"]
+candidates = Array[ForgedEquipmentAffixCandidate]([SubResource("ForgedEquipmentAffixCandidate_x5d5y"), SubResource("ForgedEquipmentAffixCandidate_0nyqj"), SubResource("ForgedEquipmentAffixCandidate_uhgj5"), SubResource("ForgedEquipmentAffixCandidate_j1u0f")])
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_2n86c"]
+source_id = "fg_eff_fierce"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_45m55"]
+source_id = "fg_eff_aegis"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_0bnkp"]
+source_id = "fg_eff_arcane"
+
+[sub_resource type="ForgedEquipmentAffixCandidate" id="ForgedEquipmentAffixCandidate_g6x6f"]
+source_id = "fg_eff_gale"
+
+[sub_resource type="ForgedEquipmentAffixSlot" id="ForgedEquipmentAffixSlot_urydb"]
+candidates = Array[ForgedEquipmentAffixCandidate]([SubResource("ForgedEquipmentAffixCandidate_2n86c"), SubResource("ForgedEquipmentAffixCandidate_45m55"), SubResource("ForgedEquipmentAffixCandidate_0bnkp"), SubResource("ForgedEquipmentAffixCandidate_g6x6f")])
+
+[sub_resource type="StatModifierProfile" id="StatModifierProfile_tsexj"]
+
+[sub_resource type="EquipmentData" id="EquipmentData_818j4"]
+equipment_id = "equip_13"
+display_name = "新規装備13"
+icon_set_id = 0
+icon_pattern_index = 273
+equip_condition_id = "cond_sword_equipok"
+equipable_slot_ids = PackedStringArray("right_hand", "left_hand")
+stat_changes = SubResource("StatModifierProfile_tsexj")
+is_forged_equipment = true
+forged_level_attack = 8.0
+forged_affix_slots = Array[ForgedEquipmentAffixSlot]([SubResource("ForgedEquipmentAffixSlot_f2b1t"), SubResource("ForgedEquipmentAffixSlot_tcl2b"), SubResource("ForgedEquipmentAffixSlot_urydb")])
+reforge_item_id = "item_sairenseki001"
+reforge_item_base_count = 2
+reforge_item_level_multiplier = 2.0
+salvage_item_id = "item_sairenseki001"
+
 [resource]
-equipments = Array[EquipmentData]([SubResource("Equip_iron_sword"), SubResource("Equip_greatsword"), SubResource("Equip_magic_staff"), SubResource("Equip_iron_shield"), SubResource("Equip_knight_mail"), SubResource("Equip_mage_robe"), SubResource("EquipmentData_4pc77"), SubResource("EquipmentData_prdu3"), SubResource("EquipmentData_f2b1t"), SubResource("EquipmentData_0nyqj"), SubResource("EquipmentData_j1u0f"), SubResource("EquipmentData_11oqx")])
+equipments = Array[EquipmentData]([SubResource("Equip_iron_sword"), SubResource("Equip_greatsword"), SubResource("Equip_magic_staff"), SubResource("Equip_iron_shield"), SubResource("Equip_knight_mail"), SubResource("Equip_mage_robe"), SubResource("EquipmentData_4pc77"), SubResource("EquipmentData_prdu3"), SubResource("EquipmentData_f2b1t"), SubResource("EquipmentData_0nyqj"), SubResource("EquipmentData_j1u0f"), SubResource("EquipmentData_11oqx"), SubResource("EquipmentData_818j4")])

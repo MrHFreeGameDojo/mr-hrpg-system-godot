@@ -7,10 +7,54 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
 
 #include "battle_types.h"
+#include "job_database.h"
 
 namespace hrpg {
+
+// 仲間呼び最大数設定の1エントリ（タグ名空欄=タグ無し、max_count<=0=制限なし）
+class SummonLimitEntry : public godot::Resource {
+	GDCLASS(SummonLimitEntry, godot::Resource)
+
+private:
+	godot::String tag_name;
+	int32_t max_count = 0;
+
+protected:
+	static void _bind_methods();
+
+public:
+	SummonLimitEntry() = default;
+	~SummonLimitEntry() override = default;
+
+	void set_tag_name(const godot::String &p_tag);
+	godot::String get_tag_name() const;
+	void set_max_count(int32_t p_count);
+	int32_t get_max_count() const;
+};
+
+// アイテム所持数タグ設定の1エントリ（タグ文字列ごとの共有最大所持数、max_count<=0=制限なし）
+class ItemPossessionTagLimitEntry : public godot::Resource {
+	GDCLASS(ItemPossessionTagLimitEntry, godot::Resource)
+
+private:
+	godot::String tag_name;
+	int32_t max_count = 0;
+
+protected:
+	static void _bind_methods();
+
+public:
+	ItemPossessionTagLimitEntry() = default;
+	~ItemPossessionTagLimitEntry() override = default;
+
+	void set_tag_name(const godot::String &p_tag);
+	godot::String get_tag_name() const;
+	void set_max_count(int32_t p_count);
+	int32_t get_max_count() const;
+};
 
 // ゲーム全体のシステム設定（ターン制 / ATB 制の切り替え、パーティ最大人数、ゲーム開始時イベント等）を保持するデータベース Resource。
 // resources/defaultgame/data/database/game_system_database.tres として保存し、BattleManager へ接続して使用する。
@@ -36,6 +80,7 @@ private:
 	double reserve_member_exp_rate = 0.0;     // 控えメンバーの経験値獲得率（割合、1.0=等倍）
 	int32_t max_party_members = 4;            // パーティメンバー最大数 (1〜10)
 	int32_t max_possession_count = 99;        // アイテム・装備の既定最大所持数
+	godot::TypedArray<ItemPossessionTagLimitEntry> item_possession_tag_limits; // タグ別の共有最大所持数設定
 	godot::Array game_start_event_commands;   // ゲーム開始時に自動実行されるイベントコマンド配列
 
 	godot::String start_map_id;               // プレイヤー初期位置のマップID（空欄=map_index既定を使用）
@@ -59,6 +104,79 @@ private:
 	godot::String shop_se_id;                 // ショップSE（SE DBの audio_id）
 	godot::String window_skin_path;           // ゲーム本編で使用するウィンドウスキン画像パス（128x128）
 	godot::String credits_staff_roll_id;      // タイトル画面「クレジット」で表示するスタッフロールID（空欄=表示なし）
+
+	// 追加システム設定（ゲームオーバー画像・セーブ数・通貨・所持金上限・EP制・先制上下限・スリップ・敗北条件・戦闘後回復・反射倍率・クリ耐性無視・ATB詳細・カスタム表示・能力値上限）
+	godot::String gameover_image_path;
+	int32_t save_file_count = 5;              // 4〜100（既定5: 従来互換）
+	godot::String currency_unit = "G";        // お金の単位（既定 "G"）
+	int64_t max_gold = 999999999999LL;        // 所持金上限
+	bool use_equipment_ep = true;             // 装備EP制有効フラグ（既定ON: 従来互換）
+	double preemptive_rate_min = 0.0;         // 先制攻撃率下限（小数点4桁）
+	double preemptive_rate_max = 1.0;         // 先制攻撃率上限（小数点4桁）
+	double surprise_rate_min = 0.0;           // 不意打ち率下限（小数点4桁）
+	double surprise_rate_max = 1.0;           // 不意打ち率上限（小数点4桁）
+	bool allow_slip_damage_ko = true;         // スリップダメージ戦闘不能許可（既定ON: 従来互換）
+	int32_t battle_defeat_condition = BATTLE_DEFEAT_ALL_KO; // 0=味方全滅, 1=リーダー戦闘不能
+	bool post_battle_recover_revive = false;  // 戦闘後回復：蘇生
+	bool post_battle_recover_hp = false;      // 戦闘後回復：HP全回復
+	bool post_battle_recover_mp = false;      // 戦闘後回復：MP全回復
+	double reflect_multiplier_physical = 1.0; // 物理反射倍率（1.0基準）
+	double reflect_multiplier_magic = 1.0;    // 魔法反射倍率（1.0基準）
+	double reflect_multiplier_other = 1.0;    // その他反射倍率（1.0基準）
+	bool critical_ignore_element_resist = false; // クリティカル時属性耐性無視（耐性無視・弱点影響）
+	double initial_atb = 0.0;                 // 初期ATB（0.0〜100.0）
+	double agility_atb_variance = 0.2;        // 敏捷性・ATB揺らぎ（既定±0.2）
+	double idle_action_atb_cost_modifier = 0.0; // 無行動時消費ATB（0.0基準: 0.5で1.5倍, -0.5で0.5倍）
+	bool show_custom_stat_1 = true;
+	bool show_custom_stat_2 = true;
+	bool show_custom_stat_3 = true;
+	bool show_custom_stat_4 = true;
+	bool show_custom_stat_5 = true;
+	int64_t stat_cap_max_hp = 0;              // 0以下=上限なし
+	int64_t stat_cap_max_mp = 0;
+	int64_t stat_cap_attack = 0;
+	int64_t stat_cap_defense = 0;
+	int64_t stat_cap_magic_attack = 0;
+	int64_t stat_cap_magic_defense = 0;
+	int64_t stat_cap_agility = 0;
+	int64_t stat_cap_custom_1 = 0;
+	int64_t stat_cap_custom_2 = 0;
+	int64_t stat_cap_custom_3 = 0;
+	int64_t stat_cap_custom_4 = 0;
+	int64_t stat_cap_custom_5 = 0;
+
+	// 仲間呼び最大数・Lv差報酬補正・アイテムスロット制
+	godot::TypedArray<SummonLimitEntry> summon_limits;
+	bool enable_exp_level_diff_correction = false;
+	bool enable_gold_level_diff_correction = false;
+	bool use_item_slots = false;
+	bool show_menu_teleport_command = false;
+	// 図鑑全体設定
+	bool encyclopedia_show_completion_rate = true;
+	bool encyclopedia_register_on_enemy_defeat = true;
+	godot::PackedStringArray encyclopedia_enemy_order;
+	godot::Array encyclopedia_item_order; // [{ "kind": "item" | "equipment", "id": "..." }]
+	bool show_menu_enemy_encyclopedia_command = false;
+	bool show_menu_item_encyclopedia_command = false;
+	bool show_battle_auto_command = false;
+	// 名前入力設定（重複防止味方バトラーIDリスト・NGワードリスト）
+	godot::PackedStringArray name_input_unique_ally_ids;
+	godot::PackedStringArray name_input_ng_words;
+	// 極意強化・スキルスロット制設定
+	bool show_menu_mastery_command = false;
+	bool use_skill_slots = false;
+	bool use_skill_slot_cp = false;
+	// 職業システム設定
+	bool show_menu_job_command = false;
+	int32_t job_system_mode = JOB_SYSTEM_NONE;
+	int32_t job_point_max_allocated_jobs = 0; // 0以下=制限なし
+	godot::TypedArray<JobTagAllocationLimitEntry> job_tag_allocation_limits;
+	godot::PackedStringArray job_point_tag_filters;
+	// 錬成装備設定（100〜500）
+	int32_t forged_equipment_limit = 100;
+	// 二周目引き継ぎ設定
+	bool reset_gold_on_new_game_plus = false;
+	godot::String ng_plus_count_int_var_key;
 
 protected:
 	static void _bind_methods();
@@ -108,6 +226,10 @@ public:
 
 	void set_max_possession_count(int32_t p_count);
 	int32_t get_max_possession_count() const;
+
+	void set_item_possession_tag_limits(const godot::TypedArray<ItemPossessionTagLimitEntry> &p_entries);
+	godot::TypedArray<ItemPossessionTagLimitEntry> get_item_possession_tag_limits() const;
+	int32_t get_item_possession_tag_limit(const godot::String &p_tag) const;
 
 	void set_game_start_event_commands(const godot::Array &p_commands);
 	godot::Array get_game_start_event_commands() const;
@@ -171,6 +293,141 @@ public:
 
 	void set_credits_staff_roll_id(const godot::String &p_id);
 	godot::String get_credits_staff_roll_id() const;
+
+	void set_gameover_image_path(const godot::String &p_path);
+	godot::String get_gameover_image_path() const;
+	void set_save_file_count(int32_t p_count);
+	int32_t get_save_file_count() const;
+	void set_currency_unit(const godot::String &p_unit);
+	godot::String get_currency_unit() const;
+	void set_max_gold(int64_t p_max_gold);
+	int64_t get_max_gold() const;
+	void set_use_equipment_ep(bool p_enabled);
+	bool get_use_equipment_ep() const;
+	void set_preemptive_rate_min(double p_rate);
+	double get_preemptive_rate_min() const;
+	void set_preemptive_rate_max(double p_rate);
+	double get_preemptive_rate_max() const;
+	void set_surprise_rate_min(double p_rate);
+	double get_surprise_rate_min() const;
+	void set_surprise_rate_max(double p_rate);
+	double get_surprise_rate_max() const;
+	void set_allow_slip_damage_ko(bool p_allow);
+	bool get_allow_slip_damage_ko() const;
+	void set_battle_defeat_condition(int32_t p_cond);
+	int32_t get_battle_defeat_condition() const;
+	void set_post_battle_recover_revive(bool p_v);
+	bool get_post_battle_recover_revive() const;
+	void set_post_battle_recover_hp(bool p_v);
+	bool get_post_battle_recover_hp() const;
+	void set_post_battle_recover_mp(bool p_v);
+	bool get_post_battle_recover_mp() const;
+	void set_reflect_multiplier_physical(double p_v);
+	double get_reflect_multiplier_physical() const;
+	void set_reflect_multiplier_magic(double p_v);
+	double get_reflect_multiplier_magic() const;
+	void set_reflect_multiplier_other(double p_v);
+	double get_reflect_multiplier_other() const;
+	void set_critical_ignore_element_resist(bool p_v);
+	bool get_critical_ignore_element_resist() const;
+	void set_initial_atb(double p_v);
+	double get_initial_atb() const;
+	void set_agility_atb_variance(double p_v);
+	double get_agility_atb_variance() const;
+	void set_idle_action_atb_cost_modifier(double p_v);
+	double get_idle_action_atb_cost_modifier() const;
+	void set_show_custom_stat_1(bool p_v);
+	bool get_show_custom_stat_1() const;
+	void set_show_custom_stat_2(bool p_v);
+	bool get_show_custom_stat_2() const;
+	void set_show_custom_stat_3(bool p_v);
+	bool get_show_custom_stat_3() const;
+	void set_show_custom_stat_4(bool p_v);
+	bool get_show_custom_stat_4() const;
+	void set_show_custom_stat_5(bool p_v);
+	bool get_show_custom_stat_5() const;
+	bool is_custom_stat_shown(int32_t p_index) const;
+	void set_stat_cap_max_hp(int64_t p_v);
+	int64_t get_stat_cap_max_hp() const;
+	void set_stat_cap_max_mp(int64_t p_v);
+	int64_t get_stat_cap_max_mp() const;
+	void set_stat_cap_attack(int64_t p_v);
+	int64_t get_stat_cap_attack() const;
+	void set_stat_cap_defense(int64_t p_v);
+	int64_t get_stat_cap_defense() const;
+	void set_stat_cap_magic_attack(int64_t p_v);
+	int64_t get_stat_cap_magic_attack() const;
+	void set_stat_cap_magic_defense(int64_t p_v);
+	int64_t get_stat_cap_magic_defense() const;
+	void set_stat_cap_agility(int64_t p_v);
+	int64_t get_stat_cap_agility() const;
+	void set_stat_cap_custom_1(int64_t p_v);
+	int64_t get_stat_cap_custom_1() const;
+	void set_stat_cap_custom_2(int64_t p_v);
+	int64_t get_stat_cap_custom_2() const;
+	void set_stat_cap_custom_3(int64_t p_v);
+	int64_t get_stat_cap_custom_3() const;
+	void set_stat_cap_custom_4(int64_t p_v);
+	int64_t get_stat_cap_custom_4() const;
+	void set_stat_cap_custom_5(int64_t p_v);
+	int64_t get_stat_cap_custom_5() const;
+	int64_t get_stat_cap_for_dependent_stat(int32_t p_dep_stat) const;
+
+	void set_summon_limits(const godot::TypedArray<SummonLimitEntry> &p_entries);
+	godot::TypedArray<SummonLimitEntry> get_summon_limits() const;
+	int32_t get_summon_limit_for_tag(const godot::String &p_tag) const;
+	void set_enable_exp_level_diff_correction(bool p_v);
+	bool get_enable_exp_level_diff_correction() const;
+	void set_enable_gold_level_diff_correction(bool p_v);
+	bool get_enable_gold_level_diff_correction() const;
+	void set_use_item_slots(bool p_v);
+	bool get_use_item_slots() const;
+	void set_show_menu_teleport_command(bool p_v);
+	bool get_show_menu_teleport_command() const;
+	void set_encyclopedia_show_completion_rate(bool p_v);
+	bool get_encyclopedia_show_completion_rate() const;
+	void set_encyclopedia_register_on_enemy_defeat(bool p_v);
+	bool get_encyclopedia_register_on_enemy_defeat() const;
+	void set_encyclopedia_enemy_order(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_encyclopedia_enemy_order() const;
+	void set_encyclopedia_item_order(const godot::Array &p_entries);
+	godot::Array get_encyclopedia_item_order() const;
+	void set_show_menu_enemy_encyclopedia_command(bool p_v);
+	bool get_show_menu_enemy_encyclopedia_command() const;
+	void set_show_menu_item_encyclopedia_command(bool p_v);
+	bool get_show_menu_item_encyclopedia_command() const;
+	void set_show_battle_auto_command(bool p_v);
+	bool get_show_battle_auto_command() const;
+	void set_name_input_unique_ally_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_name_input_unique_ally_ids() const;
+	void set_name_input_ng_words(const godot::PackedStringArray &p_words);
+	godot::PackedStringArray get_name_input_ng_words() const;
+	void set_show_menu_mastery_command(bool p_v);
+	bool get_show_menu_mastery_command() const;
+	void set_use_skill_slots(bool p_v);
+	bool get_use_skill_slots() const;
+	void set_use_skill_slot_cp(bool p_v);
+	bool get_use_skill_slot_cp() const;
+	void set_show_menu_job_command(bool p_v);
+	bool get_show_menu_job_command() const;
+	void set_job_system_mode(int32_t p_mode);
+	int32_t get_job_system_mode() const;
+	void set_job_point_max_allocated_jobs(int32_t p_max);
+	int32_t get_job_point_max_allocated_jobs() const;
+	void set_job_tag_allocation_limits(const godot::TypedArray<JobTagAllocationLimitEntry> &p_entries);
+	godot::TypedArray<JobTagAllocationLimitEntry> get_job_tag_allocation_limits() const;
+	godot::Ref<JobTagAllocationLimitEntry> get_job_tag_allocation_limit(const godot::String &p_tag) const;
+	void set_job_point_tag_filters(const godot::PackedStringArray &p_tags);
+	godot::PackedStringArray get_job_point_tag_filters() const;
+	void set_forged_equipment_limit(int32_t p_limit);
+	int32_t get_forged_equipment_limit() const;
+	void set_reset_gold_on_new_game_plus(bool p_v);
+	bool get_reset_gold_on_new_game_plus() const;
+	void set_ng_plus_count_int_var_key(const godot::String &p_key);
+	godot::String get_ng_plus_count_int_var_key() const;
+
+	static int32_t calculate_level_diff_coeff(double p_enemy_level, double p_party_avg_level);
+	static int32_t apply_level_diff_reward_correction(int32_t p_base_amount, double p_enemy_level, double p_party_avg_level);
 };
 
 } // namespace hrpg

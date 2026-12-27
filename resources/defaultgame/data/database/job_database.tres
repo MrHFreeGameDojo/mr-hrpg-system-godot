@@ -1,0 +1,134 @@
+[gd_resource type="JobDatabase" format=3]
+
+[sub_resource type="JobMasteryLearnEntry" id="JobMasteryLearnEntry_5cvo1"]
+mastery_id = "mastery_sword"
+learn_level = 2
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_8gkex"]
+skill_id = "power_slash"
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_eafor"]
+skill_id = "battle_cry"
+learn_level = 3
+inherit_mode = 1
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_8oxvm"]
+skill_id = "flame_slash"
+learn_level = 5
+inherit_mode = 2
+
+[sub_resource type="JobData" id="JobData_onc04"]
+job_id = "job_warrior"
+display_name = "戦士"
+short_name = "戦"
+description = "高いHPと物理攻撃力を誇る前衛の基本職。"
+max_job_level = 20
+class_tag = "melee"
+max_hp_rate = 0.1
+attack_rate = 0.15
+defense_rate = 0.1
+max_hp_growth = 4.0
+attack_growth = 1.5
+defense_growth = 1.0
+hit_rate_bonus = 0.03
+guard_rate_bonus = 0.05
+skill_tags = PackedStringArray("sword")
+equipment_tags = PackedStringArray("heavy")
+learnable_skills = Array[JobSkillLearnEntry]([SubResource("JobSkillLearnEntry_8gkex"), SubResource("JobSkillLearnEntry_eafor"), SubResource("JobSkillLearnEntry_8oxvm")])
+learnable_masteries = Array[JobMasteryLearnEntry]([SubResource("JobMasteryLearnEntry_5cvo1")])
+
+[sub_resource type="JobMasteryLearnEntry" id="JobMasteryLearnEntry_cbsuh"]
+mastery_id = "mastery_magic"
+learn_level = 2
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_xmqv2"]
+skill_id = "fireball"
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_eu4fb"]
+skill_id = "heal"
+learn_level = 3
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_adqwk"]
+skill_id = "reflect_barrier"
+learn_level = 5
+inherit_mode = 1
+
+[sub_resource type="JobData" id="JobData_0iib8"]
+job_id = "job_mage"
+display_name = "魔導士"
+short_name = "魔"
+description = "高いMPと魔法力を持つ後衛の基本職。攻撃・回復魔法を習得する。"
+max_job_level = 20
+class_tag = "magic"
+max_mp_rate = 0.2
+magic_attack_rate = 0.2
+magic_defense_rate = 0.15
+max_mp_growth = 3.0
+magic_attack_growth = 1.8
+magic_defense_growth = 1.2
+skill_tags = PackedStringArray("magic")
+equipment_tags = PackedStringArray("robe")
+learnable_skills = Array[JobSkillLearnEntry]([SubResource("JobSkillLearnEntry_xmqv2"), SubResource("JobSkillLearnEntry_eu4fb"), SubResource("JobSkillLearnEntry_adqwk")])
+learnable_masteries = Array[JobMasteryLearnEntry]([SubResource("JobMasteryLearnEntry_cbsuh")])
+
+[sub_resource type="JobMasteryLearnEntry" id="JobMasteryLearnEntry_ctjk8"]
+mastery_id = "mastery_sword_master"
+learn_level = 3
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_htfvs"]
+skill_id = "armor_break"
+learn_level = 2
+
+[sub_resource type="JobSkillLearnEntry" id="JobSkillLearnEntry_8xbx7"]
+skill_id = "revive_light"
+learn_level = 6
+
+[sub_resource type="JobRequirementEntry" id="JobRequirementEntry_weewn"]
+job_id = "job_warrior"
+required_level = 3
+
+[sub_resource type="JobRequirementEntry" id="JobRequirementEntry_ic5a5"]
+job_id = "job_mage"
+required_level = 2
+
+[sub_resource type="JobData" id="JobData_3fda5"]
+job_id = "job_paladin"
+display_name = "聖騎士"
+short_name = "聖"
+description = "戦士Lv3・魔導士Lv2で転職できる上級職。戦士の専用スキルを継承でき、習得Lv判定で戦士Lvも合算参照する。"
+max_job_level = 30
+class_tag = "melee"
+max_hp_rate = 0.2
+attack_rate = 0.15
+defense_rate = 0.25
+magic_defense_rate = 0.15
+max_hp_growth = 5.5
+attack_growth = 1.6
+defense_growth = 2.0
+magic_defense_growth = 1.4
+guard_rate_bonus = 0.08
+learnable_skills = Array[JobSkillLearnEntry]([SubResource("JobSkillLearnEntry_htfvs"), SubResource("JobSkillLearnEntry_8xbx7")])
+inherit_exclusive_skill_job_ids = PackedStringArray("job_warrior")
+learnable_masteries = Array[JobMasteryLearnEntry]([SubResource("JobMasteryLearnEntry_ctjk8")])
+learn_level_ref_job_ids = PackedStringArray("job_warrior")
+required_jobs = Array[JobRequirementEntry]([SubResource("JobRequirementEntry_weewn"), SubResource("JobRequirementEntry_ic5a5")])
+base_job_exp = 20
+job_exp_growth_flat = 10
+
+[sub_resource type="JobData" id="JobData_h2i8n"]
+job_id = "job_training"
+display_name = "基礎鍛錬"
+short_name = "鍛"
+description = "割り振り専用の基礎鍛錬枠。所属不可だが、ポイントを割り振るだけで常時能力値が上昇する。"
+max_job_level = 10
+class_tag = "trait"
+allocation_only = true
+apply_stats_when_unequipped = true
+max_hp_growth = 3.0
+attack_growth = 1.0
+defense_growth = 1.0
+agility_growth = 0.8
+base_job_exp = 5
+
+[resource]
+jobs = Array[JobData]([SubResource("JobData_onc04"), SubResource("JobData_0iib8"), SubResource("JobData_3fda5"), SubResource("JobData_h2i8n")])

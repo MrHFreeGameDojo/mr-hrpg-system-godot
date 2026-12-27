@@ -27,6 +27,22 @@ void BattlerData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_display_name"), &BattlerData::get_display_name);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "display_name"), "set_display_name", "get_display_name");
 
+	ClassDB::bind_method(D_METHOD("set_description", "description"), &BattlerData::set_description);
+	ClassDB::bind_method(D_METHOD("get_description"), &BattlerData::get_description);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "description", PROPERTY_HINT_MULTILINE_TEXT), "set_description", "get_description");
+
+	ClassDB::bind_method(D_METHOD("set_title_name", "title"), &BattlerData::set_title_name);
+	ClassDB::bind_method(D_METHOD("get_title_name"), &BattlerData::get_title_name);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "title_name"), "set_title_name", "get_title_name");
+
+	ClassDB::bind_method(D_METHOD("set_status_portrait_path", "path"), &BattlerData::set_status_portrait_path);
+	ClassDB::bind_method(D_METHOD("get_status_portrait_path"), &BattlerData::get_status_portrait_path);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "status_portrait_path"), "set_status_portrait_path", "get_status_portrait_path");
+
+	ClassDB::bind_method(D_METHOD("set_cutin_graphic_path", "path"), &BattlerData::set_cutin_graphic_path);
+	ClassDB::bind_method(D_METHOD("get_cutin_graphic_path"), &BattlerData::get_cutin_graphic_path);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "cutin_graphic_path"), "set_cutin_graphic_path", "get_cutin_graphic_path");
+
 	ClassDB::bind_method(D_METHOD("set_is_ally", "is_ally"), &BattlerData::set_is_ally);
 	ClassDB::bind_method(D_METHOD("get_is_ally"), &BattlerData::get_is_ally);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "is_ally"), "set_is_ally", "get_is_ally");
@@ -59,9 +75,53 @@ void BattlerData::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "weapon_animation_set_id"), "set_weapon_animation_set_id", "get_weapon_animation_set_id");
 
 	ADD_GROUP("Level & Experience", "");
-	BIND_INT_PROP(level, "1,999,1");
+	BIND_INT_PROP(level, "0,999,1");
 	BIND_INT_PROP(initial_level, "1,999,1");
 	BIND_INT_PROP(max_level, "1,999,1");
+	BIND_INT_PROP(lv0_min_offset, "-999,999,1");
+	BIND_INT_PROP(lv0_max_offset, "-999,999,1");
+	BIND_FLOAT_PROP(lv_min_variance, "0.0,10.0,0.01");
+	BIND_FLOAT_PROP(lv_max_variance, "0.0,10.0,0.01");
+	BIND_INT_PROP(enemy_min_level, "1,999,1");
+	BIND_INT_PROP(enemy_max_level, "1,999,1");
+	ClassDB::bind_method(D_METHOD("set_hide_name_suffix", "hide"), &BattlerData::set_hide_name_suffix);
+	ClassDB::bind_method(D_METHOD("get_hide_name_suffix"), &BattlerData::get_hide_name_suffix);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hide_name_suffix"), "set_hide_name_suffix", "get_hide_name_suffix");
+	ClassDB::bind_method(D_METHOD("set_hide_name_level", "hide"), &BattlerData::set_hide_name_level);
+	ClassDB::bind_method(D_METHOD("get_hide_name_level"), &BattlerData::get_hide_name_level);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hide_name_level"), "set_hide_name_level", "get_hide_name_level");
+	ClassDB::bind_method(D_METHOD("set_ignore_battle_difficulty", "ignore"), &BattlerData::set_ignore_battle_difficulty);
+	ClassDB::bind_method(D_METHOD("get_ignore_battle_difficulty"), &BattlerData::get_ignore_battle_difficulty);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "ignore_battle_difficulty"), "set_ignore_battle_difficulty", "get_ignore_battle_difficulty");
+	ClassDB::bind_method(D_METHOD("set_summon_tag", "tag"), &BattlerData::set_summon_tag);
+	ClassDB::bind_method(D_METHOD("get_summon_tag"), &BattlerData::get_summon_tag);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "summon_tag"), "set_summon_tag", "get_summon_tag");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_display_name", "name"), &BattlerData::set_encyclopedia_display_name);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_display_name"), &BattlerData::get_encyclopedia_display_name);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "encyclopedia_display_name"), "set_encyclopedia_display_name", "get_encyclopedia_display_name");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_shared_battler_id", "id"), &BattlerData::set_encyclopedia_shared_battler_id);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_shared_battler_id"), &BattlerData::get_encyclopedia_shared_battler_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "encyclopedia_shared_battler_id"), "set_encyclopedia_shared_battler_id", "get_encyclopedia_shared_battler_id");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_extra_descriptions", "entries"), &BattlerData::set_encyclopedia_extra_descriptions);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_extra_descriptions"), &BattlerData::get_encyclopedia_extra_descriptions);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "encyclopedia_extra_descriptions"), "set_encyclopedia_extra_descriptions", "get_encyclopedia_extra_descriptions");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_category_tag", "tag"), &BattlerData::set_encyclopedia_category_tag);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_category_tag"), &BattlerData::get_encyclopedia_category_tag);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "encyclopedia_category_tag"), "set_encyclopedia_category_tag", "get_encyclopedia_category_tag");
+
+	ClassDB::bind_method(D_METHOD("set_encyclopedia_category_display_name", "name"), &BattlerData::set_encyclopedia_category_display_name);
+	ClassDB::bind_method(D_METHOD("get_encyclopedia_category_display_name"), &BattlerData::get_encyclopedia_category_display_name);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "encyclopedia_category_display_name"), "set_encyclopedia_category_display_name", "get_encyclopedia_category_display_name");
+	ClassDB::bind_method(D_METHOD("set_disable_exp_level_diff_correction", "disable"), &BattlerData::set_disable_exp_level_diff_correction);
+	ClassDB::bind_method(D_METHOD("get_disable_exp_level_diff_correction"), &BattlerData::get_disable_exp_level_diff_correction);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disable_exp_level_diff_correction"), "set_disable_exp_level_diff_correction", "get_disable_exp_level_diff_correction");
+	ClassDB::bind_method(D_METHOD("set_disable_gold_level_diff_correction", "disable"), &BattlerData::set_disable_gold_level_diff_correction);
+	ClassDB::bind_method(D_METHOD("get_disable_gold_level_diff_correction"), &BattlerData::get_disable_gold_level_diff_correction);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disable_gold_level_diff_correction"), "set_disable_gold_level_diff_correction", "get_disable_gold_level_diff_correction");
 	BIND_INT_PROP(experience, "0,99999999,1");
 	BIND_FLOAT_PROP(exp_coeff_a, "0.0,10000.0,0.1");
 	BIND_FLOAT_PROP(exp_coeff_b, "0.0,10000.0,0.1");
@@ -171,18 +231,72 @@ void BattlerData::_bind_methods() {
 	ADD_GROUP("Ally Equipment & EP", "");
 	BIND_INT_PROP(base_ep, "0,9999,1");
 	BIND_FLOAT_PROP(ep_growth, "0.0,999.0,0.01");
+	BIND_INT_PROP(base_cp, "0,99999,1");
+	BIND_FLOAT_PROP(cp_growth, "0.0,9999.0,0.01");
+	BIND_INT_PROP(base_job_points, "0,99999,1");
+	BIND_FLOAT_PROP(job_point_growth, "0.0,9999.0,0.01");
+	BIND_INT_PROP(max_skill_slots, "0,999,1");
 	ClassDB::bind_method(D_METHOD("set_initial_equipment", "dict"), &BattlerData::set_initial_equipment);
 	ClassDB::bind_method(D_METHOD("get_initial_equipment"), &BattlerData::get_initial_equipment);
 	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "initial_equipment"), "set_initial_equipment", "get_initial_equipment");
 	ClassDB::bind_method(D_METHOD("set_weapon_equipable_slot_ids", "slot_ids"), &BattlerData::set_weapon_equipable_slot_ids);
 	ClassDB::bind_method(D_METHOD("get_weapon_equipable_slot_ids"), &BattlerData::get_weapon_equipable_slot_ids);
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "weapon_equipable_slot_ids"), "set_weapon_equipable_slot_ids", "get_weapon_equipable_slot_ids");
+	ClassDB::bind_method(D_METHOD("set_locked_equipment_slot_ids", "slot_ids"), &BattlerData::set_locked_equipment_slot_ids);
+	ClassDB::bind_method(D_METHOD("get_locked_equipment_slot_ids"), &BattlerData::get_locked_equipment_slot_ids);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "locked_equipment_slot_ids"), "set_locked_equipment_slot_ids", "get_locked_equipment_slot_ids");
+	ClassDB::bind_method(D_METHOD("is_equipment_slot_locked", "slot_id"), &BattlerData::is_equipment_slot_locked);
+	ClassDB::bind_method(D_METHOD("set_equipment_slot_locked", "slot_id", "locked"), &BattlerData::set_equipment_slot_locked);
+	ClassDB::bind_method(D_METHOD("set_map_face_id", "face_id"), &BattlerData::set_map_face_id);
+	ClassDB::bind_method(D_METHOD("get_map_face_id"), &BattlerData::get_map_face_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "map_face_id"), "set_map_face_id", "get_map_face_id");
+	ClassDB::bind_method(D_METHOD("set_battle_face_id", "face_id"), &BattlerData::set_battle_face_id);
+	ClassDB::bind_method(D_METHOD("get_battle_face_id"), &BattlerData::get_battle_face_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "battle_face_id"), "set_battle_face_id", "get_battle_face_id");
+	BIND_INT_PROP(max_item_slots, "0,99,1");
+	ClassDB::bind_method(D_METHOD("set_auto_battle_ai", "enabled"), &BattlerData::set_auto_battle_ai);
+	ClassDB::bind_method(D_METHOD("get_auto_battle_ai"), &BattlerData::get_auto_battle_ai);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_battle_ai"), "set_auto_battle_ai", "get_auto_battle_ai");
+	ClassDB::bind_method(D_METHOD("set_lock_auto_tactic", "locked"), &BattlerData::set_lock_auto_tactic);
+	ClassDB::bind_method(D_METHOD("get_lock_auto_tactic"), &BattlerData::get_lock_auto_tactic);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lock_auto_tactic"), "set_lock_auto_tactic", "get_lock_auto_tactic");
 
 	ADD_GROUP("Skills", "");
 	ClassDB::bind_method(D_METHOD("set_learnable_skills", "entries"), &BattlerData::set_learnable_skills);
 	ClassDB::bind_method(D_METHOD("get_learnable_skills"), &BattlerData::get_learnable_skills);
 	const String learn_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":SkillLearnEntry";
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "learnable_skills", PROPERTY_HINT_ARRAY_TYPE, learn_array_hint), "set_learnable_skills", "get_learnable_skills");
+
+	ClassDB::bind_method(D_METHOD("set_learnable_masteries", "entries"), &BattlerData::set_learnable_masteries);
+	ClassDB::bind_method(D_METHOD("get_learnable_masteries"), &BattlerData::get_learnable_masteries);
+	const String mastery_learn_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":BattlerMasteryLearnEntry";
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "learnable_masteries", PROPERTY_HINT_ARRAY_TYPE, mastery_learn_hint), "set_learnable_masteries", "get_learnable_masteries");
+
+	ADD_GROUP("Jobs", "");
+	const String init_job_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":BattlerInitialJobEntry";
+	ClassDB::bind_method(D_METHOD("set_initial_jobs", "entries"), &BattlerData::set_initial_jobs);
+	ClassDB::bind_method(D_METHOD("get_initial_jobs"), &BattlerData::get_initial_jobs);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "initial_jobs", PROPERTY_HINT_ARRAY_TYPE, init_job_hint), "set_initial_jobs", "get_initial_jobs");
+
+	ClassDB::bind_method(D_METHOD("set_job_change_allowed_tags", "tags"), &BattlerData::set_job_change_allowed_tags);
+	ClassDB::bind_method(D_METHOD("get_job_change_allowed_tags"), &BattlerData::get_job_change_allowed_tags);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "job_change_allowed_tags"), "set_job_change_allowed_tags", "get_job_change_allowed_tags");
+
+	ClassDB::bind_method(D_METHOD("set_job_lock_tags", "tags"), &BattlerData::set_job_lock_tags);
+	ClassDB::bind_method(D_METHOD("get_job_lock_tags"), &BattlerData::get_job_lock_tags);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "job_lock_tags"), "set_job_lock_tags", "get_job_lock_tags");
+
+	ClassDB::bind_method(D_METHOD("set_forbidden_job_ids", "ids"), &BattlerData::set_forbidden_job_ids);
+	ClassDB::bind_method(D_METHOD("get_forbidden_job_ids"), &BattlerData::get_forbidden_job_ids);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "forbidden_job_ids"), "set_forbidden_job_ids", "get_forbidden_job_ids");
+
+	ClassDB::bind_method(D_METHOD("set_forbid_job_change", "forbid"), &BattlerData::set_forbid_job_change);
+	ClassDB::bind_method(D_METHOD("get_forbid_job_change"), &BattlerData::get_forbid_job_change);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "forbid_job_change"), "set_forbid_job_change", "get_forbid_job_change");
+
+	ClassDB::bind_method(D_METHOD("set_reset_on_new_game_plus", "reset"), &BattlerData::set_reset_on_new_game_plus);
+	ClassDB::bind_method(D_METHOD("get_reset_on_new_game_plus"), &BattlerData::get_reset_on_new_game_plus);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reset_on_new_game_plus"), "set_reset_on_new_game_plus", "get_reset_on_new_game_plus");
 
 	ClassDB::bind_method(D_METHOD("set_skill_ids", "skill_ids"), &BattlerData::set_skill_ids);
 	ClassDB::bind_method(D_METHOD("get_skill_ids"), &BattlerData::get_skill_ids);
@@ -259,7 +373,20 @@ void BattlerData::set_battler_id(const godot::String &p_id) { battler_id = p_id;
 godot::String BattlerData::get_battler_id() const { return battler_id; }
 void BattlerData::set_display_name(const godot::String &p_name) { display_name = p_name; }
 godot::String BattlerData::get_display_name() const { return display_name; }
-void BattlerData::set_is_ally(bool p_is_ally) { is_ally = p_is_ally; }
+void BattlerData::set_description(const godot::String &p_desc) { description = p_desc; }
+godot::String BattlerData::get_description() const { return description; }
+void BattlerData::set_title_name(const godot::String &p_title) { title_name = p_title; }
+godot::String BattlerData::get_title_name() const { return title_name; }
+void BattlerData::set_status_portrait_path(const godot::String &p_path) { status_portrait_path = p_path.strip_edges(); }
+godot::String BattlerData::get_status_portrait_path() const { return status_portrait_path; }
+void BattlerData::set_cutin_graphic_path(const godot::String &p_path) { cutin_graphic_path = p_path.strip_edges(); }
+godot::String BattlerData::get_cutin_graphic_path() const { return cutin_graphic_path; }
+void BattlerData::set_is_ally(bool p_is_ally) {
+	is_ally = p_is_ally;
+	if (is_ally && level < 1) {
+		level = 1;
+	}
+}
 bool BattlerData::get_is_ally() const { return is_ally; }
 void BattlerData::set_is_metal_body(bool p_v) { is_metal_body = p_v; }
 bool BattlerData::get_is_metal_body() const { return is_metal_body; }
@@ -286,7 +413,7 @@ double BattlerData::get_enemy_scale() const { return enemy_scale; }
 void BattlerData::set_weapon_animation_set_id(const godot::String &p_id) { weapon_animation_set_id = p_id.strip_edges(); }
 godot::String BattlerData::get_weapon_animation_set_id() const { return weapon_animation_set_id; }
 
-void BattlerData::set_level(int32_t p_level) { level = std::max(1, p_level); }
+void BattlerData::set_level(int32_t p_level) { level = std::clamp(p_level, is_ally ? 1 : 0, 999); }
 int32_t BattlerData::get_level() const { return level; }
 void BattlerData::set_initial_level(int32_t p_level) { initial_level = std::max(1, p_level); }
 int32_t BattlerData::get_initial_level() const { return initial_level; }
@@ -355,6 +482,16 @@ void BattlerData::set_base_ep(int32_t p_value) { base_ep = std::max(0, p_value);
 int32_t BattlerData::get_base_ep() const { return base_ep; }
 void BattlerData::set_ep_growth(double p_v) { ep_growth = std::max(0.0, p_v); }
 double BattlerData::get_ep_growth() const { return ep_growth; }
+void BattlerData::set_base_cp(int32_t p_value) { base_cp = std::max(0, p_value); }
+int32_t BattlerData::get_base_cp() const { return base_cp; }
+void BattlerData::set_cp_growth(double p_v) { cp_growth = std::max(0.0, p_v); }
+double BattlerData::get_cp_growth() const { return cp_growth; }
+void BattlerData::set_base_job_points(int32_t p_value) { base_job_points = std::max(0, p_value); }
+int32_t BattlerData::get_base_job_points() const { return base_job_points; }
+void BattlerData::set_job_point_growth(double p_v) { job_point_growth = std::max(0.0, std::round(p_v * 100.0) / 100.0); }
+double BattlerData::get_job_point_growth() const { return job_point_growth; }
+void BattlerData::set_max_skill_slots(int32_t p_slots) { max_skill_slots = std::clamp(p_slots, 0, 999); }
+int32_t BattlerData::get_max_skill_slots() const { return max_skill_slots; }
 void BattlerData::set_attack(int32_t p_value) { attack = std::max(0, p_value); }
 int32_t BattlerData::get_attack() const { return attack; }
 void BattlerData::set_defense(int32_t p_value) { defense = std::max(0, p_value); }
@@ -461,8 +598,100 @@ void BattlerData::set_initial_equipment(const godot::Dictionary &p_dict) { initi
 godot::Dictionary BattlerData::get_initial_equipment() const { return initial_equipment; }
 void BattlerData::set_weapon_equipable_slot_ids(const godot::PackedStringArray &p_slot_ids) { weapon_equipable_slot_ids = p_slot_ids; }
 godot::PackedStringArray BattlerData::get_weapon_equipable_slot_ids() const { return weapon_equipable_slot_ids; }
+void BattlerData::set_locked_equipment_slot_ids(const godot::PackedStringArray &p_slot_ids) { locked_equipment_slot_ids = p_slot_ids; }
+godot::PackedStringArray BattlerData::get_locked_equipment_slot_ids() const { return locked_equipment_slot_ids; }
+bool BattlerData::is_equipment_slot_locked(const godot::String &p_slot_id) const {
+	const godot::String sid = p_slot_id.strip_edges();
+	if (sid.is_empty()) {
+		return false;
+	}
+	return locked_equipment_slot_ids.has(sid);
+}
+void BattlerData::set_equipment_slot_locked(const godot::String &p_slot_id, bool p_locked) {
+	const godot::String sid = p_slot_id.strip_edges();
+	if (sid.is_empty()) {
+		return;
+	}
+	godot::PackedStringArray next;
+	bool found = false;
+	for (int64_t i = 0; i < locked_equipment_slot_ids.size(); ++i) {
+		const godot::String cur = locked_equipment_slot_ids[i].strip_edges();
+		if (cur == sid) {
+			found = true;
+			if (p_locked) {
+				next.push_back(sid);
+			}
+		} else if (!cur.is_empty()) {
+			next.push_back(cur);
+		}
+	}
+	if (p_locked && !found) {
+		next.push_back(sid);
+	}
+	locked_equipment_slot_ids = next;
+}
+void BattlerData::set_map_face_id(const godot::String &p_id) { map_face_id = p_id.strip_edges(); }
+godot::String BattlerData::get_map_face_id() const { return map_face_id; }
+void BattlerData::set_battle_face_id(const godot::String &p_id) { battle_face_id = p_id.strip_edges(); }
+godot::String BattlerData::get_battle_face_id() const { return battle_face_id; }
+void BattlerData::set_max_item_slots(int32_t p_slots) { max_item_slots = std::clamp(p_slots, 0, 99); }
+int32_t BattlerData::get_max_item_slots() const { return max_item_slots; }
+void BattlerData::set_auto_battle_ai(bool p_v) { auto_battle_ai = p_v; }
+bool BattlerData::get_auto_battle_ai() const { return auto_battle_ai; }
+void BattlerData::set_lock_auto_tactic(bool p_v) { lock_auto_tactic = p_v; }
+bool BattlerData::get_lock_auto_tactic() const { return lock_auto_tactic; }
+
+void BattlerData::set_summon_tag(const godot::String &p_tag) { summon_tag = p_tag.strip_edges(); }
+godot::String BattlerData::get_summon_tag() const { return summon_tag; }
+void BattlerData::set_encyclopedia_display_name(const godot::String &p_name) { encyclopedia_display_name = p_name; }
+godot::String BattlerData::get_encyclopedia_display_name() const { return encyclopedia_display_name; }
+void BattlerData::set_encyclopedia_shared_battler_id(const godot::String &p_id) { encyclopedia_shared_battler_id = p_id.strip_edges(); }
+godot::String BattlerData::get_encyclopedia_shared_battler_id() const { return encyclopedia_shared_battler_id; }
+void BattlerData::set_encyclopedia_extra_descriptions(const godot::Array &p_entries) { encyclopedia_extra_descriptions = p_entries; }
+godot::Array BattlerData::get_encyclopedia_extra_descriptions() const { return encyclopedia_extra_descriptions; }
+void BattlerData::set_encyclopedia_category_tag(const godot::String &p_tag) { encyclopedia_category_tag = p_tag.strip_edges(); }
+godot::String BattlerData::get_encyclopedia_category_tag() const { return encyclopedia_category_tag; }
+void BattlerData::set_encyclopedia_category_display_name(const godot::String &p_name) { encyclopedia_category_display_name = p_name; }
+godot::String BattlerData::get_encyclopedia_category_display_name() const { return encyclopedia_category_display_name; }
+void BattlerData::set_disable_exp_level_diff_correction(bool p_v) { disable_exp_level_diff_correction = p_v; }
+bool BattlerData::get_disable_exp_level_diff_correction() const { return disable_exp_level_diff_correction; }
+void BattlerData::set_disable_gold_level_diff_correction(bool p_v) { disable_gold_level_diff_correction = p_v; }
+bool BattlerData::get_disable_gold_level_diff_correction() const { return disable_gold_level_diff_correction; }
+
+void BattlerData::set_lv0_min_offset(int32_t p_v) { lv0_min_offset = std::clamp(p_v, -999, 999); }
+int32_t BattlerData::get_lv0_min_offset() const { return lv0_min_offset; }
+void BattlerData::set_lv0_max_offset(int32_t p_v) { lv0_max_offset = std::clamp(p_v, -999, 999); }
+int32_t BattlerData::get_lv0_max_offset() const { return lv0_max_offset; }
+void BattlerData::set_lv_min_variance(double p_v) { lv_min_variance = std::clamp(p_v, 0.0, 10.0); }
+double BattlerData::get_lv_min_variance() const { return lv_min_variance; }
+void BattlerData::set_lv_max_variance(double p_v) { lv_max_variance = std::clamp(p_v, 0.0, 10.0); }
+double BattlerData::get_lv_max_variance() const { return lv_max_variance; }
+void BattlerData::set_enemy_min_level(int32_t p_v) { enemy_min_level = std::clamp(p_v, 1, 999); }
+int32_t BattlerData::get_enemy_min_level() const { return enemy_min_level; }
+void BattlerData::set_enemy_max_level(int32_t p_v) { enemy_max_level = std::clamp(p_v, 1, 999); }
+int32_t BattlerData::get_enemy_max_level() const { return enemy_max_level; }
+void BattlerData::set_hide_name_suffix(bool p_v) { hide_name_suffix = p_v; }
+bool BattlerData::get_hide_name_suffix() const { return hide_name_suffix; }
+void BattlerData::set_hide_name_level(bool p_v) { hide_name_level = p_v; }
+bool BattlerData::get_hide_name_level() const { return hide_name_level; }
+void BattlerData::set_ignore_battle_difficulty(bool p_v) { ignore_battle_difficulty = p_v; }
+bool BattlerData::get_ignore_battle_difficulty() const { return ignore_battle_difficulty; }
 void BattlerData::set_learnable_skills(const godot::TypedArray<SkillLearnEntry> &p_entries) { learnable_skills = p_entries; }
 godot::TypedArray<SkillLearnEntry> BattlerData::get_learnable_skills() const { return learnable_skills; }
+void BattlerData::set_learnable_masteries(const godot::TypedArray<BattlerMasteryLearnEntry> &p_entries) { learnable_masteries = p_entries; }
+godot::TypedArray<BattlerMasteryLearnEntry> BattlerData::get_learnable_masteries() const { return learnable_masteries; }
+void BattlerData::set_initial_jobs(const godot::TypedArray<BattlerInitialJobEntry> &p_entries) { initial_jobs = p_entries; }
+godot::TypedArray<BattlerInitialJobEntry> BattlerData::get_initial_jobs() const { return initial_jobs; }
+void BattlerData::set_job_change_allowed_tags(const godot::PackedStringArray &p_tags) { job_change_allowed_tags = p_tags; }
+godot::PackedStringArray BattlerData::get_job_change_allowed_tags() const { return job_change_allowed_tags; }
+void BattlerData::set_job_lock_tags(const godot::PackedStringArray &p_tags) { job_lock_tags = p_tags; }
+godot::PackedStringArray BattlerData::get_job_lock_tags() const { return job_lock_tags; }
+void BattlerData::set_forbidden_job_ids(const godot::PackedStringArray &p_ids) { forbidden_job_ids = p_ids; }
+godot::PackedStringArray BattlerData::get_forbidden_job_ids() const { return forbidden_job_ids; }
+void BattlerData::set_forbid_job_change(bool p_v) { forbid_job_change = p_v; }
+bool BattlerData::get_forbid_job_change() const { return forbid_job_change; }
+void BattlerData::set_reset_on_new_game_plus(bool p_v) { reset_on_new_game_plus = p_v; }
+bool BattlerData::get_reset_on_new_game_plus() const { return reset_on_new_game_plus; }
 void BattlerData::set_skill_ids(const godot::PackedStringArray &p_skill_ids) { skill_ids = p_skill_ids; }
 godot::PackedStringArray BattlerData::get_skill_ids() const { return skill_ids; }
 void BattlerData::set_skills(const godot::TypedArray<SkillData> &p_skills) { skills = p_skills; }

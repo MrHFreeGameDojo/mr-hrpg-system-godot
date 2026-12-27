@@ -254,6 +254,14 @@ private:
 	godot::String transform_battler_id;
 	int32_t transform_hp_mp_mode = 0;
 
+	// 変化戦闘フィールド＆再行動条件＆カットイン使用
+	godot::String battle_field_status_id;
+	bool react_on_enemy_defeat = false;
+	bool react_on_weakness = false;
+	bool react_on_critical = false;
+	bool use_cutin = false;
+	int32_t item_slot_index = -1; // アイテムスロット制使用時の元スロット番号（-1=未指定/自動検索）
+
 protected:
 	static void _bind_methods();
 
@@ -720,6 +728,19 @@ public:
 	godot::String get_transform_battler_id() const;
 	void set_transform_hp_mp_mode(int32_t p_mode);
 	int32_t get_transform_hp_mp_mode() const;
+
+	void set_battle_field_status_id(const godot::String &p_id);
+	godot::String get_battle_field_status_id() const;
+	void set_react_on_enemy_defeat(bool p_v);
+	bool get_react_on_enemy_defeat() const;
+	void set_react_on_weakness(bool p_v);
+	bool get_react_on_weakness() const;
+	void set_react_on_critical(bool p_v);
+	bool get_react_on_critical() const;
+	void set_use_cutin(bool p_v);
+	bool get_use_cutin() const;
+	void set_item_slot_index(int32_t p_index);
+	int32_t get_item_slot_index() const;
 };
 
 } // namespace hrpg

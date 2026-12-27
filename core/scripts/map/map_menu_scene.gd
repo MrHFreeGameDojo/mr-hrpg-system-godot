@@ -8,6 +8,8 @@ class_name MapMenuScene
 signal menu_closed()
 signal return_to_title_requested()
 signal save_loaded(map_context: Dictionary)
+signal common_event_requested(common_event_ids: PackedStringArray)
+signal teleport_transfer_requested(config: Dictionary)
 
 const _PagedSkillItemListView := preload("res://core/scripts/common/paged_skill_item_list_view.gd")
 const _TwoStepButtonList := preload("res://core/scripts/common/two_step_button_list.gd")
@@ -23,7 +25,14 @@ enum Section {
 	EQUIP = 3,
 	STATUS = 4,
 	SAVE = 5,
+	ITEM_SLOT = 6,
+	TACTIC = 7,
+	SKILL_SLOT = 8,
+	MASTERY = 9,
+	JOB = 10,
 }
+
+const SIDEBAR_COMMANDS_PER_PAGE := 6
 
 var _session: MapRuntimeSession = null
 var _map_context: Dictionary = {}
@@ -41,8 +50,15 @@ var _item_list_model: MenuSkillItemListModel = MenuSkillItemListModel.new()
 var _skill_list_model: MenuSkillItemListModel = MenuSkillItemListModel.new()
 var _equip_slot_list_model: MenuSkillItemListModel = MenuSkillItemListModel.new()
 var _equip_bag_list_model: MenuSkillItemListModel = MenuSkillItemListModel.new()
+var _item_slot_list_model: MenuSkillItemListModel = MenuSkillItemListModel.new()
+var _item_slot_bag_list_model: MenuSkillItemListModel = MenuSkillItemListModel.new()
 
 var _cmd_buttons: Dictionary = {}
+var _sidebar_all_buttons: Array[Button] = []
+var _sidebar_page: int = 0
+var _sidebar_prev_btn: Button = null
+var _sidebar_next_btn: Button = null
+var _sidebar_page_label: Label = null
 var _test_dmg_btn: Button = null
 var _info_map_label: Label = null
 var _info_gold_label: Label = null
@@ -62,6 +78,14 @@ var _equip_bag_header_label: Label = null
 var _equip_desc_label: Label = null
 var _equip_active_pane: String = "slot"
 var _equip_updating_views: bool = false
+var _selected_item_slot_idx: int = 0
+var _item_slot_view: _PagedSkillItemListView = null
+var _item_slot_bag_view: _PagedSkillItemListView = null
+var _item_slot_info_label: Label = null
+var _item_slot_bag_header_label: Label = null
+var _item_slot_desc_label: Label = null
+var _item_slot_active_pane: String = "slot"
+var _item_slot_updating_views: bool = false
 
 var _quit_overlay: Control = null
 var _quit_window_panel: PanelContainer = null
@@ -78,6 +102,21 @@ var _pending_save_return_btn: Button = null
 var _member_selector_buttons: Array[Button] = []
 var _quit_menu_btn: Button = null
 var _options_menu_btn: Button = null
+var _teleport_menu_btn: Button = null
+var _enemy_encyclopedia_menu_btn: Button = null
+var _item_encyclopedia_menu_btn: Button = null
+var _encyclopedia_overlay: EncyclopediaOverlay = null
+var _mastery_reset_dialog: ConfirmationDialog = null
+var _job_reset_dialog: ConfirmationDialog = null
+var _skill_slot_action_buttons: Array[Button] = []
+var _mastery_action_buttons: Array[Button] = []
+var _job_action_buttons: Array[Button] = []
+var _job_selected_tag_filter: String = ""
+var _pending_skill_slot_focus_idx: int = -1
+var _pending_mastery_focus_idx: int = -1
+var _pending_job_focus_idx: int = -1
+var _teleport_overlay: TeleportSelectOverlay = null
+var _pending_teleport_skill: Dictionary = {} # { "user_idx": int, "skill_id": String }
 var _options_overlay: OptionsOverlay = null
 var _left_sidebar_panel: PanelContainer = null
 var _party_first_focus_btn: Button = null
@@ -119,6 +158,7 @@ func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}) -> void
 		_selected_member_idx = 0
 	_current_section = Section.PARTY
 	_remembered_sidebar_section = Section.PARTY
+	_sidebar_page = 0
 	_selected_item_id = ""
 	_selected_skill_idx = -1
 	_selected_skill_id = ""
@@ -131,6 +171,10 @@ func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}) -> void
 	_equip_slot_list_model.clear()
 	_equip_bag_list_model.clear()
 	_equip_active_pane = "slot"
+	_selected_item_slot_idx = 0
+	_item_slot_list_model.clear()
+	_item_slot_bag_list_model.clear()
+	_item_slot_active_pane = "slot"
 	visible = true
 	_set_feedback("コマンドを選択してください（Esc キーでマップへ戻ります）。", false)
 	_refresh_all()
@@ -145,6 +189,11 @@ func close_menu() -> void:
 		_overwrite_save_overlay.visible = false
 	if _options_overlay != null:
 		_options_overlay.visible = false
+	if _teleport_overlay != null:
+		_teleport_overlay.visible = false
+	if _encyclopedia_overlay != null:
+		_encyclopedia_overlay.visible = false
+	_pending_teleport_skill.clear()
 	_pending_save_slot = -1
 	_pending_save_action = ""
 	_pending_save_return_btn = null
@@ -155,7 +204,7 @@ func close_menu() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or not is_visible_in_tree():
 		return
-	if (_quit_overlay != null and _quit_overlay.visible) or (_overwrite_save_overlay != null and _overwrite_save_overlay.visible) or (_options_overlay != null and _options_overlay.visible):
+	if (_quit_overlay != null and _quit_overlay.visible) or (_overwrite_save_overlay != null and _overwrite_save_overlay.visible) or (_options_overlay != null and _options_overlay.visible) or (_teleport_overlay != null and _teleport_overlay.visible) or (_encyclopedia_overlay != null and _encyclopedia_overlay.visible):
 		return
 	if _current_section == Section.STATUS and _content_scroll != null:
 		var focus_owner := get_viewport().gui_get_focus_owner()
@@ -221,7 +270,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _equip_slot_view != null:
 				_equip_slot_view.focus_first_or_current_slot()
 			_update_equip_description_label()
+		elif _current_section == Section.ITEM_SLOT and _item_slot_bag_view != null and _item_slot_bag_view.is_focus_inside(focus_owner):
+			_item_slot_active_pane = "slot"
+			if _item_slot_view != null:
+				_item_slot_view.focus_first_or_current_slot()
+			_update_item_slot_description_label()
 		elif _current_section == Section.STATUS and _content_scroll != null and focus_owner == _content_scroll:
+			_focus_member_selector_current()
+		elif _current_section == Section.SKILL_SLOT and focus_owner != null and _skill_slot_action_buttons.has(focus_owner):
+			_focus_member_selector_current()
+		elif _current_section == Section.MASTERY and focus_owner != null and _mastery_action_buttons.has(focus_owner):
+			_focus_member_selector_current()
+		elif _current_section == Section.JOB and focus_owner != null and _job_action_buttons.has(focus_owner):
 			_focus_member_selector_current()
 		elif not _is_in_left_sidebar(focus_owner):
 			var back_sec := _remembered_sidebar_section if _cmd_buttons.has(_remembered_sidebar_section) else _current_section
@@ -244,6 +304,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 
+	if _current_section == Section.ITEM_SLOT and _item_slot_view != null and _item_slot_bag_view != null:
+		if event.is_action_pressed("ui_right", false) and _item_slot_view.is_slot_button_focused(focus_owner):
+			if _item_slot_bag_view.focus_first_or_current_slot():
+				get_viewport().set_input_as_handled()
+				return
+		elif event.is_action_pressed("ui_left", false) and _item_slot_bag_view.is_slot_button_focused(focus_owner):
+			if _item_slot_view.focus_first_or_current_slot():
+				get_viewport().set_input_as_handled()
+				return
+
 	if event.is_action_pressed("ui_right", false) and _is_sidebar_button_focused(focus_owner):
 		var focused_sec := _get_sidebar_section_for_button(focus_owner)
 		if focused_sec >= 0:
@@ -262,12 +332,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _active_target_list.focus_first_enabled():
 				get_viewport().set_input_as_handled()
 				return
-		elif _current_section == Section.STATUS and not _member_selector_buttons.is_empty():
+		elif _current_section in [Section.STATUS, Section.SKILL_SLOT, Section.MASTERY, Section.JOB] and not _member_selector_buttons.is_empty():
 			_focus_member_selector_current()
 			get_viewport().set_input_as_handled()
 			return
 		elif _current_section == Section.SAVE and _save_first_focus_btn != null and is_instance_valid(_save_first_focus_btn) and _save_first_focus_btn.is_visible_in_tree() and not _save_first_focus_btn.disabled:
 			_focus_save_initial_slot()
+			get_viewport().set_input_as_handled()
+			return
+		elif _current_section == Section.TACTIC and _focus_tactic_initial_option():
 			get_viewport().set_input_as_handled()
 			return
 
@@ -327,12 +400,28 @@ func _build_ui() -> void:
 		{ "id": Section.PARTY, "label": "パーティ" },
 		{ "id": Section.ITEM, "label": "アイテム" },
 		{ "id": Section.SKILL, "label": "スキル" },
+		{ "id": Section.SKILL_SLOT, "label": "スキル設定" },
+		{ "id": Section.MASTERY, "label": "極意強化" },
+		{ "id": Section.JOB, "label": "職業" },
 		{ "id": Section.EQUIP, "label": "装備" },
+		{ "id": Section.ITEM_SLOT, "label": "アイテムスロット" },
+		{ "id": Section.TACTIC, "label": "作戦変更" },
 		{ "id": Section.STATUS, "label": "ステータス" },
 		{ "id": Section.SAVE, "label": "セーブ / ロード" },
 	]
+	_sidebar_all_buttons.clear()
 	for item in cmd_defs:
 		var btn := Button.new()
+		if int(item["id"]) == Section.ITEM_SLOT:
+			btn.name = "MenuItemSlotButton"
+		elif int(item["id"]) == Section.SKILL_SLOT:
+			btn.name = "MenuSkillSlotButton"
+		elif int(item["id"]) == Section.MASTERY:
+			btn.name = "MenuMasteryButton"
+		elif int(item["id"]) == Section.JOB:
+			btn.name = "MenuJobButton"
+		elif int(item["id"]) == Section.TACTIC:
+			btn.name = "MenuTacticButton"
 		btn.text = item["label"]
 		btn.custom_minimum_size = Vector2(0, 40)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -342,15 +431,55 @@ func _build_ui() -> void:
 			_switch_section(sec_id)
 			if sec_id == Section.PARTY:
 				_focus_party_initial_card()
-			elif sec_id in [Section.SKILL, Section.EQUIP, Section.STATUS]:
+			elif sec_id in [Section.SKILL, Section.SKILL_SLOT, Section.MASTERY, Section.JOB, Section.EQUIP, Section.ITEM_SLOT, Section.STATUS]:
 				_focus_member_selector_current()
 			elif sec_id == Section.ITEM and _active_list_view != null:
 				_active_list_view.focus_first_or_current_slot()
 			elif sec_id == Section.SAVE:
 				_focus_save_initial_slot()
+			elif sec_id == Section.TACTIC:
+				_focus_tactic_initial_option()
 		)
 		left_vbox.add_child(btn)
 		_cmd_buttons[sec_id] = btn
+		_sidebar_all_buttons.append(btn)
+
+	var tp_btn := Button.new()
+	tp_btn.name = "MenuTeleportButton"
+	tp_btn.text = "テレポート"
+	tp_btn.custom_minimum_size = Vector2(0, 40)
+	tp_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	WindowSkinHelper.apply_runtime_button_style(tp_btn, false, false, 10.0, 6.0, 10.0, 6.0)
+	tp_btn.pressed.connect(_on_teleport_menu_pressed)
+	left_vbox.add_child(tp_btn)
+	_teleport_menu_btn = tp_btn
+	_sidebar_all_buttons.append(tp_btn)
+
+	var enc_e_btn := Button.new()
+	enc_e_btn.name = "MenuEnemyEncyclopediaButton"
+	enc_e_btn.text = "エネミー図鑑"
+	enc_e_btn.custom_minimum_size = Vector2(0, 40)
+	enc_e_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	WindowSkinHelper.apply_runtime_button_style(enc_e_btn, false, false, 10.0, 6.0, 10.0, 6.0)
+	enc_e_btn.pressed.connect(func() -> void:
+		_ensure_encyclopedia_overlay().open_enemy_encyclopedia(_session)
+	)
+	left_vbox.add_child(enc_e_btn)
+	_enemy_encyclopedia_menu_btn = enc_e_btn
+	_sidebar_all_buttons.append(enc_e_btn)
+
+	var enc_i_btn := Button.new()
+	enc_i_btn.name = "MenuItemEncyclopediaButton"
+	enc_i_btn.text = "アイテム図鑑"
+	enc_i_btn.custom_minimum_size = Vector2(0, 40)
+	enc_i_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	WindowSkinHelper.apply_runtime_button_style(enc_i_btn, false, false, 10.0, 6.0, 10.0, 6.0)
+	enc_i_btn.pressed.connect(func() -> void:
+		_ensure_encyclopedia_overlay().open_item_encyclopedia(_session)
+	)
+	left_vbox.add_child(enc_i_btn)
+	_item_encyclopedia_menu_btn = enc_i_btn
+	_sidebar_all_buttons.append(enc_i_btn)
 
 	var options_btn := Button.new()
 	options_btn.name = "MenuOptionsButton"
@@ -361,6 +490,7 @@ func _build_ui() -> void:
 	options_btn.pressed.connect(_on_options_menu_pressed)
 	left_vbox.add_child(options_btn)
 	_options_menu_btn = options_btn
+	_sidebar_all_buttons.append(options_btn)
 
 	var quit_btn := Button.new()
 	quit_btn.text = "ゲーム終了（タイトルへ）"
@@ -371,6 +501,7 @@ func _build_ui() -> void:
 	quit_btn.pressed.connect(_on_quit_menu_pressed)
 	left_vbox.add_child(quit_btn)
 	_quit_menu_btn = quit_btn
+	_sidebar_all_buttons.append(quit_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = "メニューを閉じる (Esc)"
@@ -382,6 +513,38 @@ func _build_ui() -> void:
 		close_menu()
 	)
 	left_vbox.add_child(close_btn)
+	_sidebar_all_buttons.append(close_btn)
+
+	# 左サイドバーページ切替（スクロールを使わずに「前へ」「次へ」でページ分け）
+	var page_row := HBoxContainer.new()
+	page_row.name = "SidebarPaginationRow"
+	page_row.add_theme_constant_override("separation", 6)
+	left_vbox.add_child(page_row)
+
+	_sidebar_prev_btn = Button.new()
+	_sidebar_prev_btn.name = "SidebarPrevPageButton"
+	_sidebar_prev_btn.text = "前へ"
+	_sidebar_prev_btn.custom_minimum_size = Vector2(68, 34)
+	_sidebar_prev_btn.pressed.connect(func() -> void:
+		_change_sidebar_page(-1)
+	)
+	page_row.add_child(_sidebar_prev_btn)
+
+	_sidebar_page_label = Label.new()
+	_sidebar_page_label.name = "SidebarPageLabel"
+	_sidebar_page_label.text = "1 / 1"
+	_sidebar_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sidebar_page_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_row.add_child(_sidebar_page_label)
+
+	_sidebar_next_btn = Button.new()
+	_sidebar_next_btn.name = "SidebarNextPageButton"
+	_sidebar_next_btn.text = "次へ"
+	_sidebar_next_btn.custom_minimum_size = Vector2(68, 34)
+	_sidebar_next_btn.pressed.connect(func() -> void:
+		_change_sidebar_page(1)
+	)
+	page_row.add_child(_sidebar_next_btn)
 
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -698,6 +861,11 @@ func _switch_section(sec: int) -> void:
 		_equip_active_pane = "slot"
 		_equip_slot_list_model.reset_navigation()
 		_equip_bag_list_model.reset_navigation()
+	elif sec == Section.ITEM_SLOT:
+		_selected_item_slot_idx = 0
+		_item_slot_active_pane = "slot"
+		_item_slot_list_model.reset_navigation()
+		_item_slot_bag_list_model.reset_navigation()
 	_pending_save_focus_slot = -1
 	_pending_save_focus_kind = ""
 	_refresh_all()
@@ -709,11 +877,51 @@ func _refresh_all() -> void:
 
 
 func _refresh_sidebar() -> void:
+	var item_slots_enabled := (_session != null and _session.is_item_slot_system_enabled())
+	var skill_slots_enabled := (_session != null and _session.is_skill_slot_system_enabled())
+	var mastery_enabled := (_session != null and _session.is_mastery_menu_enabled())
+	var job_enabled := (_session != null and _session.is_job_menu_enabled())
+	if not item_slots_enabled and _current_section == Section.ITEM_SLOT:
+		_current_section = Section.PARTY
+		_remembered_sidebar_section = Section.PARTY
+	if not skill_slots_enabled and _current_section == Section.SKILL_SLOT:
+		_current_section = Section.PARTY
+		_remembered_sidebar_section = Section.PARTY
+	if not mastery_enabled and _current_section == Section.MASTERY:
+		_current_section = Section.PARTY
+		_remembered_sidebar_section = Section.PARTY
+	if not job_enabled and _current_section == Section.JOB:
+		_current_section = Section.PARTY
+		_remembered_sidebar_section = Section.PARTY
 	for sec_id in _cmd_buttons.keys():
 		var btn: Button = _cmd_buttons[sec_id]
+		if int(sec_id) == Section.ITEM_SLOT:
+			btn.visible = item_slots_enabled
+		elif int(sec_id) == Section.SKILL_SLOT:
+			btn.visible = skill_slots_enabled
+		elif int(sec_id) == Section.MASTERY:
+			btn.visible = mastery_enabled
+		elif int(sec_id) == Section.JOB:
+			btn.visible = job_enabled
 		var is_cur: bool = (sec_id == _current_section)
 		WindowSkinHelper.apply_runtime_button_style(btn, is_cur, false, 10.0, 6.0, 10.0, 6.0)
 		btn.modulate = Color.WHITE
+	if _teleport_menu_btn != null:
+		var show_tp := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_teleport_command))
+		var tp_allowed := (_session != null and _session.can_use_teleport())
+		_teleport_menu_btn.visible = show_tp
+		_teleport_menu_btn.disabled = not tp_allowed
+		_teleport_menu_btn.focus_mode = Control.FOCUS_NONE if _teleport_menu_btn.disabled else Control.FOCUS_ALL
+		WindowSkinHelper.apply_runtime_button_style(_teleport_menu_btn, false, _teleport_menu_btn.disabled, 10.0, 6.0, 10.0, 6.0)
+	if _enemy_encyclopedia_menu_btn != null:
+		var show_ee := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_enemy_encyclopedia_command))
+		_enemy_encyclopedia_menu_btn.visible = show_ee
+		WindowSkinHelper.apply_runtime_button_style(_enemy_encyclopedia_menu_btn, false, false, 10.0, 6.0, 10.0, 6.0)
+	if _item_encyclopedia_menu_btn != null:
+		var show_ie := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_item_encyclopedia_command))
+		_item_encyclopedia_menu_btn.visible = show_ie
+		WindowSkinHelper.apply_runtime_button_style(_item_encyclopedia_menu_btn, false, false, 10.0, 6.0, 10.0, 6.0)
+	_refresh_sidebar_pagination()
 
 	if _test_dmg_btn != null:
 		_test_dmg_btn.visible = not BuildMode.is_player_runtime_build()
@@ -726,7 +934,7 @@ func _refresh_sidebar() -> void:
 		var py := int(_map_context.get("player_y", 0))
 		_info_map_label.text = "現在地: %s (%d, %d)" % [map_name, px, py]
 	if _session != null:
-		_info_gold_label.text = "所持金: %d G" % _session.gold
+		_info_gold_label.text = "所持金: %d %s" % [_session.gold, _session.get_currency_unit()]
 		_info_time_label.text = "プレイ時間: %s" % MapRuntimeSession.format_play_time(_session.play_time_seconds)
 
 
@@ -757,6 +965,11 @@ func _clear_content() -> void:
 	_equip_ep_info_label = null
 	_equip_bag_header_label = null
 	_equip_desc_label = null
+	_item_slot_view = null
+	_item_slot_bag_view = null
+	_item_slot_info_label = null
+	_item_slot_bag_header_label = null
+	_item_slot_desc_label = null
 	_party_first_focus_btn = null
 	_party_first_focus_card = null
 	_save_first_focus_btn = null
@@ -773,9 +986,112 @@ func _clear_content() -> void:
 		child.queue_free()
 
 
+func _get_eligible_sidebar_buttons() -> Array[Button]:
+	var item_slots_enabled := (_session != null and _session.is_item_slot_system_enabled())
+	var skill_slots_enabled := (_session != null and _session.is_skill_slot_system_enabled())
+	var mastery_enabled := (_session != null and _session.is_mastery_menu_enabled())
+	var job_enabled := (_session != null and _session.is_job_menu_enabled())
+	var show_tp := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_teleport_command))
+	var show_ee := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_enemy_encyclopedia_command))
+	var show_ie := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_item_encyclopedia_command))
+	var out: Array[Button] = []
+	for b: Button in _sidebar_all_buttons:
+		if b == null or not is_instance_valid(b):
+			continue
+		if b.name == "MenuItemSlotButton" and not item_slots_enabled:
+			continue
+		if b.name == "MenuSkillSlotButton" and not skill_slots_enabled:
+			continue
+		if b.name == "MenuMasteryButton" and not mastery_enabled:
+			continue
+		if b.name == "MenuJobButton" and not job_enabled:
+			continue
+		if b == _teleport_menu_btn and not show_tp:
+			continue
+		if b == _enemy_encyclopedia_menu_btn and not show_ee:
+			continue
+		if b == _item_encyclopedia_menu_btn and not show_ie:
+			continue
+		out.append(b)
+	return out
+
+
+func _get_sidebar_total_pages() -> int:
+	var eligible := _get_eligible_sidebar_buttons()
+	if eligible.is_empty():
+		return 1
+	return maxi(1, int(ceil(float(eligible.size()) / float(SIDEBAR_COMMANDS_PER_PAGE))))
+
+
+func _refresh_sidebar_pagination() -> void:
+	if _sidebar_all_buttons.is_empty():
+		return
+	var eligible := _get_eligible_sidebar_buttons()
+	var total_pages := maxi(1, int(ceil(float(eligible.size()) / float(SIDEBAR_COMMANDS_PER_PAGE))))
+	_sidebar_page = clampi(_sidebar_page, 0, total_pages - 1)
+	var start_idx := _sidebar_page * SIDEBAR_COMMANDS_PER_PAGE
+	var end_idx := start_idx + SIDEBAR_COMMANDS_PER_PAGE
+	for b: Button in _sidebar_all_buttons:
+		if b != null and is_instance_valid(b):
+			b.visible = false
+	for i in range(start_idx, mini(end_idx, eligible.size())):
+		eligible[i].visible = true
+	if _sidebar_page_label != null:
+		_sidebar_page_label.text = "%d / %d" % [_sidebar_page + 1, total_pages]
+	if _sidebar_prev_btn != null:
+		_sidebar_prev_btn.disabled = (_sidebar_page <= 0)
+		_sidebar_prev_btn.focus_mode = Control.FOCUS_NONE if _sidebar_prev_btn.disabled else Control.FOCUS_ALL
+		WindowSkinHelper.apply_runtime_button_style(_sidebar_prev_btn, false, _sidebar_prev_btn.disabled, 6.0, 4.0, 6.0, 4.0)
+	if _sidebar_next_btn != null:
+		_sidebar_next_btn.disabled = (_sidebar_page >= total_pages - 1)
+		_sidebar_next_btn.focus_mode = Control.FOCUS_NONE if _sidebar_next_btn.disabled else Control.FOCUS_ALL
+		WindowSkinHelper.apply_runtime_button_style(_sidebar_next_btn, false, _sidebar_next_btn.disabled, 6.0, 4.0, 6.0, 4.0)
+
+
+func _change_sidebar_page(delta: int) -> void:
+	var total_pages := _get_sidebar_total_pages()
+	var next_page := clampi(_sidebar_page + delta, 0, total_pages - 1)
+	if next_page == _sidebar_page:
+		return
+	_sidebar_page = next_page
+	_refresh_sidebar_pagination()
+	_ensure_sidebar_focus_after_page_change(delta)
+
+
+func _ensure_sidebar_focus_after_page_change(delta: int) -> void:
+	# ページ切替により押した「前へ」「次へ」ボタンが無効化された場合でも、確実に有効なサイドバーボタンへフォーカスを移す
+	var target: Button = null
+	if delta > 0:
+		if _sidebar_next_btn != null and is_instance_valid(_sidebar_next_btn) and _sidebar_next_btn.visible and not _sidebar_next_btn.disabled:
+			target = _sidebar_next_btn
+		elif _sidebar_prev_btn != null and is_instance_valid(_sidebar_prev_btn) and _sidebar_prev_btn.visible and not _sidebar_prev_btn.disabled:
+			target = _sidebar_prev_btn
+	elif delta < 0:
+		if _sidebar_prev_btn != null and is_instance_valid(_sidebar_prev_btn) and _sidebar_prev_btn.visible and not _sidebar_prev_btn.disabled:
+			target = _sidebar_prev_btn
+		elif _sidebar_next_btn != null and is_instance_valid(_sidebar_next_btn) and _sidebar_next_btn.visible and not _sidebar_next_btn.disabled:
+			target = _sidebar_next_btn
+	if target == null:
+		for b: Button in _get_eligible_sidebar_buttons():
+			if b != null and is_instance_valid(b) and b.visible and not b.disabled:
+				target = b
+				break
+	if target != null and target.is_inside_tree():
+		target.grab_focus()
+
+
 func _focus_sidebar_section_button(sec: int) -> void:
 	var btn: Button = _cmd_buttons.get(sec, null) as Button
-	if btn != null and is_instance_valid(btn) and btn.visible and not btn.disabled:
+	if btn == null or not is_instance_valid(btn):
+		return
+	var eligible := _get_eligible_sidebar_buttons()
+	var idx := eligible.find(btn)
+	if idx >= 0:
+		var target_page := int(idx / SIDEBAR_COMMANDS_PER_PAGE)
+		if target_page != _sidebar_page:
+			_sidebar_page = target_page
+			_refresh_sidebar_pagination()
+	if btn.visible and not btn.disabled:
 		btn.grab_focus()
 
 
@@ -795,6 +1111,29 @@ func _focus_party_initial_card() -> void:
 			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, _party_first_focus_card, _party_first_focus_card, 4, 4, true)
 
 
+func _focus_tactic_initial_option() -> bool:
+	if _content_box == null:
+		return false
+	for child in _content_box.get_children():
+		var opt := _find_first_enabled_option_button(child)
+		if opt != null:
+			opt.grab_focus()
+			return true
+	return false
+
+
+func _find_first_enabled_option_button(node: Node) -> OptionButton:
+	if node is OptionButton:
+		var opt := node as OptionButton
+		if opt.visible and not opt.disabled:
+			return opt
+	for c in node.get_children():
+		var found := _find_first_enabled_option_button(c)
+		if found != null:
+			return found
+	return null
+
+
 func _focus_save_initial_slot() -> void:
 	if _save_first_focus_btn != null and is_instance_valid(_save_first_focus_btn) and _save_first_focus_btn.is_visible_in_tree() and not _save_first_focus_btn.disabled:
 		_save_first_focus_btn.grab_focus()
@@ -810,10 +1149,45 @@ func _focus_after_member_selected() -> void:
 		Section.EQUIP:
 			if _equip_slot_view != null and is_instance_valid(_equip_slot_view):
 				_equip_slot_view.focus_first_or_current_slot()
+		Section.ITEM_SLOT:
+			if _item_slot_view != null and is_instance_valid(_item_slot_view):
+				_item_slot_view.focus_first_or_current_slot()
+		Section.SKILL_SLOT:
+			if not _focus_skill_slot_button(0):
+				_focus_member_selector_current()
+		Section.MASTERY:
+			var first_mastery_idx := 1 if _mastery_action_buttons.size() > 1 else 0
+			if not _focus_mastery_button(first_mastery_idx):
+				_focus_member_selector_current()
+		Section.JOB:
+			if not _focus_job_button(0):
+				_focus_member_selector_current()
 		Section.STATUS:
 			if _content_scroll != null and is_instance_valid(_content_scroll):
 				_content_scroll.scroll_vertical = 0
 				_content_scroll.grab_focus()
+
+
+func _focus_skill_slot_button(idx: int) -> bool:
+	if _skill_slot_action_buttons.is_empty():
+		return false
+	var target_idx := clampi(idx, 0, _skill_slot_action_buttons.size() - 1)
+	var btn := _skill_slot_action_buttons[target_idx]
+	if btn != null and is_instance_valid(btn) and btn.is_inside_tree() and btn.visible and not btn.disabled:
+		btn.grab_focus()
+		return true
+	return false
+
+
+func _focus_mastery_button(idx: int) -> bool:
+	if _mastery_action_buttons.is_empty():
+		return false
+	var target_idx := clampi(idx, 0, _mastery_action_buttons.size() - 1)
+	var btn := _mastery_action_buttons[target_idx]
+	if btn != null and is_instance_valid(btn) and btn.is_inside_tree() and btn.visible and not btn.disabled:
+		btn.grab_focus()
+		return true
+	return false
 
 
 func _bind_member_selector_bottom_neighbor(target: Control) -> void:
@@ -914,6 +1288,7 @@ func _rebuild_section_content() -> void:
 			(_current_section == Section.ITEM and not _item_target_mode)
 			or (_current_section == Section.SKILL and not _skill_target_mode)
 			or (_current_section == Section.EQUIP)
+			or (_current_section == Section.ITEM_SLOT)
 		)
 		_content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if disable_scroll else ScrollContainer.SCROLL_MODE_AUTO
 		if _current_section == Section.STATUS:
@@ -939,15 +1314,30 @@ func _rebuild_section_content() -> void:
 		Section.PARTY:
 			_section_title_label.text = "パーティ概要"
 			_build_party_section()
+		Section.TACTIC:
+			_section_title_label.text = "作戦変更（オートバトル時の作戦）"
+			_build_tactic_section()
 		Section.ITEM:
 			_section_title_label.text = "アイテム"
 			_build_item_section()
 		Section.SKILL:
 			_section_title_label.text = "スキル"
 			_build_skill_section()
+		Section.SKILL_SLOT:
+			_section_title_label.text = "スキル設定（スキルスロット）"
+			_build_skill_slot_section()
+		Section.MASTERY:
+			_section_title_label.text = "極意強化"
+			_build_mastery_section()
+		Section.JOB:
+			_section_title_label.text = "職業"
+			_build_job_section()
 		Section.EQUIP:
 			_section_title_label.text = "装備"
 			_build_equip_section()
+		Section.ITEM_SLOT:
+			_section_title_label.text = "アイテムスロット"
+			_build_item_slot_section()
 		Section.STATUS:
 			_section_title_label.text = "ステータス"
 			_build_status_section()
@@ -1019,9 +1409,31 @@ func _create_member_summary_card(m: BattlerState, idx: int) -> PanelContainer:
 	pad.add_theme_constant_override("margin_bottom", 10)
 	panel.add_child(pad)
 
+	var card_hb := HBoxContainer.new()
+	card_hb.add_theme_constant_override("separation", 12)
+	pad.add_child(card_hb)
+
+	var face_tex: Texture2D = FaceGraphicHelper.resolve_ally_face_texture(m.get_source_data(), false, _session.face_graphic_db if _session != null else null)
+	if face_tex != null:
+		var face_frame := PanelContainer.new()
+		face_frame.custom_minimum_size = Vector2(72, 72)
+		face_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var fst := StyleBoxFlat.new()
+		fst.bg_color = Color(0.06, 0.08, 0.14, 0.85)
+		fst.border_color = Color(0.32, 0.48, 0.78, 0.75)
+		fst.set_border_width_all(1)
+		fst.set_corner_radius_all(4)
+		face_frame.add_theme_stylebox_override("panel", fst)
+		card_hb.add_child(face_frame)
+		var frect := FaceGraphicHelper.create_fitted_face_rect(face_tex, Vector2(68, 68))
+		frect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		frect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		face_frame.add_child(frect)
+
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 6)
-	pad.add_child(vb)
+	card_hb.add_child(vb)
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
@@ -1034,10 +1446,11 @@ func _create_member_summary_card(m: BattlerState, idx: int) -> PanelContainer:
 	_apply_wrap_label(name_lbl)
 	head.add_child(name_lbl)
 
-	var ep_lbl := Label.new()
-	ep_lbl.text = "EP: %d / %d" % [m.get_used_ep(), m.get_max_ep()]
-	ep_lbl.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
-	head.add_child(ep_lbl)
+	if _session == null or _session.is_equipment_ep_enabled():
+		var ep_lbl := Label.new()
+		ep_lbl.text = "EP: %d / %d" % [m.get_used_ep(), m.get_max_ep()]
+		ep_lbl.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+		head.add_child(ep_lbl)
 
 	var next_exp := m.get_required_exp_for_next_level()
 	var exp_lbl := Label.new()
@@ -1360,10 +1773,11 @@ func _build_item_section() -> void:
 			if ecnt <= 0:
 				continue
 			var eq := _session.get_equipment_data(eid)
-			if eq == null or eq.use_item_skill_id.is_empty():
+			if eq == null:
 				continue
-			var eq_item := _session.get_item_data(eq.use_item_skill_id)
-			if eq_item == null:
+			var eq_item: SkillData = _session.get_item_data(eq.use_item_skill_id) if not eq.use_item_skill_id.is_empty() else null
+			var has_map_ce := not eq.map_common_event_id.strip_edges().is_empty()
+			if eq_item == null and not has_map_ce:
 				continue
 			usable_equips.append({ "eq": eq, "item": eq_item, "count": ecnt })
 		if not usable_equips.is_empty():
@@ -1383,13 +1797,23 @@ func _build_item_section() -> void:
 				var eq_ref: EquipmentData = ue["eq"]
 				var item_ref: SkillData = ue["item"]
 				var cnt_val: int = int(ue["count"])
-				var can_map := _session.can_use_item_on_map(item_ref)
+				var can_map := _session.can_use_equipment_on_map(eq_ref)
 				var eb := Button.new()
 				eb.text = "[装] %s（所持:%d）%s" % [eq_ref.display_name, cnt_val, "" if can_map else " [戦闘中のみ]"]
 				eb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				eb.disabled = not can_map
 				eb.pressed.connect(func() -> void:
-					_build_equipment_item_target_view(eq_ref, item_ref, cnt_val)
+					if item_ref == null:
+						var res := _session.use_equipment_on_targets(eq_ref.equipment_id, _selected_member_idx, PackedInt32Array())
+						_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+						var ce_ids: PackedStringArray = res.get("common_event_ids", PackedStringArray())
+						if bool(res.get("ok", false)) and not ce_ids.is_empty():
+							close_menu()
+							common_event_requested.emit(ce_ids)
+							return
+						_refresh_all()
+					else:
+						_build_equipment_item_target_view(eq_ref, item_ref, cnt_val)
 				)
 				eq_vb.add_child(eb)
 
@@ -1439,6 +1863,11 @@ func _build_equipment_item_target_view(eq: EquipmentData, item: SkillData, owned
 		func(targets: PackedInt32Array) -> void:
 			var res := _session.use_equipment_on_targets(eq.equipment_id, _selected_member_idx, targets)
 			_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+			var ce_ids: PackedStringArray = res.get("common_event_ids", PackedStringArray())
+			if bool(res.get("ok", false)) and not ce_ids.is_empty():
+				close_menu()
+				common_event_requested.emit(ce_ids)
+				return
 			_refresh_all()
 	)
 
@@ -1489,11 +1918,16 @@ func _build_item_target_view(selected_item: SkillData, owned: int) -> void:
 		func(targets: PackedInt32Array) -> void:
 			var res := _session.use_item_on_targets(_selected_item_id, _selected_member_idx, targets)
 			_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+			var ce_ids: PackedStringArray = res.get("common_event_ids", PackedStringArray())
 			var depleted := (_session.get_item_count(_selected_item_id) <= 0)
 			if depleted:
 				_item_target_mode = false
 				_target_cursor_index = -1
 				_selected_item_id = ""
+			if bool(res.get("ok", false)) and not ce_ids.is_empty():
+				close_menu()
+				common_event_requested.emit(ce_ids)
+				return
 			_refresh_all()
 			if depleted:
 				call_deferred("_focus_active_list_slot")
@@ -1552,6 +1986,10 @@ func _build_member_selector_bar() -> void:
 			_equip_active_pane = "slot"
 			_equip_slot_list_model.reset_navigation()
 			_equip_bag_list_model.reset_navigation()
+			_selected_item_slot_idx = 0
+			_item_slot_active_pane = "slot"
+			_item_slot_list_model.reset_navigation()
+			_item_slot_bag_list_model.reset_navigation()
 			_rebuild_section_content()
 			_focus_after_member_selected()
 		)
@@ -1581,6 +2019,77 @@ func _find_visible_skill_by_id(member: BattlerState, skill_id: String) -> SkillD
 		if sk != null and sk.skill_id == skill_id and sk.action_type != BattleAction.ACTION_TYPE_ITEM and _session.is_skill_visible_on_map(member, sk):
 			return sk
 	return null
+
+
+func _build_tactic_section() -> void:
+	if _session == null or _session.party.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "パーティメンバーがいません。"
+		_content_box.add_child(empty_lbl)
+		return
+	var note := Label.new()
+	note.text = "オートバトル時の作戦タイプをメンバーごとに設定します。"
+	note.modulate = Color(0.78, 0.88, 0.98)
+	_apply_wrap_label(note)
+	_content_box.add_child(note)
+
+	var tactic_defs: Array[Dictionary] = [
+		{ "id": BattleManager.AUTO_TACTIC_BALANCED, "label": "バランス型（回復50%）" },
+		{ "id": BattleManager.AUTO_TACTIC_ATTACK, "label": "攻撃型（回復10%）" },
+		{ "id": BattleManager.AUTO_TACTIC_HEAL, "label": "回復型（回復80%）" },
+		{ "id": BattleManager.AUTO_TACTIC_SUPPORT, "label": "補助型（回復40%・攻撃不使用）" },
+		{ "id": BattleManager.AUTO_TACTIC_SAVE, "label": "節約型（回復50%・コスト/CT不使用）" },
+	]
+	for mi in range(_session.party.size()):
+		var m := _session.party[mi]
+		if m == null:
+			continue
+		var src := m.get_source_data()
+		var locked := (src != null and bool(src.lock_auto_tactic))
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		WindowSkinHelper.apply_window_style(card, 10.0, 8.0, 10.0, 8.0)
+		_content_box.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		card.add_child(row)
+
+		var name_vb := VBoxContainer.new()
+		name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_vb)
+
+		var name_lbl := Label.new()
+		name_lbl.text = "%s (Lv.%d)" % [m.get_display_name(), m.get_level()]
+		name_lbl.add_theme_font_size_override("font_size", 16)
+		name_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
+		name_vb.add_child(name_lbl)
+
+		if locked:
+			var lock_lbl := Label.new()
+			lock_lbl.text = "※ このキャラクターは作戦変更禁止です。"
+			lock_lbl.add_theme_font_size_override("font_size", 12)
+			lock_lbl.add_theme_color_override("font_color", Color(1.0, 0.62, 0.58))
+			name_vb.add_child(lock_lbl)
+
+		var opt := OptionButton.new()
+		opt.name = "TacticOption_%d" % mi
+		opt.custom_minimum_size = Vector2(280, 36)
+		opt.disabled = locked
+		var cur_tactic := int(m.get_auto_battle_tactic())
+		var sel_idx := 0
+		for ti in range(tactic_defs.size()):
+			opt.add_item(str(tactic_defs[ti]["label"]), int(tactic_defs[ti]["id"]))
+			if int(tactic_defs[ti]["id"]) == cur_tactic:
+				sel_idx = ti
+		opt.selected = sel_idx
+		var member_ref := m
+		opt.item_selected.connect(func(sel: int) -> void:
+			var next_tactic := int(tactic_defs[sel]["id"])
+			member_ref.set_auto_battle_tactic(next_tactic)
+			_set_feedback("%s の作戦を「%s」に変更しました。" % [member_ref.get_display_name(), str(tactic_defs[sel]["label"])], false)
+		)
+		row.add_child(opt)
 
 
 func _build_skill_section() -> void:
@@ -1623,6 +2132,35 @@ func _build_skill_section() -> void:
 		_session.tag_condition_db,
 		_session.int_var_name_db
 	)
+	var skill_entries: Array = _skill_list_model.get_entries()
+	var skill_entries_changed := false
+	var can_tp := _session.can_use_teleport()
+	var has_tp_dest := not _session.get_available_teleport_locations().is_empty()
+	var can_esc := _session.can_use_escape()
+	for ei in range(skill_entries.size()):
+		if typeof(skill_entries[ei]) != TYPE_DICTIONARY:
+			continue
+		var se: Dictionary = (skill_entries[ei] as Dictionary).duplicate()
+		var sdata: SkillData = _session.get_item_data(str(se.get("id", "")))
+		if sdata != null and sdata.is_map_teleport_skill:
+			if not can_tp:
+				se["usable"] = false
+				se["disabled_reason"] = "現在テレポートは禁止されています。"
+				skill_entries[ei] = se
+				skill_entries_changed = true
+			elif not has_tp_dest:
+				se["usable"] = false
+				se["disabled_reason"] = "移動可能なテレポート先がありません。"
+				skill_entries[ei] = se
+				skill_entries_changed = true
+		elif sdata != null and sdata.is_map_escape_skill:
+			if not can_esc:
+				se["usable"] = false
+				se["disabled_reason"] = "現在エスケープは使用できません。"
+				skill_entries[ei] = se
+				skill_entries_changed = true
+	if skill_entries_changed:
+		_skill_list_model.set_entries(skill_entries)
 	if not _selected_skill_id.is_empty():
 		if not _skill_list_model.select_entry_by_id(_selected_skill_id):
 			_selected_skill_id = ""
@@ -1650,6 +2188,13 @@ func _build_skill_section() -> void:
 	list_view.entry_activated.connect(func(global_idx: int, entry: Dictionary) -> void:
 		_selected_skill_id = str(entry.get("id", ""))
 		_selected_skill_idx = global_idx
+		var act_sk: SkillData = _session.get_item_data(_selected_skill_id) if _session != null else null
+		if act_sk != null and act_sk.is_map_teleport_skill:
+			_try_open_teleport_for_skill(_selected_member_idx, act_sk)
+			return
+		if act_sk != null and act_sk.is_map_escape_skill:
+			_try_execute_escape_for_skill(_selected_member_idx, act_sk)
+			return
 		_skill_target_mode = true
 		_target_cursor_index = -1
 		_rebuild_section_content()
@@ -1659,6 +2204,112 @@ func _build_skill_section() -> void:
 		_selected_skill_idx = global_idx
 		_set_feedback(str(entry.get("disabled_reason", "このスキルは現在使用できません。")), true)
 	)
+
+
+func _ensure_encyclopedia_overlay() -> EncyclopediaOverlay:
+	if _encyclopedia_overlay == null:
+		_encyclopedia_overlay = EncyclopediaOverlay.new()
+		_encyclopedia_overlay.name = "MenuEncyclopediaOverlay"
+		add_child(_encyclopedia_overlay)
+	return _encyclopedia_overlay
+
+
+func _ensure_teleport_overlay() -> TeleportSelectOverlay:
+	if _teleport_overlay == null:
+		_teleport_overlay = TeleportSelectOverlay.new()
+		_teleport_overlay.name = "MenuTeleportSelectOverlay"
+		add_child(_teleport_overlay)
+		_teleport_overlay.location_confirmed.connect(_on_teleport_location_confirmed)
+		_teleport_overlay.cancelled.connect(_on_teleport_cancelled)
+	return _teleport_overlay
+
+
+func _on_teleport_menu_pressed() -> void:
+	if _session == null:
+		return
+	if not _session.can_use_teleport():
+		AudioManager.play_system_buzzer()
+		_set_feedback("現在テレポートは禁止されています。", true)
+		return
+	_pending_teleport_skill.clear()
+	var locs := _session.get_available_teleport_locations()
+	if locs.is_empty():
+		AudioManager.play_system_buzzer()
+		_set_feedback("移動可能なテレポート先がありません。", true)
+		return
+	_ensure_teleport_overlay().open_with_locations(locs)
+
+
+func _try_open_teleport_for_skill(user_idx: int, skill: SkillData) -> void:
+	if _session == null or skill == null:
+		return
+	if not _session.can_use_teleport():
+		AudioManager.play_system_buzzer()
+		_set_feedback("現在テレポートは禁止されています。", true)
+		return
+	var user := _session.party[user_idx]
+	var cost_check := _session.can_pay_skill_costs_on_map(user, skill)
+	if not bool(cost_check.get("ok", false)):
+		AudioManager.play_system_buzzer()
+		_set_feedback(str(cost_check.get("reason", "コストが不足しています。")), true)
+		return
+	var locs := _session.get_available_teleport_locations()
+	if locs.is_empty():
+		AudioManager.play_system_buzzer()
+		_set_feedback("移動可能なテレポート先がありません。", true)
+		return
+	# キャンセル時はコストを支払わないため、確定時のみ支払いを行う
+	_pending_teleport_skill = { "user_idx": user_idx, "skill_id": skill.skill_id }
+	_ensure_teleport_overlay().open_with_locations(locs)
+
+
+func _on_teleport_location_confirmed(loc: LocationData) -> void:
+	if _session == null or loc == null:
+		_pending_teleport_skill.clear()
+		return
+	if not _pending_teleport_skill.is_empty():
+		var uidx := int(_pending_teleport_skill.get("user_idx", 0))
+		var sid := str(_pending_teleport_skill.get("skill_id", ""))
+		_pending_teleport_skill.clear()
+		var sk: SkillData = _session.get_item_data(sid)
+		var pay_res := _session.consume_map_skill_cost(uidx, sk)
+		if not bool(pay_res.get("ok", false)):
+			AudioManager.play_system_buzzer()
+			_set_feedback(str(pay_res.get("message", "コストが不足しています。")), true)
+			return
+	_session.reset_escape_state_after_travel()
+	var cfg := _session.build_transfer_config_from_location(loc)
+	close_menu()
+	teleport_transfer_requested.emit(cfg)
+
+
+func _on_teleport_cancelled() -> void:
+	# キャンセルした場合はテレポートを実行せず、スキルコストも支払わない
+	_pending_teleport_skill.clear()
+	_set_feedback("テレポートをキャンセルしました。", false)
+
+
+func _try_execute_escape_for_skill(user_idx: int, skill: SkillData) -> void:
+	if _session == null or skill == null:
+		return
+	if not _session.can_use_escape():
+		AudioManager.play_system_buzzer()
+		_set_feedback("現在エスケープは使用できません。", true)
+		return
+	var loc := _session.get_escape_location_data()
+	if loc == null:
+		AudioManager.play_system_buzzer()
+		_set_feedback("エスケープ位置が設定されていません。", true)
+		return
+	var pay_res := _session.consume_map_skill_cost(user_idx, skill)
+	if not bool(pay_res.get("ok", false)):
+		AudioManager.play_system_buzzer()
+		_set_feedback(str(pay_res.get("message", "コストが不足しています。")), true)
+		return
+	_session.reset_escape_state_after_travel()
+	var cfg := _session.build_transfer_config_from_location(loc)
+	close_menu()
+	teleport_transfer_requested.emit(cfg)
 
 
 func _build_skill_target_view(member: BattlerState, sel_skill: SkillData) -> void:
@@ -1740,6 +2391,11 @@ func _build_skill_target_view(member: BattlerState, sel_skill: SkillData) -> voi
 		func(targets: PackedInt32Array) -> void:
 			var res := _session.use_skill_on_targets(_selected_member_idx, sel_skill, targets)
 			_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+			var ce_ids: PackedStringArray = res.get("common_event_ids", PackedStringArray())
+			if bool(res.get("ok", false)) and not ce_ids.is_empty():
+				close_menu()
+				common_event_requested.emit(ce_ids)
+				return
 			_refresh_all()
 	)
 
@@ -1911,6 +2567,10 @@ func _build_equip_section() -> void:
 			_equip_active_pane = "slot"
 			_update_equip_description_label()
 			return
+		if bool(entry.get("is_locked", false)):
+			_set_feedback("このスロットは装備固定のため変更できません。", true)
+			_update_equip_description_label()
+			return
 		if _equip_bag_view != null:
 			_equip_bag_view.focus_first_or_current_slot()
 	)
@@ -1935,6 +2595,8 @@ func _build_equip_section() -> void:
 		var res: Dictionary
 		if bool(entry.get("is_unequip", false)) or eid == "__unequip__":
 			res = _session.unequip_to_inventory(_selected_member_idx, _selected_slot_id)
+		elif bool(entry.get("is_forged", false)):
+			res = _session.equip_forged_instance(_selected_member_idx, _selected_slot_id, str(entry.get("forged_instance_id", "")))
 		else:
 			res = _session.equip_from_inventory(_selected_member_idx, _selected_slot_id, eid)
 		_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
@@ -1974,16 +2636,22 @@ func _build_equip_slot_entries(member: BattlerState, slots: Array[EquipmentSlotD
 		if sl == null:
 			continue
 		var cur_eq: EquipmentData = equipped_map.get(sl.slot_id, null)
-		var eq_label := "%s (EP:%d)" % [cur_eq.display_name, cur_eq.required_ep] if cur_eq != null else "（なし）"
+		var locked := member.is_slot_locked(sl.slot_id)
+		var use_ep := _session == null or _session.is_equipment_ep_enabled()
+		var eq_label := "（なし）"
+		if cur_eq != null:
+			eq_label = ("%s (EP:%d)" % [cur_eq.display_name, cur_eq.required_ep]) if use_ep else cur_eq.display_name
+		var lock_tag := " [固定]" if locked else ""
 		entries.append({
 			"id": sl.slot_id,
 			"slot_id": sl.slot_id,
-			"label_text": "%s: %s" % [sl.display_name, eq_label],
-			"description": cur_eq.description if cur_eq != null else "",
+			"label_text": "%s%s: %s" % [sl.display_name, lock_tag, eq_label],
+			"description": ("【装備固定】このスロットの装備は変更・解除できません。\n" if locked else "") + (cur_eq.description if cur_eq != null else ""),
 			"icon_set_id": cur_eq.icon_set_id if cur_eq != null else -1,
 			"icon_pattern_index": cur_eq.icon_pattern_index if cur_eq != null else 0,
 			"can_use": true,
 			"is_equipped": cur_eq != null,
+			"is_locked": locked,
 		})
 	return entries
 
@@ -1992,17 +2660,18 @@ func _build_equip_bag_entries(member: BattlerState, slot_id: String) -> Array[Di
 	var entries: Array[Dictionary] = []
 	var equipped_map: Dictionary = member.get_equipped_items()
 	var cur_eq: EquipmentData = equipped_map.get(slot_id, null)
+	var slot_locked := member.is_slot_locked(slot_id)
 
 	# 先頭項目: 現在選択中スロットの装備を外す
 	entries.append({
 		"id": "__unequip__",
-		"label_text": "装備を外す",
+		"label_text": "装備を外す" + (" (固定)" if slot_locked else ""),
 		"description": "",
 		"icon_set_id": -1,
 		"icon_pattern_index": 0,
-		"can_use": cur_eq != null,
+		"can_use": (cur_eq != null) and (not slot_locked),
 		"is_unequip": true,
-		"disabled_reason": "現在選択中のスロットには何も装備されていません。",
+		"disabled_reason": "このスロットは装備固定のため外せません。" if slot_locked else "現在選択中のスロットには何も装備されていません。",
 	})
 
 	var eq_ids: Array = _session.inventory_equipments.keys()
@@ -2023,22 +2692,65 @@ func _build_equip_bag_entries(member: BattlerState, slot_id: String) -> Array[Di
 		if not slot_match and not can_eq:
 			continue
 
+		var use_ep := _session == null or _session.is_equipment_ep_enabled()
 		var fail_tag := ""
 		var fail_reason := ""
 		if not can_eq:
-			if not cond_ok:
+			if slot_locked:
+				fail_tag = " (装備固定)"
+				fail_reason = "このスロットは装備固定のため変更できません。"
+			elif not cond_ok:
 				fail_tag = " (装備条件未達)"
 				fail_reason = "装備条件を満たしていないため装備できません。"
 			else:
-				fail_tag = " (装備不可/EP不足)"
-				fail_reason = "EP不足または同時装備制限のため装備できません。"
+				fail_tag = " (装備不可/EP不足)" if use_ep else " (装備不可)"
+				fail_reason = "EP不足または同時装備制限のため装備できません。" if use_ep else "同時装備制限のため装備できません。"
 
+		var item_lbl := ("%s  ×%d  [必要EP: %d]%s" % [eq.display_name, cnt, eq.required_ep, fail_tag]) if use_ep else ("%s  ×%d%s" % [eq.display_name, cnt, fail_tag])
 		entries.append({
 			"id": eid,
-			"label_text": "%s  ×%d  [必要EP: %d]%s" % [eq.display_name, cnt, eq.required_ep, fail_tag],
+			"label_text": item_lbl,
 			"description": eq.description,
 			"icon_set_id": eq.icon_set_id,
 			"icon_pattern_index": eq.icon_pattern_index,
+			"can_use": can_eq,
+			"is_unequip": false,
+			"disabled_reason": fail_reason,
+		})
+
+	# 非装備の錬成装備個体（forged_instances）を一覧へ追加
+	var forged_list: Array[ForgedEquipmentInstance] = _session.get_unequipped_forged_instances()
+	var use_ep_fg := _session == null or _session.is_equipment_ep_enabled()
+	for inst: ForgedEquipmentInstance in forged_list:
+		var feq := _session.build_forged_equipment_data(inst)
+		if feq == null:
+			continue
+		var cond_ok := member.is_equip_condition_met(feq)
+		var can_eq := member.can_equip(slot_id, feq)
+		var slot_match := feq.equipable_slot_ids.is_empty() or feq.equipable_slot_ids.has(slot_id)
+		if not slot_match and not can_eq:
+			continue
+		var fail_tag := ""
+		var fail_reason := ""
+		if not can_eq:
+			if slot_locked:
+				fail_tag = " (装備固定)"
+				fail_reason = "このスロットは装備固定のため変更できません。"
+			elif not cond_ok:
+				fail_tag = " (装備条件未達)"
+				fail_reason = "装備条件を満たしていないため装備できません。"
+			else:
+				fail_tag = " (装備不可/EP不足)" if use_ep_fg else " (装備不可)"
+				fail_reason = "EP不足または同時装備制限のため装備できません。" if use_ep_fg else "同時装備制限のため装備できません。"
+		var fg_lbl := ("%s  [必要EP: %d]%s" % [feq.display_name, feq.required_ep, fail_tag]) if use_ep_fg else ("%s%s" % [feq.display_name, fail_tag])
+		entries.append({
+			"id": "forged:" + inst.instance_id,
+			"forged_instance_id": inst.instance_id,
+			"is_forged": true,
+			"label_text": fg_lbl,
+			"description": feq.description,
+			"icon_set_id": feq.icon_set_id,
+			"icon_pattern_index": feq.icon_pattern_index,
 			"can_use": can_eq,
 			"is_unequip": false,
 			"disabled_reason": fail_reason,
@@ -2070,11 +2782,11 @@ func _refresh_equip_views(reset_bag_nav: bool) -> void:
 	_equip_updating_views = true
 	var member := _session.party[_selected_member_idx]
 	if _equip_ep_info_label != null:
-		_equip_ep_info_label.text = "%s   EP: %d / %d（残EP: %d）   |   HP:%d  MP:%d  攻:%d  防:%d  魔:%d  抵:%d  速:%d" % [
+		var use_ep := _session.is_equipment_ep_enabled()
+		var ep_part := "   EP: %d / %d（残EP: %d）" % [member.get_used_ep(), member.get_max_ep(), member.get_remaining_ep()] if use_ep else ""
+		_equip_ep_info_label.text = "%s%s   |   HP:%d  MP:%d  攻:%d  防:%d  魔:%d  抵:%d  速:%d" % [
 			member.get_display_name(),
-			member.get_used_ep(),
-			member.get_max_ep(),
-			member.get_remaining_ep(),
+			ep_part,
 			member.get_max_hp(),
 			member.get_max_mp(),
 			member.get_effective_attack(),
@@ -2115,6 +2827,353 @@ func _update_equip_description_label() -> void:
 
 
 # ============================================================================
+# 4.5. アイテムスロット設定（アイテムスロット制有効時のみ表示）
+# ============================================================================
+
+func _build_item_slot_section() -> void:
+	if _session.party.is_empty():
+		return
+	_build_member_selector_bar()
+
+	var member := _session.party[_selected_member_idx]
+	var max_slots := member.get_max_item_slots()
+
+	_item_slot_info_label = Label.new()
+	_item_slot_info_label.name = "ItemSlotInfoLabel"
+	_apply_wrap_label(_item_slot_info_label)
+	_item_slot_info_label.add_theme_color_override("font_color", Color(0.84, 0.94, 1.0))
+	_content_box.add_child(_item_slot_info_label)
+
+	if max_slots <= 0:
+		_item_slot_info_label.text = "%s   |   最大アイテムスロット数: 0" % member.get_display_name()
+		var empty_panel := PanelContainer.new()
+		empty_panel.name = "ItemSlotsEmptyPanel"
+		empty_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		WindowSkinHelper.apply_window_style(empty_panel, 12.0, 10.0, 12.0, 10.0)
+		_content_box.add_child(empty_panel)
+		var empty_lbl := Label.new()
+		empty_lbl.text = "このキャラクターの最大アイテムスロット数は 0 です。\nデータベースのバトラー設定で「最大アイテムスロット数」を 1 以上に設定するとアイテムをセットできます。"
+		_apply_wrap_label(empty_lbl)
+		empty_panel.add_child(empty_lbl)
+		return
+
+	_selected_item_slot_idx = clampi(_selected_item_slot_idx, 0, max_slots - 1)
+
+	var split := HBoxContainer.new()
+	split.name = "ItemSlotsPanel"
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 12)
+	_content_box.add_child(split)
+
+	# 左: キャラのアイテムスロット枠一覧
+	var slot_panel := PanelContainer.new()
+	slot_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	slot_panel.size_flags_stretch_ratio = 0.85
+	WindowSkinHelper.apply_window_style(slot_panel, 8.0, 6.0, 8.0, 6.0)
+	split.add_child(slot_panel)
+
+	var spad := MarginContainer.new()
+	spad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spad.add_theme_constant_override("margin_left", 12)
+	spad.add_theme_constant_override("margin_top", 8)
+	spad.add_theme_constant_override("margin_right", 12)
+	spad.add_theme_constant_override("margin_bottom", 8)
+	slot_panel.add_child(spad)
+
+	var svb := VBoxContainer.new()
+	svb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	svb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	svb.add_theme_constant_override("separation", 6)
+	spad.add_child(svb)
+
+	var shdr := Label.new()
+	shdr.text = "アイテムスロット枠（枠を選んで決定→右からセット）"
+	shdr.add_theme_color_override("font_color", Color(0.65, 0.88, 1.0))
+	_apply_wrap_label(shdr)
+	svb.add_child(shdr)
+
+	_item_slot_view = _PagedSkillItemListView.new()
+	_item_slot_view.name = "ItemSlotListView"
+	_item_slot_view.show_desc_panel = false
+	_item_slot_view.configure_layout(1, LIST_GRID_ROWS, false)
+	_item_slot_view.set_icon_set_database(_session.icon_set_db)
+	_item_slot_view.set_model(_item_slot_list_model)
+	svb.add_child(_item_slot_view)
+	_active_list_view = _item_slot_view
+	if not _member_selector_buttons.is_empty():
+		var cur_m_idx := clampi(_selected_member_idx, 0, _member_selector_buttons.size() - 1)
+		_item_slot_view.set_top_focus_neighbor(_member_selector_buttons[cur_m_idx])
+		if not _item_slot_view.slot_buttons.is_empty():
+			_bind_member_selector_bottom_neighbor(_item_slot_view.slot_buttons[0])
+
+	# 右: セット可能な所持アイテム一覧（先頭に「スロットから外す」）
+	var bag_panel := PanelContainer.new()
+	bag_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bag_panel.size_flags_stretch_ratio = 1.0
+	WindowSkinHelper.apply_window_style(bag_panel, 8.0, 6.0, 8.0, 6.0)
+	split.add_child(bag_panel)
+
+	var bpad := MarginContainer.new()
+	bpad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bpad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bpad.add_theme_constant_override("margin_left", 12)
+	bpad.add_theme_constant_override("margin_top", 8)
+	bpad.add_theme_constant_override("margin_right", 12)
+	bpad.add_theme_constant_override("margin_bottom", 8)
+	bag_panel.add_child(bpad)
+
+	var bvb := VBoxContainer.new()
+	bvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bvb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bvb.add_theme_constant_override("separation", 6)
+	bpad.add_child(bvb)
+
+	_item_slot_bag_header_label = Label.new()
+	_item_slot_bag_header_label.add_theme_color_override("font_color", Color(0.65, 0.88, 1.0))
+	_apply_wrap_label(_item_slot_bag_header_label)
+	bvb.add_child(_item_slot_bag_header_label)
+
+	_item_slot_bag_view = _PagedSkillItemListView.new()
+	_item_slot_bag_view.name = "ItemSlotBagListView"
+	_item_slot_bag_view.show_desc_panel = false
+	_item_slot_bag_view.activate_se_kind = "equip"
+	_item_slot_bag_view.configure_layout(1, LIST_GRID_ROWS, false)
+	_item_slot_bag_view.set_icon_set_database(_session.icon_set_db)
+	_item_slot_bag_view.set_model(_item_slot_bag_list_model)
+	bvb.add_child(_item_slot_bag_view)
+
+	# 下部: 共通説明欄
+	var desc_panel := PanelContainer.new()
+	desc_panel.name = "ItemSlotDescPanel"
+	desc_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc_panel.custom_minimum_size = Vector2(0, 56)
+	WindowSkinHelper.apply_window_style(desc_panel, 10.0, 8.0, 10.0, 8.0)
+	_content_box.add_child(desc_panel)
+
+	_item_slot_desc_label = Label.new()
+	_item_slot_desc_label.name = "ItemSlotDescLabel"
+	_item_slot_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_item_slot_desc_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_item_slot_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_item_slot_desc_label.add_theme_font_size_override("font_size", 13)
+	_item_slot_desc_label.add_theme_color_override("font_color", Color(0.88, 0.93, 1.0))
+	_item_slot_desc_label.text = ""
+	desc_panel.add_child(_item_slot_desc_label)
+
+	# シグナル接続
+	_item_slot_view.cursor_changed.connect(func(_slot_idx: int, _global_idx: int, entry: Dictionary) -> void:
+		if _item_slot_updating_views:
+			return
+		_item_slot_active_pane = "slot"
+		var next_idx := int(entry.get("slot_index", _selected_item_slot_idx))
+		if next_idx != _selected_item_slot_idx:
+			_selected_item_slot_idx = next_idx
+			_refresh_item_slot_bag_only(true)
+		_update_item_slot_description_label()
+	)
+	_item_slot_view.page_changed.connect(func(_page: int, _total_pages: int) -> void:
+		if _item_slot_updating_views:
+			return
+		_item_slot_active_pane = "slot"
+		var entry := _item_slot_list_model.get_selected_entry()
+		var next_idx := int(entry.get("slot_index", _selected_item_slot_idx))
+		if next_idx != _selected_item_slot_idx:
+			_selected_item_slot_idx = next_idx
+			_refresh_item_slot_bag_only(true)
+		_update_item_slot_description_label()
+	)
+	_item_slot_view.entry_activated.connect(func(_global_idx: int, entry: Dictionary) -> void:
+		if _item_slot_updating_views:
+			return
+		var next_idx := int(entry.get("slot_index", _selected_item_slot_idx))
+		if next_idx != _selected_item_slot_idx:
+			_selected_item_slot_idx = next_idx
+			_refresh_item_slot_bag_only(true)
+		_item_slot_active_pane = "slot"
+		if _item_slot_bag_view != null:
+			_item_slot_bag_view.focus_first_or_current_slot()
+		_update_item_slot_description_label()
+	)
+
+	_item_slot_bag_view.cursor_changed.connect(func(_slot_idx: int, _global_idx: int, _entry: Dictionary) -> void:
+		if _item_slot_updating_views:
+			return
+		_item_slot_active_pane = "bag"
+		_update_item_slot_description_label()
+	)
+	_item_slot_bag_view.page_changed.connect(func(_page: int, _total_pages: int) -> void:
+		if _item_slot_updating_views:
+			return
+		_item_slot_active_pane = "bag"
+		_update_item_slot_description_label()
+	)
+	_item_slot_bag_view.entry_activated.connect(func(_global_idx: int, entry: Dictionary) -> void:
+		if _item_slot_updating_views:
+			return
+		_item_slot_active_pane = "bag"
+		var iid := str(entry.get("id", ""))
+		var res: Dictionary
+		if bool(entry.get("is_clear", false)) or iid == "__clear__":
+			res = _session.clear_member_item_slot(_selected_member_idx, _selected_item_slot_idx)
+		else:
+			res = _session.set_member_item_slot(_selected_member_idx, _selected_item_slot_idx, iid)
+		_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+		if bool(res.get("ok", false)):
+			_item_slot_active_pane = "slot"
+			_refresh_item_slot_views(false)
+			if _item_slot_view != null:
+				_item_slot_view.focus_first_or_current_slot()
+			_update_item_slot_description_label()
+		else:
+			_refresh_item_slot_views(false)
+	)
+	_item_slot_bag_view.entry_rejected.connect(func(_global_idx: int, entry: Dictionary) -> void:
+		if _item_slot_updating_views:
+			return
+		_item_slot_active_pane = "bag"
+		_update_item_slot_description_label()
+		_set_feedback(str(entry.get("disabled_reason", "この項目は選択できません。")), true)
+	)
+
+	_refresh_item_slot_views(true)
+
+
+func _build_item_slot_entries(member: BattlerState) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	var max_slots := member.get_max_item_slots()
+	var cur_slots := member.get_item_slots()
+	for sidx in range(max_slots):
+		var cur_id := str(cur_slots[sidx]).strip_edges() if sidx < cur_slots.size() else ""
+		var item_data: SkillData = _session.get_item_data(cur_id) if not cur_id.is_empty() else null
+		var label := "枠%d: （空き）" % (sidx + 1)
+		var desc := "このスロット枠に戦闘で使用するアイテムをセットできます。"
+		var icon_set_id := -1
+		var icon_pat := 0
+		if item_data != null:
+			label = "枠%d: %s" % [sidx + 1, item_data.display_name]
+			desc = "%s\n（装備時に共有インベントリから移動済み・戦闘中使用で消費）" % item_data.description if not item_data.description.is_empty() else "装備中アイテム（共有インベントリから移動済み・戦闘中使用で消費）。"
+			icon_set_id = item_data.icon_set_id
+			icon_pat = item_data.icon_pattern_index
+		elif not cur_id.is_empty():
+			label = "枠%d: %s" % [sidx + 1, cur_id]
+			desc = "装備中アイテム（共有インベントリから移動済み・戦闘中使用で消費）。"
+		entries.append({
+			"id": "slot_%d" % sidx,
+			"slot_index": sidx,
+			"item_id": cur_id,
+			"label_text": label,
+			"description": desc,
+			"icon_set_id": icon_set_id,
+			"icon_pattern_index": icon_pat,
+			"can_use": true,
+		})
+	return entries
+
+
+func _build_item_slot_bag_entries(member: BattlerState, slot_idx: int) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	var cur_slots := member.get_item_slots()
+	var cur_id := str(cur_slots[slot_idx]).strip_edges() if (slot_idx >= 0 and slot_idx < cur_slots.size()) else ""
+
+	entries.append({
+		"id": "__clear__",
+		"label_text": "スロットから外す（所持品へ戻す）",
+		"description": "選択中のアイテムスロット枠を空にし、アイテムを共有インベントリへ戻します。",
+		"icon_set_id": -1,
+		"icon_pattern_index": 0,
+		"can_use": not cur_id.is_empty(),
+		"is_clear": true,
+		"disabled_reason": "現在選択中のスロット枠はすでに空です。",
+	})
+
+	var candidate_ids: Array[String] = []
+	var seen := {}
+	for raw_id in _session.inventory_items.keys():
+		var iid := str(raw_id).strip_edges()
+		if not iid.is_empty() and int(_session.inventory_items.get(iid, 0)) > 0:
+			var idata := _session.get_item_data(iid)
+			if idata != null and idata.action_type == SkillData.ACTION_TYPE_ITEM and not seen.has(iid):
+				seen[iid] = true
+				candidate_ids.append(iid)
+	candidate_ids.sort()
+
+	for iid in candidate_ids:
+		var idata := _session.get_item_data(iid)
+		if idata == null:
+			continue
+		var owned := _session.get_item_count(iid)
+		var tag := " [同種装備中]" if iid == cur_id else ""
+		var battle_tag := "" if idata.usable_in_battle else " [戦闘不可]"
+		entries.append({
+			"id": iid,
+			"label_text": "%s  ×%d%s%s" % [idata.display_name, owned, tag, battle_tag],
+			"description": idata.description,
+			"icon_set_id": idata.icon_set_id,
+			"icon_pattern_index": idata.icon_pattern_index,
+			"can_use": true,
+			"is_clear": false,
+		})
+	return entries
+
+
+func _refresh_item_slot_bag_only(reset_bag_nav: bool) -> void:
+	if _session == null or _session.party.is_empty() or _item_slot_bag_view == null:
+		return
+	var member := _session.party[_selected_member_idx]
+	if _item_slot_bag_header_label != null:
+		_item_slot_bag_header_label.text = "所持アイテム（セット先: 枠%d）" % (_selected_item_slot_idx + 1)
+	var prev_id := str(_item_slot_bag_list_model.get_selected_entry().get("id", ""))
+	var bag_entries := _build_item_slot_bag_entries(member, _selected_item_slot_idx)
+	var typed_bag: Array[Dictionary] = bag_entries
+	_item_slot_bag_list_model.set_entries(typed_bag)
+	if reset_bag_nav:
+		_item_slot_bag_list_model.reset_navigation()
+	elif not prev_id.is_empty():
+		_item_slot_bag_list_model.select_entry_by_id(prev_id)
+	_item_slot_bag_view.render_page()
+
+
+func _refresh_item_slot_views(reset_bag_nav: bool) -> void:
+	if _session == null or _session.party.is_empty():
+		return
+	_item_slot_updating_views = true
+	var member := _session.party[_selected_member_idx]
+	var max_slots := member.get_max_item_slots()
+	var filled := 0
+	for raw_sid in member.get_item_slots():
+		if not str(raw_sid).strip_edges().is_empty():
+			filled += 1
+	if _item_slot_info_label != null:
+		_item_slot_info_label.text = "%s   |   アイテムスロット使用中: %d / %d 枠（装備時に共有インベントリから移動・戦闘中使用で消費）" % [
+			member.get_display_name(),
+			filled,
+			max_slots,
+		]
+	if _item_slot_view != null:
+		var slot_entries := _build_item_slot_entries(member)
+		var typed_slots: Array[Dictionary] = slot_entries
+		_item_slot_list_model.set_entries(typed_slots)
+		_item_slot_list_model.select_entry_by_id("slot_%d" % _selected_item_slot_idx)
+		_item_slot_view.render_page()
+	_refresh_item_slot_bag_only(reset_bag_nav)
+	_update_item_slot_description_label()
+	_item_slot_updating_views = false
+
+
+func _update_item_slot_description_label() -> void:
+	if _item_slot_desc_label == null:
+		return
+	if _item_slot_active_pane == "bag":
+		_item_slot_desc_label.text = _item_slot_bag_list_model.get_selected_description()
+	else:
+		_item_slot_desc_label.text = _item_slot_list_model.get_selected_description()
+
+
+# ============================================================================
 # 5. ステータス詳細
 # ============================================================================
 
@@ -2124,14 +3183,53 @@ func _build_status_section() -> void:
 	_build_member_selector_bar()
 
 	var m := _session.party[_selected_member_idx]
+	var src_data: BattlerData = m.get_source_data()
+	var use_ep := _session.is_equipment_ep_enabled()
+
+	# 立ち絵ステータス画面：文字の背面に配置するためのコンテナ
+	var status_layer_host := PanelContainer.new()
+	status_layer_host.name = "StatusPortraitBackdropHost"
+	status_layer_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var empty_sb := StyleBoxEmpty.new()
+	status_layer_host.add_theme_stylebox_override("panel", empty_sb)
+	_content_box.add_child(status_layer_host)
+
+	if src_data != null and not src_data.status_portrait_path.strip_edges().is_empty():
+		var portrait_tex := DatabaseStorage.resolve_graphics_subdir_texture(src_data.status_portrait_path.strip_edges(), "charapic")
+		if portrait_tex != null:
+			var portrait_layer := Control.new()
+			portrait_layer.name = "StatusPortraitBackdrop"
+			portrait_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+			portrait_layer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			portrait_layer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			portrait_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			status_layer_host.add_child(portrait_layer)
+
+			var portrait_rect := TextureRect.new()
+			portrait_rect.name = "StatusPortraitTexture"
+			portrait_rect.texture = portrait_tex
+			portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			portrait_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+			portrait_rect.modulate = Color(1.0, 1.0, 1.0, 0.30)
+			portrait_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			portrait_layer.add_child(portrait_rect)
+
+	var status_root_vb := VBoxContainer.new()
+	status_root_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_root_vb.add_theme_constant_override("separation", 10)
+	status_layer_host.add_child(status_root_vb)
+
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 14)
-	_content_box.add_child(cols)
+	status_root_vb.add_child(cols)
 
 	# 左列: 能力値・物理4率
 	var left_p := PanelContainer.new()
 	left_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	WindowSkinHelper.apply_window_style(left_p, 8.0, 8.0, 8.0, 8.0)
+	if src_data != null and not src_data.status_portrait_path.strip_edges().is_empty():
+		left_p.self_modulate = Color(1.0, 1.0, 1.0, 0.84)
 	cols.add_child(left_p)
 	var lp := MarginContainer.new()
 	lp.add_theme_constant_override("margin_left", 12)
@@ -2145,40 +3243,84 @@ func _build_status_section() -> void:
 	lvb.add_theme_constant_override("separation", 4)
 	lp.add_child(lvb)
 
+	var title_str := src_data.title_name.strip_edges() if src_data != null else ""
+	var desc_str := src_data.description.strip_edges() if src_data != null else ""
+	var display_name_with_title := ("%s「%s」" % [m.get_display_name(), title_str]) if not title_str.is_empty() else m.get_display_name()
+
+	var status_face_tex: Texture2D = FaceGraphicHelper.resolve_ally_face_texture(src_data, false, _session.face_graphic_db if _session != null else null)
+	if status_face_tex != null:
+		var face_row := HBoxContainer.new()
+		face_row.add_theme_constant_override("separation", 10)
+		lvb.add_child(face_row)
+		var sface_frame := PanelContainer.new()
+		sface_frame.custom_minimum_size = Vector2(96, 96)
+		var sfst := StyleBoxFlat.new()
+		sfst.bg_color = Color(0.06, 0.08, 0.14, 0.85)
+		sfst.border_color = Color(0.32, 0.48, 0.78, 0.75)
+		sfst.set_border_width_all(1)
+		sfst.set_corner_radius_all(4)
+		sface_frame.add_theme_stylebox_override("panel", sfst)
+		face_row.add_child(sface_frame)
+		var sfrect := FaceGraphicHelper.create_fitted_face_rect(status_face_tex, Vector2(92, 92))
+		sfrect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sfrect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sface_frame.add_child(sfrect)
+		var sface_name := Label.new()
+		var header_lines: PackedStringArray = PackedStringArray()
+		if not title_str.is_empty():
+			header_lines.push_back("《%s》" % title_str)
+		header_lines.push_back(m.get_display_name())
+		header_lines.push_back("Lv.%d / %d" % [m.get_level(), m.get_max_level()])
+		sface_name.text = "\n".join(header_lines)
+		sface_name.add_theme_font_size_override("font_size", 16)
+		sface_name.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
+		sface_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		face_row.add_child(sface_name)
+
 	var next_exp := m.get_required_exp_for_next_level()
-	var basic_lines := [
+	var basic_lines: PackedStringArray = PackedStringArray([
 		"■ 基本情報",
-		"  名前: %s   Lv.%d / %d" % [m.get_display_name(), m.get_level(), m.get_max_level()],
+		"  名前: %s   Lv.%d / %d" % [display_name_with_title, m.get_level(), m.get_max_level()],
 		"  経験値: %d（次Lvまで: %d）" % [m.get_experience(), maxi(0, next_exp - m.get_experience()) if next_exp > 0 else 0],
 		"  HP: %d / %d   MP: %d / %d   TP: %.1f / %d" % [m.get_current_hp(), m.get_max_hp(), m.get_current_mp(), m.get_max_mp(), m.get_current_tp(), m.get_max_tp()],
-		"  EP: %d / %d（残EP: %d）" % [m.get_used_ep(), m.get_max_ep(), m.get_remaining_ep()],
-		"",
-		"■ 実効能力値",
-		"  攻撃力: %d   防御力: %d" % [m.get_effective_attack(), m.get_effective_defense()],
-		"  魔法力: %d   抵抗力: %d" % [m.get_effective_magic_attack(), m.get_effective_magic_defense()],
-		"  素早さ: %d" % m.get_effective_agility(),
-		"  カスタム1..5: %d / %d / %d / %d / %d" % [
-			m.get_effective_custom_stat_1(),
-			m.get_effective_custom_stat_2(),
-			m.get_effective_custom_stat_3(),
-			m.get_effective_custom_stat_4(),
-			m.get_effective_custom_stat_5(),
-		],
-		"",
-		"■ 物理戦闘率・各種倍率",
-		"  命中率: %.0f%%   回避率: %.0f%%" % [m.get_effective_hit_rate() * 100.0, m.get_effective_evasion_rate() * 100.0],
-		"  クリティカル率: %.0f%%   ガード率: %.0f%%" % [m.get_effective_critical_rate() * 100.0, m.get_effective_guard_rate() * 100.0],
-		"  与物理+: %.0f%%   与魔法+: %.0f%%   与回復+: %.0f%%" % [
-			m.get_effective_physical_damage_bonus_rate() * 100.0,
-			m.get_effective_magic_damage_bonus_rate() * 100.0,
-			m.get_effective_heal_bonus_rate() * 100.0,
-		],
-		"  アイテム効果率: %.0f%%   TPチャージ率: %.0f%%" % [
-			m.get_effective_item_effect_rate() * 100.0,
-			m.get_effective_tp_charge_rate() * 100.0,
-		],
+	])
+	if use_ep:
+		basic_lines.push_back("  EP: %d / %d（残EP: %d）" % [m.get_used_ep(), m.get_max_ep(), m.get_remaining_ep()])
+	basic_lines.push_back("")
+	basic_lines.push_back("■ 実効能力値")
+	basic_lines.push_back("  攻撃力: %d   防御力: %d" % [m.get_effective_attack(), m.get_effective_defense()])
+	basic_lines.push_back("  魔法力: %d   抵抗力: %d" % [m.get_effective_magic_attack(), m.get_effective_magic_defense()])
+	basic_lines.push_back("  素早さ: %d" % m.get_effective_agility())
+
+	var custom_vals: Array[int] = [
+		m.get_effective_custom_stat_1(),
+		m.get_effective_custom_stat_2(),
+		m.get_effective_custom_stat_3(),
+		m.get_effective_custom_stat_4(),
+		m.get_effective_custom_stat_5(),
 	]
+	var custom_parts: PackedStringArray = PackedStringArray()
+	for ci in range(1, 6):
+		if _session.is_custom_stat_shown(ci):
+			custom_parts.push_back("カスタム%d: %d" % [ci, custom_vals[ci - 1]])
+	if not custom_parts.is_empty():
+		basic_lines.push_back("  " + " / ".join(custom_parts))
+
+	basic_lines.push_back("")
+	basic_lines.push_back("■ 物理戦闘率・各種倍率")
+	basic_lines.push_back("  命中率: %.0f%%   回避率: %.0f%%" % [m.get_effective_hit_rate() * 100.0, m.get_effective_evasion_rate() * 100.0])
+	basic_lines.push_back("  クリティカル率: %.0f%%   ガード率: %.0f%%" % [m.get_effective_critical_rate() * 100.0, m.get_effective_guard_rate() * 100.0])
+	basic_lines.push_back("  与物理+: %.0f%%   与魔法+: %.0f%%   与回復+: %.0f%%" % [
+		m.get_effective_physical_damage_bonus_rate() * 100.0,
+		m.get_effective_magic_damage_bonus_rate() * 100.0,
+		m.get_effective_heal_bonus_rate() * 100.0,
+	])
+	basic_lines.push_back("  アイテム効果率: %.0f%%   TPチャージ率: %.0f%%" % [
+		m.get_effective_item_effect_rate() * 100.0,
+		m.get_effective_tp_charge_rate() * 100.0,
+	])
 	var basic_lbl := Label.new()
+	basic_lbl.name = "StatusBasicLabel"
 	basic_lbl.text = "\n".join(basic_lines)
 	basic_lbl.add_theme_font_size_override("font_size", 13)
 	_apply_wrap_label(basic_lbl)
@@ -2188,6 +3330,8 @@ func _build_status_section() -> void:
 	var right_p := PanelContainer.new()
 	right_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	WindowSkinHelper.apply_window_style(right_p, 8.0, 8.0, 8.0, 8.0)
+	if src_data != null and not src_data.status_portrait_path.strip_edges().is_empty():
+		right_p.self_modulate = Color(1.0, 1.0, 1.0, 0.84)
 	cols.add_child(right_p)
 	var rp := MarginContainer.new()
 	rp.add_theme_constant_override("margin_left", 12)
@@ -2206,6 +3350,21 @@ func _build_status_section() -> void:
 	for sl in _session.get_slot_list():
 		var eq: EquipmentData = eq_map.get(sl.slot_id, null)
 		right_lines.push_back("  %s: %s" % [sl.display_name, eq.display_name if eq != null else "（なし）"])
+
+	if _session.is_item_slot_system_enabled():
+		right_lines.push_back("")
+		right_lines.push_back("■ アイテムスロット（最大 %d 枠）" % m.get_max_item_slots())
+		var islots := m.get_item_slots()
+		if islots.is_empty():
+			right_lines.push_back("  （スロットなし）")
+		else:
+			for si in range(islots.size()):
+				var iid := str(islots[si]).strip_edges()
+				var iname := "（未設定）"
+				if not iid.is_empty():
+					var idata := _session.get_item_data(iid)
+					iname = idata.display_name if idata != null else iid
+				right_lines.push_back("  枠%d: %s" % [si + 1, iname])
 
 	right_lines.push_back("")
 	right_lines.push_back("■ スキルタグ / 装備タグ")
@@ -2243,6 +3402,27 @@ func _build_status_section() -> void:
 	_apply_wrap_label(right_lbl)
 	rvb.add_child(right_lbl)
 
+	if not desc_str.is_empty():
+		var desc_panel := PanelContainer.new()
+		desc_panel.name = "StatusDescriptionPanel"
+		desc_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		WindowSkinHelper.apply_window_style(desc_panel, 8.0, 8.0, 8.0, 8.0)
+		if src_data != null and not src_data.status_portrait_path.strip_edges().is_empty():
+			desc_panel.self_modulate = Color(1.0, 1.0, 1.0, 0.84)
+		status_root_vb.add_child(desc_panel)
+		var dm := MarginContainer.new()
+		dm.add_theme_constant_override("margin_left", 12)
+		dm.add_theme_constant_override("margin_top", 8)
+		dm.add_theme_constant_override("margin_right", 12)
+		dm.add_theme_constant_override("margin_bottom", 8)
+		desc_panel.add_child(dm)
+		var desc_lbl := Label.new()
+		desc_lbl.name = "StatusDescriptionLabel"
+		desc_lbl.text = "■ キャラクター説明\n%s" % desc_str
+		desc_lbl.add_theme_font_size_override("font_size", 13)
+		_apply_wrap_label(desc_lbl)
+		dm.add_child(desc_lbl)
+
 	if _content_scroll != null:
 		_bind_member_selector_bottom_neighbor(_content_scroll)
 		var sidebar_status_btn: Button = _cmd_buttons.get(Section.STATUS, null) as Button
@@ -2276,7 +3456,7 @@ func _build_save_section() -> void:
 	var restore_btn: Button = null
 	var restore_card: Control = null
 	var restore_slot: int = 1
-	for slot_idx in range(1, MapRuntimeSession.SAVE_SLOT_COUNT + 1):
+	for slot_idx in range(1, _session.get_save_slot_count() + 1):
 		var summary := _session.get_slot_summary(slot_idx)
 		var exists := bool(summary.get("exists", false))
 
@@ -2317,9 +3497,10 @@ func _build_save_section() -> void:
 						int(p_entry.get("max_hp", 0)),
 					])
 			var sub := Label.new()
-			sub.text = "場所: %s  |  所持金: %d G  |  時間: %s\n%s" % [
+			sub.text = "場所: %s  |  所持金: %d %s  |  時間: %s\n%s" % [
 				str(summary.get("map_name", "")),
 				int(summary.get("gold", 0)),
+				_session.get_currency_unit(),
 				MapRuntimeSession.format_play_time(float(summary.get("play_time_seconds", 0))),
 				" / ".join(party_parts),
 			]
@@ -2499,3 +3680,900 @@ func _on_confirm_return_title() -> void:
 		get_tree().change_scene_to_file(BuildMode.get_entry_scene_path())
 	else:
 		return_to_title_requested.emit()
+
+
+# ============================================================================
+# スキル設定画面（スキルスロット制）
+# ============================================================================
+
+func _build_skill_slot_section() -> void:
+	_skill_slot_action_buttons.clear()
+	if _session == null or _session.party.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "パーティメンバーがいません。"
+		_content_box.add_child(empty_lbl)
+		return
+
+	_build_member_selector_bar()
+	_selected_member_idx = clampi(_selected_member_idx, 0, _session.party.size() - 1)
+	var m := _session.party[_selected_member_idx]
+	if m == null:
+		return
+	_session._sync_member_contexts(m)
+
+	var used_slots := m.get_used_skill_slot_count()
+	var max_slots := m.get_max_skill_slots()
+	var cp_enabled := _session.is_skill_slot_cp_enabled()
+	var rem_cp := m.get_remaining_cp()
+	var max_cp := m.get_max_cp()
+
+	# ステータスバー
+	var info_panel := PanelContainer.new()
+	WindowSkinHelper.apply_window_style(info_panel, 10.0, 8.0, 10.0, 8.0)
+	_content_box.add_child(info_panel)
+
+	var info_hb := HBoxContainer.new()
+	info_hb.add_theme_constant_override("separation", 20)
+	info_panel.add_child(info_hb)
+
+	var slot_lbl := Label.new()
+	slot_lbl.text = "セット数: %d / %d" % [used_slots, max_slots]
+	slot_lbl.add_theme_font_size_override("font_size", 16)
+	slot_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
+	info_hb.add_child(slot_lbl)
+
+	if cp_enabled:
+		var cp_lbl := Label.new()
+		cp_lbl.text = "残りCP: %d / 最大CP: %d（極意消費: %d / スロット消費: %d）" % [
+			rem_cp, max_cp, m.get_used_mastery_cp(), m.get_used_skill_slot_cp()
+		]
+		cp_lbl.add_theme_font_size_override("font_size", 15)
+		cp_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45) if rem_cp < 0 else Color(0.75, 0.92, 1.0))
+		info_hb.add_child(cp_lbl)
+
+	var learned: Array = m.get_learned_skills()
+	var eligible_skills: Array[SkillData] = []
+	for sk_raw in learned:
+		var sk := sk_raw as SkillData
+		if sk != null and m.is_skill_eligible_for_slot(sk):
+			eligible_skills.append(sk)
+
+	if eligible_skills.is_empty():
+		var none_lbl := Label.new()
+		none_lbl.text = "セット対象のスキル／パッシブを習得していません。"
+		_content_box.add_child(none_lbl)
+		_pending_skill_slot_focus_idx = -1
+		return
+
+	var list_vb := VBoxContainer.new()
+	list_vb.add_theme_constant_override("separation", 6)
+	_content_box.add_child(list_vb)
+
+	var card_refs: Array[Control] = []
+	for sk_idx in range(eligible_skills.size()):
+		var sk: SkillData = eligible_skills[sk_idx]
+		var sid := sk.skill_id
+		var is_equipped := m.has_skill_in_slot(sid)
+		var is_passive := (sk.action_type == BattleAction.ACTION_TYPE_PASSIVE)
+		var is_no_slot := sk.no_skill_slot_required
+		var check := m.check_skill_slot_equip(sid)
+		var can_equip := bool(check.get("ok", false))
+		var reason_msg := str(check.get("message", ""))
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		WindowSkinHelper.apply_window_style(card, 10.0, 6.0, 10.0, 6.0)
+		if not is_equipped and not can_equip:
+			card.modulate = Color(0.72, 0.72, 0.78, 0.9)
+		list_vb.add_child(card)
+		card_refs.append(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var text_vb := VBoxContainer.new()
+		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_vb.add_theme_constant_override("separation", 2)
+		row.add_child(text_vb)
+
+		var kind_lbl := "[パッシブ]" if is_passive else "[スキル]"
+		var tags := sk.skill_slot_forbid_tags
+		var tag_str := ("  禁止タグ: %s" % ", ".join(tags)) if not tags.is_empty() else ""
+		var cp_str := ("  必要CP: %d" % sk.required_cp) if cp_enabled else ""
+		var badge := ""
+		if is_no_slot:
+			badge = " ★常時適用（スロット不要）"
+		elif is_equipped:
+			badge = " ●セット中"
+		elif not can_equip and not reason_msg.is_empty():
+			badge = " ×%s" % reason_msg
+
+		var name_lbl := Label.new()
+		name_lbl.text = "%s %s%s%s%s" % [kind_lbl, sk.display_name, cp_str, tag_str, badge]
+		name_lbl.add_theme_font_size_override("font_size", 15)
+		if is_equipped:
+			name_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.62))
+		elif is_no_slot:
+			name_lbl.add_theme_color_override("font_color", Color(0.60, 0.95, 0.78))
+		elif not can_equip:
+			name_lbl.add_theme_color_override("font_color", Color(0.85, 0.62, 0.62))
+		_apply_wrap_label(name_lbl)
+		text_vb.add_child(name_lbl)
+
+		if not sk.description.strip_edges().is_empty():
+			var desc_lbl := Label.new()
+			desc_lbl.text = sk.description
+			desc_lbl.add_theme_font_size_override("font_size", 12)
+			desc_lbl.modulate = Color(0.82, 0.88, 0.96)
+			_apply_wrap_label(desc_lbl)
+			text_vb.add_child(desc_lbl)
+
+		var act_btn := Button.new()
+		act_btn.custom_minimum_size = Vector2(120, 36)
+		act_btn.focus_mode = Control.FOCUS_ALL
+		act_btn.set_meta(&"system_se_kind", "none")
+		var btn_idx := sk_idx
+		if is_no_slot:
+			act_btn.text = "不要(常時)"
+			WindowSkinHelper.apply_runtime_button_style(act_btn, false, true, 8.0, 4.0, 8.0, 4.0)
+			act_btn.pressed.connect(func() -> void:
+				AudioManager.play_system_buzzer()
+				_set_feedback("「%s」はスロット不要（常時適用）のためセットできません。" % sk.display_name, true)
+			)
+		elif is_equipped:
+			act_btn.text = "外す"
+			WindowSkinHelper.apply_runtime_button_style(act_btn, true, false, 8.0, 4.0, 8.0, 4.0)
+			act_btn.pressed.connect(func() -> void:
+				var res := _session.unequip_member_skill_slot(_selected_member_idx, sid)
+				if bool(res.get("ok", false)):
+					AudioManager.play_system_cancel()
+				else:
+					AudioManager.play_system_buzzer()
+				_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+				_pending_skill_slot_focus_idx = btn_idx
+				_rebuild_section_content()
+			)
+		else:
+			act_btn.text = "セット" if can_equip else "セット不可"
+			WindowSkinHelper.apply_runtime_button_style(act_btn, false, not can_equip, 8.0, 4.0, 8.0, 4.0)
+			if can_equip:
+				act_btn.pressed.connect(func() -> void:
+					var res := _session.equip_member_skill_slot(_selected_member_idx, sid)
+					if bool(res.get("ok", false)):
+						AudioManager.play_system_ok()
+					else:
+						AudioManager.play_system_buzzer()
+					_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+					_pending_skill_slot_focus_idx = btn_idx
+					_rebuild_section_content()
+				)
+			else:
+				var err_txt := reason_msg if not reason_msg.is_empty() else "このスキルはセットできません。"
+				act_btn.pressed.connect(func() -> void:
+					AudioManager.play_system_buzzer()
+					_set_feedback(err_txt, true)
+				)
+		var scroll_card := card
+		var is_first := (btn_idx == 0)
+		act_btn.focus_entered.connect(func() -> void:
+			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, scroll_card, act_btn, 6, 6, is_first)
+		)
+		row.add_child(act_btn)
+		_skill_slot_action_buttons.append(act_btn)
+
+	# キーボード／パッド上下フォーカス遷移とキャラ選択バー接続
+	var cur_member_btn: Button = _member_selector_buttons[clampi(_selected_member_idx, 0, _member_selector_buttons.size() - 1)] if not _member_selector_buttons.is_empty() else null
+	var sidebar_btn: Button = _cmd_buttons.get(Section.SKILL_SLOT, null) as Button
+	for i in range(_skill_slot_action_buttons.size()):
+		var b := _skill_slot_action_buttons[i]
+		if i > 0:
+			b.focus_neighbor_top = b.get_path_to(_skill_slot_action_buttons[i - 1])
+		elif cur_member_btn != null and is_instance_valid(cur_member_btn):
+			b.focus_neighbor_top = b.get_path_to(cur_member_btn)
+		else:
+			b.focus_neighbor_top = b.get_path_to(b)
+		if i + 1 < _skill_slot_action_buttons.size():
+			b.focus_neighbor_bottom = b.get_path_to(_skill_slot_action_buttons[i + 1])
+		else:
+			b.focus_neighbor_bottom = b.get_path_to(b)
+		if sidebar_btn != null and is_instance_valid(sidebar_btn) and sidebar_btn.visible and not sidebar_btn.disabled:
+			b.focus_neighbor_left = b.get_path_to(sidebar_btn)
+		else:
+			b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(b)
+
+	if not _skill_slot_action_buttons.is_empty():
+		_bind_member_selector_bottom_neighbor(_skill_slot_action_buttons[0])
+		if _pending_skill_slot_focus_idx >= 0:
+			var restore_idx := clampi(_pending_skill_slot_focus_idx, 0, _skill_slot_action_buttons.size() - 1)
+			_pending_skill_slot_focus_idx = -1
+			_focus_skill_slot_button(restore_idx)
+
+
+# ============================================================================
+# 極意強化画面
+# ============================================================================
+
+func _ensure_mastery_reset_dialog() -> ConfirmationDialog:
+	if _mastery_reset_dialog == null:
+		_mastery_reset_dialog = ConfirmationDialog.new()
+		_mastery_reset_dialog.title = "極意強化の一括リセット"
+		_mastery_reset_dialog.ok_button_text = "リセットする"
+		_mastery_reset_dialog.cancel_button_text = "キャンセル"
+		_mastery_reset_dialog.confirmed.connect(func() -> void:
+			if _session == null:
+				return
+			var res := _session.reset_member_masteries(_selected_member_idx)
+			if bool(res.get("ok", false)):
+				AudioManager.play_system_ok()
+			else:
+				AudioManager.play_system_buzzer()
+			_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
+			_pending_mastery_focus_idx = 0
+			_rebuild_section_content()
+		)
+		_mastery_reset_dialog.canceled.connect(func() -> void:
+			if not _focus_mastery_button(0):
+				_focus_member_selector_current()
+		)
+		add_child(_mastery_reset_dialog)
+	return _mastery_reset_dialog
+
+
+func _build_mastery_section() -> void:
+	_mastery_action_buttons.clear()
+	if _session == null or _session.party.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "パーティメンバーがいません。"
+		_content_box.add_child(empty_lbl)
+		return
+
+	_build_member_selector_bar()
+	_selected_member_idx = clampi(_selected_member_idx, 0, _session.party.size() - 1)
+	var m := _session.party[_selected_member_idx]
+	if m == null:
+		return
+	_session._sync_member_contexts(m)
+
+	var max_cp := m.get_max_cp()
+	var used_mastery_cp := m.get_used_mastery_cp()
+	var used_slot_cp := m.get_used_skill_slot_cp()
+	var rem_cp := m.get_remaining_cp()
+
+	# ヘッダー情報バー＋一括リセットボタン
+	var info_panel := PanelContainer.new()
+	WindowSkinHelper.apply_window_style(info_panel, 10.0, 8.0, 10.0, 8.0)
+	_content_box.add_child(info_panel)
+
+	var info_hb := HBoxContainer.new()
+	info_hb.add_theme_constant_override("separation", 14)
+	info_panel.add_child(info_hb)
+
+	var cp_lbl := Label.new()
+	cp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cp_lbl.text = "残りCP: %d / 最大CP: %d  [極意消費: %d / スロット消費: %d]" % [
+		rem_cp, max_cp, used_mastery_cp, used_slot_cp
+	]
+	cp_lbl.add_theme_font_size_override("font_size", 15)
+	cp_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45) if rem_cp < 0 else Color(0.80, 0.94, 1.0))
+	_apply_wrap_label(cp_lbl)
+	info_hb.add_child(cp_lbl)
+
+	var can_reset := not (used_mastery_cp <= 0 and m.get_mastery_levels_for_save().is_empty())
+	var reset_btn := Button.new()
+	reset_btn.name = "MasteryResetAllButton"
+	reset_btn.text = "一括リセット"
+	reset_btn.custom_minimum_size = Vector2(140, 36)
+	reset_btn.focus_mode = Control.FOCUS_ALL
+	reset_btn.set_meta(&"system_se_kind", "none")
+	WindowSkinHelper.apply_runtime_button_style(reset_btn, false, not can_reset, 8.0, 4.0, 8.0, 4.0)
+	reset_btn.pressed.connect(func() -> void:
+		if not can_reset:
+			AudioManager.play_system_buzzer()
+			_set_feedback("リセット対象の極意強化割り振りはありません。", true)
+			return
+		AudioManager.play_system_ok()
+		var dlg := _ensure_mastery_reset_dialog()
+		dlg.dialog_text = "%s の極意強化への CP 割り振りをすべてリセットし、%d CP を返還しますか？\n※忘却されたスキル／パッシブはスキルスロットからも自動的に解除されます。" % [m.get_display_name(), used_mastery_cp]
+		dlg.popup_centered()
+	)
+	reset_btn.focus_entered.connect(func() -> void:
+		WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, info_panel, reset_btn, 6, 6, true)
+	)
+	info_hb.add_child(reset_btn)
+	_mastery_action_buttons.append(reset_btn)
+
+	if rem_cp < 0:
+		var warn_lbl := Label.new()
+		warn_lbl.text = "※残りCPがマイナスになっています。装備変更または「一括リセット」で調整してください。"
+		warn_lbl.add_theme_color_override("font_color", Color(1.0, 0.48, 0.45))
+		_apply_wrap_label(warn_lbl)
+		_content_box.add_child(warn_lbl)
+
+	var unlocked_ids: PackedStringArray = m.get_unlocked_mastery_ids()
+	if _session.mastery_db == null or unlocked_ids.is_empty():
+		var none_lbl := Label.new()
+		none_lbl.text = "現在利用できる極意強化はありません。"
+		_content_box.add_child(none_lbl)
+	else:
+		var list_vb := VBoxContainer.new()
+		list_vb.add_theme_constant_override("separation", 8)
+		_content_box.add_child(list_vb)
+
+		for mid: String in unlocked_ids:
+			var mdata: MasteryData = _session.mastery_db.get_mastery_by_id(mid)
+			if mdata == null:
+				continue
+			var cur_lv := m.get_mastery_level(mid)
+			var raw_lv := m.get_raw_mastery_level(mid)
+			var max_lv := mdata.get_max_level()
+			var cum_cp := mdata.get_cumulative_points_for_level(raw_lv)
+			var check := _session.check_mastery_level_up(m, mid)
+			var can_up := bool(check.get("ok", false))
+			var next_cost := int(check.get("next_cost", 0))
+			var reason_msg := str(check.get("message", ""))
+
+			var card := PanelContainer.new()
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			WindowSkinHelper.apply_window_style(card, 12.0, 8.0, 12.0, 8.0)
+			list_vb.add_child(card)
+
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 12)
+			card.add_child(row)
+
+			var info_vb := VBoxContainer.new()
+			info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			info_vb.add_theme_constant_override("separation", 3)
+			row.add_child(info_vb)
+
+			var title_lbl := Label.new()
+			title_lbl.text = "%s  Lv %d / %d  （累計消費CP: %d）" % [mdata.display_name, cur_lv, max_lv, cum_cp]
+			title_lbl.add_theme_font_size_override("font_size", 16)
+			title_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.65))
+			_apply_wrap_label(title_lbl)
+			info_vb.add_child(title_lbl)
+
+			if not mdata.description.strip_edges().is_empty():
+				var d_lbl := Label.new()
+				d_lbl.text = mdata.description
+				d_lbl.add_theme_font_size_override("font_size", 13)
+				d_lbl.modulate = Color(0.84, 0.90, 0.98)
+				_apply_wrap_label(d_lbl)
+				info_vb.add_child(d_lbl)
+
+			if raw_lv < max_lv:
+				var next_entry := mdata.skill_learns[raw_lv] as MasterySkillLearnEntry
+				var next_sk_name := "（スキル習得なし）"
+				if next_entry != null and not next_entry.skill_id.is_empty():
+					var sk := _session.get_item_data(next_entry.skill_id)
+					if sk != null:
+						var sk_kind := "パッシブ" if sk.action_type == BattleAction.ACTION_TYPE_PASSIVE else "スキル"
+						next_sk_name = "%s [%s]" % [sk.display_name, sk_kind]
+					else:
+						next_sk_name = next_entry.skill_id
+				var next_lbl := Label.new()
+				next_lbl.text = "次Lv%d: 必要ポイント %d（累計 %d） / 習得: %s" % [
+					raw_lv + 1, next_cost, mdata.get_cumulative_points_for_level(raw_lv + 1), next_sk_name
+				]
+				next_lbl.add_theme_font_size_override("font_size", 13)
+				next_lbl.add_theme_color_override("font_color", Color(0.70, 0.92, 1.0))
+				_apply_wrap_label(next_lbl)
+				info_vb.add_child(next_lbl)
+			else:
+				var max_lbl := Label.new()
+				max_lbl.text = "★最大レベル到達済み"
+				max_lbl.add_theme_font_size_override("font_size", 13)
+				max_lbl.add_theme_color_override("font_color", Color(0.65, 0.98, 0.75))
+				info_vb.add_child(max_lbl)
+
+			# 前提条件の達成状況
+			if not mdata.required_masteries.is_empty():
+				var req_parts := PackedStringArray()
+				for req_raw in mdata.required_masteries:
+					var req := req_raw as MasteryRequirementEntry
+					if req == null or req.mastery_id.is_empty():
+						continue
+					var rname := _session.mastery_db.get_mastery_display_name(req.mastery_id)
+					var rcur := m.get_mastery_level(req.mastery_id)
+					var ok_mark := "達成" if rcur >= req.required_level else "未達"
+					req_parts.push_back("%s Lv%d(%s:%d/%d)" % [rname, req.required_level, ok_mark, rcur, req.required_level])
+				var req_lbl := Label.new()
+				req_lbl.text = "前提条件: " + " / ".join(req_parts)
+				req_lbl.add_theme_font_size_override("font_size", 12)
+				req_lbl.add_theme_color_override("font_color", Color(0.68, 0.96, 0.74) if m.are_mastery_requirements_met(mid) else Color(1.0, 0.56, 0.56))
+				_apply_wrap_label(req_lbl)
+				info_vb.add_child(req_lbl)
+
+			# 派生・自動解放予定の極意一覧
+			if not mdata.unlock_masteries.is_empty():
+				var unl_parts := PackedStringArray()
+				for u_raw in mdata.unlock_masteries:
+					var u := u_raw as MasteryUnlockEntry
+					if u == null or u.mastery_id.is_empty():
+						continue
+					var uname := _session.mastery_db.get_mastery_display_name(u.mastery_id)
+					var done_mark := "解放済" if cur_lv >= u.unlock_level else "Lv%dで解放" % u.unlock_level
+					unl_parts.push_back("%s(%s)" % [uname, done_mark])
+				var unl_lbl := Label.new()
+				unl_lbl.text = "派生極意: " + " / ".join(unl_parts)
+				unl_lbl.add_theme_font_size_override("font_size", 12)
+				unl_lbl.modulate = Color(0.84, 0.88, 1.0)
+				_apply_wrap_label(unl_lbl)
+				info_vb.add_child(unl_lbl)
+
+			if not can_up and cur_lv < max_lv and not reason_msg.is_empty():
+				var r_lbl := Label.new()
+				r_lbl.text = "※" + reason_msg
+				r_lbl.add_theme_font_size_override("font_size", 12)
+				r_lbl.add_theme_color_override("font_color", Color(1.0, 0.58, 0.55))
+				_apply_wrap_label(r_lbl)
+				info_vb.add_child(r_lbl)
+
+			var up_btn := Button.new()
+			up_btn.text = "強化する" if cur_lv < max_lv else "MAX"
+			up_btn.custom_minimum_size = Vector2(120, 40)
+			up_btn.focus_mode = Control.FOCUS_ALL
+			up_btn.set_meta(&"system_se_kind", "none")
+			WindowSkinHelper.apply_runtime_button_style(up_btn, can_up, not can_up, 8.0, 4.0, 8.0, 4.0)
+			var btn_idx := _mastery_action_buttons.size()
+			up_btn.pressed.connect(func() -> void:
+				var res := _session.level_up_member_mastery(_selected_member_idx, mid)
+				if bool(res.get("ok", false)):
+					AudioManager.play_system_ok()
+					_set_feedback(str(res.get("message", "")), false)
+					_pending_mastery_focus_idx = btn_idx
+					_rebuild_section_content()
+				else:
+					AudioManager.play_system_buzzer()
+					_set_feedback(str(res.get("message", "")), true)
+			)
+			var scroll_card := card
+			up_btn.focus_entered.connect(func() -> void:
+				WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, scroll_card, up_btn, 6, 6, false)
+			)
+			row.add_child(up_btn)
+			_mastery_action_buttons.append(up_btn)
+
+	# キーボード／パッド上下フォーカス遷移とキャラ選択バー接続
+	var cur_member_btn: Button = _member_selector_buttons[clampi(_selected_member_idx, 0, _member_selector_buttons.size() - 1)] if not _member_selector_buttons.is_empty() else null
+	var sidebar_btn: Button = _cmd_buttons.get(Section.MASTERY, null) as Button
+	for i in range(_mastery_action_buttons.size()):
+		var b := _mastery_action_buttons[i]
+		if i > 0:
+			b.focus_neighbor_top = b.get_path_to(_mastery_action_buttons[i - 1])
+		elif cur_member_btn != null and is_instance_valid(cur_member_btn):
+			b.focus_neighbor_top = b.get_path_to(cur_member_btn)
+		else:
+			b.focus_neighbor_top = b.get_path_to(b)
+		if i + 1 < _mastery_action_buttons.size():
+			b.focus_neighbor_bottom = b.get_path_to(_mastery_action_buttons[i + 1])
+		else:
+			b.focus_neighbor_bottom = b.get_path_to(b)
+		if sidebar_btn != null and is_instance_valid(sidebar_btn) and sidebar_btn.visible and not sidebar_btn.disabled:
+			b.focus_neighbor_left = b.get_path_to(sidebar_btn)
+		else:
+			b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(b)
+
+	if not _mastery_action_buttons.is_empty():
+		var first_target := _mastery_action_buttons[1] if _mastery_action_buttons.size() > 1 else _mastery_action_buttons[0]
+		_bind_member_selector_bottom_neighbor(first_target)
+		if _pending_mastery_focus_idx >= 0:
+			var restore_idx := clampi(_pending_mastery_focus_idx, 0, _mastery_action_buttons.size() - 1)
+			_pending_mastery_focus_idx = -1
+			_focus_mastery_button(restore_idx)
+
+
+# ============================================================================
+# 職業（転職・職業ポイント制・職業経験値制・マルチクラス）
+# ============================================================================
+
+func _focus_job_button(idx: int) -> bool:
+	if _job_action_buttons.is_empty():
+		return false
+	var target_idx := clampi(idx, 0, _job_action_buttons.size() - 1)
+	var btn := _job_action_buttons[target_idx]
+	if btn != null and is_instance_valid(btn) and btn.is_inside_tree() and btn.visible:
+		btn.grab_focus()
+		return true
+	return false
+
+
+func _ensure_job_reset_dialog() -> ConfirmationDialog:
+	if _job_reset_dialog == null:
+		_job_reset_dialog = ConfirmationDialog.new()
+		_job_reset_dialog.title = "職業ポイントの一括初期化"
+		_job_reset_dialog.ok_button_text = "初期化する"
+		_job_reset_dialog.cancel_button_text = "キャンセル"
+		_job_reset_dialog.confirmed.connect(func() -> void:
+			if _session == null:
+				return
+			var res := _session.reset_member_job_points(_selected_member_idx)
+			if bool(res.get("ok", false)):
+				AudioManager.play_system_ok()
+				_set_feedback(str(res.get("message", "")), false)
+			else:
+				AudioManager.play_system_buzzer()
+				_set_feedback(str(res.get("message", "")), true)
+			_pending_job_focus_idx = 0
+			_rebuild_section_content()
+		)
+		_job_reset_dialog.canceled.connect(func() -> void:
+			AudioManager.play_system_cancel()
+			_focus_job_button(0)
+		)
+		add_child(_job_reset_dialog)
+	return _job_reset_dialog
+
+
+func _format_job_mode_label(mode: int) -> String:
+	match mode:
+		JobDatabase.JOB_SYSTEM_SYNC_ACTOR_LEVEL:
+			return "主人公レベル同期制（シングル）"
+		JobDatabase.JOB_SYSTEM_POINT:
+			return "職業ポイント制（シングル）"
+		JobDatabase.JOB_SYSTEM_EXP:
+			return "職業経験値制（シングル）"
+		JobDatabase.JOB_SYSTEM_POINT_MULTI:
+			return "職業ポイント＋主人公レベル（マルチ）"
+		_:
+			return "無効"
+
+
+func _build_job_section() -> void:
+	_job_action_buttons.clear()
+	if _session == null or _session.party.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "パーティメンバーがいません。"
+		_content_box.add_child(empty_lbl)
+		return
+	if _session.system_db == null or int(_session.system_db.job_system_mode) == JobDatabase.JOB_SYSTEM_NONE:
+		var off_lbl := Label.new()
+		off_lbl.text = "現在、職業システムは無効です。"
+		_content_box.add_child(off_lbl)
+		return
+
+	_build_member_selector_bar()
+	_selected_member_idx = clampi(_selected_member_idx, 0, _session.party.size() - 1)
+	var m := _session.party[_selected_member_idx]
+	if m == null:
+		return
+	_session._sync_member_contexts(m)
+
+	var mode := int(_session.system_db.job_system_mode)
+	var is_point := (mode == JobDatabase.JOB_SYSTEM_POINT or mode == JobDatabase.JOB_SYSTEM_POINT_MULTI)
+	var is_exp := (mode == JobDatabase.JOB_SYSTEM_EXP)
+	var is_sync := (mode == JobDatabase.JOB_SYSTEM_SYNC_ACTOR_LEVEL)
+	var is_multi := (mode == JobDatabase.JOB_SYSTEM_POINT_MULTI)
+
+	# ヘッダー情報バー＋ポイント一括初期化ボタン
+	var info_panel := PanelContainer.new()
+	WindowSkinHelper.apply_window_style(info_panel, 10.0, 8.0, 10.0, 8.0)
+	_content_box.add_child(info_panel)
+
+	var info_hb := HBoxContainer.new()
+	info_hb.add_theme_constant_override("separation", 12)
+	info_panel.add_child(info_hb)
+
+	var info_vb := VBoxContainer.new()
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.add_theme_constant_override("separation", 2)
+	info_hb.add_child(info_vb)
+
+	var active_ids := m.get_active_job_ids()
+	var active_names := PackedStringArray()
+	for ajid: String in active_ids:
+		if _session.job_db != null:
+			active_names.push_back(_session.job_db.get_job_display_name(ajid))
+		else:
+			active_names.push_back(ajid)
+
+	var mode_lbl := Label.new()
+	mode_lbl.text = "方式: %s  /  所属職業: %s" % [
+		_format_job_mode_label(mode),
+		"・".join(active_names) if not active_names.is_empty() else "なし"
+	]
+	mode_lbl.add_theme_font_size_override("font_size", 15)
+	mode_lbl.add_theme_color_override("font_color", Color(0.82, 0.94, 1.0))
+	_apply_wrap_label(mode_lbl)
+	info_vb.add_child(mode_lbl)
+
+	if is_point:
+		var pt_lbl := Label.new()
+		var max_alloc := int(_session.system_db.job_point_max_allocated_jobs)
+		var alloc_cnt := m.get_allocated_job_count()
+		var alloc_txt := ("%d / %d職" % [alloc_cnt, max_alloc]) if max_alloc > 0 else ("%d職" % alloc_cnt)
+		pt_lbl.text = "残り職業ポイント: %d  /  割振済合計: %d  /  割振職業数: %s" % [
+			m.get_job_points(), m.get_used_job_points(), alloc_txt
+		]
+		pt_lbl.add_theme_font_size_override("font_size", 14)
+		pt_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
+		_apply_wrap_label(pt_lbl)
+		info_vb.add_child(pt_lbl)
+
+		var can_reset := (m.get_used_job_points() > 0 or m.get_allocated_job_count() > 0)
+		var reset_btn := Button.new()
+		reset_btn.name = "JobResetAllButton"
+		reset_btn.text = "一括初期化"
+		reset_btn.custom_minimum_size = Vector2(130, 36)
+		reset_btn.focus_mode = Control.FOCUS_ALL
+		reset_btn.set_meta(&"system_se_kind", "none")
+		WindowSkinHelper.apply_runtime_button_style(reset_btn, false, not can_reset, 8.0, 4.0, 8.0, 4.0)
+		reset_btn.pressed.connect(func() -> void:
+			if not can_reset:
+				AudioManager.play_system_buzzer()
+				_set_feedback("初期化する職業ポイント割り振りはありません。", true)
+				return
+			AudioManager.play_system_ok()
+			var dlg := _ensure_job_reset_dialog()
+			dlg.dialog_text = "%s の職業ポイント割り振りをすべて初期化し、%d pt を返還しますか？\n※前提条件を満たさなくなった所属職業・習得スキル・スキルスロットは自動的に解除されます。" % [m.get_display_name(), m.get_used_job_points()]
+			dlg.popup_centered()
+		)
+		reset_btn.focus_entered.connect(func() -> void:
+			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, info_panel, reset_btn, 6, 6, true)
+		)
+		info_hb.add_child(reset_btn)
+		_job_action_buttons.append(reset_btn)
+
+	# 職業ポイント制タグフィルタ（システム設定に登録がある場合）
+	var tag_filters: PackedStringArray = _session.system_db.job_point_tag_filters
+	if is_point and not tag_filters.is_empty():
+		var flt_bar := HFlowContainer.new()
+		flt_bar.add_theme_constant_override("h_separation", 6)
+		flt_bar.add_theme_constant_override("v_separation", 6)
+		_content_box.add_child(flt_bar)
+
+		var all_opts: Array[String] = [""]
+		for t: String in tag_filters:
+			var ts := t.strip_edges()
+			if not ts.is_empty() and not all_opts.has(ts):
+				all_opts.append(ts)
+		if not all_opts.has(_job_selected_tag_filter):
+			_job_selected_tag_filter = ""
+
+		for t_opt in all_opts:
+			var t_btn := Button.new()
+			t_btn.text = "すべて" if t_opt.is_empty() else t_opt
+			t_btn.custom_minimum_size = Vector2(72, 30)
+			t_btn.focus_mode = Control.FOCUS_ALL
+			var is_sel := (_job_selected_tag_filter == t_opt)
+			WindowSkinHelper.apply_runtime_button_style(t_btn, is_sel, false, 8.0, 3.0, 8.0, 3.0)
+			var chosen_tag := t_opt
+			var btn_idx := _job_action_buttons.size()
+			t_btn.pressed.connect(func() -> void:
+				_job_selected_tag_filter = chosen_tag
+				AudioManager.play_system_ok()
+				_pending_job_focus_idx = btn_idx
+				_rebuild_section_content()
+			)
+			flt_bar.add_child(t_btn)
+			_job_action_buttons.append(t_btn)
+
+	# 職業一覧カード
+	if _session.job_db == null or _session.job_db.jobs.is_empty():
+		var none_lbl := Label.new()
+		none_lbl.text = "職業DBに職業が登録されていません。"
+		_content_box.add_child(none_lbl)
+	else:
+		var list_vb := VBoxContainer.new()
+		list_vb.add_theme_constant_override("separation", 8)
+		_content_box.add_child(list_vb)
+
+		var shown_count := 0
+		for j_raw in _session.job_db.jobs:
+			var j := j_raw as JobData
+			if j == null or j.job_id.is_empty():
+				continue
+			if is_point and not _job_selected_tag_filter.is_empty() and j.class_tag.strip_edges() != _job_selected_tag_filter:
+				continue
+			shown_count += 1
+
+			var jid := j.job_id
+			var is_active := m.is_job_active(jid)
+			var cur_lv := m.get_job_level(jid)
+			var raw_lv := m.get_raw_job_level(jid)
+			var lv_cap := m.get_job_level_cap_for_job(jid)
+			var is_locked := m.is_job_locked(jid)
+			var chg_check := m.check_job_change(jid, false)
+			var can_change := bool(chg_check.get("ok", false))
+			var chg_reason := str(chg_check.get("message", ""))
+
+			var card := PanelContainer.new()
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			WindowSkinHelper.apply_window_style(card, 12.0, 8.0, 12.0, 8.0)
+			list_vb.add_child(card)
+
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			card.add_child(row)
+
+			var info_c := VBoxContainer.new()
+			info_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			info_c.add_theme_constant_override("separation", 3)
+			row.add_child(info_c)
+
+			var tag_txt := (" [%s]" % j.class_tag) if not j.class_tag.is_empty() else ""
+			var state_txt := "【所属中】" if is_active else ("【割振専用】" if j.allocation_only else "")
+			var lv_txt := ("同期Lv %d" % cur_lv) if is_sync else ("Lv %d / %d" % [cur_lv, lv_cap])
+			var title_lbl := Label.new()
+			title_lbl.text = "%s%s  %s  %s" % [j.display_name, tag_txt, lv_txt, state_txt]
+			title_lbl.add_theme_font_size_override("font_size", 16)
+			title_lbl.add_theme_color_override("font_color", Color(0.62, 0.98, 0.72) if is_active else Color(1.0, 0.92, 0.65))
+			_apply_wrap_label(title_lbl)
+			info_c.add_child(title_lbl)
+
+			if not j.description.strip_edges().is_empty():
+				var d_lbl := Label.new()
+				d_lbl.text = j.description
+				d_lbl.add_theme_font_size_override("font_size", 13)
+				d_lbl.modulate = Color(0.84, 0.90, 0.98)
+				_apply_wrap_label(d_lbl)
+				info_c.add_child(d_lbl)
+
+			if is_exp:
+				var exp_cur := m.get_job_exp(jid)
+				var next_req := j.get_required_exp_for_next_level(cur_lv)
+				var exp_lbl := Label.new()
+				if cur_lv >= lv_cap:
+					exp_lbl.text = "経験値: MAX（累計 %d）" % exp_cur
+				else:
+					exp_lbl.text = "現在EXP: %d / 次Lv必要: %d" % [exp_cur, next_req]
+				exp_lbl.add_theme_font_size_override("font_size", 12)
+				exp_lbl.add_theme_color_override("font_color", Color(0.70, 0.92, 1.0))
+				info_c.add_child(exp_lbl)
+			elif is_point:
+				var pt_check := m.check_job_point_allocate(jid)
+				var next_cost := int(pt_check.get("cost", j.get_required_exp_for_next_level(raw_lv)))
+				var cost_lbl := Label.new()
+				cost_lbl.text = "次Lv%d必要ポイント: %d" % [raw_lv + 1, next_cost] if raw_lv < lv_cap else "★上限Lv到達"
+				cost_lbl.add_theme_font_size_override("font_size", 12)
+				cost_lbl.add_theme_color_override("font_color", Color(0.70, 0.92, 1.0))
+				info_c.add_child(cost_lbl)
+				if not bool(pt_check.get("ok", false)) and raw_lv < lv_cap:
+					var pr_lbl := Label.new()
+					pr_lbl.text = "※" + str(pt_check.get("message", ""))
+					pr_lbl.add_theme_font_size_override("font_size", 12)
+					pr_lbl.add_theme_color_override("font_color", Color(1.0, 0.58, 0.55))
+					_apply_wrap_label(pr_lbl)
+					info_c.add_child(pr_lbl)
+
+			if is_locked:
+				var lk_lbl := Label.new()
+				lk_lbl.text = "※この職業はロックされています（Lv操作・所属変更不可）"
+				lk_lbl.add_theme_font_size_override("font_size", 12)
+				lk_lbl.add_theme_color_override("font_color", Color(1.0, 0.50, 0.45))
+				_apply_wrap_label(lk_lbl)
+				info_c.add_child(lk_lbl)
+			elif not is_active and not j.allocation_only and not can_change and not chg_reason.is_empty():
+				var cr_lbl := Label.new()
+				cr_lbl.text = "※" + chg_reason
+				cr_lbl.add_theme_font_size_override("font_size", 12)
+				cr_lbl.add_theme_color_override("font_color", Color(1.0, 0.58, 0.55))
+				_apply_wrap_label(cr_lbl)
+				info_c.add_child(cr_lbl)
+
+			var btn_vb := VBoxContainer.new()
+			btn_vb.add_theme_constant_override("separation", 4)
+			row.add_child(btn_vb)
+
+			var scroll_card := card
+
+			if is_point:
+				var lv_hb := HBoxContainer.new()
+				lv_hb.add_theme_constant_override("separation", 4)
+				btn_vb.add_child(lv_hb)
+
+				var pt_ok := bool(m.check_job_point_allocate(jid).get("ok", false))
+				var plus_btn := Button.new()
+				plus_btn.text = "Lv+"
+				plus_btn.custom_minimum_size = Vector2(60, 34)
+				plus_btn.focus_mode = Control.FOCUS_ALL
+				plus_btn.set_meta(&"system_se_kind", "none")
+				WindowSkinHelper.apply_runtime_button_style(plus_btn, pt_ok, not pt_ok, 6.0, 3.0, 6.0, 3.0)
+				var plus_idx := _job_action_buttons.size()
+				plus_btn.pressed.connect(func() -> void:
+					var res := _session.allocate_member_job_point(_selected_member_idx, jid)
+					if bool(res.get("ok", false)):
+						AudioManager.play_system_ok()
+						_set_feedback(str(res.get("message", "")), false)
+						_pending_job_focus_idx = plus_idx
+						_rebuild_section_content()
+					else:
+						AudioManager.play_system_buzzer()
+						_set_feedback(str(res.get("message", "")), true)
+				)
+				plus_btn.focus_entered.connect(func() -> void:
+					WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, scroll_card, plus_btn, 6, 6, false)
+				)
+				lv_hb.add_child(plus_btn)
+				_job_action_buttons.append(plus_btn)
+
+				var can_minus := (not is_locked and raw_lv > 0)
+				var minus_btn := Button.new()
+				minus_btn.text = "Lv-"
+				minus_btn.custom_minimum_size = Vector2(60, 34)
+				minus_btn.focus_mode = Control.FOCUS_ALL
+				minus_btn.set_meta(&"system_se_kind", "none")
+				WindowSkinHelper.apply_runtime_button_style(minus_btn, false, not can_minus, 6.0, 3.0, 6.0, 3.0)
+				var minus_idx := _job_action_buttons.size()
+				minus_btn.pressed.connect(func() -> void:
+					var res := _session.deallocate_member_job_point(_selected_member_idx, jid)
+					if bool(res.get("ok", false)):
+						AudioManager.play_system_ok()
+						_set_feedback(str(res.get("message", "")), false)
+						_pending_job_focus_idx = minus_idx
+						_rebuild_section_content()
+					else:
+						AudioManager.play_system_buzzer()
+						_set_feedback(str(res.get("message", "")), true)
+				)
+				minus_btn.focus_entered.connect(func() -> void:
+					WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, scroll_card, minus_btn, 6, 6, false)
+				)
+				lv_hb.add_child(minus_btn)
+				_job_action_buttons.append(minus_btn)
+
+			if not j.allocation_only:
+				var act_btn := Button.new()
+				act_btn.custom_minimum_size = Vector2(124, 34)
+				act_btn.focus_mode = Control.FOCUS_ALL
+				act_btn.set_meta(&"system_se_kind", "none")
+				if is_active:
+					act_btn.text = "解除する" if is_multi else "所属中"
+					var can_un := is_multi and not is_locked
+					WindowSkinHelper.apply_runtime_button_style(act_btn, true, not can_un, 6.0, 3.0, 6.0, 3.0)
+				else:
+					act_btn.text = "所属する" if is_multi else "転職する"
+					WindowSkinHelper.apply_runtime_button_style(act_btn, can_change, not can_change, 6.0, 3.0, 6.0, 3.0)
+				var act_idx := _job_action_buttons.size()
+				act_btn.pressed.connect(func() -> void:
+					var res := _session.toggle_member_job_active(_selected_member_idx, jid)
+					if bool(res.get("ok", false)):
+						AudioManager.play_system_ok()
+						_set_feedback(str(res.get("message", "")), false)
+						_pending_job_focus_idx = act_idx
+						_rebuild_section_content()
+					else:
+						AudioManager.play_system_buzzer()
+						_set_feedback(str(res.get("message", "")), true)
+				)
+				act_btn.focus_entered.connect(func() -> void:
+					WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, scroll_card, act_btn, 6, 6, false)
+				)
+				btn_vb.add_child(act_btn)
+				_job_action_buttons.append(act_btn)
+
+		if shown_count == 0:
+			var no_match_lbl := Label.new()
+			no_match_lbl.text = "選択したタグに一致する職業はありません。"
+			_content_box.add_child(no_match_lbl)
+
+	# キーボード／パッド上下フォーカス遷移とキャラ選択バー接続
+	var cur_member_btn: Button = _member_selector_buttons[clampi(_selected_member_idx, 0, _member_selector_buttons.size() - 1)] if not _member_selector_buttons.is_empty() else null
+	var sidebar_btn: Button = _cmd_buttons.get(Section.JOB, null) as Button
+	for i in range(_job_action_buttons.size()):
+		var b := _job_action_buttons[i]
+		if i > 0:
+			b.focus_neighbor_top = b.get_path_to(_job_action_buttons[i - 1])
+		elif cur_member_btn != null and is_instance_valid(cur_member_btn):
+			b.focus_neighbor_top = b.get_path_to(cur_member_btn)
+		else:
+			b.focus_neighbor_top = b.get_path_to(b)
+		if i + 1 < _job_action_buttons.size():
+			b.focus_neighbor_bottom = b.get_path_to(_job_action_buttons[i + 1])
+		else:
+			b.focus_neighbor_bottom = b.get_path_to(b)
+		if sidebar_btn != null and is_instance_valid(sidebar_btn) and sidebar_btn.visible and not sidebar_btn.disabled:
+			b.focus_neighbor_left = b.get_path_to(sidebar_btn)
+		else:
+			b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(b)
+
+	if not _job_action_buttons.is_empty():
+		_bind_member_selector_bottom_neighbor(_job_action_buttons[0])
+		if _pending_job_focus_idx >= 0:
+			var restore_idx := clampi(_pending_job_focus_idx, 0, _job_action_buttons.size() - 1)
+			_pending_job_focus_idx = -1
+			_focus_job_button(restore_idx)

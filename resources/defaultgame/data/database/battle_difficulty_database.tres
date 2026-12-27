@@ -1,0 +1,29 @@
+[gd_resource type="BattleDifficultyDatabase" format=3]
+
+[sub_resource type="BattleDifficultyData" id="BattleDifficultyData_iwcpn"]
+difficulty_id = "difficulty_easy001"
+display_name = "イージー"
+max_hp_rate = -0.19999999999999996
+attack_rate = -0.19999999999999996
+magic_attack_rate = -0.19999999999999996
+escape_mode = 1
+post_battle_recovery_mode = 1
+post_battle_revive = true
+post_battle_full_hp = true
+post_battle_full_mp = true
+
+[sub_resource type="BattleDifficultyData" id="BattleDifficultyData_e0s3v"]
+difficulty_id = "difficulty_normal001"
+
+[sub_resource type="BattleDifficultyData" id="BattleDifficultyData_sgegr"]
+difficulty_id = "difficulty_hard001"
+display_name = "ハード"
+max_hp_rate = 0.19999999999999996
+attack_rate = 0.19999999999999996
+magic_attack_rate = 0.19999999999999996
+escape_mode = 3
+escape_rate_modifier = -0.5
+post_battle_recovery_mode = 1
+
+[resource]
+difficulties = Array[BattleDifficultyData]([SubResource("BattleDifficultyData_iwcpn"), SubResource("BattleDifficultyData_e0s3v"), SubResource("BattleDifficultyData_sgegr")])

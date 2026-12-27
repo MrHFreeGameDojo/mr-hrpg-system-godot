@@ -42,6 +42,9 @@ void SkillData::_bind_methods() {
 	BIND_INT_RANGE(price, "0,999999999,1");
 	BIND_INT_RANGE(sell_price, "-1,999999999,1");
 	BIND_INT_RANGE(max_possession_count, "0,999999,1");
+	ClassDB::bind_method(D_METHOD("set_max_possession_tag", "tag"), &SkillData::set_max_possession_tag);
+	ClassDB::bind_method(D_METHOD("get_max_possession_tag"), &SkillData::get_max_possession_tag);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "max_possession_tag"), "set_max_possession_tag", "get_max_possession_tag");
 	ClassDB::bind_method(D_METHOD("set_transform_after_use_mode", "mode"), &SkillData::set_transform_after_use_mode);
 	ClassDB::bind_method(D_METHOD("get_transform_after_use_mode"), &SkillData::get_transform_after_use_mode);
 	ADD_PROPERTY(
@@ -264,6 +267,9 @@ void SkillData::_bind_methods() {
 	BIND_FLOAT_RANGE(exp_gain_rate_modifier, "-1.0,100.0,0.01");
 	BIND_FLOAT_RANGE(gold_gain_rate_modifier, "-1.0,100.0,0.01");
 	BIND_BOOL(is_escape_skill);
+	BIND_BOOL(is_map_teleport_skill);
+	BIND_BOOL(is_map_escape_skill);
+	BIND_BOOL(forbid_auto_command);
 	BIND_FLOAT_RANGE(encounter_rate_modifier, "-10.0,1.0,0.01");
 	BIND_INT_RANGE(encounter_rate_modifier_steps, "0,9999,1");
 	BIND_BOOL(clear_actor_remaining_actions);
@@ -328,6 +334,19 @@ void SkillData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_cooldown_tag"), &SkillData::get_cooldown_tag);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "cooldown_tag"), "set_cooldown_tag", "get_cooldown_tag");
 
+	ADD_GROUP("Skill Slot & CP", "");
+	ClassDB::bind_method(D_METHOD("set_no_skill_slot_required", "required"), &SkillData::set_no_skill_slot_required);
+	ClassDB::bind_method(D_METHOD("get_no_skill_slot_required"), &SkillData::get_no_skill_slot_required);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "no_skill_slot_required"), "set_no_skill_slot_required", "get_no_skill_slot_required");
+
+	ClassDB::bind_method(D_METHOD("set_required_cp", "cp"), &SkillData::set_required_cp);
+	ClassDB::bind_method(D_METHOD("get_required_cp"), &SkillData::get_required_cp);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "required_cp", PROPERTY_HINT_RANGE, "0,99999,1"), "set_required_cp", "get_required_cp");
+
+	ClassDB::bind_method(D_METHOD("set_skill_slot_forbid_tags", "tags"), &SkillData::set_skill_slot_forbid_tags);
+	ClassDB::bind_method(D_METHOD("get_skill_slot_forbid_tags"), &SkillData::get_skill_slot_forbid_tags);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "skill_slot_forbid_tags"), "set_skill_slot_forbid_tags", "get_skill_slot_forbid_tags");
+
 	ADD_GROUP("Generic Conditions", "");
 #define BIND_COND_STR(name)                                                              \
 	ClassDB::bind_method(D_METHOD("set_" #name, "id"), &SkillData::set_##name);          \
@@ -346,6 +365,14 @@ void SkillData::_bind_methods() {
 	BIND_COND_STR(ignore_status_weakness_actor_condition_id);
 	BIND_COND_STR(ignore_status_weakness_target_condition_id);
 	BIND_COND_STR(passive_condition_id);
+	const String req_job_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":JobRequirementEntry";
+	ClassDB::bind_method(D_METHOD("set_required_jobs_for_passive", "reqs"), &SkillData::set_required_jobs_for_passive);
+	ClassDB::bind_method(D_METHOD("get_required_jobs_for_passive"), &SkillData::get_required_jobs_for_passive);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "required_jobs_for_passive", PROPERTY_HINT_ARRAY_TYPE, req_job_hint), "set_required_jobs_for_passive", "get_required_jobs_for_passive");
+
+	ClassDB::bind_method(D_METHOD("set_reset_on_new_game_plus", "reset"), &SkillData::set_reset_on_new_game_plus);
+	ClassDB::bind_method(D_METHOD("get_reset_on_new_game_plus"), &SkillData::get_reset_on_new_game_plus);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reset_on_new_game_plus"), "set_reset_on_new_game_plus", "get_reset_on_new_game_plus");
 #undef BIND_COND_STR
 
 	// パッシブスキル専用ステータス変化（状態異常と同一の StatModifierProfile 定義を参照）
@@ -363,6 +390,28 @@ void SkillData::_bind_methods() {
 	const String jammer_array_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":JammerEntry";
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "jammers", PROPERTY_HINT_ARRAY_TYPE, jammer_array_hint), "set_jammers", "get_jammers");
 	ClassDB::bind_method(D_METHOD("is_passive"), &SkillData::is_passive);
+
+	ADD_GROUP("Common Events", "");
+	ClassDB::bind_method(D_METHOD("set_map_common_event_id", "id"), &SkillData::set_map_common_event_id);
+	ClassDB::bind_method(D_METHOD("get_map_common_event_id"), &SkillData::get_map_common_event_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "map_common_event_id"), "set_map_common_event_id", "get_map_common_event_id");
+
+	ClassDB::bind_method(D_METHOD("set_battle_pre_common_event_id", "id"), &SkillData::set_battle_pre_common_event_id);
+	ClassDB::bind_method(D_METHOD("get_battle_pre_common_event_id"), &SkillData::get_battle_pre_common_event_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "battle_pre_common_event_id"), "set_battle_pre_common_event_id", "get_battle_pre_common_event_id");
+
+	ClassDB::bind_method(D_METHOD("set_battle_post_common_event_id", "id"), &SkillData::set_battle_post_common_event_id);
+	ClassDB::bind_method(D_METHOD("get_battle_post_common_event_id"), &SkillData::get_battle_post_common_event_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "battle_post_common_event_id"), "set_battle_post_common_event_id", "get_battle_post_common_event_id");
+
+	ADD_GROUP("Battle Field & Re-Action", "");
+	ClassDB::bind_method(D_METHOD("set_battle_field_status_id", "id"), &SkillData::set_battle_field_status_id);
+	ClassDB::bind_method(D_METHOD("get_battle_field_status_id"), &SkillData::get_battle_field_status_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "battle_field_status_id"), "set_battle_field_status_id", "get_battle_field_status_id");
+	BIND_BOOL(react_on_enemy_defeat);
+	BIND_BOOL(react_on_weakness);
+	BIND_BOOL(react_on_critical);
+	BIND_BOOL(use_cutin);
 
 	ADD_GROUP("Elements & Tags", "");
 	ClassDB::bind_method(D_METHOD("set_element_ids", "elements"), &SkillData::set_element_ids);
@@ -543,6 +592,8 @@ void SkillData::set_sell_price(int32_t p_sell_price) { sell_price = std::max(-1,
 int32_t SkillData::get_sell_price() const { return sell_price; }
 void SkillData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
 int32_t SkillData::get_max_possession_count() const { return max_possession_count; }
+void SkillData::set_max_possession_tag(const godot::String &p_tag) { max_possession_tag = p_tag.strip_edges(); }
+godot::String SkillData::get_max_possession_tag() const { return max_possession_tag; }
 void SkillData::set_transform_after_use_mode(int32_t p_mode) {
 	transform_after_use_mode = std::clamp(p_mode, static_cast<int32_t>(ITEM_TRANSFORM_NONE), static_cast<int32_t>(ITEM_TRANSFORM_DISAPPEAR));
 }
@@ -819,6 +870,26 @@ void SkillData::set_gold_gain_rate_modifier(double p_v) { gold_gain_rate_modifie
 double SkillData::get_gold_gain_rate_modifier() const { return gold_gain_rate_modifier; }
 void SkillData::set_is_escape_skill(bool p_v) { is_escape_skill = p_v; }
 bool SkillData::get_is_escape_skill() const { return is_escape_skill; }
+void SkillData::set_is_map_teleport_skill(bool p_v) {
+	is_map_teleport_skill = p_v;
+	if (p_v) {
+		usable_on_map = true;
+		usable_in_battle = false;
+		is_map_escape_skill = false;
+	}
+}
+bool SkillData::get_is_map_teleport_skill() const { return is_map_teleport_skill; }
+void SkillData::set_is_map_escape_skill(bool p_v) {
+	is_map_escape_skill = p_v;
+	if (p_v) {
+		usable_on_map = true;
+		usable_in_battle = false;
+		is_map_teleport_skill = false;
+	}
+}
+bool SkillData::get_is_map_escape_skill() const { return is_map_escape_skill; }
+void SkillData::set_forbid_auto_command(bool p_v) { forbid_auto_command = p_v; }
+bool SkillData::get_forbid_auto_command() const { return forbid_auto_command; }
 void SkillData::set_encounter_rate_modifier(double p_v) { encounter_rate_modifier = std::clamp(p_v, -10.0, 1.0); }
 double SkillData::get_encounter_rate_modifier() const { return encounter_rate_modifier; }
 void SkillData::set_encounter_rate_modifier_steps(int32_t p_steps) { encounter_rate_modifier_steps = std::max(0, p_steps); }
@@ -947,6 +1018,13 @@ int32_t SkillData::get_battle_cooldown() const { return battle_cooldown; }
 void SkillData::set_cooldown_tag(const godot::String &p_tag) { cooldown_tag = p_tag; }
 godot::String SkillData::get_cooldown_tag() const { return cooldown_tag; }
 
+void SkillData::set_no_skill_slot_required(bool p_v) { no_skill_slot_required = p_v; }
+bool SkillData::get_no_skill_slot_required() const { return no_skill_slot_required; }
+void SkillData::set_required_cp(int32_t p_cp) { required_cp = std::max(0, p_cp); }
+int32_t SkillData::get_required_cp() const { return required_cp; }
+void SkillData::set_skill_slot_forbid_tags(const godot::PackedStringArray &p_tags) { skill_slot_forbid_tags = p_tags; }
+godot::PackedStringArray SkillData::get_skill_slot_forbid_tags() const { return skill_slot_forbid_tags; }
+
 void SkillData::set_aoe_condition_id(const godot::String &p_id) { aoe_condition_id = p_id; }
 godot::String SkillData::get_aoe_condition_id() const { return aoe_condition_id; }
 void SkillData::set_hit_condition_id(const godot::String &p_id) { hit_condition_id = p_id; }
@@ -974,6 +1052,10 @@ godot::String SkillData::get_ignore_status_weakness_target_condition_id() const 
 
 void SkillData::set_passive_condition_id(const godot::String &p_id) { passive_condition_id = p_id; }
 godot::String SkillData::get_passive_condition_id() const { return passive_condition_id; }
+void SkillData::set_required_jobs_for_passive(const godot::TypedArray<JobRequirementEntry> &p_reqs) { required_jobs_for_passive = p_reqs; }
+godot::TypedArray<JobRequirementEntry> SkillData::get_required_jobs_for_passive() const { return required_jobs_for_passive; }
+void SkillData::set_reset_on_new_game_plus(bool p_v) { reset_on_new_game_plus = p_v; }
+bool SkillData::get_reset_on_new_game_plus() const { return reset_on_new_game_plus; }
 void SkillData::set_effect_priority(int32_t p_priority) { effect_priority = p_priority; }
 int32_t SkillData::get_effect_priority() const { return effect_priority; }
 void SkillData::set_is_hidden(bool p_v) { is_hidden = p_v; }
@@ -983,6 +1065,24 @@ godot::Ref<StatModifierProfile> SkillData::get_stat_changes() const { return sta
 void SkillData::set_jammers(const godot::TypedArray<JammerEntry> &p_entries) { jammers = p_entries; }
 godot::TypedArray<JammerEntry> SkillData::get_jammers() const { return jammers; }
 bool SkillData::is_passive() const { return action_type == ACTION_TYPE_PASSIVE; }
+
+void SkillData::set_map_common_event_id(const godot::String &p_id) { map_common_event_id = p_id.strip_edges(); }
+godot::String SkillData::get_map_common_event_id() const { return map_common_event_id; }
+void SkillData::set_battle_pre_common_event_id(const godot::String &p_id) { battle_pre_common_event_id = p_id.strip_edges(); }
+godot::String SkillData::get_battle_pre_common_event_id() const { return battle_pre_common_event_id; }
+void SkillData::set_battle_post_common_event_id(const godot::String &p_id) { battle_post_common_event_id = p_id.strip_edges(); }
+godot::String SkillData::get_battle_post_common_event_id() const { return battle_post_common_event_id; }
+
+void SkillData::set_battle_field_status_id(const godot::String &p_id) { battle_field_status_id = p_id.strip_edges(); }
+godot::String SkillData::get_battle_field_status_id() const { return battle_field_status_id; }
+void SkillData::set_react_on_enemy_defeat(bool p_v) { react_on_enemy_defeat = p_v; }
+bool SkillData::get_react_on_enemy_defeat() const { return react_on_enemy_defeat; }
+void SkillData::set_react_on_weakness(bool p_v) { react_on_weakness = p_v; }
+bool SkillData::get_react_on_weakness() const { return react_on_weakness; }
+void SkillData::set_react_on_critical(bool p_v) { react_on_critical = p_v; }
+bool SkillData::get_react_on_critical() const { return react_on_critical; }
+void SkillData::set_use_cutin(bool p_v) { use_cutin = p_v; }
+bool SkillData::get_use_cutin() const { return use_cutin; }
 
 void SkillData::set_status_effect_ids(const godot::PackedStringArray &p_ids) { status_effect_ids = p_ids; }
 godot::PackedStringArray SkillData::get_status_effect_ids() const { return status_effect_ids; }
@@ -1183,6 +1283,11 @@ godot::Ref<BattleAction> SkillData::to_battle_action(
 	action->set_cooldown_turns(cooldown_turns);
 	action->set_battle_cooldown(battle_cooldown);
 	action->set_cooldown_tag(cooldown_tag);
+	action->set_battle_field_status_id(battle_field_status_id);
+	action->set_react_on_enemy_defeat(react_on_enemy_defeat);
+	action->set_react_on_weakness(react_on_weakness);
+	action->set_react_on_critical(react_on_critical);
+	action->set_use_cutin(use_cutin);
 
 	action->set_aoe_condition_id(aoe_condition_id);
 	action->set_hit_condition_id(hit_condition_id);

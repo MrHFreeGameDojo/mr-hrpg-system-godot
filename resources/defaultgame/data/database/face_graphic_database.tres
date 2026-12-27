@@ -1,0 +1,56 @@
+[gd_resource type="Resource" script_class="FaceGraphicDatabase" format=3]
+
+[ext_resource type="Script" path="res://core/scripts/common/face_graphic_data.gd" id="1_obgb5"]
+[ext_resource type="Script" path="res://core/scripts/common/face_graphic_database.gd" id="2_6i44e"]
+
+[sub_resource type="Resource" id="Resource_saay4"]
+script = ExtResource("1_obgb5")
+face_id = "face_magicgirl001"
+display_name = "魔法少女桃色"
+image_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_HoriNasu_ST.png"
+trim_x = 285
+trim_y = 83
+trim_width = 300
+trim_height = 300
+
+[sub_resource type="Resource" id="Resource_obgb5"]
+script = ExtResource("1_obgb5")
+face_id = "face_magicgirl002"
+display_name = "魔法少女橙色"
+image_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_Hureia_ST.png"
+trim_x = 200
+trim_width = 300
+trim_height = 300
+
+[sub_resource type="Resource" id="Resource_6i44e"]
+script = ExtResource("1_obgb5")
+face_id = "face_magicgirl003"
+display_name = "魔法少女黃色"
+image_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_Sandy_ST.png"
+trim_x = 250
+trim_width = 300
+trim_height = 300
+
+[sub_resource type="Resource" id="Resource_22ouv"]
+script = ExtResource("1_obgb5")
+face_id = "face_magicgirl004"
+display_name = "魔法少女緑色"
+image_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_Winda_ST.png"
+trim_x = 398
+trim_y = 64
+trim_width = 300
+trim_height = 300
+
+[sub_resource type="Resource" id="Resource_fvopf"]
+script = ExtResource("1_obgb5")
+face_id = "face_magicgirl005"
+display_name = "魔法少女青色"
+image_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_Airisu_ST.png"
+trim_x = 306
+trim_y = 57
+trim_width = 300
+trim_height = 300
+
+[resource]
+script = ExtResource("2_6i44e")
+entries = Array[ExtResource("1_obgb5")]([SubResource("Resource_saay4"), SubResource("Resource_obgb5"), SubResource("Resource_6i44e"), SubResource("Resource_22ouv"), SubResource("Resource_fvopf")])

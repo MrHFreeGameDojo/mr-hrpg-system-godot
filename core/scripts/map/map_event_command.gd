@@ -10,6 +10,17 @@ const TYPE_SCROLL_TEXT := "scroll_text"
 const TYPE_BATTLE := "battle"
 const TYPE_SHOP := "shop"
 const TYPE_OPEN_MENU := "open_menu"
+const TYPE_CHANGE_MENU_ACCESS := "change_menu_access"
+const TYPE_CHANGE_SAVE_ACCESS := "change_save_access"
+const TYPE_CHANGE_ENCOUNTER_ACCESS := "change_encounter_access"
+const TYPE_EXECUTE_TELEPORT := "execute_teleport"
+const TYPE_SET_ESCAPE_LOCATION := "set_escape_location"
+const TYPE_CHANGE_ESCAPE_ACCESS := "change_escape_access"
+const TYPE_CHANGE_TELEPORT_ACCESS := "change_teleport_access"
+const TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA := "execute_enemy_encyclopedia"
+const TYPE_REGISTER_ENEMY_ENCYCLOPEDIA := "register_enemy_encyclopedia"
+const TYPE_EXECUTE_ITEM_ENCYCLOPEDIA := "execute_item_encyclopedia"
+const TYPE_REGISTER_ITEM_ENCYCLOPEDIA := "register_item_encyclopedia"
 const TYPE_RETURN_TO_TITLE := "return_to_title"
 const TYPE_FULL_RECOVER := "full_recover"
 const TYPE_CHANGE_HP := "change_hp"
@@ -31,7 +42,6 @@ const TYPE_SET_SELF_INT_VAR := "set_self_int_var"
 const TYPE_CONDITIONAL_BRANCH := "conditional_branch"
 const TYPE_TRANSFER_PLAYER := "transfer_player"
 const TYPE_STAFF_ROLL := "staff_roll"
-const TYPE_SYSTEM_RESTRICT := "system_restrict"
 const TYPE_GAME_OVER := "game_over"
 const TYPE_PLAY_BGM := "play_bgm"
 const TYPE_PLAY_BGS := "play_bgs"
@@ -40,6 +50,23 @@ const TYPE_PLAY_SE := "play_se"
 const TYPE_CHANGE_BATTLE_BGM := "change_battle_bgm"
 const TYPE_CHANGE_VICTORY_ME := "change_victory_me"
 const TYPE_CHANGE_VICTORY_BGM := "change_victory_bgm"
+const TYPE_SET_ALLY_LEVEL_CAP := "set_ally_level_cap"
+const TYPE_SET_ENEMY_LEVEL_CAP := "set_enemy_level_cap"
+const TYPE_SELECT_DIFFICULTY := "select_difficulty"
+const TYPE_CHANGE_DIFFICULTY := "change_difficulty"
+const TYPE_CHANGE_BATTLE_BACKGROUND := "change_battle_background"
+const TYPE_CALL_COMMON_EVENT := "call_common_event"
+const TYPE_NAME_INPUT := "name_input"
+const TYPE_SET_JOB_UNLOCK_FLAG := "set_job_unlock_flag"
+const TYPE_CHANGE_JOB := "change_job"
+const TYPE_CHANGE_JOB_LEVEL := "change_job_level"
+const TYPE_LOCK_JOB_TAG := "lock_job_tag"
+const TYPE_GRANT_FORGED_EQUIP := "grant_forged_equip"
+const TYPE_FORGED_RECYCLE := "forged_recycle"
+const TYPE_FORGED_REFORGE := "forged_reforge"
+const TYPE_FORGED_SALVAGE := "forged_salvage"
+const TYPE_NG_PLUS_RESET := "ng_plus_reset"
+const TYPE_NG_PLUS_ITEM_CARRYOVER := "ng_plus_item_carryover"
 
 const TEXT_POSITION_OPTIONS: Array[Dictionary] = [
 	{ "id": 0, "label": "下" },
@@ -79,42 +106,21 @@ const STAFF_ROLL_AFTER_OPTIONS: Array[Dictionary] = [
 	{ "id": 1, "label": "終了後ゲーム側タイトルへ" },
 ]
 
-const SYSTEM_RESTRICT_OPTIONS: Array[Dictionary] = [
-	{ "id": "save", "label": "セーブ禁止フラグ" },
-	{ "id": "menu", "label": "メニュー禁止フラグ" },
-	{ "id": "encounter", "label": "エンカウント禁止フラグ" },
+const ACCESS_PERMISSION_OPTIONS: Array[Dictionary] = [
+	{ "id": "deny", "label": "禁止" },
+	{ "id": "allow", "label": "許可（デフォルト）" },
+]
+
+const ESCAPE_PERMISSION_OPTIONS: Array[Dictionary] = [
+	{ "id": 0, "label": "禁止（デフォルト）" },
+	{ "id": 1, "label": "許可（テレポート禁止）" },
+	{ "id": 2, "label": "許可" },
 ]
 
 const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_SHOW_TEXT, "label": "文章の表示" },
 	{ "type": TYPE_SHOW_CHOICES, "label": "選択肢" },
 	{ "type": TYPE_SCROLL_TEXT, "label": "文章のスクロール表示" },
-	{ "type": TYPE_TRANSFER_PLAYER, "label": "場所移動" },
-	{ "type": TYPE_STAFF_ROLL, "label": "スタッフロール" },
-	{ "type": TYPE_BATTLE, "label": "バトルの実行" },
-	{ "type": TYPE_SHOP, "label": "ショップの実行" },
-	{ "type": TYPE_OPEN_MENU, "label": "メニューの呼び出し" },
-	{ "type": TYPE_SYSTEM_RESTRICT, "label": "システム禁止フラグ操作" },
-	{ "type": TYPE_PLAY_BGM, "label": "BGMの再生" },
-	{ "type": TYPE_PLAY_BGS, "label": "BGSの再生" },
-	{ "type": TYPE_PLAY_ME, "label": "MEの再生" },
-	{ "type": TYPE_PLAY_SE, "label": "SEの再生" },
-	{ "type": TYPE_CHANGE_BATTLE_BGM, "label": "戦闘BGMの変更" },
-	{ "type": TYPE_CHANGE_VICTORY_ME, "label": "勝利MEの変更" },
-	{ "type": TYPE_CHANGE_VICTORY_BGM, "label": "勝利BGMの変更" },
-	{ "type": TYPE_GAME_OVER, "label": "ゲームオーバー" },
-	{ "type": TYPE_RETURN_TO_TITLE, "label": "タイトルへ" },
-	{ "type": TYPE_FULL_RECOVER, "label": "全回復 (HP/MP/TP/状態異常)" },
-	{ "type": TYPE_CHANGE_HP, "label": "HPの操作" },
-	{ "type": TYPE_CHANGE_MP, "label": "MPの操作" },
-	{ "type": TYPE_CHANGE_TP, "label": "TPの操作" },
-	{ "type": TYPE_CHANGE_STATUS, "label": "状態異常の操作" },
-	{ "type": TYPE_CHANGE_LEVEL, "label": "レベルの増減" },
-	{ "type": TYPE_CHANGE_EXP, "label": "経験値の増減" },
-	{ "type": TYPE_CHANGE_ITEM, "label": "アイテムの増減" },
-	{ "type": TYPE_CHANGE_EQUIPMENT, "label": "装備の増減" },
-	{ "type": TYPE_CHANGE_SKILL, "label": "スキルの増減" },
-	{ "type": TYPE_CHANGE_PARTY, "label": "パーティメンバーの増減" },
 	{ "type": TYPE_SET_FLAG, "label": "フラグの操作 (ON/OFF)" },
 	{ "type": TYPE_SET_INT_VAR, "label": "通常変数の操作 (整数)" },
 	{ "type": TYPE_SET_FLOAT_VAR, "label": "小数点変数の操作 (小数)" },
@@ -122,6 +128,59 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_SET_SELF_FLAG, "label": "セルフフラグの操作 (1〜5)" },
 	{ "type": TYPE_SET_SELF_INT_VAR, "label": "セルフ通常変数の操作 (1〜5)" },
 	{ "type": TYPE_CONDITIONAL_BRANCH, "label": "条件分岐" },
+	{ "type": TYPE_CALL_COMMON_EVENT, "label": "コモンイベント" },
+	{ "type": TYPE_CHANGE_ITEM, "label": "アイテムの増減" },
+	{ "type": TYPE_CHANGE_EQUIPMENT, "label": "装備の増減" },
+	{ "type": TYPE_GRANT_FORGED_EQUIP, "label": "錬成装備入手" },
+	{ "type": TYPE_REGISTER_ENEMY_ENCYCLOPEDIA, "label": "エネミー図鑑の登録" },
+	{ "type": TYPE_REGISTER_ITEM_ENCYCLOPEDIA, "label": "アイテム図鑑の登録" },
+	{ "type": TYPE_CHANGE_PARTY, "label": "パーティメンバーの増減" },
+	{ "type": TYPE_SET_ALLY_LEVEL_CAP, "label": "味方レベル上限設定" },
+	{ "type": TYPE_SET_ENEMY_LEVEL_CAP, "label": "敵レベル上限設定" },
+	{ "type": TYPE_CHANGE_HP, "label": "HPの操作" },
+	{ "type": TYPE_CHANGE_MP, "label": "MPの操作" },
+	{ "type": TYPE_CHANGE_TP, "label": "TPの操作" },
+	{ "type": TYPE_CHANGE_STATUS, "label": "状態異常の操作" },
+	{ "type": TYPE_FULL_RECOVER, "label": "全回復 (HP/MP/TP/状態異常)" },
+	{ "type": TYPE_CHANGE_EXP, "label": "経験値の増減" },
+	{ "type": TYPE_CHANGE_LEVEL, "label": "レベルの増減" },
+	{ "type": TYPE_CHANGE_SKILL, "label": "スキルの増減" },
+	{ "type": TYPE_SET_JOB_UNLOCK_FLAG, "label": "職業転職許可フラグ操作" },
+	{ "type": TYPE_CHANGE_JOB, "label": "職業の変更" },
+	{ "type": TYPE_CHANGE_JOB_LEVEL, "label": "職業レベルの操作" },
+	{ "type": TYPE_LOCK_JOB_TAG, "label": "職業タグのロック" },
+	{ "type": TYPE_TRANSFER_PLAYER, "label": "場所移動" },
+	{ "type": TYPE_PLAY_BGM, "label": "BGMの再生" },
+	{ "type": TYPE_PLAY_BGS, "label": "BGSの再生" },
+	{ "type": TYPE_PLAY_ME, "label": "MEの再生" },
+	{ "type": TYPE_PLAY_SE, "label": "SEの再生" },
+	{ "type": TYPE_BATTLE, "label": "バトルの実行" },
+	{ "type": TYPE_SHOP, "label": "ショップの実行" },
+	{ "type": TYPE_NAME_INPUT, "label": "名前入力の実行" },
+	{ "type": TYPE_SELECT_DIFFICULTY, "label": "難易度選択の実行" },
+	{ "type": TYPE_OPEN_MENU, "label": "メニューの呼び出し" },
+	{ "type": TYPE_EXECUTE_TELEPORT, "label": "テレポートの実行" },
+	{ "type": TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA, "label": "エネミー図鑑の実行" },
+	{ "type": TYPE_EXECUTE_ITEM_ENCYCLOPEDIA, "label": "アイテム図鑑の実行" },
+	{ "type": TYPE_FORGED_RECYCLE, "label": "錬成装備リサイクルの実行" },
+	{ "type": TYPE_FORGED_REFORGE, "label": "錬成装備再錬成の実行" },
+	{ "type": TYPE_FORGED_SALVAGE, "label": "錬成装備分解の実行" },
+	{ "type": TYPE_STAFF_ROLL, "label": "スタッフロール" },
+	{ "type": TYPE_NG_PLUS_RESET, "label": "周回時データ初期化" },
+	{ "type": TYPE_NG_PLUS_ITEM_CARRYOVER, "label": "周回時アイテム引き継ぎ" },
+	{ "type": TYPE_GAME_OVER, "label": "ゲームオーバー" },
+	{ "type": TYPE_RETURN_TO_TITLE, "label": "タイトルへ" },
+	{ "type": TYPE_CHANGE_BATTLE_BGM, "label": "戦闘BGMの変更" },
+	{ "type": TYPE_CHANGE_VICTORY_ME, "label": "勝利MEの変更" },
+	{ "type": TYPE_CHANGE_VICTORY_BGM, "label": "勝利BGMの変更" },
+	{ "type": TYPE_CHANGE_SAVE_ACCESS, "label": "セーブの許可" },
+	{ "type": TYPE_CHANGE_MENU_ACCESS, "label": "メニューの許可" },
+	{ "type": TYPE_CHANGE_TELEPORT_ACCESS, "label": "テレポートの許可" },
+	{ "type": TYPE_CHANGE_ESCAPE_ACCESS, "label": "エスケープの許可" },
+	{ "type": TYPE_SET_ESCAPE_LOCATION, "label": "エスケープ位置の設定" },
+	{ "type": TYPE_CHANGE_ENCOUNTER_ACCESS, "label": "エンカウントの許可" },
+	{ "type": TYPE_CHANGE_DIFFICULTY, "label": "難易度の変更" },
+	{ "type": TYPE_CHANGE_BATTLE_BACKGROUND, "label": "戦闘背景の変更" },
 ]
 
 const SELF_SLOT_OPTIONS: Array[Dictionary] = [
@@ -183,12 +242,26 @@ const CONDITION_TYPES: Array[Dictionary] = [
 ]
 
 
+const TEXT_FACE_SOURCE_ACTOR := "actor"
+const TEXT_FACE_SOURCE_FACE_DB := "face_db"
+const TEXT_FACE_SOURCE_CHARACHIP := "charachip"
+
+const TEXT_FACE_SOURCE_OPTIONS: Array = [
+	{ "id": TEXT_FACE_SOURCE_ACTOR, "label": "顔画像対象味方（バトラー（味方））" },
+	{ "id": TEXT_FACE_SOURCE_FACE_DB, "label": "顔画像直接表示（顔画像設定DB）" },
+	{ "id": TEXT_FACE_SOURCE_CHARACHIP, "label": "歩行画像直接表示（graphics/charachip）" },
+]
+
 static func create_default(cmd_type: String) -> Dictionary:
 	match cmd_type:
 		TYPE_SHOW_TEXT:
 			return {
 				"type": TYPE_SHOW_TEXT,
 				"speaker": "",
+				"face_source_type": TEXT_FACE_SOURCE_ACTOR, # "actor" | "face_db" | "charachip"
+				"face_actor_id": "",       # 味方バトラーID（未指定時は顔画像非表示）
+				"face_graphic_id": "",     # 顔画像設定DBのID（未指定時は顔画像非表示）
+				"face_charachip_path": "", # graphics/charachip のパス（未指定時は顔画像非表示）
 				"text": "こんにちは！",
 				"position": 0,     # 0:下, 1:中, 2:上, 3:全画面
 				"window_style": 0, # 0:デフォルト, 1:透明
@@ -212,12 +285,6 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"fast_forward_rate": 2.5, # 早送り倍率（小数点）
 				"after_action": 0,        # 0:終了後続行, 1:終了後ゲーム側タイトルへ
 				"post_commands": [],      # 終了後〜タイトル遷移前に挿入実行するイベントコマンド列
-			}
-		TYPE_SYSTEM_RESTRICT:
-			return {
-				"type": TYPE_SYSTEM_RESTRICT,
-				"flag_target": "save", # "save" | "menu" | "encounter"
-				"disabled": true,      # true=禁止ON / false=禁止OFF(許可)
 			}
 		TYPE_PLAY_BGM:
 			return {
@@ -254,6 +321,89 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"type": TYPE_CHANGE_VICTORY_BGM,
 				"audio_id": "",
 			}
+		TYPE_SET_ALLY_LEVEL_CAP:
+			return {
+				"type": TYPE_SET_ALLY_LEVEL_CAP,
+				"level_cap": 0, # 0=上限なし, 1..999
+			}
+		TYPE_SET_ENEMY_LEVEL_CAP:
+			return {
+				"type": TYPE_SET_ENEMY_LEVEL_CAP,
+				"level_cap": 0, # 0=上限なし, 1..999
+			}
+		TYPE_SELECT_DIFFICULTY:
+			return {
+				"type": TYPE_SELECT_DIFFICULTY,
+				"prompt": "戦闘難易度を選択してください",
+				"allow_cancel": true,
+			}
+		TYPE_CHANGE_DIFFICULTY:
+			return {
+				"type": TYPE_CHANGE_DIFFICULTY,
+				"difficulty_id": "",
+			}
+		TYPE_CHANGE_BATTLE_BACKGROUND:
+			return {
+				"type": TYPE_CHANGE_BATTLE_BACKGROUND,
+				"battle_background_id": "", # ""=上書き解除(マップ設定へ戻す), "__none__"=なし, その他=戦闘背景DB ID
+			}
+		TYPE_CALL_COMMON_EVENT:
+			return {
+				"type": TYPE_CALL_COMMON_EVENT,
+				"common_event_id": "",
+			}
+		TYPE_NAME_INPUT:
+			return {
+				"type": TYPE_NAME_INPUT,
+				"actor_id": "",
+				"max_length": 8,
+				"use_initial_name": true,
+				"allow_cancel": true,
+			}
+		TYPE_SET_JOB_UNLOCK_FLAG:
+			return {
+				"type": TYPE_SET_JOB_UNLOCK_FLAG,
+				"job_id": "",
+				"enabled": true,
+			}
+		TYPE_CHANGE_JOB:
+			return {
+				"type": TYPE_CHANGE_JOB,
+				"actor_id": "",
+				"job_ids": [],
+			}
+		TYPE_CHANGE_JOB_LEVEL:
+			return {
+				"type": TYPE_CHANGE_JOB_LEVEL,
+				"actor_id": "",
+				"job_ids": [],
+				"target_level": 1,
+				"operation": "set", # "set"=代入 | "raise"=引き上げ
+			}
+		TYPE_LOCK_JOB_TAG:
+			return {
+				"type": TYPE_LOCK_JOB_TAG,
+				"actor_id": "",
+				"class_tag": "",
+				"locked": true, # true=ロック | false=ロック解除
+			}
+		TYPE_GRANT_FORGED_EQUIP:
+			return {
+				"type": TYPE_GRANT_FORGED_EQUIP,
+				"equipment_id": "",
+				"equip_level": 0,
+				"affix_count": 0,
+			}
+		TYPE_FORGED_RECYCLE:
+			return { "type": TYPE_FORGED_RECYCLE }
+		TYPE_FORGED_REFORGE:
+			return { "type": TYPE_FORGED_REFORGE }
+		TYPE_FORGED_SALVAGE:
+			return { "type": TYPE_FORGED_SALVAGE }
+		TYPE_NG_PLUS_RESET:
+			return { "type": TYPE_NG_PLUS_RESET }
+		TYPE_NG_PLUS_ITEM_CARRYOVER:
+			return { "type": TYPE_NG_PLUS_ITEM_CARRYOVER }
 		TYPE_GAME_OVER:
 			return {
 				"type": TYPE_GAME_OVER,
@@ -288,6 +438,8 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"battle_bgm_id": "",   # 空=デフォルト, "__none__"=なし
 				"victory_me_id": "",   # 空=デフォルト, "__none__"=なし
 				"victory_bgm_id": "",  # 空=デフォルト, "__none__"=なし
+				"battle_background_mode": "map", # "map"=マップの戦闘背景 | "none"=なし | "db"=戦闘背景DBを参照
+				"battle_background_id": "",
 				"win_commands": [],
 				"escape_commands": [],
 				"lose_commands": [],
@@ -302,6 +454,61 @@ static func create_default(cmd_type: String) -> Dictionary:
 		TYPE_OPEN_MENU:
 			return {
 				"type": TYPE_OPEN_MENU,
+			}
+		TYPE_CHANGE_MENU_ACCESS:
+			return {
+				"type": TYPE_CHANGE_MENU_ACCESS,
+				"enabled": true, # true=許可（デフォルト） / false=禁止
+			}
+		TYPE_CHANGE_SAVE_ACCESS:
+			return {
+				"type": TYPE_CHANGE_SAVE_ACCESS,
+				"enabled": true, # true=許可（デフォルト） / false=禁止
+			}
+		TYPE_CHANGE_ENCOUNTER_ACCESS:
+			return {
+				"type": TYPE_CHANGE_ENCOUNTER_ACCESS,
+				"enabled": true, # true=許可（デフォルト） / false=禁止
+			}
+		TYPE_EXECUTE_TELEPORT:
+			return {
+				"type": TYPE_EXECUTE_TELEPORT,
+			}
+		TYPE_SET_ESCAPE_LOCATION:
+			return {
+				"type": TYPE_SET_ESCAPE_LOCATION,
+				"location_id": "", # ""=なし / 位置設定DBのID
+			}
+		TYPE_CHANGE_ESCAPE_ACCESS:
+			return {
+				"type": TYPE_CHANGE_ESCAPE_ACCESS,
+				"permission": 0, # 0:禁止（デフォルト）, 1:許可（テレポート禁止）, 2:許可
+			}
+		TYPE_CHANGE_TELEPORT_ACCESS:
+			return {
+				"type": TYPE_CHANGE_TELEPORT_ACCESS,
+				"enabled": true, # true=許可（デフォルト） / false=禁止
+			}
+		TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA:
+			return {
+				"type": TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA,
+			}
+		TYPE_REGISTER_ENEMY_ENCYCLOPEDIA:
+			return {
+				"type": TYPE_REGISTER_ENEMY_ENCYCLOPEDIA,
+				"battler_id": "",
+				"operation": "register", # "register" | "remove"
+			}
+		TYPE_EXECUTE_ITEM_ENCYCLOPEDIA:
+			return {
+				"type": TYPE_EXECUTE_ITEM_ENCYCLOPEDIA,
+			}
+		TYPE_REGISTER_ITEM_ENCYCLOPEDIA:
+			return {
+				"type": TYPE_REGISTER_ITEM_ENCYCLOPEDIA,
+				"entry_kind": "item", # "item" | "equipment"
+				"entry_id": "",
+				"operation": "register", # "register" | "remove"
 			}
 		TYPE_RETURN_TO_TITLE:
 			return {
@@ -533,11 +740,15 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 	var equipment_db: EquipmentDatabase = db_context.get("equipment_db", null) as EquipmentDatabase
 	var status_db: StatusEffectDatabase = db_context.get("status_db", null) as StatusEffectDatabase
 	var troop_db: EnemyTroopDatabase = db_context.get("enemy_troop_db", null) as EnemyTroopDatabase
+	var difficulty_db: BattleDifficultyDatabase = db_context.get("battle_difficulty_db", null) as BattleDifficultyDatabase
+	var battle_bg_db: BattleBackgroundDatabase = db_context.get("battle_background_db", null) as BattleBackgroundDatabase
 	var staff_roll_db: StaffRollDatabase = db_context.get("staff_roll_db", null) as StaffRollDatabase
 	var bgm_db: AudioDatabase = db_context.get("bgm_db", null) as AudioDatabase
 	var bgs_db: AudioDatabase = db_context.get("bgs_db", null) as AudioDatabase
 	var me_db: AudioDatabase = db_context.get("me_db", null) as AudioDatabase
 	var se_db: AudioDatabase = db_context.get("se_db", null) as AudioDatabase
+	var common_event_db: CommonEventDatabase = db_context.get("common_event_db", null) as CommonEventDatabase
+	var job_db: JobDatabase = db_context.get("job_db", null) as JobDatabase
 
 	match t:
 		TYPE_SHOW_TEXT:
@@ -574,11 +785,51 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			elif not bgm_id.is_empty():
 				bgm_s = " [BGM:%s]" % _format_db_key(bgm_id, bgm_db)
 			return "◆スタッフロール: [%s] 速度%.0f %s%s%s" % [sr_name, float(cmd.get("speed", 52.0)), aft, post_s, bgm_s]
-		TYPE_SYSTEM_RESTRICT:
-			var tgt := str(cmd.get("flag_target", "save"))
-			var tgt_lbl := "セーブ禁止" if tgt == "save" else ("メニュー禁止" if tgt == "menu" else "エンカウント禁止")
-			var st_lbl := "ON(禁止)" if bool(cmd.get("disabled", true)) else "OFF(許可)"
-			return "◆システム禁止: %s = %s" % [tgt_lbl, st_lbl]
+		TYPE_CHANGE_MENU_ACCESS:
+			return "◆メニューの許可: %s" % ("許可" if bool(cmd.get("enabled", true)) else "禁止")
+		TYPE_CHANGE_SAVE_ACCESS:
+			return "◆セーブの許可: %s" % ("許可" if bool(cmd.get("enabled", true)) else "禁止")
+		TYPE_CHANGE_ENCOUNTER_ACCESS:
+			return "◆エンカウントの許可: %s" % ("許可" if bool(cmd.get("enabled", true)) else "禁止")
+		TYPE_EXECUTE_TELEPORT:
+			return "◆テレポートの実行"
+		TYPE_SET_ESCAPE_LOCATION:
+			var loc_id := str(cmd.get("location_id", "")).strip_edges()
+			var loc_lbl := "なし"
+			if not loc_id.is_empty():
+				var loc_db: LocationDatabase = db_context.get("location_db", null) as LocationDatabase
+				loc_lbl = loc_db.get_location_display_name(loc_id) if loc_db != null else loc_id
+			return "◆エスケープ位置の設定: %s" % loc_lbl
+		TYPE_CHANGE_ESCAPE_ACCESS:
+			var perm := clampi(int(cmd.get("permission", 0)), 0, 2)
+			var perm_lbl := "禁止" if perm == 0 else ("許可（テレポート禁止）" if perm == 1 else "許可")
+			return "◆エスケープの許可: %s" % perm_lbl
+		TYPE_CHANGE_TELEPORT_ACCESS:
+			return "◆テレポートの許可: %s" % ("許可" if bool(cmd.get("enabled", true)) else "禁止")
+		TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA:
+			return "◆エネミー図鑑の実行"
+		TYPE_REGISTER_ENEMY_ENCYCLOPEDIA:
+			var bid := str(cmd.get("battler_id", ""))
+			var bname := _format_db_key(bid, battler_db)
+			var op_lbl := "削除" if str(cmd.get("operation", "register")) == "remove" else "登録"
+			return "◆エネミー図鑑の登録: %s (%s)" % [bname, op_lbl]
+		TYPE_EXECUTE_ITEM_ENCYCLOPEDIA:
+			return "◆アイテム図鑑の実行"
+		TYPE_REGISTER_ITEM_ENCYCLOPEDIA:
+			var ekind := "equipment" if str(cmd.get("entry_kind", "item")) == "equipment" else "item"
+			var eid := str(cmd.get("entry_id", ""))
+			var ename := eid
+			if ekind == "equipment" and equipment_db != null:
+				var eq_o: EquipmentData = equipment_db.get_equipment_by_id(eid)
+				if eq_o != null and not eq_o.display_name.is_empty():
+					ename = eq_o.display_name
+			elif ekind == "item" and skill_db != null:
+				var sk_o: SkillData = skill_db.get_skill_by_id(eid)
+				if sk_o != null and not sk_o.display_name.is_empty():
+					ename = sk_o.display_name
+			var op_lbl2 := "削除" if str(cmd.get("operation", "register")) == "remove" else "登録"
+			var k_lbl := "装備" if ekind == "equipment" else "アイテム"
+			return "◆アイテム図鑑の登録: [%s] %s (%s)" % [k_lbl, ename, op_lbl2]
 		TYPE_PLAY_BGM:
 			var aid := str(cmd.get("audio_id", "")).strip_edges()
 			var lbl := "なし（停止）" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, bgm_db)
@@ -607,6 +858,29 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			var aid := str(cmd.get("audio_id", "")).strip_edges()
 			var lbl := "なし（無音）" if (aid.is_empty() or aid == "__none__") else _format_db_key(aid, bgm_db)
 			return "◆勝利BGMの変更: %s" % lbl
+		TYPE_SET_ALLY_LEVEL_CAP:
+			var cap := clampi(int(cmd.get("level_cap", 0)), 0, 999)
+			return "◆味方レベル上限設定: %s" % ("上限なし (0)" if cap <= 0 else "Lv%d" % cap)
+		TYPE_SET_ENEMY_LEVEL_CAP:
+			var cap := clampi(int(cmd.get("level_cap", 0)), 0, 999)
+			return "◆敵レベル上限設定: %s" % ("上限なし (0)" if cap <= 0 else "Lv%d (動的Lv補正時)" % cap)
+		TYPE_SELECT_DIFFICULTY:
+			var pr := str(cmd.get("prompt", "戦闘難易度を選択してください")).strip_edges()
+			return "◆難易度選択の実行: %s" % (pr if not pr.is_empty() else "一覧表示")
+		TYPE_CHANGE_DIFFICULTY:
+			var did := str(cmd.get("difficulty_id", "")).strip_edges()
+			var dlabel := "デフォルト（無補正）"
+			if not did.is_empty():
+				dlabel = difficulty_db.get_difficulty_display_name(did) if difficulty_db != null else did
+			return "◆難易度の変更: %s" % dlabel
+		TYPE_CHANGE_BATTLE_BACKGROUND:
+			var bgid := str(cmd.get("battle_background_id", "")).strip_edges()
+			var bglbl := "上書き解除（マップ設定に戻す）"
+			if bgid == BattleBackgroundHelper.NONE_BG_ID:
+				bglbl = "なし"
+			elif not bgid.is_empty():
+				bglbl = battle_bg_db.get_background_display_name(bgid) if battle_bg_db != null else bgid
+			return "◆戦闘背景の変更: %s" % bglbl
 		TYPE_GAME_OVER:
 			return "◆ゲームオーバー（%s）" % str(cmd.get("title_text", "GAMEOVER"))
 		TYPE_SHOW_CHOICES:
@@ -786,6 +1060,72 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			return "◆セルフ通常変数: SelfIntVar[%d] %s %s" % [slot, str(cmd.get("operation", "set")), rhs_str]
 		TYPE_CONDITIONAL_BRANCH:
 			return "◆条件分岐: " + format_condition_summary(cmd, db_context)
+		TYPE_CALL_COMMON_EVENT:
+			var ce_id := str(cmd.get("common_event_id", "")).strip_edges()
+			if ce_id.is_empty():
+				return "◆コモンイベント: (未指定)"
+			var ce_name := ce_id
+			if common_event_db != null:
+				var ce: CommonEventData = common_event_db.get_event_by_id(ce_id)
+				if ce != null and not ce.display_name.strip_edges().is_empty():
+					ce_name = "%s (%s)" % [ce.display_name, ce_id]
+			return "◆コモンイベント: [%s]" % ce_name
+		TYPE_NAME_INPUT:
+			var ni_aid := str(cmd.get("actor_id", ""))
+			var ni_aname := _format_target_scope("actor", ni_aid, battler_db)
+			var ni_max := clampi(int(cmd.get("max_length", 8)), 1, 16)
+			var ni_init := "ON" if bool(cmd.get("use_initial_name", true)) else "OFF"
+			var ni_cancel := "可" if bool(cmd.get("allow_cancel", true)) else "不可"
+			return "◆名前入力: %s (最大%d文字 / 初期入力:%s / キャンセル:%s)" % [
+				ni_aname if not ni_aid.is_empty() else "(未選択)",
+				ni_max,
+				ni_init,
+				ni_cancel,
+			]
+		TYPE_SET_JOB_UNLOCK_FLAG:
+			var jid := str(cmd.get("job_id", ""))
+			var jname := job_db.get_job_display_name(jid) if (job_db != null and not jid.is_empty()) else (jid if not jid.is_empty() else "(未選択)")
+			return "◆職業転職許可フラグ: [%s] = %s" % [jname, "ON" if bool(cmd.get("enabled", true)) else "OFF"]
+		TYPE_CHANGE_JOB:
+			var cj_aname := _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			var cj_names := PackedStringArray()
+			for rj in cmd.get("job_ids", []):
+				var sj := str(rj).strip_edges()
+				if not sj.is_empty():
+					cj_names.push_back(job_db.get_job_display_name(sj) if job_db != null else sj)
+			return "◆職業の変更: %s → [%s]" % [cj_aname, ", ".join(cj_names) if not cj_names.is_empty() else "(未選択)"]
+		TYPE_CHANGE_JOB_LEVEL:
+			var jl_aname := _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			var jl_names := PackedStringArray()
+			for rj in cmd.get("job_ids", []):
+				var sj := str(rj).strip_edges()
+				if not sj.is_empty():
+					jl_names.push_back(job_db.get_job_display_name(sj) if job_db != null else sj)
+			var op_lbl := "引き上げ" if str(cmd.get("operation", "set")) == "raise" else "代入"
+			return "◆職業レベルの操作: %s [%s] Lv%d (%s)" % [jl_aname, ", ".join(jl_names) if not jl_names.is_empty() else "(未選択)", int(cmd.get("target_level", 1)), op_lbl]
+		TYPE_LOCK_JOB_TAG:
+			var lt_aname := _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			var lt_tag := str(cmd.get("class_tag", "")).strip_edges()
+			var lt_lbl := "ロック" if bool(cmd.get("locked", true)) else "ロック解除"
+			return "◆職業タグのロック: %s [%s] = %s" % [lt_aname, lt_tag if not lt_tag.is_empty() else "(未指定)", lt_lbl]
+		TYPE_GRANT_FORGED_EQUIP:
+			var fg_id := str(cmd.get("equipment_id", "")).strip_edges()
+			var fg_name := fg_id
+			if equipment_db != null and not fg_id.is_empty():
+				var feq := equipment_db.get_equipment_by_id(fg_id)
+				if feq != null and not feq.display_name.is_empty():
+					fg_name = feq.display_name
+			return "◆錬成装備入手: %s (Lv%d / 効果%d個)" % [fg_name if not fg_name.is_empty() else "(未選択)", clampi(int(cmd.get("equip_level", 0)), 0, 999), clampi(int(cmd.get("affix_count", 0)), 0, 6)]
+		TYPE_FORGED_RECYCLE:
+			return "◆錬成装備リサイクルの実行"
+		TYPE_FORGED_REFORGE:
+			return "◆錬成装備再錬成の実行"
+		TYPE_FORGED_SALVAGE:
+			return "◆錬成装備分解の実行"
+		TYPE_NG_PLUS_RESET:
+			return "◆周回時データ初期化（暗転→初期化/退避→開始位置移動→開始イベント実行）"
+		TYPE_NG_PLUS_ITEM_CARRYOVER:
+			return "◆周回時アイテム引き継ぎ（一時退避分を加算復元）"
 	return "◆不明コマンド(%s)" % t
 
 
@@ -851,10 +1191,27 @@ static func is_state_command_type(cmd_type: String) -> bool:
 		TYPE_SET_STRING_VAR,
 		TYPE_SET_SELF_FLAG,
 		TYPE_SET_SELF_INT_VAR,
-		TYPE_SYSTEM_RESTRICT,
+		TYPE_CHANGE_MENU_ACCESS,
+		TYPE_CHANGE_SAVE_ACCESS,
+		TYPE_CHANGE_ENCOUNTER_ACCESS,
+		TYPE_SET_ESCAPE_LOCATION,
+		TYPE_CHANGE_ESCAPE_ACCESS,
+		TYPE_CHANGE_TELEPORT_ACCESS,
+		TYPE_REGISTER_ENEMY_ENCYCLOPEDIA,
+		TYPE_REGISTER_ITEM_ENCYCLOPEDIA,
 		TYPE_CHANGE_BATTLE_BGM,
 		TYPE_CHANGE_VICTORY_ME,
 		TYPE_CHANGE_VICTORY_BGM,
+		TYPE_SET_ALLY_LEVEL_CAP,
+		TYPE_SET_ENEMY_LEVEL_CAP,
+		TYPE_CHANGE_DIFFICULTY,
+		TYPE_CHANGE_BATTLE_BACKGROUND,
+		TYPE_SET_JOB_UNLOCK_FLAG,
+		TYPE_CHANGE_JOB,
+		TYPE_CHANGE_JOB_LEVEL,
+		TYPE_LOCK_JOB_TAG,
+		TYPE_GRANT_FORGED_EQUIP,
+		TYPE_NG_PLUS_ITEM_CARRYOVER,
 	]
 
 
@@ -947,6 +1304,18 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 				str(cmd.get("actor_id", "")),
 				exp_delta
 			)
+
+		TYPE_SET_ALLY_LEVEL_CAP:
+			session.set_ally_level_cap(clampi(int(cmd.get("level_cap", 0)), 0, 999))
+
+		TYPE_SET_ENEMY_LEVEL_CAP:
+			session.set_enemy_level_cap(clampi(int(cmd.get("level_cap", 0)), 0, 999))
+
+		TYPE_CHANGE_DIFFICULTY:
+			session.set_current_difficulty_id(str(cmd.get("difficulty_id", "")))
+
+		TYPE_CHANGE_BATTLE_BACKGROUND:
+			session.set_battle_background_override_id(str(cmd.get("battle_background_id", "")))
 
 		TYPE_CHANGE_ITEM:
 			var item_amount: int = 0
@@ -1079,10 +1448,38 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 					operand = int(cmd.get("const_value", 0))
 			session.operate_self_int_var(event_scope_key, slot, vop, operand)
 
-		TYPE_SYSTEM_RESTRICT:
-			var tgt := str(cmd.get("flag_target", "save"))
-			var is_dis := bool(cmd.get("disabled", true))
-			session.set_system_restriction(tgt, is_dis)
+		TYPE_CHANGE_MENU_ACCESS:
+			session.set_system_restriction("menu", not bool(cmd.get("enabled", true)))
+
+		TYPE_CHANGE_SAVE_ACCESS:
+			session.set_system_restriction("save", not bool(cmd.get("enabled", true)))
+
+		TYPE_CHANGE_ENCOUNTER_ACCESS:
+			session.set_system_restriction("encounter", not bool(cmd.get("enabled", true)))
+
+		TYPE_SET_ESCAPE_LOCATION:
+			session.set_escape_location_id(str(cmd.get("location_id", "")))
+
+		TYPE_CHANGE_ESCAPE_ACCESS:
+			session.set_escape_permission(int(cmd.get("permission", 0)))
+
+		TYPE_CHANGE_TELEPORT_ACCESS:
+			session.set_teleport_allowed(bool(cmd.get("enabled", true)))
+
+		TYPE_REGISTER_ENEMY_ENCYCLOPEDIA:
+			var bid := str(cmd.get("battler_id", ""))
+			if str(cmd.get("operation", "register")) == "remove":
+				session.unregister_enemy_encyclopedia(bid)
+			else:
+				session.register_enemy_encyclopedia(bid)
+
+		TYPE_REGISTER_ITEM_ENCYCLOPEDIA:
+			var ekind := "equipment" if str(cmd.get("entry_kind", "item")) == "equipment" else "item"
+			var eid := str(cmd.get("entry_id", ""))
+			if str(cmd.get("operation", "register")) == "remove":
+				session.unregister_item_encyclopedia(ekind, eid)
+			else:
+				session.register_item_encyclopedia(ekind, eid)
 
 		TYPE_CHANGE_BATTLE_BGM:
 			session.current_battle_bgm_id = str(cmd.get("audio_id", ""))
@@ -1092,6 +1489,46 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 
 		TYPE_CHANGE_VICTORY_BGM:
 			session.current_victory_bgm_id = str(cmd.get("audio_id", ""))
+
+		TYPE_SET_JOB_UNLOCK_FLAG:
+			session.set_job_unlock_flag(str(cmd.get("job_id", "")), bool(cmd.get("enabled", true)))
+
+		TYPE_CHANGE_JOB:
+			session.change_actor_jobs(str(cmd.get("actor_id", "")), cmd.get("job_ids", []), false)
+
+		TYPE_CHANGE_JOB_LEVEL:
+			session.change_actor_job_levels(
+				str(cmd.get("actor_id", "")),
+				cmd.get("job_ids", []),
+				int(cmd.get("target_level", 1)),
+				str(cmd.get("operation", "set"))
+			)
+
+		TYPE_LOCK_JOB_TAG:
+			session.lock_actor_job_tag(
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("class_tag", "")),
+				bool(cmd.get("locked", true))
+			)
+
+		TYPE_GRANT_FORGED_EQUIP:
+			session.grant_forged_equipment(
+				str(cmd.get("equipment_id", "")),
+				clampi(int(cmd.get("equip_level", 0)), 0, 999),
+				clampi(int(cmd.get("affix_count", 0)), 0, 6)
+			)
+
+		TYPE_NG_PLUS_ITEM_CARRYOVER:
+			session.execute_new_game_plus_item_carryover()
+
+
+static func is_self_scoped_condition(cmd: Dictionary) -> bool:
+	var ctype := str(cmd.get("condition_type", "flag"))
+	if ctype == "self_flag" or ctype == "self_int_var":
+		return true
+	if str(cmd.get("rhs_type", "const")) == "self_int_var":
+		return true
+	return false
 
 
 ## 条件分岐コマンドの条件式を評価して真偽を返す（UI不要・単体テスト共用）

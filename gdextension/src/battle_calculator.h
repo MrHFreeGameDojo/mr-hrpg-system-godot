@@ -18,6 +18,7 @@
 #include "battler_state.h"
 #include "condition_database.h"
 #include "element_database.h"
+#include "game_system_database.h"
 #include "skill_database.h"
 #include "status_effect_database.h"
 #include "status_inflict_entry.h"
@@ -29,12 +30,14 @@ namespace hrpg {
 struct ActionExecuteContext {
 	godot::Ref<ElementDatabase> element_db;
 	godot::Ref<SkillDatabase> skill_db;
+	godot::Ref<GameSystemDatabase> system_db;
 	int32_t *party_gold = nullptr;
 	godot::Dictionary *party_inventory = nullptr;
 	const godot::Dictionary *runtime_flags = nullptr;
 	godot::Dictionary *runtime_int_vars = nullptr;
 	godot::Ref<BattlerState> stat_override_battler;
 	bool consume_self_item = true;
+	bool allow_dead_actor = false;
 	std::function<godot::Ref<BattlerState>(const godot::Ref<BattlerState> &, int32_t &)> resolve_cover_fn;
 	std::function<void(int32_t)> on_atb_reset_fn;
 };
@@ -46,7 +49,15 @@ private:
 	double critical_multiplier = 1.5;
 	double guard_damage_multiplier = 0.5;
 	double variance_ratio = 0.1;
+	bool critical_ignore_element_resist = false;
+	godot::Ref<GameSystemDatabase> system_db_ref;
 	std::function<void(int32_t)> active_atb_reset_fn;
+
+	static double compute_reflect_damage_scale(
+			const godot::Ref<GameSystemDatabase> &p_system_db,
+			int32_t p_damage_type,
+			int32_t p_reflector_team,
+			int32_t p_receiver_team);
 
 	double roll_variance();
 	double roll_variance(double p_ratio);
@@ -202,6 +213,8 @@ public:
 	void set_critical_multiplier(double p_multiplier);
 	void set_guard_damage_reduction_rate(double p_rate);
 	void set_variance_ratio(double p_ratio);
+	void set_critical_ignore_element_resist(bool p_ignore);
+	void set_game_system_database(const godot::Ref<GameSystemDatabase> &p_db);
 
 	bool roll_chance(double p_chance);
 	int32_t roll_action_count(const godot::Ref<BattlerState> &p_actor);

@@ -14,7 +14,7 @@ void JammerEntry::_bind_methods() {
 					Variant::INT,
 					"trigger_type",
 					PROPERTY_HINT_ENUM,
-					"AllyAttack:0,EnemyAttack:1,AllyHeal:2,EnemyHeal:3,EnemyBuff:4,EnemyDebuff:5,EnemyItem:6"),
+					"AllyAttack:0,EnemyAttack:1,AllyHeal:2,EnemyHeal:3,EnemyBuff:4,EnemyDebuff:5,EnemyItem:6,BattleStart:7,TurnStart:8,TurnEnd:9,SelfTakeDamage:10,SelfEvade:11,SelfGuard:12,SelfDealDamage:13,SelfDealCritical:14,SelfDefeated:15,AllyDefeated:16,EnemyDefeated:17"),
 			"set_trigger_type",
 			"get_trigger_type");
 
@@ -64,6 +64,33 @@ void JammerEntry::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_interrupt_flag"), &JammerEntry::get_interrupt_flag);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "interrupt_flag"), "set_interrupt_flag", "get_interrupt_flag");
 
+#define BIND_JAMMER_DOUBLE(prop, hint) \
+	ClassDB::bind_method(D_METHOD("set_" #prop, "value"), &JammerEntry::set_##prop); \
+	ClassDB::bind_method(D_METHOD("get_" #prop), &JammerEntry::get_##prop); \
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, #prop, PROPERTY_HINT_RANGE, hint), "set_" #prop, "get_" #prop)
+
+	BIND_JAMMER_DOUBLE(self_hp_recover_flat, "0.0,9999999.0,0.1");
+	BIND_JAMMER_DOUBLE(self_hp_recover_max_rate, "0.0,10.0,0.01");
+	BIND_JAMMER_DOUBLE(self_hp_recover_level_rate, "0.0,9999.0,0.1");
+	BIND_JAMMER_DOUBLE(self_mp_recover_flat, "0.0,9999999.0,0.1");
+	BIND_JAMMER_DOUBLE(self_mp_recover_max_rate, "0.0,10.0,0.01");
+	BIND_JAMMER_DOUBLE(self_mp_recover_level_rate, "0.0,9999.0,0.1");
+	BIND_JAMMER_DOUBLE(self_tp_recover_flat, "0.0,9999999.0,0.1");
+	BIND_JAMMER_DOUBLE(self_tp_recover_max_rate, "0.0,10.0,0.01");
+	BIND_JAMMER_DOUBLE(self_tp_recover_level_rate, "0.0,9999.0,0.1");
+#undef BIND_JAMMER_DOUBLE
+
+	const String inflict_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatusInflictEntry";
+	const String remove_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":StatusRemoveEntry";
+	ClassDB::bind_method(D_METHOD("set_self_status_inflicts", "entries"), &JammerEntry::set_self_status_inflicts);
+	ClassDB::bind_method(D_METHOD("get_self_status_inflicts"), &JammerEntry::get_self_status_inflicts);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "self_status_inflicts", PROPERTY_HINT_ARRAY_TYPE, inflict_hint), "set_self_status_inflicts", "get_self_status_inflicts");
+
+	ClassDB::bind_method(D_METHOD("set_self_status_removes", "entries"), &JammerEntry::set_self_status_removes);
+	ClassDB::bind_method(D_METHOD("get_self_status_removes"), &JammerEntry::get_self_status_removes);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "self_status_removes", PROPERTY_HINT_ARRAY_TYPE, remove_hint), "set_self_status_removes", "get_self_status_removes");
+
+	ClassDB::bind_method(D_METHOD("has_self_effects"), &JammerEntry::has_self_effects);
 	ClassDB::bind_method(D_METHOD("supports_interrupt"), &JammerEntry::supports_interrupt);
 	ClassDB::bind_method(D_METHOD("is_interrupt_effective"), &JammerEntry::is_interrupt_effective);
 	ClassDB::bind_method(D_METHOD("is_normal_attack"), &JammerEntry::is_normal_attack);
@@ -76,6 +103,17 @@ void JammerEntry::_bind_methods() {
 	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_BUFF);
 	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_DEBUFF);
 	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_ITEM);
+	BIND_CONSTANT(JAMMER_TRIGGER_BATTLE_START);
+	BIND_CONSTANT(JAMMER_TRIGGER_TURN_START);
+	BIND_CONSTANT(JAMMER_TRIGGER_TURN_END);
+	BIND_CONSTANT(JAMMER_TRIGGER_SELF_TAKE_DAMAGE);
+	BIND_CONSTANT(JAMMER_TRIGGER_SELF_EVADE);
+	BIND_CONSTANT(JAMMER_TRIGGER_SELF_GUARD);
+	BIND_CONSTANT(JAMMER_TRIGGER_SELF_DEAL_DAMAGE);
+	BIND_CONSTANT(JAMMER_TRIGGER_SELF_DEAL_CRITICAL);
+	BIND_CONSTANT(JAMMER_TRIGGER_SELF_DEFEATED);
+	BIND_CONSTANT(JAMMER_TRIGGER_ALLY_DEFEATED);
+	BIND_CONSTANT(JAMMER_TRIGGER_ENEMY_DEFEATED);
 
 	BIND_CONSTANT(JAMMER_ELEMENT_ANY);
 	BIND_CONSTANT(JAMMER_ELEMENT_PHYSICAL_ALL);
@@ -90,7 +128,7 @@ void JammerEntry::set_trigger_type(int32_t p_type) {
 	trigger_type = std::clamp(
 			p_type,
 			static_cast<int32_t>(JAMMER_TRIGGER_ALLY_ATTACK),
-			static_cast<int32_t>(JAMMER_TRIGGER_ENEMY_ITEM));
+			static_cast<int32_t>(JAMMER_TRIGGER_ENEMY_DEFEATED));
 }
 
 int32_t JammerEntry::get_trigger_type() const {
@@ -162,6 +200,46 @@ void JammerEntry::set_interrupt_flag(bool p_flag) {
 
 bool JammerEntry::get_interrupt_flag() const {
 	return interrupt_flag;
+}
+
+void JammerEntry::set_self_hp_recover_flat(double p_v) { self_hp_recover_flat = std::max(0.0, p_v); }
+double JammerEntry::get_self_hp_recover_flat() const { return self_hp_recover_flat; }
+void JammerEntry::set_self_hp_recover_max_rate(double p_v) { self_hp_recover_max_rate = std::max(0.0, p_v); }
+double JammerEntry::get_self_hp_recover_max_rate() const { return self_hp_recover_max_rate; }
+void JammerEntry::set_self_hp_recover_level_rate(double p_v) { self_hp_recover_level_rate = std::max(0.0, p_v); }
+double JammerEntry::get_self_hp_recover_level_rate() const { return self_hp_recover_level_rate; }
+
+void JammerEntry::set_self_mp_recover_flat(double p_v) { self_mp_recover_flat = std::max(0.0, p_v); }
+double JammerEntry::get_self_mp_recover_flat() const { return self_mp_recover_flat; }
+void JammerEntry::set_self_mp_recover_max_rate(double p_v) { self_mp_recover_max_rate = std::max(0.0, p_v); }
+double JammerEntry::get_self_mp_recover_max_rate() const { return self_mp_recover_max_rate; }
+void JammerEntry::set_self_mp_recover_level_rate(double p_v) { self_mp_recover_level_rate = std::max(0.0, p_v); }
+double JammerEntry::get_self_mp_recover_level_rate() const { return self_mp_recover_level_rate; }
+
+void JammerEntry::set_self_tp_recover_flat(double p_v) { self_tp_recover_flat = std::max(0.0, p_v); }
+double JammerEntry::get_self_tp_recover_flat() const { return self_tp_recover_flat; }
+void JammerEntry::set_self_tp_recover_max_rate(double p_v) { self_tp_recover_max_rate = std::max(0.0, p_v); }
+double JammerEntry::get_self_tp_recover_max_rate() const { return self_tp_recover_max_rate; }
+void JammerEntry::set_self_tp_recover_level_rate(double p_v) { self_tp_recover_level_rate = std::max(0.0, p_v); }
+double JammerEntry::get_self_tp_recover_level_rate() const { return self_tp_recover_level_rate; }
+
+void JammerEntry::set_self_status_inflicts(const godot::TypedArray<StatusInflictEntry> &p_entries) { self_status_inflicts = p_entries; }
+godot::TypedArray<StatusInflictEntry> JammerEntry::get_self_status_inflicts() const { return self_status_inflicts; }
+void JammerEntry::set_self_status_removes(const godot::TypedArray<StatusRemoveEntry> &p_entries) { self_status_removes = p_entries; }
+godot::TypedArray<StatusRemoveEntry> JammerEntry::get_self_status_removes() const { return self_status_removes; }
+
+bool JammerEntry::has_self_effects() const {
+	return self_hp_recover_flat > 0.0 ||
+			self_hp_recover_max_rate > 0.0 ||
+			self_hp_recover_level_rate > 0.0 ||
+			self_mp_recover_flat > 0.0 ||
+			self_mp_recover_max_rate > 0.0 ||
+			self_mp_recover_level_rate > 0.0 ||
+			self_tp_recover_flat > 0.0 ||
+			self_tp_recover_max_rate > 0.0 ||
+			self_tp_recover_level_rate > 0.0 ||
+			!self_status_inflicts.is_empty() ||
+			!self_status_removes.is_empty();
 }
 
 bool JammerEntry::supports_interrupt() const {

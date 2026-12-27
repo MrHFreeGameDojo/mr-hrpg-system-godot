@@ -59,11 +59,15 @@ element_resistances = {
 }
 base_ep = 12
 ep_growth = 1.5
+base_cp = 2
+cp_growth = 0.2
+max_skill_slots = 12
 initial_equipment = {
 "body": "armor_knight_mail",
 "left_hand": "armor_iron_shield",
 "right_hand": "weapon_iron_sword"
 }
+max_item_slots = 8
 learnable_skills = Array[SkillLearnEntry]([SubResource("Learn_power_slash"), SubResource("Learn_flame_slash"), SubResource("Learn_armor_break"), SubResource("Learn_battle_cry"), SubResource("Learn_passive_warrior")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_et25k"]
@@ -121,11 +125,15 @@ element_resistances = {
 }
 base_ep = 12
 ep_growth = 1.5
+base_cp = 2
+cp_growth = 0.2
+max_skill_slots = 12
 initial_equipment = {
 "body": "armor_knight_mail",
 "left_hand": "armor_iron_shield",
 "right_hand": "weapon_iron_sword"
 }
+max_item_slots = 8
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_et25k"), SubResource("SkillLearnEntry_rn856"), SubResource("SkillLearnEntry_igdcx"), SubResource("SkillLearnEntry_2sp87"), SubResource("SkillLearnEntry_mgt07")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h71b3"]
@@ -183,10 +191,14 @@ element_resistances = {
 }
 base_ep = 12
 ep_growth = 1.5
+base_cp = 2
+cp_growth = 0.2
+max_skill_slots = 12
 initial_equipment = {
 "body": "armor_knight_mail",
 "right_hand": "weapon_greatsword"
 }
+max_item_slots = 8
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h71b3"), SubResource("SkillLearnEntry_53xg5"), SubResource("SkillLearnEntry_lj4ak"), SubResource("SkillLearnEntry_fi3p4"), SubResource("SkillLearnEntry_6g5fv")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h83ah"]
@@ -257,10 +269,14 @@ element_resistances = {
 element_power_bonuses = {
 "fire": 0.15
 }
+base_cp = 2
+cp_growth = 0.2
+max_skill_slots = 12
 initial_equipment = {
 "body": "armor_mage_robe",
 "right_hand": "weapon_magic_staff"
 }
+max_item_slots = 8
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h83ah"), SubResource("SkillLearnEntry_2umsx"), SubResource("SkillLearnEntry_558j1"), SubResource("SkillLearnEntry_vx0nr"), SubResource("SkillLearnEntry_nbvmv"), SubResource("SkillLearnEntry_k4st4"), SubResource("SkillLearnEntry_g4j3y"), SubResource("SkillLearnEntry_l8tiu")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h5450"]
@@ -311,52 +327,27 @@ heal_bonus_rate = 0.20000000000000007
 mp_cost_reduction_rate = 0.2
 skill_tags = PackedStringArray("magic", "spell", "heal")
 equipment_tags = PackedStringArray("staff", "robe", "accessory")
+base_cp = 2
+cp_growth = 0.2
+max_skill_slots = 12
 initial_equipment = {
 "body": "armor_mage_robe",
 "right_hand": "weapon_magic_staff"
 }
+max_item_slots = 8
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h5450"), SubResource("SkillLearnEntry_rteud"), SubResource("SkillLearnEntry_r07yi"), SubResource("SkillLearnEntry_ff4pb"), SubResource("SkillLearnEntry_kqljo")])
 
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_e4pat"]
-skill_id = "power_slash"
+[sub_resource type="BattlerMasteryLearnEntry" id="BattlerMasteryLearnEntry_vx0nr"]
+mastery_id = "mastery_sword"
 
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_pntcw"]
-skill_id = "flame_slash"
-learn_level = 2
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_alf8q"]
-skill_id = "armor_break"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_j48oa"]
-skill_id = "battle_cry"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_t70qr"]
-skill_id = "passive_warrior_spirit"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_2u0mn"]
-skill_id = "heal"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_nneqw"]
-skill_id = "revive_light"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_i621m"]
-skill_id = "fireball"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_5jrhr"]
-skill_id = "skill_selfburst"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_cl41s"]
-skill_id = "skill_fullburst"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_oci6y"]
-skill_id = "haste"
-
-[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_tetsa"]
-skill_id = "reflect_barrier"
+[sub_resource type="BattlerMasteryLearnEntry" id="BattlerMasteryLearnEntry_nbvmv"]
+mastery_id = "mastery_magic"
 
 [sub_resource type="BattlerData" id="BattlerData_2u0mn"]
 battler_id = "hero_warrior4"
 display_name = "ヤスロ二号機"
+status_portrait_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_HoriNasu_ST.png"
+cutin_graphic_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_HoriNasu_ST.png"
 is_ally = true
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_YasuroVer2.png"
 level = 3
@@ -397,12 +388,20 @@ element_resistances = {
 }
 base_ep = 12
 ep_growth = 1.5
+base_cp = 12
+cp_growth = 0.2
+base_job_points = 10
+job_point_growth = 10.0
+max_skill_slots = 12
 initial_equipment = {
 "body": "armor_knight_mail",
 "left_hand": "armor_iron_shield",
 "right_hand": "weapon_iron_sword"
 }
-learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_e4pat"), SubResource("SkillLearnEntry_pntcw"), SubResource("SkillLearnEntry_alf8q"), SubResource("SkillLearnEntry_j48oa"), SubResource("SkillLearnEntry_t70qr"), SubResource("SkillLearnEntry_2u0mn"), SubResource("SkillLearnEntry_nneqw"), SubResource("SkillLearnEntry_i621m"), SubResource("SkillLearnEntry_5jrhr"), SubResource("SkillLearnEntry_cl41s"), SubResource("SkillLearnEntry_oci6y"), SubResource("SkillLearnEntry_tetsa")])
+map_face_id = "face_magicgirl001"
+battle_face_id = "face_magicgirl001"
+max_item_slots = 8
+learnable_masteries = Array[BattlerMasteryLearnEntry]([SubResource("BattlerMasteryLearnEntry_vx0nr"), SubResource("BattlerMasteryLearnEntry_nbvmv")])
 
 [sub_resource type="EnemyActionPattern" id="Pat_sandbag_wait"]
 action_kind = 2
@@ -411,6 +410,7 @@ action_kind = 2
 battler_id = "enemy_sandbag"
 display_name = "サンドバッグ君"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_Blocka_ST.png"
+hide_name_suffix = true
 reward_exp = 0
 reward_gold = 0
 max_hp = 999999
@@ -460,13 +460,9 @@ chance_denominator = 5
 
 [sub_resource type="BattlerData" id="BattlerData_enemy_goblin"]
 battler_id = "enemy_goblin"
-display_name = "グリーンブロッカ"
-enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_GreenBlocka_ST.png"
-enemy_hue = -1.0
-enemy_saturation = -1.0
-enemy_brightness = 1.0
-enemy_red = -1.0
-enemy_blue = -1.0
+display_name = "スライムベス"
+enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Zako029_Slime.png"
+hide_name_level = false
 reward_exp = 20
 reward_exp_coeff_a = 1.25
 reward_exp_coeff_b = 7.5
@@ -524,9 +520,10 @@ chance_denominator = 4
 
 [sub_resource type="BattlerData" id="BattlerData_h5450"]
 battler_id = "enemy_metalslime"
-display_name = "メタルブロッカ"
+display_name = "メタルスライム"
 is_metal_body = true
-enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_MetalBlocka_ST.png"
+enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Zako029_a1.png"
+hide_name_level = false
 reward_exp = 20
 reward_exp_coeff_a = 1.25
 reward_exp_coeff_b = 0.75
@@ -572,10 +569,10 @@ chance_denominator = 2
 
 [sub_resource type="BattlerData" id="BattlerData_enemy_orc"]
 battler_id = "enemy_orc"
-display_name = "ソードブロッカ"
-enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_SwordBlocka_ST.png"
-enemy_hue = -120.0
+display_name = "リスウォリアー"
+enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Zako001_RisuWarrior.png"
 level = 3
+hide_name_level = false
 reward_exp = 20
 reward_exp_coeff_a = 1.25
 reward_exp_coeff_b = 7.5
@@ -646,9 +643,8 @@ priority = 4
 
 [sub_resource type="BattlerData" id="BattlerData_rteud"]
 battler_id = "enemy_darkload"
-display_name = "ダークデビル総統"
-enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_DarkDevil_ST.png"
-enemy_scale = 0.4
+display_name = "キングドラゴン"
+enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Boss001_KingDragon.png"
 level = 5
 reward_exp = 0
 reward_gold = 0
@@ -695,13 +691,11 @@ priority = 4
 
 [sub_resource type="BattlerData" id="BattlerData_vx0nr"]
 battler_id = "enemy_darkdevil"
-display_name = "ダークデビル総統"
-enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_DarkDevil_ST.png"
+display_name = "魔王"
+enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Boss014_DemonKing2_Form3.png"
 enemy_hue = 180.0
-enemy_brightness = -1.0
-enemy_green = -2.0
-enemy_scale = 0.4
-level = 50
+level = 0
+hide_name_level = false
 reward_exp = 0
 reward_exp_coeff_a = 1.25
 reward_gold = 0
@@ -778,6 +772,9 @@ guard_rate = 0.1
 skill_tags = PackedStringArray("physical", "weapon")
 equipment_tags = PackedStringArray("sword", "shield", "heavy_armor")
 attack_element_ids = PackedStringArray("slash")
+base_cp = 2
+cp_growth = 0.2
+max_skill_slots = 12
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_yl4w7"), SubResource("SkillLearnEntry_i10eu"), SubResource("SkillLearnEntry_be3d5"), SubResource("SkillLearnEntry_rfm12")])
 jammers = Array[JammerEntry]([SubResource("JammerEntry_vx0nr"), SubResource("JammerEntry_nbvmv")])
 
@@ -797,7 +794,8 @@ trigger_message = "%2 が回復に反応！ %1！"
 battler_id = "enemy_jammer_sample"
 display_name = "ジャマー見本ゴーレム"
 battle_start_status_ids = PackedStringArray("buff_jammer_magic_seal")
-enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_MetalBlocka_ST.png"
+enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Boss002_DarkGolem.png"
+enemy_hue = 150.0
 level = 3
 reward_exp = 80
 reward_gold = 120

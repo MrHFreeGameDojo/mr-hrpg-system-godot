@@ -1,0 +1,872 @@
+[gd_resource type="Resource" script_class="BattleBackgroundDatabase" format=3]
+
+[ext_resource type="Script" path="res://core/scripts/common/battle_background_data.gd" id="1_kyepj"]
+[ext_resource type="Script" path="res://core/scripts/common/battle_background_layer_data.gd" id="2_6la2j"]
+[ext_resource type="Script" path="res://core/scripts/common/battle_background_database.gd" id="2_mmcv0"]
+
+[sub_resource type="Resource" id="Resource_tqjhp"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_t5sjn"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Grass.png"
+
+[sub_resource type="Resource" id="Resource_34qtr"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_lhaww"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_grassland001"
+display_name = "草原"
+layer1 = SubResource("Resource_tqjhp")
+layer2 = SubResource("Resource_t5sjn")
+layer3 = SubResource("Resource_34qtr")
+
+[sub_resource type="Resource" id="Resource_g8vnk"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Forest.png"
+
+[sub_resource type="Resource" id="Resource_qnwts"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_k0n7w"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_d5nij"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_forest001"
+display_name = "森"
+layer1 = SubResource("Resource_g8vnk")
+layer2 = SubResource("Resource_qnwts")
+layer3 = SubResource("Resource_k0n7w")
+
+[sub_resource type="Resource" id="Resource_xoant"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_4heg8"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Swamp.png"
+
+[sub_resource type="Resource" id="Resource_7u312"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_tcpeh"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_swamp001"
+display_name = "沼地"
+layer1 = SubResource("Resource_xoant")
+layer2 = SubResource("Resource_4heg8")
+layer3 = SubResource("Resource_7u312")
+
+[sub_resource type="Resource" id="Resource_kdngc"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_5dede"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Beach.png"
+
+[sub_resource type="Resource" id="Resource_x8iig"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_leqbs"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_beach001"
+display_name = "海岸"
+layer1 = SubResource("Resource_kdngc")
+layer2 = SubResource("Resource_5dede")
+layer3 = SubResource("Resource_x8iig")
+
+[sub_resource type="Resource" id="Resource_mmcv0"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_6la2j"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Desert.png"
+
+[sub_resource type="Resource" id="Resource_4wj2v"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_ty8hq"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_desert001"
+display_name = "砂漠"
+layer1 = SubResource("Resource_mmcv0")
+layer2 = SubResource("Resource_6la2j")
+layer3 = SubResource("Resource_4wj2v")
+
+[sub_resource type="Resource" id="Resource_ke2p0"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_70cvg"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Chanion.png"
+
+[sub_resource type="Resource" id="Resource_l4apq"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_1mwle"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_westland001"
+display_name = "荒野"
+layer1 = SubResource("Resource_ke2p0")
+layer2 = SubResource("Resource_70cvg")
+layer3 = SubResource("Resource_l4apq")
+
+[sub_resource type="Resource" id="Resource_f0q7f"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_faq25"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_FireMount.png"
+
+[sub_resource type="Resource" id="Resource_c4hs8"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_72xgu"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_firemount001"
+display_name = "火山"
+layer1 = SubResource("Resource_f0q7f")
+layer2 = SubResource("Resource_faq25")
+layer3 = SubResource("Resource_c4hs8")
+
+[sub_resource type="Resource" id="Resource_n6dhv"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_xffig"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Snow.png"
+
+[sub_resource type="Resource" id="Resource_rny44"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_4pwgq"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_snowfield001"
+display_name = "雪原"
+layer1 = SubResource("Resource_n6dhv")
+layer2 = SubResource("Resource_xffig")
+layer3 = SubResource("Resource_rny44")
+
+[sub_resource type="Resource" id="Resource_w2wwp"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Forest_2.png"
+
+[sub_resource type="Resource" id="Resource_jqref"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_pbvnr"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_oq70k"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_snowforest001"
+display_name = "雪の森"
+layer1 = SubResource("Resource_w2wwp")
+layer2 = SubResource("Resource_jqref")
+layer3 = SubResource("Resource_pbvnr")
+
+[sub_resource type="Resource" id="Resource_g4obq"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Forest_3.png"
+
+[sub_resource type="Resource" id="Resource_kw7ug"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_itrew"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_efsjx"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_springforest001"
+display_name = "春の森"
+layer1 = SubResource("Resource_g4obq")
+layer2 = SubResource("Resource_kw7ug")
+layer3 = SubResource("Resource_itrew")
+
+[sub_resource type="Resource" id="Resource_6voyb"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Forest_4.png"
+
+[sub_resource type="Resource" id="Resource_p4f6p"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_s6op2"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_6wo3l"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_autumnforest001"
+display_name = "秋の森"
+layer1 = SubResource("Resource_6voyb")
+layer2 = SubResource("Resource_p4f6p")
+layer3 = SubResource("Resource_s6op2")
+
+[sub_resource type="Resource" id="Resource_ek4xo"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Forest_5.png"
+
+[sub_resource type="Resource" id="Resource_xqdwp"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_q1w86"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_ih0rk"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_darkforest001"
+display_name = "魔界の森"
+layer1 = SubResource("Resource_ek4xo")
+layer2 = SubResource("Resource_xqdwp")
+layer3 = SubResource("Resource_q1w86")
+
+[sub_resource type="Resource" id="Resource_5bker"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_4l5xr"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Sea.png"
+
+[sub_resource type="Resource" id="Resource_dnf43"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_tgrc5"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_sea001"
+display_name = "海"
+layer1 = SubResource("Resource_5bker")
+layer2 = SubResource("Resource_4l5xr")
+layer3 = SubResource("Resource_dnf43")
+
+[sub_resource type="Resource" id="Resource_fuogk"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_UnderWater.png"
+
+[sub_resource type="Resource" id="Resource_pk3ir"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_f7vm1"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_hmxa6"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_underwater001"
+display_name = "海底"
+layer1 = SubResource("Resource_fuogk")
+layer2 = SubResource("Resource_pk3ir")
+layer3 = SubResource("Resource_f7vm1")
+
+[sub_resource type="Resource" id="Resource_khf27"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Sky.png"
+
+[sub_resource type="Resource" id="Resource_4p6wj"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_ab1s3"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_8go8w"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_sky001"
+display_name = "青空"
+layer1 = SubResource("Resource_khf27")
+layer2 = SubResource("Resource_4p6wj")
+layer3 = SubResource("Resource_ab1s3")
+
+[sub_resource type="Resource" id="Resource_buwlq"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Sky_2.png"
+
+[sub_resource type="Resource" id="Resource_8ujdh"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_jxiob"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_ch5wb"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_sky001_sunset001"
+display_name = "夕空"
+layer1 = SubResource("Resource_buwlq")
+layer2 = SubResource("Resource_8ujdh")
+layer3 = SubResource("Resource_jxiob")
+
+[sub_resource type="Resource" id="Resource_hhwh8"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Sky_3.png"
+
+[sub_resource type="Resource" id="Resource_hlm2e"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_vc1s4"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_pf317"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_sky001_night001"
+display_name = "夜空"
+layer1 = SubResource("Resource_hhwh8")
+layer2 = SubResource("Resource_hlm2e")
+layer3 = SubResource("Resource_vc1s4")
+
+[sub_resource type="Resource" id="Resource_jeq7d"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Sky_4.png"
+
+[sub_resource type="Resource" id="Resource_vqksm"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_o8fvm"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_jus6c"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_sky001_cloudy001"
+display_name = "曇空"
+layer1 = SubResource("Resource_jeq7d")
+layer2 = SubResource("Resource_vqksm")
+layer3 = SubResource("Resource_o8fvm")
+
+[sub_resource type="Resource" id="Resource_hveth"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Sky_5.png"
+
+[sub_resource type="Resource" id="Resource_yrub6"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_lw2f6"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_bn05y"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_sky001_dark001"
+display_name = "魔界の空"
+layer1 = SubResource("Resource_hveth")
+layer2 = SubResource("Resource_yrub6")
+layer3 = SubResource("Resource_lw2f6")
+
+[sub_resource type="Resource" id="Resource_tftpu"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_ke8xh"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Town.png"
+
+[sub_resource type="Resource" id="Resource_67jnk"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_qf4i3"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_town001"
+display_name = "町"
+layer1 = SubResource("Resource_tftpu")
+layer2 = SubResource("Resource_ke8xh")
+layer3 = SubResource("Resource_67jnk")
+
+[sub_resource type="Resource" id="Resource_q7e6b"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_7r0fq"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_Village.png"
+
+[sub_resource type="Resource" id="Resource_ge01y"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_jv2es"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_village001"
+display_name = "村"
+layer1 = SubResource("Resource_q7e6b")
+layer2 = SubResource("Resource_7r0fq")
+layer3 = SubResource("Resource_ge01y")
+
+[sub_resource type="Resource" id="Resource_6vheg"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_nnmvu"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_City.png"
+
+[sub_resource type="Resource" id="Resource_vain6"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_dsx2e"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_city001"
+display_name = "近未来の街"
+layer1 = SubResource("Resource_6vheg")
+layer2 = SubResource("Resource_nnmvu")
+layer3 = SubResource("Resource_vain6")
+
+[sub_resource type="Resource" id="Resource_5xudw"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky_3.png"
+
+[sub_resource type="Resource" id="Resource_6rxpi"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_City_Night.png"
+
+[sub_resource type="Resource" id="Resource_50qkp"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_aaj6p"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_city001_night001"
+display_name = "近未来の街（夜）"
+layer1 = SubResource("Resource_5xudw")
+layer2 = SubResource("Resource_6rxpi")
+layer3 = SubResource("Resource_50qkp")
+
+[sub_resource type="Resource" id="Resource_0ig6q"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_xpbks"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_City2.png"
+
+[sub_resource type="Resource" id="Resource_i7v08"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_mc1oh"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_city002_copy"
+display_name = "近未来の街2"
+layer1 = SubResource("Resource_0ig6q")
+layer2 = SubResource("Resource_xpbks")
+layer3 = SubResource("Resource_i7v08")
+
+[sub_resource type="Resource" id="Resource_pt7kt"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky_3.png"
+
+[sub_resource type="Resource" id="Resource_kmclv"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_City2_Night.png"
+
+[sub_resource type="Resource" id="Resource_5mv5g"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_gtikj"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_city002_night001"
+display_name = "近未来の街2（夜）"
+layer1 = SubResource("Resource_pt7kt")
+layer2 = SubResource("Resource_kmclv")
+layer3 = SubResource("Resource_5mv5g")
+
+[sub_resource type="Resource" id="Resource_5l8l0"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky_4.png"
+
+[sub_resource type="Resource" id="Resource_8yts7"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_DestroyedTown.png"
+
+[sub_resource type="Resource" id="Resource_m1phi"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_7f86p"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_destroyedtown001"
+display_name = "廃墟"
+layer1 = SubResource("Resource_5l8l0")
+layer2 = SubResource("Resource_8yts7")
+layer3 = SubResource("Resource_m1phi")
+
+[sub_resource type="Resource" id="Resource_w5an1"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG1_Sky.png"
+
+[sub_resource type="Resource" id="Resource_pgmd0"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback2/MrH_BtlBG2_AmusementPark.png"
+
+[sub_resource type="Resource" id="Resource_ef605"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_v4a25"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_amusementpark001"
+display_name = "遊園地"
+layer1 = SubResource("Resource_w5an1")
+layer2 = SubResource("Resource_pgmd0")
+layer3 = SubResource("Resource_ef605")
+
+[sub_resource type="Resource" id="Resource_vlmjc"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Cave.png"
+hue = 30.0
+
+[sub_resource type="Resource" id="Resource_cbcht"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_q2g8t"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_sgg1o"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_cave001"
+display_name = "洞窟"
+layer1 = SubResource("Resource_vlmjc")
+layer2 = SubResource("Resource_cbcht")
+layer3 = SubResource("Resource_q2g8t")
+
+[sub_resource type="Resource" id="Resource_p4dgf"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Cave.png"
+saturation = -100.0
+brightness = -25.0
+
+[sub_resource type="Resource" id="Resource_4v2bn"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_ccnye"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_kni3c"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_rockcave001"
+display_name = "岩の洞窟"
+layer1 = SubResource("Resource_p4dgf")
+layer2 = SubResource("Resource_4v2bn")
+layer3 = SubResource("Resource_ccnye")
+
+[sub_resource type="Resource" id="Resource_f5esy"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Cave.png"
+
+[sub_resource type="Resource" id="Resource_ygnbi"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_njt5n"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_wqjjk"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_lavacave001"
+display_name = "溶岩洞窟"
+layer1 = SubResource("Resource_f5esy")
+layer2 = SubResource("Resource_ygnbi")
+layer3 = SubResource("Resource_njt5n")
+
+[sub_resource type="Resource" id="Resource_qhnoy"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Cave.png"
+hue = -150.0
+
+[sub_resource type="Resource" id="Resource_4e671"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_pwow6"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_kb01g"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_icecave001"
+display_name = "氷の洞窟"
+layer1 = SubResource("Resource_qhnoy")
+layer2 = SubResource("Resource_4e671")
+layer3 = SubResource("Resource_pwow6")
+
+[sub_resource type="Resource" id="Resource_axogt"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Cave.png"
+hue = 120.0
+brightness = -25.0
+
+[sub_resource type="Resource" id="Resource_5yrdc"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_llmrm"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_774co"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_greencave001"
+display_name = "緑の洞窟"
+layer1 = SubResource("Resource_axogt")
+layer2 = SubResource("Resource_5yrdc")
+layer3 = SubResource("Resource_llmrm")
+
+[sub_resource type="Resource" id="Resource_0ybf6"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Cave.png"
+hue = 60.0
+brightness = -25.0
+
+[sub_resource type="Resource" id="Resource_hoaev"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_ebaqu"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_m4m8h"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_yellowcave001"
+display_name = "黃の洞窟"
+layer1 = SubResource("Resource_0ybf6")
+layer2 = SubResource("Resource_hoaev")
+layer3 = SubResource("Resource_ebaqu")
+
+[sub_resource type="Resource" id="Resource_myyc7"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Cave.png"
+hue = -60.0
+brightness = -25.0
+
+[sub_resource type="Resource" id="Resource_e8geb"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_lt5fb"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_uthv6"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_darkcave001"
+display_name = "闇の洞窟"
+layer1 = SubResource("Resource_myyc7")
+layer2 = SubResource("Resource_e8geb")
+layer3 = SubResource("Resource_lt5fb")
+
+[sub_resource type="Resource" id="Resource_7yxcs"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+saturation = -100.0
+brightness = -25.0
+
+[sub_resource type="Resource" id="Resource_jcfjm"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_x2o8i"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_xtld2"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon001"
+display_name = "灰色のダンジョン"
+layer1 = SubResource("Resource_7yxcs")
+layer2 = SubResource("Resource_jcfjm")
+layer3 = SubResource("Resource_x2o8i")
+
+[sub_resource type="Resource" id="Resource_tvt6k"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle_2.png"
+
+[sub_resource type="Resource" id="Resource_0uvll"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_1ajq2"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_www3r"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon002"
+display_name = "橙のダンジョン"
+layer1 = SubResource("Resource_tvt6k")
+layer2 = SubResource("Resource_0uvll")
+layer3 = SubResource("Resource_1ajq2")
+
+[sub_resource type="Resource" id="Resource_ym04q"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+
+[sub_resource type="Resource" id="Resource_45djx"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_4d1wm"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_6fds8"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon003"
+display_name = "赤のダンジョン"
+layer1 = SubResource("Resource_ym04q")
+layer2 = SubResource("Resource_45djx")
+layer3 = SubResource("Resource_4d1wm")
+
+[sub_resource type="Resource" id="Resource_4ry7j"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+hue = -150.0
+
+[sub_resource type="Resource" id="Resource_cnbs3"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_6j6ja"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_mbetp"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon004"
+display_name = "青のダンジョン"
+layer1 = SubResource("Resource_4ry7j")
+layer2 = SubResource("Resource_cnbs3")
+layer3 = SubResource("Resource_6j6ja")
+
+[sub_resource type="Resource" id="Resource_lb1ib"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+hue = 180.0
+
+[sub_resource type="Resource" id="Resource_gx5bs"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_7ur2k"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_u5s28"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon005"
+display_name = "水色のダンジョン"
+layer1 = SubResource("Resource_lb1ib")
+layer2 = SubResource("Resource_gx5bs")
+layer3 = SubResource("Resource_7ur2k")
+
+[sub_resource type="Resource" id="Resource_t5uqe"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+hue = 60.0
+
+[sub_resource type="Resource" id="Resource_15sur"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_1kcyr"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_6xhbu"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon006"
+display_name = "黃のダンジョン"
+layer1 = SubResource("Resource_t5uqe")
+layer2 = SubResource("Resource_15sur")
+layer3 = SubResource("Resource_1kcyr")
+
+[sub_resource type="Resource" id="Resource_n4pkq"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+hue = 120.0
+
+[sub_resource type="Resource" id="Resource_wpesd"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_mjlay"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_0ry2v"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon007"
+display_name = "緑のダンジョン"
+layer1 = SubResource("Resource_n4pkq")
+layer2 = SubResource("Resource_wpesd")
+layer3 = SubResource("Resource_mjlay")
+
+[sub_resource type="Resource" id="Resource_werob"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle_3.png"
+
+[sub_resource type="Resource" id="Resource_c0lmf"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_x4tfw"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_nif06"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon008"
+display_name = "桃のダンジョン"
+layer1 = SubResource("Resource_werob")
+layer2 = SubResource("Resource_c0lmf")
+layer3 = SubResource("Resource_x4tfw")
+
+[sub_resource type="Resource" id="Resource_50mrj"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+saturation = -100.0
+
+[sub_resource type="Resource" id="Resource_4fcei"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_byy1u"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_qqtys"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon009"
+display_name = "白のダンジョン"
+layer1 = SubResource("Resource_50mrj")
+layer2 = SubResource("Resource_4fcei")
+layer3 = SubResource("Resource_byy1u")
+
+[sub_resource type="Resource" id="Resource_bvhiy"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Castle.png"
+hue = -60.0
+brightness = -25.0
+
+[sub_resource type="Resource" id="Resource_iwem3"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_dyvmd"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_o5j1m"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_dungeon010"
+display_name = "紫のダンジョン"
+layer1 = SubResource("Resource_bvhiy")
+layer2 = SubResource("Resource_iwem3")
+layer3 = SubResource("Resource_dyvmd")
+
+[sub_resource type="Resource" id="Resource_4konj"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Ruins.png"
+
+[sub_resource type="Resource" id="Resource_c1faa"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_i2ctv"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_5rkal"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_ruins001"
+display_name = "遺跡"
+layer1 = SubResource("Resource_4konj")
+layer2 = SubResource("Resource_c1faa")
+layer3 = SubResource("Resource_i2ctv")
+
+[sub_resource type="Resource" id="Resource_6rxsg"]
+script = ExtResource("2_6la2j")
+image_path = "res://resources/rtp/notprodact/graphics/battleback1/MrH_BtlBG_Space.png"
+
+[sub_resource type="Resource" id="Resource_qhee8"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_cfi4j"]
+script = ExtResource("2_6la2j")
+
+[sub_resource type="Resource" id="Resource_ory7q"]
+script = ExtResource("1_kyepj")
+bg_id = "battle_bg_space001"
+display_name = "宇宙"
+layer1 = SubResource("Resource_6rxsg")
+layer2 = SubResource("Resource_qhee8")
+layer3 = SubResource("Resource_cfi4j")
+
+[resource]
+script = ExtResource("2_mmcv0")
+backgrounds = Array[ExtResource("1_kyepj")]([SubResource("Resource_lhaww"), SubResource("Resource_d5nij"), SubResource("Resource_tcpeh"), SubResource("Resource_leqbs"), SubResource("Resource_ty8hq"), SubResource("Resource_1mwle"), SubResource("Resource_72xgu"), SubResource("Resource_4pwgq"), SubResource("Resource_oq70k"), SubResource("Resource_efsjx"), SubResource("Resource_6wo3l"), SubResource("Resource_ih0rk"), SubResource("Resource_tgrc5"), SubResource("Resource_hmxa6"), SubResource("Resource_8go8w"), SubResource("Resource_ch5wb"), SubResource("Resource_pf317"), SubResource("Resource_jus6c"), SubResource("Resource_bn05y"), SubResource("Resource_qf4i3"), SubResource("Resource_jv2es"), SubResource("Resource_dsx2e"), SubResource("Resource_aaj6p"), SubResource("Resource_mc1oh"), SubResource("Resource_gtikj"), SubResource("Resource_7f86p"), SubResource("Resource_v4a25"), SubResource("Resource_sgg1o"), SubResource("Resource_kni3c"), SubResource("Resource_wqjjk"), SubResource("Resource_kb01g"), SubResource("Resource_774co"), SubResource("Resource_m4m8h"), SubResource("Resource_uthv6"), SubResource("Resource_xtld2"), SubResource("Resource_www3r"), SubResource("Resource_6fds8"), SubResource("Resource_mbetp"), SubResource("Resource_u5s28"), SubResource("Resource_6xhbu"), SubResource("Resource_0ry2v"), SubResource("Resource_nif06"), SubResource("Resource_qqtys"), SubResource("Resource_o5j1m"), SubResource("Resource_5rkal"), SubResource("Resource_ory7q")])

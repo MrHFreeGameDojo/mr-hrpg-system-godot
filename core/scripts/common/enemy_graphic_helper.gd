@@ -3,8 +3,10 @@ class_name EnemyGraphicHelper
 
 ## 敵画像のパス列挙・プレビュー読込・色調整 (色相/彩度/明度/R/G/B) シェーダーを統一管理するヘルパー。
 
+const RTP_STANDARD_CHARAPIC_DIR := "res://resources/rtp/standard/graphics/charapic/"
 const RTP_NOTPRODACT_CHARAPIC_DIR := "res://resources/rtp/notprodact/graphics/charapic/"
 const RTP_SYSTEM_CHARAPIC_DIR := "res://resources/rtp/system/graphics/charapic/"
+const RTP_STANDARD_ENEMY_DIR := "res://resources/rtp/standard/graphics/enemy/"
 const RTP_NOTPRODACT_ENEMY_DIR := "res://resources/rtp/notprodact/graphics/enemy/"
 const RTP_SYSTEM_ENEMY_DIR := "res://resources/rtp/system/graphics/enemy/"
 const IMAGE_EXTENSIONS: PackedStringArray = [".png", ".webp", ".jpg", ".jpeg"]
@@ -195,11 +197,13 @@ static func list_enemy_graphic_paths(category: String = "all", game_id: String =
 	if category == "all" or category == "charapic":
 		dirs.append(DatabaseStorage.get_user_charapic_dir(gid))
 		dirs.append(DatabaseStorage.get_res_charapic_dir(gid))
+		dirs.append(RTP_STANDARD_CHARAPIC_DIR)
 		dirs.append(RTP_NOTPRODACT_CHARAPIC_DIR)
 		dirs.append(RTP_SYSTEM_CHARAPIC_DIR)
 	if category == "all" or category == "enemy":
 		dirs.append(DatabaseStorage.get_user_enemy_dir(gid))
 		dirs.append(DatabaseStorage.get_res_enemy_dir(gid))
+		dirs.append(RTP_STANDARD_ENEMY_DIR)
 		dirs.append(RTP_NOTPRODACT_ENEMY_DIR)
 		dirs.append(RTP_SYSTEM_ENEMY_DIR)
 
@@ -226,6 +230,8 @@ static func format_asset_display_name(asset_path: String, game_id: String = "") 
 		return "[%s/charapic] %s" % [gid, base]
 	if asset_path.begins_with(res_cp):
 		return "[%s (res)/charapic] %s" % [gid, base]
+	if asset_path.begins_with(RTP_STANDARD_CHARAPIC_DIR):
+		return "[rtp/standard/charapic] %s" % base
 	if asset_path.begins_with(RTP_NOTPRODACT_CHARAPIC_DIR):
 		return "[rtp/charapic] %s" % base
 	if asset_path.begins_with(RTP_SYSTEM_CHARAPIC_DIR):
@@ -234,6 +240,8 @@ static func format_asset_display_name(asset_path: String, game_id: String = "") 
 		return "[%s/敵] %s" % [gid, base]
 	if asset_path.begins_with(res_en):
 		return "[%s (res)/敵] %s" % [gid, base]
+	if asset_path.begins_with(RTP_STANDARD_ENEMY_DIR):
+		return "[rtp/standard/敵] %s" % base
 	if asset_path.begins_with(RTP_NOTPRODACT_ENEMY_DIR):
 		return "[rtp/敵] %s" % base
 	if asset_path.begins_with(RTP_SYSTEM_ENEMY_DIR):
@@ -315,7 +323,8 @@ static func create_color_controls(
 		slider.min_value = float(d["min"])
 		slider.max_value = float(d["max"])
 		slider.step = float(d["step"])
-		slider.value = float(state_params[key])
+		slider.scrollable = false
+		slider.set_value_no_signal(float(state_params[key]))
 		slider.custom_minimum_size = Vector2(slider_min_width, 0)
 		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -325,7 +334,7 @@ static func create_color_controls(
 		spin.min_value = float(d["min"])
 		spin.max_value = float(d["max"])
 		spin.step = float(d["step"])
-		spin.value = float(state_params[key])
+		spin.set_value_no_signal(float(state_params[key]))
 		spin.custom_minimum_size = Vector2(74, 0)
 		row.add_child(spin)
 
@@ -334,7 +343,7 @@ static func create_color_controls(
 				return
 			syncing[0] = true
 			state_params[key] = v
-			spin.value = v
+			spin.set_value_no_signal(v)
 			syncing[0] = false
 			if on_changed.is_valid():
 				on_changed.call(state_params.duplicate())
@@ -344,7 +353,7 @@ static func create_color_controls(
 				return
 			syncing[0] = true
 			state_params[key] = v
-			slider.value = v
+			slider.set_value_no_signal(v)
 			syncing[0] = false
 			if on_changed.is_valid():
 				on_changed.call(state_params.duplicate())
@@ -359,8 +368,8 @@ static func create_color_controls(
 			state_params[k] = val
 			if widgets.has(k):
 				var w: Dictionary = widgets[k]
-				(w["slider"] as HSlider).value = val
-				(w["spin"] as SpinBox).value = val
+				(w["slider"] as HSlider).set_value_no_signal(val)
+				(w["spin"] as SpinBox).set_value_no_signal(val)
 		syncing[0] = false
 
 	var btn_row := HBoxContainer.new()

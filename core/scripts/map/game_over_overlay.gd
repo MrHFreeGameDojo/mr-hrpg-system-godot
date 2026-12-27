@@ -103,9 +103,10 @@ func show_game_over(config: Dictionary = {}) -> void:
 
 	if _title_label != null:
 		_title_label.text = t_txt if not t_txt.is_empty() else "GAMEOVER"
-		_title_label.visible = (lg_tex == null)
+		_title_label.visible = (bg_tex == null) and (lg_tex == null)
 	if _subtitle_label != null:
 		_subtitle_label.text = s_txt
+		_subtitle_label.visible = (bg_tex == null)
 	if _bg_tex_rect != null:
 		_bg_tex_rect.texture = bg_tex
 		_bg_tex_rect.visible = (bg_tex != null)

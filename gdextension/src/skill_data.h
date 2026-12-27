@@ -16,6 +16,7 @@
 #include "battle_types.h"
 #include "item_cost_entry.h"
 #include "jammer_entry.h"
+#include "job_database.h"
 #include "stat_growth_entry.h"
 #include "stat_modifier_profile.h"
 #include "stat_reference_entry.h"
@@ -36,6 +37,7 @@ private:
 	int32_t price = 50;                      // アイテム等のショップ標準価格 (G)
 	int32_t sell_price = -1;                 // 売却価格 (-1以下=既存の標準売却価格計算を使用)
 	int32_t max_possession_count = 0;        // 最大所持数（アイテム種別のみ・0以下=システムDB側を参照）
+	godot::String max_possession_tag;        // アイテム最大所持数タグ（アイテム種別のみ・空欄=タグ共有なし）
 	int32_t transform_after_use_mode = ITEM_TRANSFORM_DISAPPEAR; // 発動後に変化するか（既定=消滅: 従来互換）
 	godot::String transform_after_use_id;    // 変化先ID（アイテムID または 装備ID）
 	godot::PackedStringArray learn_skill_ids; // 使用時スキル習得（通常スキル・パッシブのみ）
@@ -169,6 +171,9 @@ private:
 	double exp_gain_rate_modifier = 0.0;
 	double gold_gain_rate_modifier = 0.0;
 	bool is_escape_skill = false;
+	bool is_map_teleport_skill = false;
+	bool is_map_escape_skill = false;
+	bool forbid_auto_command = false;
 	double encounter_rate_modifier = 0.0;
 	int32_t encounter_rate_modifier_steps = 0;
 	bool clear_actor_remaining_actions = false;
@@ -238,6 +243,11 @@ private:
 	int32_t battle_cooldown = 0; // 0〜9（戦闘回数単位のクールタイム、0以下=なし）
 	godot::String cooldown_tag;
 
+	// スキルスロット制・CP設定（使用スキル・パッシブのみ）
+	bool no_skill_slot_required = false;
+	int32_t required_cp = 0;
+	godot::PackedStringArray skill_slot_forbid_tags;
+
 	// 汎用条件連携（空欄=条件なし）
 	godot::String aoe_condition_id;
 	godot::String hit_condition_id;
@@ -254,10 +264,24 @@ private:
 
 	// パッシブスキル用発動条件・効果優先度・非表示フラグ ＆ ステータス変化
 	godot::String passive_condition_id;
+	godot::TypedArray<JobRequirementEntry> required_jobs_for_passive; // パッシブのみ：発動条件職業一覧
+	bool reset_on_new_game_plus = false; // アイテム用：周回時初期化（デフォルトOFF）
 	int32_t effect_priority = 0;
 	bool is_hidden = false;
 	godot::Ref<StatModifierProfile> stat_changes;
 	godot::TypedArray<JammerEntry> jammers;
+
+	// コモンイベント呼び出し設定（使用スキル／アイテム用・空欄＝未指定）
+	godot::String map_common_event_id;
+	godot::String battle_pre_common_event_id;
+	godot::String battle_post_common_event_id;
+
+	// 変化戦闘フィールド（状態異常DB参照）＆ 再行動条件 ＆ カットイン使用
+	godot::String battle_field_status_id;
+	bool react_on_enemy_defeat = false;
+	bool react_on_weakness = false;
+	bool react_on_critical = false;
+	bool use_cutin = false;
 
 	// 旧方式との後方互換フィールド
 	godot::PackedStringArray status_effect_ids;
@@ -293,6 +317,8 @@ public:
 	int32_t get_sell_price() const;
 	void set_max_possession_count(int32_t p_count);
 	int32_t get_max_possession_count() const;
+	void set_max_possession_tag(const godot::String &p_tag);
+	godot::String get_max_possession_tag() const;
 	void set_transform_after_use_mode(int32_t p_mode);
 	int32_t get_transform_after_use_mode() const;
 	void set_transform_after_use_id(const godot::String &p_id);
@@ -534,6 +560,12 @@ public:
 	double get_gold_gain_rate_modifier() const;
 	void set_is_escape_skill(bool p_v);
 	bool get_is_escape_skill() const;
+	void set_is_map_teleport_skill(bool p_v);
+	bool get_is_map_teleport_skill() const;
+	void set_is_map_escape_skill(bool p_v);
+	bool get_is_map_escape_skill() const;
+	void set_forbid_auto_command(bool p_v);
+	bool get_forbid_auto_command() const;
 	void set_encounter_rate_modifier(double p_v);
 	double get_encounter_rate_modifier() const;
 	void set_encounter_rate_modifier_steps(int32_t p_steps);
@@ -653,6 +685,14 @@ public:
 	void set_cooldown_tag(const godot::String &p_tag);
 	godot::String get_cooldown_tag() const;
 
+	// スキルスロット制・CP設定
+	void set_no_skill_slot_required(bool p_v);
+	bool get_no_skill_slot_required() const;
+	void set_required_cp(int32_t p_cp);
+	int32_t get_required_cp() const;
+	void set_skill_slot_forbid_tags(const godot::PackedStringArray &p_tags);
+	godot::PackedStringArray get_skill_slot_forbid_tags() const;
+
 	// 汎用条件連携
 	void set_aoe_condition_id(const godot::String &p_id);
 	godot::String get_aoe_condition_id() const;
@@ -682,6 +722,10 @@ public:
 	// パッシブ用発動条件 ＆ ステータス変化（状態異常と同じ StatModifierProfile）
 	void set_passive_condition_id(const godot::String &p_id);
 	godot::String get_passive_condition_id() const;
+	void set_required_jobs_for_passive(const godot::TypedArray<JobRequirementEntry> &p_reqs);
+	godot::TypedArray<JobRequirementEntry> get_required_jobs_for_passive() const;
+	void set_reset_on_new_game_plus(bool p_v);
+	bool get_reset_on_new_game_plus() const;
 	void set_effect_priority(int32_t p_priority);
 	int32_t get_effect_priority() const;
 	void set_is_hidden(bool p_v);
@@ -691,6 +735,26 @@ public:
 	void set_jammers(const godot::TypedArray<JammerEntry> &p_entries);
 	godot::TypedArray<JammerEntry> get_jammers() const;
 	bool is_passive() const;
+
+	// コモンイベント呼び出し設定（使用スキル／アイテム用）
+	void set_map_common_event_id(const godot::String &p_id);
+	godot::String get_map_common_event_id() const;
+	void set_battle_pre_common_event_id(const godot::String &p_id);
+	godot::String get_battle_pre_common_event_id() const;
+	void set_battle_post_common_event_id(const godot::String &p_id);
+	godot::String get_battle_post_common_event_id() const;
+
+	// 変化戦闘フィールド＆再行動条件
+	void set_battle_field_status_id(const godot::String &p_id);
+	godot::String get_battle_field_status_id() const;
+	void set_react_on_enemy_defeat(bool p_v);
+	bool get_react_on_enemy_defeat() const;
+	void set_react_on_weakness(bool p_v);
+	bool get_react_on_weakness() const;
+	void set_react_on_critical(bool p_v);
+	bool get_react_on_critical() const;
+	void set_use_cutin(bool p_v);
+	bool get_use_cutin() const;
 
 	// 旧方式互換アクセサ
 	void set_status_effect_ids(const godot::PackedStringArray &p_ids);

@@ -37,12 +37,27 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_database_context", "status_db", "element_db"), &BattlerState::set_database_context);
 	ClassDB::bind_method(D_METHOD("set_equipment_slot_database", "slot_db"), &BattlerState::set_equipment_slot_database);
 	ClassDB::bind_method(D_METHOD("get_equipment_slot_database"), &BattlerState::get_equipment_slot_database);
+	ClassDB::bind_method(D_METHOD("set_battle_difficulty", "difficulty"), &BattlerState::set_battle_difficulty);
+	ClassDB::bind_method(D_METHOD("get_battle_difficulty"), &BattlerState::get_battle_difficulty);
+	ClassDB::bind_method(D_METHOD("set_game_system_database", "db"), &BattlerState::set_game_system_database);
+	ClassDB::bind_method(D_METHOD("get_game_system_database"), &BattlerState::get_game_system_database);
+	ClassDB::bind_method(D_METHOD("set_mastery_database", "db"), &BattlerState::set_mastery_database);
+	ClassDB::bind_method(D_METHOD("get_mastery_database"), &BattlerState::get_mastery_database);
+	ClassDB::bind_method(D_METHOD("set_job_database", "db"), &BattlerState::set_job_database);
+	ClassDB::bind_method(D_METHOD("get_job_database"), &BattlerState::get_job_database);
+	ClassDB::bind_method(D_METHOD("set_unlocked_job_ids_context", "ids"), &BattlerState::set_unlocked_job_ids_context);
+	ClassDB::bind_method(D_METHOD("get_unlocked_job_ids_context"), &BattlerState::get_unlocked_job_ids_context);
+	ClassDB::bind_method(D_METHOD("set_battle_field_status", "status"), &BattlerState::set_battle_field_status);
+	ClassDB::bind_method(D_METHOD("get_battle_field_status"), &BattlerState::get_battle_field_status);
+	ClassDB::bind_method(D_METHOD("has_reverse_damage"), &BattlerState::has_reverse_damage);
 	ClassDB::bind_method(D_METHOD("set_runtime_flags", "flags"), &BattlerState::set_runtime_flags);
 	ClassDB::bind_method(D_METHOD("get_runtime_flags"), &BattlerState::get_runtime_flags);
 	ClassDB::bind_method(D_METHOD("set_current_turn_context", "current_turn"), &BattlerState::set_current_turn_context);
 	ClassDB::bind_method(D_METHOD("prepare_for_battle_start", "instance_id"), &BattlerState::prepare_for_battle_start);
 	ClassDB::bind_method(D_METHOD("set_resolved_skills", "skills", "refill_resources"), &BattlerState::set_resolved_skills, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("get_skills"), &BattlerState::get_skills);
+	ClassDB::bind_method(D_METHOD("get_learned_skills"), &BattlerState::get_learned_skills);
+	ClassDB::bind_method(D_METHOD("find_learned_skill_by_id", "skill_id"), &BattlerState::find_learned_skill_by_id);
 	ClassDB::bind_method(D_METHOD("set_extra_learned_skill_ids", "ids"), &BattlerState::set_extra_learned_skill_ids);
 	ClassDB::bind_method(D_METHOD("get_extra_learned_skill_ids"), &BattlerState::get_extra_learned_skill_ids);
 	ClassDB::bind_method(D_METHOD("set_temp_learned_skill_ids", "ids"), &BattlerState::set_temp_learned_skill_ids);
@@ -61,10 +76,15 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("forget_skill_by_id", "skill_id"), &BattlerState::forget_skill_by_id);
 	ClassDB::bind_method(D_METHOD("get_instance_id"), &BattlerState::get_instance_id);
 	ClassDB::bind_method(D_METHOD("get_team"), &BattlerState::get_team);
+	ClassDB::bind_method(D_METHOD("set_custom_display_name", "name"), &BattlerState::set_custom_display_name);
+	ClassDB::bind_method(D_METHOD("get_custom_display_name"), &BattlerState::get_custom_display_name);
 	ClassDB::bind_method(D_METHOD("get_display_name"), &BattlerState::get_display_name);
 
 	ClassDB::bind_method(D_METHOD("get_level"), &BattlerState::get_level);
 	ClassDB::bind_method(D_METHOD("get_max_level"), &BattlerState::get_max_level);
+	ClassDB::bind_method(D_METHOD("set_ally_level_cap", "cap"), &BattlerState::set_ally_level_cap);
+	ClassDB::bind_method(D_METHOD("get_ally_level_cap"), &BattlerState::get_ally_level_cap);
+	ClassDB::bind_method(D_METHOD("get_effective_max_level"), &BattlerState::get_effective_max_level);
 	ClassDB::bind_method(D_METHOD("get_experience"), &BattlerState::get_experience);
 	ClassDB::bind_method(D_METHOD("get_required_exp_for_next_level"), &BattlerState::get_required_exp_for_next_level);
 	ClassDB::bind_method(D_METHOD("is_ally_character"), &BattlerState::is_ally_character);
@@ -195,13 +215,106 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_unlocked_weapon_slot_ids", "exclude_slot_id"), &BattlerState::get_unlocked_weapon_slot_ids, DEFVAL(godot::String()));
 	ClassDB::bind_method(D_METHOD("is_passive_skill_active", "skill"), &BattlerState::is_passive_skill_active);
 	ClassDB::bind_method(D_METHOD("is_equip_condition_met", "equipment"), &BattlerState::is_equip_condition_met);
+	ClassDB::bind_method(D_METHOD("is_slot_locked", "slot_id"), &BattlerState::is_slot_locked);
 	ClassDB::bind_method(D_METHOD("can_equip", "slot_id", "equipment"), &BattlerState::can_equip);
 	ClassDB::bind_method(D_METHOD("equip_item", "slot_id", "equipment"), &BattlerState::equip_item);
+	ClassDB::bind_method(D_METHOD("equip_item_force", "slot_id", "equipment"), &BattlerState::equip_item_force);
 	ClassDB::bind_method(D_METHOD("unequip_slot", "slot_id"), &BattlerState::unequip_slot);
 	ClassDB::bind_method(D_METHOD("clear_equipped_items"), &BattlerState::clear_equipped_items);
 	ClassDB::bind_method(D_METHOD("get_equipped_items"), &BattlerState::get_equipped_items);
 	ClassDB::bind_method(D_METHOD("get_equipped_weapon_count"), &BattlerState::get_equipped_weapon_count);
 	ClassDB::bind_method(D_METHOD("get_equipment_granted_skill_ids"), &BattlerState::get_equipment_granted_skill_ids);
+
+	ClassDB::bind_method(D_METHOD("get_max_item_slots"), &BattlerState::get_max_item_slots);
+	ClassDB::bind_method(D_METHOD("get_item_slots"), &BattlerState::get_item_slots);
+	ClassDB::bind_method(D_METHOD("set_item_slots", "slots"), &BattlerState::set_item_slots);
+	ClassDB::bind_method(D_METHOD("set_item_slot", "index", "item_id"), &BattlerState::set_item_slot);
+	ClassDB::bind_method(D_METHOD("get_item_slot_at", "index"), &BattlerState::get_item_slot_at);
+	ClassDB::bind_method(D_METHOD("find_item_slot_index", "item_id"), &BattlerState::find_item_slot_index);
+	ClassDB::bind_method(D_METHOD("clear_item_slot", "index"), &BattlerState::clear_item_slot);
+	ClassDB::bind_method(D_METHOD("clear_all_item_slots"), &BattlerState::clear_all_item_slots);
+	ClassDB::bind_method(D_METHOD("has_item_in_slots", "item_id"), &BattlerState::has_item_in_slots);
+	ClassDB::bind_method(D_METHOD("is_item_slot_system_enabled"), &BattlerState::is_item_slot_system_enabled);
+
+	ClassDB::bind_static_method("BattlerState", D_METHOD("parse_tags_csv", "raw"), &BattlerState::parse_tags_csv);
+	ClassDB::bind_static_method("BattlerState", D_METHOD("has_overlapping_tag", "tags_a", "tags_b"), &BattlerState::has_overlapping_tag);
+	ClassDB::bind_method(D_METHOD("is_skill_slot_system_enabled"), &BattlerState::is_skill_slot_system_enabled);
+	ClassDB::bind_method(D_METHOD("is_skill_slot_cp_enabled"), &BattlerState::is_skill_slot_cp_enabled);
+	ClassDB::bind_method(D_METHOD("is_skill_eligible_for_slot", "skill"), &BattlerState::is_skill_eligible_for_slot);
+	ClassDB::bind_method(D_METHOD("is_skill_active_by_slot", "skill"), &BattlerState::is_skill_active_by_slot);
+	ClassDB::bind_method(D_METHOD("get_equipment_mastery_cp_bonus"), &BattlerState::get_equipment_mastery_cp_bonus);
+	ClassDB::bind_method(D_METHOD("get_equipment_mastery_bonus", "mastery_id"), &BattlerState::get_equipment_mastery_bonus);
+	ClassDB::bind_method(D_METHOD("get_max_cp"), &BattlerState::get_max_cp);
+	ClassDB::bind_method(D_METHOD("get_used_mastery_cp"), &BattlerState::get_used_mastery_cp);
+	ClassDB::bind_method(D_METHOD("get_used_skill_slot_cp"), &BattlerState::get_used_skill_slot_cp);
+	ClassDB::bind_method(D_METHOD("get_used_cp"), &BattlerState::get_used_cp);
+	ClassDB::bind_method(D_METHOD("get_remaining_cp"), &BattlerState::get_remaining_cp);
+	ClassDB::bind_method(D_METHOD("get_max_skill_slots"), &BattlerState::get_max_skill_slots);
+	ClassDB::bind_method(D_METHOD("get_used_skill_slot_count"), &BattlerState::get_used_skill_slot_count);
+	ClassDB::bind_method(D_METHOD("get_equipped_skill_slot_ids"), &BattlerState::get_equipped_skill_slot_ids);
+	ClassDB::bind_method(D_METHOD("set_equipped_skill_slot_ids", "ids"), &BattlerState::set_equipped_skill_slot_ids);
+	ClassDB::bind_method(D_METHOD("has_skill_in_slot", "skill_id"), &BattlerState::has_skill_in_slot);
+	ClassDB::bind_method(D_METHOD("check_skill_slot_equip", "skill_id"), &BattlerState::check_skill_slot_equip);
+	ClassDB::bind_method(D_METHOD("equip_skill_slot", "skill_id"), &BattlerState::equip_skill_slot);
+	ClassDB::bind_method(D_METHOD("unequip_skill_slot", "skill_id"), &BattlerState::unequip_skill_slot);
+	ClassDB::bind_method(D_METHOD("clear_skill_slots"), &BattlerState::clear_skill_slots);
+	ClassDB::bind_method(D_METHOD("sanitize_skill_slots"), &BattlerState::sanitize_skill_slots);
+	ClassDB::bind_method(D_METHOD("get_raw_mastery_level", "mastery_id"), &BattlerState::get_raw_mastery_level);
+	ClassDB::bind_method(D_METHOD("get_mastery_level", "mastery_id"), &BattlerState::get_mastery_level);
+	ClassDB::bind_method(D_METHOD("set_mastery_level", "mastery_id", "level"), &BattlerState::set_mastery_level);
+	ClassDB::bind_method(D_METHOD("get_mastery_levels_for_save"), &BattlerState::get_mastery_levels_for_save);
+	ClassDB::bind_method(D_METHOD("restore_mastery_levels", "dict"), &BattlerState::restore_mastery_levels);
+	ClassDB::bind_method(D_METHOD("clear_mastery_levels"), &BattlerState::clear_mastery_levels);
+	ClassDB::bind_method(D_METHOD("get_equipment_granted_mastery_ids"), &BattlerState::get_equipment_granted_mastery_ids);
+	ClassDB::bind_method(D_METHOD("get_unlocked_mastery_ids"), &BattlerState::get_unlocked_mastery_ids);
+	ClassDB::bind_method(D_METHOD("sanitize_masteries"), &BattlerState::sanitize_masteries);
+	ClassDB::bind_method(D_METHOD("are_mastery_requirements_met", "mastery_id"), &BattlerState::are_mastery_requirements_met);
+	ClassDB::bind_method(D_METHOD("get_mastery_learned_skill_ids"), &BattlerState::get_mastery_learned_skill_ids);
+
+	ClassDB::bind_method(D_METHOD("get_job_system_mode"), &BattlerState::get_job_system_mode);
+	ClassDB::bind_method(D_METHOD("is_job_system_enabled"), &BattlerState::is_job_system_enabled);
+	ClassDB::bind_method(D_METHOD("is_job_multiclass"), &BattlerState::is_job_multiclass);
+	ClassDB::bind_method(D_METHOD("is_job_point_mode"), &BattlerState::is_job_point_mode);
+	ClassDB::bind_method(D_METHOD("is_job_exp_mode"), &BattlerState::is_job_exp_mode);
+	ClassDB::bind_method(D_METHOD("get_job_level", "job_id"), &BattlerState::get_job_level);
+	ClassDB::bind_method(D_METHOD("get_raw_job_level", "job_id"), &BattlerState::get_raw_job_level);
+	ClassDB::bind_method(D_METHOD("set_job_level_direct", "job_id", "level"), &BattlerState::set_job_level_direct);
+	ClassDB::bind_method(D_METHOD("get_job_exp", "job_id"), &BattlerState::get_job_exp);
+	ClassDB::bind_method(D_METHOD("set_job_exp", "job_id", "exp"), &BattlerState::set_job_exp);
+	ClassDB::bind_method(D_METHOD("gain_job_exp", "job_id", "amount"), &BattlerState::gain_job_exp);
+	ClassDB::bind_method(D_METHOD("get_active_job_ids"), &BattlerState::get_active_job_ids);
+	ClassDB::bind_method(D_METHOD("set_active_job_ids", "ids"), &BattlerState::set_active_job_ids);
+	ClassDB::bind_method(D_METHOD("is_job_active", "job_id"), &BattlerState::is_job_active);
+	ClassDB::bind_method(D_METHOD("get_job_points"), &BattlerState::get_job_points);
+	ClassDB::bind_method(D_METHOD("get_max_job_points"), &BattlerState::get_max_job_points);
+	ClassDB::bind_method(D_METHOD("get_max_job_points_for_level", "level"), &BattlerState::get_max_job_points_for_level);
+	ClassDB::bind_method(D_METHOD("set_job_points", "points"), &BattlerState::set_job_points);
+	ClassDB::bind_method(D_METHOD("add_job_points", "delta"), &BattlerState::add_job_points);
+	ClassDB::bind_method(D_METHOD("get_used_job_points"), &BattlerState::get_used_job_points);
+	ClassDB::bind_method(D_METHOD("get_allocated_job_count"), &BattlerState::get_allocated_job_count);
+	ClassDB::bind_method(D_METHOD("get_allocated_job_count_for_tag", "tag"), &BattlerState::get_allocated_job_count_for_tag);
+	ClassDB::bind_method(D_METHOD("get_job_level_cap_for_job", "job_id"), &BattlerState::get_job_level_cap_for_job);
+	ClassDB::bind_method(D_METHOD("set_runtime_job_tag_lock", "tag", "locked"), &BattlerState::set_runtime_job_tag_lock);
+	ClassDB::bind_method(D_METHOD("is_job_tag_locked", "tag"), &BattlerState::is_job_tag_locked);
+	ClassDB::bind_method(D_METHOD("is_job_locked", "job_id"), &BattlerState::is_job_locked);
+	ClassDB::bind_method(D_METHOD("get_runtime_job_tag_locks_for_save"), &BattlerState::get_runtime_job_tag_locks_for_save);
+	ClassDB::bind_method(D_METHOD("restore_runtime_job_tag_locks", "dict"), &BattlerState::restore_runtime_job_tag_locks);
+	ClassDB::bind_method(D_METHOD("are_job_requirements_met", "reqs"), &BattlerState::are_job_requirements_met);
+	ClassDB::bind_method(D_METHOD("check_job_change", "job_id", "ignore_unlock_or_req"), &BattlerState::check_job_change, DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("set_job_active", "job_id", "active", "force"), &BattlerState::set_job_active, DEFVAL(false));
+	ClassDB::bind_method(D_METHOD("check_job_point_allocate", "job_id"), &BattlerState::check_job_point_allocate);
+	ClassDB::bind_method(D_METHOD("allocate_job_point_level", "job_id"), &BattlerState::allocate_job_point_level);
+	ClassDB::bind_method(D_METHOD("deallocate_job_point_level", "job_id"), &BattlerState::deallocate_job_point_level);
+	ClassDB::bind_method(D_METHOD("reset_all_job_points"), &BattlerState::reset_all_job_points);
+	ClassDB::bind_method(D_METHOD("get_job_levels_for_save"), &BattlerState::get_job_levels_for_save);
+	ClassDB::bind_method(D_METHOD("restore_job_levels", "dict"), &BattlerState::restore_job_levels);
+	ClassDB::bind_method(D_METHOD("get_job_exps_for_save"), &BattlerState::get_job_exps_for_save);
+	ClassDB::bind_method(D_METHOD("restore_job_exps", "dict"), &BattlerState::restore_job_exps);
+	ClassDB::bind_method(D_METHOD("get_job_allocated_points_for_save"), &BattlerState::get_job_allocated_points_for_save);
+	ClassDB::bind_method(D_METHOD("restore_job_allocated_points", "dict"), &BattlerState::restore_job_allocated_points);
+	ClassDB::bind_method(D_METHOD("get_effective_job_ids_for_stats"), &BattlerState::get_effective_job_ids_for_stats);
+	ClassDB::bind_method(D_METHOD("get_job_learned_skill_ids"), &BattlerState::get_job_learned_skill_ids);
+	ClassDB::bind_method(D_METHOD("get_job_learned_mastery_ids"), &BattlerState::get_job_learned_mastery_ids);
 
 	ClassDB::bind_method(
 			D_METHOD("apply_modifier", "id", "display_name", "stat_type", "multiplier", "flat_bonus", "duration", "just_applied", "flat_rate_bonus"),
@@ -232,10 +345,18 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_effective_guarding"), &BattlerState::is_effective_guarding);
 	ClassDB::bind_method(D_METHOD("get_effective_evasion_coefficient", "damage_type"), &BattlerState::get_effective_evasion_coefficient);
 	ClassDB::bind_method(D_METHOD("get_is_guarding"), &BattlerState::get_is_guarding);
+	ClassDB::bind_method(D_METHOD("set_auto_battle_tactic", "tactic"), &BattlerState::set_auto_battle_tactic);
+	ClassDB::bind_method(D_METHOD("get_auto_battle_tactic"), &BattlerState::get_auto_battle_tactic);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "auto_battle_tactic", PROPERTY_HINT_ENUM, "Balanced:0,Attack:1,Heal:2,Support:3,Save:4"), "set_auto_battle_tactic", "get_auto_battle_tactic");
+	ClassDB::bind_method(D_METHOD("set_auto_battle_enabled", "enabled"), &BattlerState::set_auto_battle_enabled);
+	ClassDB::bind_method(D_METHOD("get_auto_battle_enabled"), &BattlerState::get_auto_battle_enabled);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_battle_enabled"), "set_auto_battle_enabled", "get_auto_battle_enabled");
 	ClassDB::bind_method(D_METHOD("get_has_acted_this_turn"), &BattlerState::get_has_acted_this_turn);
 	ClassDB::bind_method(D_METHOD("get_atb_gauge"), &BattlerState::get_atb_gauge);
 	ClassDB::bind_method(D_METHOD("get_atb_ratio"), &BattlerState::get_atb_ratio);
 	ClassDB::bind_method(D_METHOD("is_atb_ready"), &BattlerState::is_atb_ready);
+	ClassDB::bind_method(D_METHOD("set_atb_gauge", "value"), &BattlerState::set_atb_gauge);
+	ClassDB::bind_method(D_METHOD("consume_atb_with_multiplier", "cost_multiplier"), &BattlerState::consume_atb_with_multiplier);
 	ClassDB::bind_method(D_METHOD("can_pay_cost", "mp_cost", "tp_cost"), &BattlerState::can_pay_cost);
 	ClassDB::bind_method(D_METHOD("full_recover"), &BattlerState::full_recover);
 	ClassDB::bind_method(D_METHOD("change_hp_by_event", "delta", "allow_knockout"), &BattlerState::change_hp_by_event, DEFVAL(false));
@@ -344,6 +465,14 @@ std::vector<BattlerState::PrioritizedProfile> BattlerState::collect_sorted_profi
 		}
 	}
 
+	// 1.5 変化戦闘フィールド（バトラー全員適用・ステータス変化プロファイルのみ参照し9項目制約を保証）
+	if (battle_field_status_ctx.is_valid()) {
+		const godot::Ref<StatModifierProfile> field_profile = battle_field_status_ctx->get_stat_changes();
+		if (field_profile.is_valid()) {
+			result.push_back({ battle_field_status_ctx->get_effect_priority(), field_profile });
+		}
+	}
+
 	// 2. パッシブ・装備による動的自動付与状態（条件合致中は永続、効果優先度付き）
 	const std::vector<godot::Ref<StatusEffectData>> auto_statuses = get_active_auto_status_data_list();
 	for (const auto &st : auto_statuses) {
@@ -381,11 +510,25 @@ std::vector<BattlerState::PrioritizedProfile> BattlerState::collect_sorted_profi
 		if (profile.is_valid()) {
 			result.push_back({ 0, profile });
 		}
+		const godot::TypedArray<StatModifierProfile> extras = kv.second->get_extra_stat_profiles();
+		for (int64_t ei = 0; ei < extras.size(); ++ei) {
+			const godot::Ref<StatModifierProfile> ep = extras[ei];
+			if (ep.is_valid()) {
+				result.push_back({ 0, ep });
+			}
+		}
 	}
 	if (!p_include_all_weapons && p_only_weapon.is_valid()) {
 		const godot::Ref<StatModifierProfile> profile = p_only_weapon->get_stat_changes();
 		if (profile.is_valid()) {
 			result.push_back({ 0, profile });
+		}
+		const godot::TypedArray<StatModifierProfile> extras = p_only_weapon->get_extra_stat_profiles();
+		for (int64_t ei = 0; ei < extras.size(); ++ei) {
+			const godot::Ref<StatModifierProfile> ep = extras[ei];
+			if (ep.is_valid()) {
+				result.push_back({ 0, ep });
+			}
 		}
 	}
 	for (const auto &profile : equipment_profiles) {
@@ -401,6 +544,35 @@ std::vector<BattlerState::PrioritizedProfile> BattlerState::collect_sorted_profi
 			const godot::Ref<StatModifierProfile> profile = skill->get_stat_changes();
 			if (profile.is_valid()) {
 				result.push_back({ skill->get_effect_priority(), profile });
+			}
+		}
+	}
+
+	// 5. 職業システムによる能力値割合補正・成長補正・固定値4率・スキルタグ
+	if (is_job_system_enabled() && job_db_ctx.is_valid()) {
+		const int32_t jmode = get_job_system_mode();
+		const godot::PackedStringArray stat_job_ids = get_effective_job_ids_for_stats();
+		for (int64_t i = 0; i < stat_job_ids.size(); ++i) {
+			const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(stat_job_ids[i]);
+			if (!job.is_valid()) {
+				continue;
+			}
+			const int32_t jlv = get_job_level(stat_job_ids[i]);
+			if (jlv <= 0) {
+				continue;
+			}
+			double growth_mult = 0.0;
+			if (jmode == JOB_SYSTEM_SYNC_ACTOR_LEVEL) {
+				// 主人公レベル同期制のみ従来どおり max(0, 職業Lv - 1)
+				growth_mult = static_cast<double>(std::max(0, jlv - 1));
+			} else if (jmode == JOB_SYSTEM_POINT_MULTI) {
+				growth_mult = static_cast<double>(std::max(0, jlv)) * static_cast<double>(std::max(0, current_level - 1));
+			} else {
+				growth_mult = static_cast<double>(std::max(0, jlv));
+			}
+			const godot::Ref<StatModifierProfile> jprof = job->build_stat_modifier_profile(growth_mult);
+			if (jprof.is_valid()) {
+				result.push_back({ 0, jprof });
 			}
 		}
 	}
@@ -436,6 +608,7 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 	resolved_skills.clear();
 	extra_learned_skill_ids.clear();
 	forgotten_skill_ids.clear();
+	custom_display_name = godot::String();
 	instance_id = p_instance_id;
 	team = p_team;
 	active_modifiers.clear();
@@ -443,6 +616,36 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 	equipped_items.clear();
 	equipped_slot_order.clear();
 	equipment_profiles.clear();
+	item_slots.clear();
+	equipped_skill_slot_ids.clear();
+	mastery_levels.clear();
+	job_levels.clear();
+	job_exps.clear();
+	active_job_ids.clear();
+	runtime_job_tag_locks.clear();
+	job_points = 0;
+	job_allocated_points.clear();
+	if (source_data.is_valid() && ((team == BATTLE_TEAM_PLAYER) || source_data->get_is_ally())) {
+		const godot::TypedArray<BattlerInitialJobEntry> init_jobs = source_data->get_initial_jobs();
+		for (int64_t i = 0; i < init_jobs.size(); ++i) {
+			const godot::Ref<BattlerInitialJobEntry> ij = init_jobs[i];
+			if (!ij.is_valid()) {
+				continue;
+			}
+			const godot::String jid = ij->get_job_id().strip_edges();
+			if (jid.is_empty()) {
+				continue;
+			}
+			job_levels[jid] = std::clamp(ij->get_job_level(), 1, 999);
+			if (ij->get_is_active() && !active_job_ids.has(jid)) {
+				active_job_ids.push_back(jid);
+			}
+		}
+	}
+	if (source_data.is_valid() && ((team == BATTLE_TEAM_PLAYER) || source_data->get_is_ally())) {
+		const int32_t slot_count = std::max(0, source_data->get_max_item_slots());
+		item_slots.resize(slot_count);
+	}
 	skill_cooldowns.clear();
 	tag_cooldowns.clear();
 	skill_battle_cooldowns.clear();
@@ -460,6 +663,7 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 			const int32_t init_lv = std::clamp(source_data->get_initial_level(), 1, max_lv);
 			current_level = std::clamp(std::max(init_lv, source_data->get_level()), 1, max_lv);
 			current_experience = source_data->get_experience();
+			job_points = get_max_job_points();
 		} else {
 			current_level = std::max(1, source_data->get_level());
 			current_experience = 0;
@@ -478,6 +682,8 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 
 	atb_gauge = 0.0;
 	is_guarding = false;
+	auto_battle_enabled = source_data.is_valid() ? source_data->get_auto_battle_ai() : false;
+	auto_battle_tactic = AUTO_TACTIC_BALANCED;
 	has_acted_this_turn = false;
 	escaped_from_battle = false;
 	reward_multiplier = 1.0;
@@ -516,6 +722,1596 @@ void BattlerState::set_equipment_slot_database(const godot::Ref<EquipmentSlotDat
 
 godot::Ref<EquipmentSlotDatabase> BattlerState::get_equipment_slot_database() const {
 	return equipment_slot_db_ctx;
+}
+
+void BattlerState::set_battle_difficulty(const godot::Ref<BattleDifficultyData> &p_diff) {
+	battle_difficulty_ctx = p_diff;
+}
+
+godot::Ref<BattleDifficultyData> BattlerState::get_battle_difficulty() const {
+	return battle_difficulty_ctx;
+}
+
+void BattlerState::set_game_system_database(const godot::Ref<GameSystemDatabase> &p_db) {
+	system_db_ctx = p_db;
+}
+
+godot::Ref<GameSystemDatabase> BattlerState::get_game_system_database() const {
+	return system_db_ctx;
+}
+
+void BattlerState::set_mastery_database(const godot::Ref<MasteryDatabase> &p_db) {
+	mastery_db_ctx = p_db;
+}
+
+godot::Ref<MasteryDatabase> BattlerState::get_mastery_database() const {
+	return mastery_db_ctx;
+}
+
+void BattlerState::set_job_database(const godot::Ref<JobDatabase> &p_db) {
+	job_db_ctx = p_db;
+}
+
+godot::Ref<JobDatabase> BattlerState::get_job_database() const {
+	return job_db_ctx;
+}
+
+void BattlerState::set_unlocked_job_ids_context(const godot::PackedStringArray &p_ids) {
+	unlocked_job_ids_ctx = p_ids;
+}
+
+godot::PackedStringArray BattlerState::get_unlocked_job_ids_context() const {
+	return unlocked_job_ids_ctx;
+}
+
+void BattlerState::set_battle_field_status(const godot::Ref<StatusEffectData> &p_status) {
+	battle_field_status_ctx = p_status;
+}
+
+godot::Ref<StatusEffectData> BattlerState::get_battle_field_status() const {
+	return battle_field_status_ctx;
+}
+
+bool BattlerState::has_reverse_damage() const {
+	bool reversed = false;
+	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+		if (p->get_reverse_damage()) {
+			reversed = true;
+		}
+	});
+	return reversed;
+}
+
+int32_t BattlerState::get_max_item_slots() const {
+	if (!source_data.is_valid() || !is_ally_character()) {
+		return 0;
+	}
+	int32_t total = source_data->get_max_item_slots();
+	if (is_job_system_enabled() && job_db_ctx.is_valid()) {
+		const godot::PackedStringArray stat_job_ids = get_effective_job_ids_for_stats();
+		for (int64_t i = 0; i < stat_job_ids.size(); ++i) {
+			const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(stat_job_ids[i]);
+			if (job.is_valid()) {
+				total += job->get_max_item_slots_bonus();
+			}
+		}
+	}
+	return std::max(0, total);
+}
+
+godot::PackedStringArray BattlerState::get_item_slots() const {
+	const int32_t max_slots = get_max_item_slots();
+	godot::PackedStringArray out;
+	out.resize(max_slots);
+	for (int32_t i = 0; i < max_slots; ++i) {
+		if (i < item_slots.size()) {
+			out.set(i, item_slots[i].strip_edges());
+		} else {
+			out.set(i, godot::String());
+		}
+	}
+	return out;
+}
+
+void BattlerState::set_item_slots(const godot::PackedStringArray &p_slots) {
+	const int32_t max_slots = get_max_item_slots();
+	godot::PackedStringArray next;
+	next.resize(max_slots);
+	for (int32_t i = 0; i < max_slots; ++i) {
+		if (i < p_slots.size()) {
+			next.set(i, p_slots[i].strip_edges());
+		} else {
+			next.set(i, godot::String());
+		}
+	}
+	item_slots = next;
+}
+
+bool BattlerState::set_item_slot(int32_t p_index, const godot::String &p_item_id) {
+	const int32_t max_slots = get_max_item_slots();
+	if (p_index < 0 || p_index >= max_slots) {
+		return false;
+	}
+	if (item_slots.size() < max_slots) {
+		item_slots.resize(max_slots);
+	}
+	item_slots.set(p_index, p_item_id.strip_edges());
+	return true;
+}
+
+godot::String BattlerState::get_item_slot_at(int32_t p_index) const {
+	const int32_t max_slots = get_max_item_slots();
+	if (p_index < 0 || p_index >= max_slots || p_index >= item_slots.size()) {
+		return godot::String();
+	}
+	return item_slots[p_index].strip_edges();
+}
+
+int32_t BattlerState::find_item_slot_index(const godot::String &p_item_id) const {
+	const godot::String target = p_item_id.strip_edges();
+	if (target.is_empty()) {
+		return -1;
+	}
+	const int32_t max_slots = get_max_item_slots();
+	const int32_t limit = std::min<int32_t>(max_slots, static_cast<int32_t>(item_slots.size()));
+	for (int32_t i = 0; i < limit; ++i) {
+		if (item_slots[i].strip_edges() == target) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+void BattlerState::clear_item_slot(int32_t p_index) {
+	set_item_slot(p_index, godot::String());
+}
+
+void BattlerState::clear_all_item_slots() {
+	const int32_t max_slots = get_max_item_slots();
+	item_slots.clear();
+	item_slots.resize(max_slots);
+}
+
+bool BattlerState::has_item_in_slots(const godot::String &p_item_id) const {
+	const godot::String target = p_item_id.strip_edges();
+	if (target.is_empty()) {
+		return false;
+	}
+	const int32_t max_slots = get_max_item_slots();
+	const int32_t limit = std::min<int32_t>(max_slots, static_cast<int32_t>(item_slots.size()));
+	for (int32_t i = 0; i < limit; ++i) {
+		if (item_slots[i].strip_edges() == target) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool BattlerState::is_item_slot_system_enabled() const {
+	return system_db_ctx.is_valid() && system_db_ctx->get_use_item_slots();
+}
+
+// ============================================================================
+// CP・スキルスロット制・極意強化
+// ============================================================================
+
+godot::PackedStringArray BattlerState::parse_tags_csv(const godot::String &p_raw) {
+	godot::PackedStringArray parsed;
+	const godot::PackedStringArray parts = p_raw.split(",", false);
+	for (int64_t i = 0; i < parts.size(); ++i) {
+		const godot::String trimmed = parts[i].strip_edges();
+		if (!trimmed.is_empty() && !parsed.has(trimmed)) {
+			parsed.push_back(trimmed);
+		}
+	}
+	return parsed;
+}
+
+bool BattlerState::has_overlapping_tag(const godot::PackedStringArray &p_a, const godot::PackedStringArray &p_b) {
+	for (int64_t i = 0; i < p_a.size(); ++i) {
+		const godot::String ta = p_a[i].strip_edges();
+		if (ta.is_empty()) {
+			continue;
+		}
+		for (int64_t j = 0; j < p_b.size(); ++j) {
+			const godot::String tb = p_b[j].strip_edges();
+			if (!tb.is_empty() && ta == tb) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool BattlerState::is_skill_slot_system_enabled() const {
+	return is_ally_character() && system_db_ctx.is_valid() && system_db_ctx->get_use_skill_slots();
+}
+
+bool BattlerState::is_skill_slot_cp_enabled() const {
+	return is_ally_character() && system_db_ctx.is_valid() && system_db_ctx->get_use_skill_slot_cp();
+}
+
+bool BattlerState::is_skill_eligible_for_slot(const godot::Ref<SkillData> &p_skill) const {
+	if (!p_skill.is_valid()) {
+		return false;
+	}
+	const int32_t at = p_skill->get_action_type();
+	if (at == ACTION_TYPE_ITEM) {
+		return false;
+	}
+	// 使用スキル (0..6) およびパッシブ (8) のみ対象
+	return at <= ACTION_TYPE_PASSIVE;
+}
+
+bool BattlerState::is_skill_active_by_slot(const godot::Ref<SkillData> &p_skill) const {
+	if (!p_skill.is_valid()) {
+		return false;
+	}
+	if (!is_skill_slot_system_enabled()) {
+		return true;
+	}
+	if (!is_skill_eligible_for_slot(p_skill)) {
+		return true;
+	}
+	if (p_skill->get_no_skill_slot_required()) {
+		return true;
+	}
+	const godot::String sid = p_skill->get_skill_id().strip_edges();
+	return !sid.is_empty() && equipped_skill_slot_ids.has(sid);
+}
+
+int32_t BattlerState::get_equipment_mastery_cp_bonus() const {
+	// 旧「極意強化増減」は「装備時極意強化習得」へ移行したため常に0を返す（互換維持用）
+	return 0;
+}
+
+int32_t BattlerState::get_equipment_mastery_bonus(const godot::String &p_mastery_id) const {
+	// 旧「極意強化増減」は「装備時極意強化習得」へ移行したため常に0を返す（互換維持用）
+	(void)p_mastery_id;
+	return 0;
+}
+
+int32_t BattlerState::get_max_cp() const {
+	if (!source_data.is_valid() || !is_ally_character()) {
+		return 0;
+	}
+	const int32_t level_diff = std::max(0, current_level - 1);
+	const int32_t grown = static_cast<int32_t>(std::floor(source_data->get_cp_growth() * static_cast<double>(level_diff)));
+	return std::max(0, source_data->get_base_cp() + grown + get_equipment_mastery_cp_bonus());
+}
+
+int32_t BattlerState::get_used_mastery_cp() const {
+	if (!mastery_db_ctx.is_valid()) {
+		return 0;
+	}
+	int32_t sum = 0;
+	const godot::Array keys = mastery_levels.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String mid = godot::String(keys[i]).strip_edges();
+		const int32_t lv = std::max(0, static_cast<int32_t>(mastery_levels[keys[i]]));
+		if (mid.is_empty() || lv <= 0) {
+			continue;
+		}
+		const godot::Ref<MasteryData> mdata = mastery_db_ctx->get_mastery_by_id(mid);
+		if (mdata.is_valid()) {
+			sum += mdata->get_cumulative_points_for_level(lv);
+		}
+	}
+	return sum;
+}
+
+int32_t BattlerState::get_used_skill_slot_cp() const {
+	if (!is_skill_slot_cp_enabled()) {
+		return 0;
+	}
+	int32_t sum = 0;
+	for (int64_t i = 0; i < equipped_skill_slot_ids.size(); ++i) {
+		const godot::Ref<SkillData> sk = find_learned_skill_by_id(equipped_skill_slot_ids[i]);
+		if (sk.is_valid() && is_skill_eligible_for_slot(sk) && !sk->get_no_skill_slot_required()) {
+			sum += std::max(0, sk->get_required_cp());
+		}
+	}
+	return sum;
+}
+
+int32_t BattlerState::get_used_cp() const {
+	return get_used_mastery_cp() + get_used_skill_slot_cp();
+}
+
+int32_t BattlerState::get_remaining_cp() const {
+	return get_max_cp() - get_used_cp();
+}
+
+int32_t BattlerState::get_max_skill_slots() const {
+	if (!source_data.is_valid() || !is_ally_character()) {
+		return 0;
+	}
+	return std::max(0, source_data->get_max_skill_slots());
+}
+
+int32_t BattlerState::get_used_skill_slot_count() const {
+	return static_cast<int32_t>(equipped_skill_slot_ids.size());
+}
+
+godot::PackedStringArray BattlerState::get_equipped_skill_slot_ids() const {
+	return equipped_skill_slot_ids;
+}
+
+void BattlerState::set_equipped_skill_slot_ids(const godot::PackedStringArray &p_ids) {
+	godot::PackedStringArray next;
+	for (int64_t i = 0; i < p_ids.size(); ++i) {
+		const godot::String sid = p_ids[i].strip_edges();
+		if (!sid.is_empty() && !next.has(sid)) {
+			next.push_back(sid);
+		}
+	}
+	equipped_skill_slot_ids = next;
+}
+
+bool BattlerState::has_skill_in_slot(const godot::String &p_skill_id) const {
+	const godot::String sid = p_skill_id.strip_edges();
+	return !sid.is_empty() && equipped_skill_slot_ids.has(sid);
+}
+
+godot::Dictionary BattlerState::check_skill_slot_equip(const godot::String &p_skill_id) const {
+	godot::Dictionary res;
+	res["ok"] = false;
+	res["reason"] = "";
+	res["message"] = "";
+	res["required_cp"] = 0;
+
+	const godot::String sid = p_skill_id.strip_edges();
+	const godot::Ref<SkillData> sk = find_learned_skill_by_id(sid);
+	if (!sk.is_valid()) {
+		res["reason"] = "not_learned";
+		res["message"] = godot::String::utf8("習得していないスキルです。");
+		return res;
+	}
+	if (!is_skill_eligible_for_slot(sk)) {
+		res["reason"] = "invalid_type";
+		res["message"] = godot::String::utf8("スキルスロットにセットできない種別です。");
+		return res;
+	}
+	const int32_t req_cp = std::max(0, sk->get_required_cp());
+	res["required_cp"] = req_cp;
+	if (sk->get_no_skill_slot_required()) {
+		res["reason"] = "no_slot_required";
+		res["message"] = godot::String::utf8("スロット不要（常時適用）");
+		return res;
+	}
+	if (equipped_skill_slot_ids.has(sid)) {
+		res["reason"] = "already_equipped";
+		res["message"] = godot::String::utf8("セット済み");
+		return res;
+	}
+	if (get_used_skill_slot_count() >= get_max_skill_slots()) {
+		res["reason"] = "slot_full";
+		res["message"] = godot::String::utf8("スロット上限に達しています。");
+		return res;
+	}
+	const godot::PackedStringArray my_tags = sk->get_skill_slot_forbid_tags();
+	if (!my_tags.is_empty()) {
+		for (int64_t i = 0; i < equipped_skill_slot_ids.size(); ++i) {
+			const godot::String other_id = equipped_skill_slot_ids[i];
+			const godot::Ref<SkillData> other_sk = find_learned_skill_by_id(other_id);
+			if (other_sk.is_valid() && has_overlapping_tag(my_tags, other_sk->get_skill_slot_forbid_tags())) {
+				res["reason"] = "forbid_tag";
+				res["message"] = godot::String::utf8("同じ禁止タグのスキルが既にセットされています。");
+				return res;
+			}
+		}
+	}
+	if (is_skill_slot_cp_enabled() && get_remaining_cp() < req_cp) {
+		res["reason"] = "insufficient_cp";
+		res["message"] = godot::String::utf8("残りCPが不足しています。");
+		return res;
+	}
+	res["ok"] = true;
+	return res;
+}
+
+bool BattlerState::equip_skill_slot(const godot::String &p_skill_id) {
+	const godot::Dictionary check = check_skill_slot_equip(p_skill_id);
+	if (!static_cast<bool>(check.get("ok", false))) {
+		return false;
+	}
+	equipped_skill_slot_ids.push_back(p_skill_id.strip_edges());
+	clamp_resources_to_max(true);
+	return true;
+}
+
+bool BattlerState::unequip_skill_slot(const godot::String &p_skill_id) {
+	const godot::String sid = p_skill_id.strip_edges();
+	if (!equipped_skill_slot_ids.has(sid)) {
+		return false;
+	}
+	godot::PackedStringArray next;
+	for (int64_t i = 0; i < equipped_skill_slot_ids.size(); ++i) {
+		if (equipped_skill_slot_ids[i] != sid) {
+			next.push_back(equipped_skill_slot_ids[i]);
+		}
+	}
+	equipped_skill_slot_ids = next;
+	clamp_resources_to_max(true);
+	return true;
+}
+
+void BattlerState::clear_skill_slots() {
+	equipped_skill_slot_ids.clear();
+	clamp_resources_to_max(true);
+}
+
+godot::Dictionary BattlerState::sanitize_skill_slots() {
+	godot::PackedStringArray removed;
+	godot::PackedStringArray kept;
+	std::vector<godot::PackedStringArray> used_forbid_tag_sets;
+	const int32_t max_slots = get_max_skill_slots();
+
+	// 1. 習得済み・対象種別・不要フラグ・重複・禁止タグ・スロット上限の検証
+	for (int64_t i = 0; i < equipped_skill_slot_ids.size(); ++i) {
+		const godot::String sid = equipped_skill_slot_ids[i].strip_edges();
+		if (sid.is_empty()) {
+			continue;
+		}
+		if (kept.has(sid)) {
+			continue;
+		}
+		const godot::Ref<SkillData> sk = find_learned_skill_by_id(sid);
+		bool drop = false;
+		if (!sk.is_valid() || !is_skill_eligible_for_slot(sk) || sk->get_no_skill_slot_required()) {
+			drop = true;
+		} else if (kept.size() >= max_slots) {
+			drop = true;
+		} else {
+			const godot::PackedStringArray ftags = sk->get_skill_slot_forbid_tags();
+			if (!ftags.is_empty()) {
+				for (const auto &existing_tags : used_forbid_tag_sets) {
+					if (has_overlapping_tag(ftags, existing_tags)) {
+						drop = true;
+						break;
+					}
+				}
+			}
+			if (!drop && !ftags.is_empty()) {
+				used_forbid_tag_sets.push_back(ftags);
+			}
+		}
+		if (drop) {
+			removed.push_back(sid);
+		} else {
+			kept.push_back(sid);
+		}
+	}
+	equipped_skill_slot_ids = kept;
+
+	// 2. CP有効時に残りCPがマイナスの場合は、0以上になるまで末尾から自動解除
+	if (is_skill_slot_cp_enabled()) {
+		while (get_remaining_cp() < 0 && equipped_skill_slot_ids.size() > 0) {
+			const int64_t last_idx = equipped_skill_slot_ids.size() - 1;
+			removed.push_back(equipped_skill_slot_ids[last_idx]);
+			equipped_skill_slot_ids.remove_at(last_idx);
+		}
+	}
+
+	clamp_resources_to_max(true);
+	godot::Dictionary res;
+	res["removed_skill_ids"] = removed;
+	res["remaining_cp"] = get_remaining_cp();
+	res["still_negative_cp"] = (get_remaining_cp() < 0);
+	return res;
+}
+
+int32_t BattlerState::get_raw_mastery_level(const godot::String &p_mastery_id) const {
+	const godot::String mid = p_mastery_id.strip_edges();
+	if (mid.is_empty() || !mastery_levels.has(mid)) {
+		return 0;
+	}
+	return std::max(0, static_cast<int32_t>(mastery_levels[mid]));
+}
+
+int32_t BattlerState::get_mastery_level(const godot::String &p_mastery_id) const {
+	const godot::String mid = p_mastery_id.strip_edges();
+	if (mid.is_empty()) {
+		return 0;
+	}
+	int32_t eff = get_raw_mastery_level(mid) + get_equipment_mastery_bonus(mid);
+	eff = std::max(0, eff);
+	if (mastery_db_ctx.is_valid()) {
+		const godot::Ref<MasteryData> mdata = mastery_db_ctx->get_mastery_by_id(mid);
+		if (mdata.is_valid()) {
+			eff = std::min(eff, mdata->get_max_level());
+		}
+	}
+	return eff;
+}
+
+void BattlerState::set_mastery_level(const godot::String &p_mastery_id, int32_t p_level) {
+	const godot::String mid = p_mastery_id.strip_edges();
+	if (mid.is_empty()) {
+		return;
+	}
+	int32_t lv = std::max(0, p_level);
+	if (mastery_db_ctx.is_valid()) {
+		const godot::Ref<MasteryData> mdata = mastery_db_ctx->get_mastery_by_id(mid);
+		if (mdata.is_valid()) {
+			lv = std::min(lv, mdata->get_max_level());
+		}
+	}
+	if (lv <= 0) {
+		mastery_levels.erase(mid);
+	} else {
+		mastery_levels[mid] = lv;
+	}
+}
+
+godot::Dictionary BattlerState::get_mastery_levels_for_save() const {
+	return mastery_levels.duplicate(true);
+}
+
+void BattlerState::restore_mastery_levels(const godot::Dictionary &p_dict) {
+	mastery_levels.clear();
+	const godot::Array keys = p_dict.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String mid = godot::String(keys[i]).strip_edges();
+		const int32_t lv = std::max(0, static_cast<int32_t>(p_dict[keys[i]]));
+		if (!mid.is_empty() && lv > 0) {
+			mastery_levels[mid] = lv;
+		}
+	}
+}
+
+void BattlerState::clear_mastery_levels() {
+	mastery_levels.clear();
+}
+
+godot::PackedStringArray BattlerState::get_equipment_granted_mastery_ids() const {
+	godot::PackedStringArray merged;
+	for (const auto &kv : get_ordered_equipped_entries()) {
+		if (!kv.second.is_valid()) {
+			continue;
+		}
+		const godot::PackedStringArray ids = kv.second->get_granted_mastery_ids();
+		for (int64_t i = 0; i < ids.size(); ++i) {
+			const godot::String mid = ids[i].strip_edges();
+			if (!mid.is_empty() && !merged.has(mid)) {
+				merged.push_back(mid);
+			}
+		}
+	}
+	return merged;
+}
+
+godot::PackedStringArray BattlerState::get_unlocked_mastery_ids() const {
+	godot::PackedStringArray unlocked;
+	if (!source_data.is_valid() || !is_ally_character()) {
+		return unlocked;
+	}
+	std::vector<godot::String> queue;
+	auto try_push = [&](const godot::String &p_id) {
+		const godot::String mid = p_id.strip_edges();
+		if (mid.is_empty() || unlocked.has(mid)) {
+			return;
+		}
+		if (mastery_db_ctx.is_valid() && !mastery_db_ctx->get_mastery_by_id(mid).is_valid()) {
+			return;
+		}
+		unlocked.push_back(mid);
+		queue.push_back(mid);
+	};
+
+	const godot::TypedArray<BattlerMasteryLearnEntry> initial_entries = source_data->get_learnable_masteries();
+	for (int64_t i = 0; i < initial_entries.size(); ++i) {
+		const godot::Ref<BattlerMasteryLearnEntry> entry = initial_entries[i];
+		if (entry.is_valid() && entry->get_learn_level() <= current_level) {
+			try_push(entry->get_mastery_id());
+		}
+	}
+
+	const godot::PackedStringArray job_masteries = get_job_learned_mastery_ids();
+	for (int64_t i = 0; i < job_masteries.size(); ++i) {
+		try_push(job_masteries[i]);
+	}
+
+	// 装備品の「装備時極意強化習得」を解放・派生探索対象に含める
+	const godot::PackedStringArray equip_masteries = get_equipment_granted_mastery_ids();
+	for (int64_t i = 0; i < equip_masteries.size(); ++i) {
+		try_push(equip_masteries[i]);
+	}
+
+	if (mastery_db_ctx.is_valid()) {
+		size_t cursor = 0;
+		while (cursor < queue.size()) {
+			const godot::String cur_id = queue[cursor++];
+			const int32_t cur_lv = get_mastery_level(cur_id);
+			if (cur_lv <= 0) {
+				continue;
+			}
+			const godot::Ref<MasteryData> mdata = mastery_db_ctx->get_mastery_by_id(cur_id);
+			if (!mdata.is_valid()) {
+				continue;
+			}
+			const godot::TypedArray<MasteryUnlockEntry> derives = mdata->get_unlock_masteries();
+			for (int64_t i = 0; i < derives.size(); ++i) {
+				const godot::Ref<MasteryUnlockEntry> uentry = derives[i];
+				if (uentry.is_valid() && cur_lv >= uentry->get_unlock_level()) {
+					try_push(uentry->get_mastery_id());
+				}
+			}
+		}
+	}
+
+	return unlocked;
+}
+
+godot::Dictionary BattlerState::sanitize_masteries() {
+	godot::PackedStringArray removed;
+	const int32_t before_used_cp = get_used_mastery_cp();
+
+	// 装備解除等で未習得となった極意および、それに依存する派生極意を固定点まで削除しCPを返還する
+	bool changed = true;
+	while (changed) {
+		changed = false;
+		const godot::PackedStringArray unlocked = get_unlocked_mastery_ids();
+		godot::Array to_erase;
+		const godot::Array keys = mastery_levels.keys();
+		for (int64_t i = 0; i < keys.size(); ++i) {
+			const godot::String mid = godot::String(keys[i]).strip_edges();
+			if (mid.is_empty() || !unlocked.has(mid)) {
+				to_erase.push_back(keys[i]);
+			}
+		}
+		for (int64_t i = 0; i < to_erase.size(); ++i) {
+			const godot::String mid = godot::String(to_erase[i]).strip_edges();
+			mastery_levels.erase(to_erase[i]);
+			if (!mid.is_empty() && !removed.has(mid)) {
+				removed.push_back(mid);
+			}
+			changed = true;
+		}
+	}
+
+	const int32_t after_used_cp = get_used_mastery_cp();
+	godot::Dictionary res;
+	res["removed_mastery_ids"] = removed;
+	res["refunded_cp"] = std::max<int32_t>(0, before_used_cp - after_used_cp);
+	return res;
+}
+
+bool BattlerState::are_mastery_requirements_met(const godot::String &p_mastery_id) const {
+	if (!mastery_db_ctx.is_valid()) {
+		return true;
+	}
+	const godot::Ref<MasteryData> mdata = mastery_db_ctx->get_mastery_by_id(p_mastery_id);
+	if (!mdata.is_valid()) {
+		return false;
+	}
+	const godot::TypedArray<MasteryRequirementEntry> reqs = mdata->get_required_masteries();
+	for (int64_t i = 0; i < reqs.size(); ++i) {
+		const godot::Ref<MasteryRequirementEntry> req = reqs[i];
+		if (!req.is_valid()) {
+			continue;
+		}
+		const godot::String req_id = req->get_mastery_id().strip_edges();
+		if (req_id.is_empty()) {
+			continue;
+		}
+		if (get_mastery_level(req_id) < req->get_required_level()) {
+			return false;
+		}
+	}
+	return true;
+}
+
+godot::PackedStringArray BattlerState::get_mastery_learned_skill_ids() const {
+	godot::PackedStringArray out;
+	if (!mastery_db_ctx.is_valid()) {
+		return out;
+	}
+	const godot::PackedStringArray unlocked = get_unlocked_mastery_ids();
+	const godot::Array keys = mastery_levels.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String mid = godot::String(keys[i]).strip_edges();
+		if (mid.is_empty() || !unlocked.has(mid)) {
+			continue;
+		}
+		const int32_t lv = get_mastery_level(mid);
+		if (lv <= 0) {
+			continue;
+		}
+		const godot::Ref<MasteryData> mdata = mastery_db_ctx->get_mastery_by_id(mid);
+		if (!mdata.is_valid()) {
+			continue;
+		}
+		const godot::TypedArray<MasterySkillLearnEntry> slist = mdata->get_skill_learns();
+		const int64_t limit = std::min<int64_t>(lv, slist.size());
+		for (int64_t s_i = 0; s_i < limit; ++s_i) {
+			const godot::Ref<MasterySkillLearnEntry> entry = slist[s_i];
+			if (entry.is_valid()) {
+				const godot::String sid = entry->get_skill_id().strip_edges();
+				if (!sid.is_empty() && !out.has(sid)) {
+					out.push_back(sid);
+				}
+			}
+		}
+	}
+	return out;
+}
+
+// ============================================================================
+// 職業システム
+// ============================================================================
+
+int32_t BattlerState::get_job_system_mode() const {
+	if (!is_ally_character() || !system_db_ctx.is_valid()) {
+		return JOB_SYSTEM_NONE;
+	}
+	return std::clamp(system_db_ctx->get_job_system_mode(), 0, 4);
+}
+
+bool BattlerState::is_job_system_enabled() const {
+	return get_job_system_mode() != JOB_SYSTEM_NONE;
+}
+
+bool BattlerState::is_job_multiclass() const {
+	return get_job_system_mode() == JOB_SYSTEM_POINT_MULTI;
+}
+
+bool BattlerState::is_job_point_mode() const {
+	const int32_t m = get_job_system_mode();
+	return m == JOB_SYSTEM_POINT || m == JOB_SYSTEM_POINT_MULTI;
+}
+
+bool BattlerState::is_job_exp_mode() const {
+	return get_job_system_mode() == JOB_SYSTEM_EXP;
+}
+
+int32_t BattlerState::get_raw_job_level(const godot::String &p_job_id) const {
+	const godot::String jid = p_job_id.strip_edges();
+	if (jid.is_empty() || !job_levels.has(jid)) {
+		return 0;
+	}
+	return std::max(0, static_cast<int32_t>(job_levels[jid]));
+}
+
+int32_t BattlerState::get_job_level(const godot::String &p_job_id) const {
+	const godot::String jid = p_job_id.strip_edges();
+	if (jid.is_empty()) {
+		return 0;
+	}
+	if (get_job_system_mode() == JOB_SYSTEM_SYNC_ACTOR_LEVEL) {
+		if (!active_job_ids.has(jid)) {
+			return 0;
+		}
+		int32_t lv = current_level;
+		if (job_db_ctx.is_valid()) {
+			const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+			if (job.is_valid()) {
+				lv = std::min(lv, job->get_max_job_level());
+			}
+		}
+		return std::max(1, lv);
+	}
+	return get_raw_job_level(jid);
+}
+
+void BattlerState::set_job_level_direct(const godot::String &p_job_id, int32_t p_level) {
+	const godot::String jid = p_job_id.strip_edges();
+	if (jid.is_empty()) {
+		return;
+	}
+	int32_t lv = std::max(0, p_level);
+	if (job_db_ctx.is_valid()) {
+		const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+		if (job.is_valid()) {
+			lv = std::min(lv, job->get_max_job_level());
+		}
+	}
+	if (lv <= 0) {
+		job_levels.erase(jid);
+	} else {
+		job_levels[jid] = lv;
+	}
+	clamp_resources_to_max(true);
+}
+
+int32_t BattlerState::get_job_exp(const godot::String &p_job_id) const {
+	const godot::String jid = p_job_id.strip_edges();
+	if (jid.is_empty() || !job_exps.has(jid)) {
+		return 0;
+	}
+	return std::max(0, static_cast<int32_t>(job_exps[jid]));
+}
+
+void BattlerState::set_job_exp(const godot::String &p_job_id, int32_t p_exp) {
+	const godot::String jid = p_job_id.strip_edges();
+	if (jid.is_empty()) {
+		return;
+	}
+	const int32_t v = std::max(0, p_exp);
+	if (v <= 0) {
+		job_exps.erase(jid);
+	} else {
+		job_exps[jid] = v;
+	}
+}
+
+int32_t BattlerState::gain_job_exp(const godot::String &p_job_id, int32_t p_amount) {
+	if (!is_job_exp_mode() || !job_db_ctx.is_valid() || p_amount <= 0) {
+		return 0;
+	}
+	const godot::String jid = p_job_id.strip_edges();
+	const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+	if (!job.is_valid() || is_job_locked(jid)) {
+		return 0;
+	}
+	int32_t lv = std::max(1, get_raw_job_level(jid));
+	int32_t exp = get_job_exp(jid) + p_amount;
+	int32_t gained_levels = 0;
+	const int32_t max_lv = std::min(job->get_max_job_level(), get_job_level_cap_for_job(jid));
+	while (lv < max_lv) {
+		const int32_t req = job->get_required_exp_for_next_level(lv);
+		if (req <= 0 || exp < req) {
+			break;
+		}
+		exp -= req;
+		lv += 1;
+		gained_levels += 1;
+	}
+	job_levels[jid] = lv;
+	set_job_exp(jid, (lv >= max_lv) ? 0 : exp);
+	clamp_resources_to_max(true);
+	return gained_levels;
+}
+
+godot::PackedStringArray BattlerState::get_active_job_ids() const {
+	return active_job_ids;
+}
+
+void BattlerState::set_active_job_ids(const godot::PackedStringArray &p_ids) {
+	godot::PackedStringArray next;
+	const bool multi = is_job_multiclass();
+	for (int64_t i = 0; i < p_ids.size(); ++i) {
+		const godot::String jid = p_ids[i].strip_edges();
+		if (jid.is_empty() || next.has(jid)) {
+			continue;
+		}
+		next.push_back(jid);
+		if (!multi) {
+			break;
+		}
+	}
+	active_job_ids = next;
+	clamp_resources_to_max(true);
+}
+
+bool BattlerState::is_job_active(const godot::String &p_job_id) const {
+	const godot::String jid = p_job_id.strip_edges();
+	return !jid.is_empty() && active_job_ids.has(jid);
+}
+
+int32_t BattlerState::get_job_points() const { return job_points; }
+int32_t BattlerState::get_max_job_points_for_level(int32_t p_level) const {
+	if (!source_data.is_valid() || !is_ally_character()) {
+		return 0;
+	}
+	const int32_t level_diff = std::max(0, p_level - 1);
+	const int32_t grown = static_cast<int32_t>(std::floor(source_data->get_job_point_growth() * static_cast<double>(level_diff) + 1e-9));
+	return std::max(0, source_data->get_base_job_points() + grown);
+}
+int32_t BattlerState::get_max_job_points() const {
+	return get_max_job_points_for_level(current_level);
+}
+void BattlerState::set_job_points(int32_t p_points) { job_points = std::max(0, p_points); }
+void BattlerState::add_job_points(int32_t p_delta) { job_points = std::max(0, job_points + p_delta); }
+
+int32_t BattlerState::get_used_job_points() const {
+	int32_t sum = 0;
+	const godot::Array keys = job_allocated_points.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		sum += std::max(0, static_cast<int32_t>(job_allocated_points[keys[i]]));
+	}
+	return sum;
+}
+
+int32_t BattlerState::get_allocated_job_count() const {
+	int32_t count = 0;
+	const godot::Array keys = job_levels.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		if (static_cast<int32_t>(job_levels[keys[i]]) >= 1) {
+			count += 1;
+		}
+	}
+	return count;
+}
+
+int32_t BattlerState::get_allocated_job_count_for_tag(const godot::String &p_tag) const {
+	const godot::String tag = p_tag.strip_edges();
+	if (tag.is_empty() || !job_db_ctx.is_valid()) {
+		return 0;
+	}
+	int32_t count = 0;
+	const godot::Array keys = job_levels.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		if (static_cast<int32_t>(job_levels[keys[i]]) < 1) {
+			continue;
+		}
+		const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(godot::String(keys[i]));
+		if (job.is_valid() && job->get_class_tag() == tag) {
+			count += 1;
+		}
+	}
+	return count;
+}
+
+int32_t BattlerState::get_job_level_cap_for_job(const godot::String &p_job_id) const {
+	if (!job_db_ctx.is_valid()) {
+		return 999;
+	}
+	const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(p_job_id);
+	if (!job.is_valid()) {
+		return 999;
+	}
+	int32_t cap = job->get_max_job_level();
+	if (system_db_ctx.is_valid() && !job->get_class_tag().is_empty()) {
+		const godot::Ref<JobTagAllocationLimitEntry> lim = system_db_ctx->get_job_tag_allocation_limit(job->get_class_tag());
+		if (lim.is_valid() && lim->get_job_level_cap() > 0) {
+			cap = std::min(cap, lim->get_job_level_cap());
+		}
+	}
+	return std::max(1, cap);
+}
+
+void BattlerState::set_runtime_job_tag_lock(const godot::String &p_tag, bool p_locked) {
+	const godot::String tag = p_tag.strip_edges();
+	if (tag.is_empty()) {
+		return;
+	}
+	if (p_locked) {
+		runtime_job_tag_locks[tag] = true;
+	} else {
+		runtime_job_tag_locks.erase(tag);
+	}
+}
+
+bool BattlerState::is_job_tag_locked(const godot::String &p_tag) const {
+	const godot::String tag = p_tag.strip_edges();
+	if (tag.is_empty()) {
+		return false;
+	}
+	if (runtime_job_tag_locks.has(tag) && static_cast<bool>(runtime_job_tag_locks[tag])) {
+		return true;
+	}
+	if (source_data.is_valid()) {
+		const godot::PackedStringArray lock_tags = source_data->get_job_lock_tags();
+		godot::PackedStringArray target;
+		target.push_back(tag);
+		if (has_overlapping_tag(lock_tags, target)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool BattlerState::is_job_locked(const godot::String &p_job_id) const {
+	if (!job_db_ctx.is_valid()) {
+		return false;
+	}
+	const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(p_job_id);
+	if (!job.is_valid()) {
+		return false;
+	}
+	return is_job_tag_locked(job->get_class_tag());
+}
+
+godot::Dictionary BattlerState::get_runtime_job_tag_locks_for_save() const {
+	return runtime_job_tag_locks.duplicate(true);
+}
+
+void BattlerState::restore_runtime_job_tag_locks(const godot::Dictionary &p_dict) {
+	runtime_job_tag_locks.clear();
+	const godot::Array keys = p_dict.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String tag = godot::String(keys[i]).strip_edges();
+		if (!tag.is_empty() && static_cast<bool>(p_dict[keys[i]])) {
+			runtime_job_tag_locks[tag] = true;
+		}
+	}
+}
+
+bool BattlerState::are_job_requirements_met(const godot::TypedArray<JobRequirementEntry> &p_reqs) const {
+	for (int64_t i = 0; i < p_reqs.size(); ++i) {
+		const godot::Ref<JobRequirementEntry> req = p_reqs[i];
+		if (!req.is_valid()) {
+			continue;
+		}
+		const godot::String req_id = req->get_job_id().strip_edges();
+		if (req_id.is_empty()) {
+			continue;
+		}
+		if (get_job_level(req_id) < req->get_required_level()) {
+			return false;
+		}
+	}
+	return true;
+}
+
+godot::Dictionary BattlerState::check_job_change(const godot::String &p_job_id, bool p_ignore_unlock_or_req) const {
+	godot::Dictionary res;
+	res["ok"] = false;
+	res["reason"] = "";
+	res["message"] = "";
+	if (!is_job_system_enabled() || !job_db_ctx.is_valid()) {
+		res["reason"] = "disabled";
+		res["message"] = godot::String::utf8("職業システムが無効です。");
+		return res;
+	}
+	const godot::String jid = p_job_id.strip_edges();
+	const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+	if (!job.is_valid()) {
+		res["reason"] = "not_found";
+		res["message"] = godot::String::utf8("指定された職業が見つかりません。");
+		return res;
+	}
+	if (job->get_allocation_only()) {
+		res["reason"] = "allocation_only";
+		res["message"] = godot::String::utf8("割り振り専用の職業のため所属できません。");
+		return res;
+	}
+	if (is_job_locked(jid)) {
+		res["reason"] = "locked_tag";
+		res["message"] = godot::String::utf8("クラスタグがロックされているため変更できません。");
+		return res;
+	}
+	if (source_data.is_valid()) {
+		if (source_data->get_forbid_job_change()) {
+			res["reason"] = "forbid_job_change";
+			res["message"] = godot::String::utf8("このキャラクターは職業変更が禁止されています。");
+			return res;
+		}
+		if (source_data->get_forbidden_job_ids().has(jid)) {
+			res["reason"] = "forbidden_job";
+			res["message"] = godot::String::utf8("この職業への転職は禁止されています。");
+			return res;
+		}
+		const godot::PackedStringArray allowed_tags = source_data->get_job_change_allowed_tags();
+		if (!allowed_tags.is_empty()) {
+			godot::PackedStringArray my_tag;
+			if (!job->get_class_tag().is_empty()) {
+				my_tag.push_back(job->get_class_tag());
+			}
+			if (my_tag.is_empty() || !has_overlapping_tag(allowed_tags, my_tag)) {
+				res["reason"] = "tag_not_allowed";
+				res["message"] = godot::String::utf8("クラスチェンジ可能タグに一致しません。");
+				return res;
+			}
+		}
+		const godot::PackedStringArray allowed_allies = job->get_allowed_ally_ids();
+		if (!allowed_allies.is_empty() && !allowed_allies.has(source_data->get_battler_id())) {
+			res["reason"] = "ally_not_allowed";
+			res["message"] = godot::String::utf8("このキャラクターはこの職業に就けません。");
+			return res;
+		}
+	}
+	if (!p_ignore_unlock_or_req) {
+		if (!job->get_always_unlocked() && !unlocked_job_ids_ctx.has(jid)) {
+			res["reason"] = "not_unlocked";
+			res["message"] = godot::String::utf8("まだ転職が解放されていない職業です。");
+			return res;
+		}
+		if (!are_job_requirements_met(job->get_required_jobs())) {
+			res["reason"] = "requirements_not_met";
+			res["message"] = godot::String::utf8("転職に必要な職業レベルを満たしていません。");
+			return res;
+		}
+	}
+	res["ok"] = true;
+	return res;
+}
+
+bool BattlerState::set_job_active(const godot::String &p_job_id, bool p_active, bool p_force) {
+	const godot::String jid = p_job_id.strip_edges();
+	if (jid.is_empty()) {
+		return false;
+	}
+	if (p_active) {
+		if (!p_force) {
+			const godot::Dictionary chk = check_job_change(jid, false);
+			if (!static_cast<bool>(chk.get("ok", false))) {
+				return false;
+			}
+		}
+		if (!is_job_multiclass()) {
+			// シングルクラス時、既存所属職業がロック中なら変更不可（force時を除く）
+			if (!p_force) {
+				for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+					if (active_job_ids[i] != jid && is_job_locked(active_job_ids[i])) {
+						return false;
+					}
+				}
+			}
+			active_job_ids.clear();
+		}
+		if (!active_job_ids.has(jid)) {
+			active_job_ids.push_back(jid);
+		}
+		if (get_job_system_mode() != JOB_SYSTEM_SYNC_ACTOR_LEVEL && get_raw_job_level(jid) <= 0) {
+			job_levels[jid] = 1;
+		}
+	} else {
+		if (!p_force && is_job_locked(jid)) {
+			return false;
+		}
+		if (!p_force && source_data.is_valid() && source_data->get_forbid_job_change()) {
+			return false;
+		}
+		godot::PackedStringArray next;
+		for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+			if (active_job_ids[i] != jid) {
+				next.push_back(active_job_ids[i]);
+			}
+		}
+		active_job_ids = next;
+	}
+	clamp_resources_to_max(true);
+	return true;
+}
+
+godot::Dictionary BattlerState::check_job_point_allocate(const godot::String &p_job_id) const {
+	godot::Dictionary res;
+	res["ok"] = false;
+	res["reason"] = "";
+	res["cost"] = 0;
+	res["message"] = "";
+	if (!is_job_point_mode() || !job_db_ctx.is_valid()) {
+		res["reason"] = "not_point_mode";
+		res["message"] = godot::String::utf8("職業ポイント制ではありません。");
+		return res;
+	}
+	const godot::String jid = p_job_id.strip_edges();
+	const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+	if (!job.is_valid()) {
+		res["reason"] = "not_found";
+		res["message"] = godot::String::utf8("指定された職業が見つかりません。");
+		return res;
+	}
+	if (is_job_locked(jid)) {
+		res["reason"] = "locked_tag";
+		res["message"] = godot::String::utf8("クラスタグがロックされているため変更できません。");
+		return res;
+	}
+	if (!are_job_requirements_met(job->get_required_jobs())) {
+		res["reason"] = "requirements_not_met";
+		res["message"] = godot::String::utf8("転職に必要な職業レベルを満たしていません。");
+		return res;
+	}
+	const int32_t cur_lv = get_raw_job_level(jid);
+	const int32_t cap = get_job_level_cap_for_job(jid);
+	if (cur_lv >= cap) {
+		res["reason"] = "max_level";
+		res["message"] = godot::String::utf8("職業レベル上限に達しています。");
+		return res;
+	}
+	if (cur_lv <= 0 && system_db_ctx.is_valid()) {
+		const int32_t global_lim = system_db_ctx->get_job_point_max_allocated_jobs();
+		if (global_lim > 0 && get_allocated_job_count() >= global_lim) {
+			res["reason"] = "global_alloc_limit";
+			res["message"] = godot::String::utf8("割り振り可能な職業数の上限に達しています。");
+			return res;
+		}
+		if (!job->get_class_tag().is_empty()) {
+			const godot::Ref<JobTagAllocationLimitEntry> tlim = system_db_ctx->get_job_tag_allocation_limit(job->get_class_tag());
+			if (tlim.is_valid() && tlim->get_max_allocated_jobs() > 0 && get_allocated_job_count_for_tag(job->get_class_tag()) >= tlim->get_max_allocated_jobs()) {
+				res["reason"] = "tag_alloc_limit";
+				res["message"] = godot::String::utf8("このクラスタグの割り振り職業数上限に達しています。");
+				return res;
+			}
+		}
+	}
+	const int32_t cost = job->get_required_exp_for_next_level(cur_lv);
+	res["cost"] = cost;
+	if (job_points < cost) {
+		res["reason"] = "insufficient_points";
+		res["message"] = godot::String::utf8("職業ポイントが不足しています。");
+		return res;
+	}
+	res["ok"] = true;
+	return res;
+}
+
+bool BattlerState::allocate_job_point_level(const godot::String &p_job_id) {
+	const godot::Dictionary chk = check_job_point_allocate(p_job_id);
+	if (!static_cast<bool>(chk.get("ok", false))) {
+		return false;
+	}
+	const godot::String jid = p_job_id.strip_edges();
+	const int32_t cur_lv = get_raw_job_level(jid);
+	const int32_t cost = static_cast<int32_t>(chk.get("cost", 0));
+	job_points = std::max(0, job_points - cost);
+	job_levels[jid] = cur_lv + 1;
+	const int32_t prev_alloc = job_allocated_points.has(jid) ? static_cast<int32_t>(job_allocated_points[jid]) : 0;
+	job_allocated_points[jid] = prev_alloc + cost;
+	clamp_resources_to_max(true);
+	return true;
+}
+
+bool BattlerState::deallocate_job_point_level(const godot::String &p_job_id) {
+	if (!is_job_point_mode() || !job_db_ctx.is_valid()) {
+		return false;
+	}
+	const godot::String jid = p_job_id.strip_edges();
+	if (is_job_locked(jid)) {
+		return false;
+	}
+	const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+	const int32_t cur_lv = get_raw_job_level(jid);
+	if (!job.is_valid() || cur_lv <= 0) {
+		return false;
+	}
+	const int32_t prev_alloc = job_allocated_points.has(jid) ? std::max(0, static_cast<int32_t>(job_allocated_points[jid])) : 0;
+	if (cur_lv <= 1) {
+		if (prev_alloc > 0) {
+			job_points += prev_alloc;
+		}
+		job_levels.erase(jid);
+		job_allocated_points.erase(jid);
+	} else {
+		const int32_t refund = std::min(prev_alloc, job->get_required_exp_for_next_level(cur_lv - 1));
+		job_points += refund;
+		job_levels[jid] = cur_lv - 1;
+		const int32_t rem_alloc = prev_alloc - refund;
+		if (rem_alloc <= 0) {
+			job_allocated_points.erase(jid);
+		} else {
+			job_allocated_points[jid] = rem_alloc;
+		}
+	}
+	// レベル低下によって前提職業レベル条件を満たさなくなった職業（連鎖含む）のポイントを初期化し、所属も解除する
+	bool changed = true;
+	while (changed) {
+		changed = false;
+		const godot::TypedArray<JobData> all_jobs = job_db_ctx->get_jobs();
+		for (int64_t ji = 0; ji < all_jobs.size(); ++ji) {
+			const godot::Ref<JobData> other = all_jobs[ji];
+			if (!other.is_valid()) {
+				continue;
+			}
+			const godot::String ojid = other->get_job_id().strip_edges();
+			if (ojid.is_empty() || is_job_locked(ojid)) {
+				continue;
+			}
+			const int32_t o_lv = get_raw_job_level(ojid);
+			const int32_t o_alloc = job_allocated_points.has(ojid) ? std::max(0, static_cast<int32_t>(job_allocated_points[ojid])) : 0;
+			const bool o_active = is_job_active(ojid);
+			if (o_lv <= 0 && o_alloc <= 0 && !o_active) {
+				continue;
+			}
+			if (are_job_requirements_met(other->get_required_jobs())) {
+				continue;
+			}
+			if (o_alloc > 0) {
+				job_points += o_alloc;
+			}
+			job_allocated_points.erase(ojid);
+			job_levels.erase(ojid);
+			if (o_active) {
+				godot::PackedStringArray kept_active;
+				for (int64_t ai = 0; ai < active_job_ids.size(); ++ai) {
+					if (active_job_ids[ai] != ojid) {
+						kept_active.push_back(active_job_ids[ai]);
+					}
+				}
+				active_job_ids = kept_active;
+			}
+			changed = true;
+		}
+	}
+	clamp_resources_to_max(true);
+	return true;
+}
+
+int32_t BattlerState::reset_all_job_points() {
+	if (!is_job_point_mode()) {
+		return 0;
+	}
+	int32_t refunded = 0;
+	const godot::Array keys = job_allocated_points.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String jid = godot::String(keys[i]).strip_edges();
+		if (is_job_locked(jid)) {
+			continue;
+		}
+		const int32_t alloc = std::max(0, static_cast<int32_t>(job_allocated_points[keys[i]]));
+		refunded += alloc;
+		job_points += alloc;
+		job_allocated_points.erase(jid);
+		if (job_db_ctx.is_valid()) {
+			const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+			if (job.is_valid()) {
+				job_levels.erase(jid);
+			}
+		}
+	}
+	const godot::Array lv_keys = job_levels.keys();
+	for (int64_t i = 0; i < lv_keys.size(); ++i) {
+		const godot::String jid = godot::String(lv_keys[i]).strip_edges();
+		if (!is_job_locked(jid)) {
+			job_levels.erase(jid);
+		}
+	}
+	// 前提条件を満たさなくなった所属職業を解除（ロック中の職業は維持）
+	godot::PackedStringArray kept_active;
+	for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+		const godot::String jid = active_job_ids[i];
+		if (is_job_locked(jid)) {
+			kept_active.push_back(jid);
+			continue;
+		}
+		if (job_db_ctx.is_valid()) {
+			const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+			if (job.is_valid() && are_job_requirements_met(job->get_required_jobs())) {
+				kept_active.push_back(jid);
+			}
+		}
+	}
+	active_job_ids = kept_active;
+	clamp_resources_to_max(true);
+	return refunded;
+}
+
+godot::Dictionary BattlerState::get_job_levels_for_save() const { return job_levels.duplicate(true); }
+void BattlerState::restore_job_levels(const godot::Dictionary &p_dict) {
+	job_levels.clear();
+	const godot::Array keys = p_dict.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String jid = godot::String(keys[i]).strip_edges();
+		const int32_t lv = std::max(0, static_cast<int32_t>(p_dict[keys[i]]));
+		if (!jid.is_empty() && lv > 0) {
+			job_levels[jid] = lv;
+		}
+	}
+}
+
+godot::Dictionary BattlerState::get_job_exps_for_save() const { return job_exps.duplicate(true); }
+void BattlerState::restore_job_exps(const godot::Dictionary &p_dict) {
+	job_exps.clear();
+	const godot::Array keys = p_dict.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String jid = godot::String(keys[i]).strip_edges();
+		const int32_t v = std::max(0, static_cast<int32_t>(p_dict[keys[i]]));
+		if (!jid.is_empty() && v > 0) {
+			job_exps[jid] = v;
+		}
+	}
+}
+
+godot::Dictionary BattlerState::get_job_allocated_points_for_save() const { return job_allocated_points.duplicate(true); }
+void BattlerState::restore_job_allocated_points(const godot::Dictionary &p_dict) {
+	job_allocated_points.clear();
+	const godot::Array keys = p_dict.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String jid = godot::String(keys[i]).strip_edges();
+		const int32_t v = std::max(0, static_cast<int32_t>(p_dict[keys[i]]));
+		if (!jid.is_empty() && v > 0) {
+			job_allocated_points[jid] = v;
+		}
+	}
+}
+
+godot::PackedStringArray BattlerState::get_effective_job_ids_for_stats() const {
+	godot::PackedStringArray out;
+	if (!is_job_system_enabled() || !job_db_ctx.is_valid()) {
+		return out;
+	}
+	const int32_t jmode = get_job_system_mode();
+	for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+		const godot::String jid = active_job_ids[i].strip_edges();
+		if (!jid.is_empty() && !out.has(jid)) {
+			out.push_back(jid);
+		}
+	}
+	if (jmode != JOB_SYSTEM_SYNC_ACTOR_LEVEL) {
+		const godot::Array keys = job_levels.keys();
+		for (int64_t i = 0; i < keys.size(); ++i) {
+			const godot::String jid = godot::String(keys[i]).strip_edges();
+			if (jid.is_empty() || out.has(jid) || get_raw_job_level(jid) <= 0) {
+				continue;
+			}
+			const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(jid);
+			if (job.is_valid() && job->get_apply_stats_when_unequipped()) {
+				out.push_back(jid);
+			}
+		}
+	}
+	return out;
+}
+
+int32_t BattlerState::get_job_learn_reference_level(const godot::Ref<JobData> &p_job) const {
+	if (!p_job.is_valid()) {
+		return 0;
+	}
+	const godot::String self_id = p_job->get_job_id();
+	const godot::PackedStringArray refs = p_job->get_learn_level_ref_job_ids();
+	if (refs.is_empty()) {
+		return get_job_level(self_id);
+	}
+	int32_t sum = get_job_level(self_id);
+	godot::PackedStringArray seen;
+	seen.push_back(self_id);
+	for (int64_t i = 0; i < refs.size(); ++i) {
+		const godot::String ref_id = refs[i].strip_edges();
+		if (ref_id.is_empty() || seen.has(ref_id)) {
+			continue;
+		}
+		seen.push_back(ref_id);
+		sum += get_job_level(ref_id);
+	}
+	return sum;
+}
+
+godot::PackedStringArray BattlerState::get_job_learned_skill_ids() const {
+	godot::PackedStringArray out;
+	if (!is_job_system_enabled() || !job_db_ctx.is_valid()) {
+		return out;
+	}
+	// 現在所属中の職業が他職業専用スキルを継承できる職業ID集合を収集
+	godot::PackedStringArray inherit_sources;
+	for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+		const godot::Ref<JobData> aj = job_db_ctx->get_job_by_id(active_job_ids[i]);
+		if (aj.is_valid()) {
+			const godot::PackedStringArray inc = aj->get_inherit_exclusive_skill_job_ids();
+			for (int64_t k = 0; k < inc.size(); ++k) {
+				if (!inc[k].is_empty() && !inherit_sources.has(inc[k])) {
+					inherit_sources.push_back(inc[k]);
+				}
+			}
+		}
+	}
+
+	const godot::TypedArray<JobData> all_jobs = job_db_ctx->get_jobs();
+	for (int64_t ji = 0; ji < all_jobs.size(); ++ji) {
+		const godot::Ref<JobData> job = all_jobs[ji];
+		if (!job.is_valid()) {
+			continue;
+		}
+		const godot::String jid = job->get_job_id();
+		const bool is_active = active_job_ids.has(jid);
+		const int32_t ref_lv = get_job_learn_reference_level(job);
+		if (ref_lv <= 0 && !is_active) {
+			continue;
+		}
+		if (get_job_system_mode() == JOB_SYSTEM_SYNC_ACTOR_LEVEL && !is_active) {
+			continue;
+		}
+		const godot::TypedArray<JobSkillLearnEntry> entries = job->get_learnable_skills();
+		for (int64_t ei = 0; ei < entries.size(); ++ei) {
+			const godot::Ref<JobSkillLearnEntry> e = entries[ei];
+			if (!e.is_valid()) {
+				continue;
+			}
+			const godot::String sid = e->get_skill_id().strip_edges();
+			if (sid.is_empty() || out.has(sid)) {
+				continue;
+			}
+			if (ref_lv < e->get_learn_level()) {
+				continue;
+			}
+			if (!are_job_requirements_met(e->get_required_jobs())) {
+				continue;
+			}
+			const int32_t imode = e->get_inherit_mode();
+			bool allowed = false;
+			if (imode == JOB_INHERIT_SHARED) {
+				allowed = true;
+			} else if (imode == JOB_INHERIT_EXCLUSIVE_ALLOW) {
+				allowed = is_active || inherit_sources.has(jid);
+			} else {
+				allowed = is_active;
+			}
+			if (allowed) {
+				out.push_back(sid);
+			}
+		}
+	}
+	return out;
+}
+
+godot::PackedStringArray BattlerState::get_job_learned_mastery_ids() const {
+	godot::PackedStringArray out;
+	if (!is_job_system_enabled() || !job_db_ctx.is_valid()) {
+		return out;
+	}
+	godot::PackedStringArray inherit_sources;
+	for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+		const godot::Ref<JobData> aj = job_db_ctx->get_job_by_id(active_job_ids[i]);
+		if (aj.is_valid()) {
+			const godot::PackedStringArray inc = aj->get_inherit_exclusive_skill_job_ids();
+			for (int64_t k = 0; k < inc.size(); ++k) {
+				if (!inc[k].is_empty() && !inherit_sources.has(inc[k])) {
+					inherit_sources.push_back(inc[k]);
+				}
+			}
+		}
+	}
+	const godot::TypedArray<JobData> all_jobs = job_db_ctx->get_jobs();
+	for (int64_t ji = 0; ji < all_jobs.size(); ++ji) {
+		const godot::Ref<JobData> job = all_jobs[ji];
+		if (!job.is_valid()) {
+			continue;
+		}
+		const godot::String jid = job->get_job_id();
+		const bool is_active = active_job_ids.has(jid);
+		const int32_t ref_lv = get_job_learn_reference_level(job);
+		if (ref_lv <= 0 && !is_active) {
+			continue;
+		}
+		if (get_job_system_mode() == JOB_SYSTEM_SYNC_ACTOR_LEVEL && !is_active) {
+			continue;
+		}
+		const godot::TypedArray<JobMasteryLearnEntry> entries = job->get_learnable_masteries();
+		for (int64_t ei = 0; ei < entries.size(); ++ei) {
+			const godot::Ref<JobMasteryLearnEntry> e = entries[ei];
+			if (!e.is_valid()) {
+				continue;
+			}
+			const godot::String mid = e->get_mastery_id().strip_edges();
+			if (mid.is_empty() || out.has(mid)) {
+				continue;
+			}
+			if (ref_lv < e->get_learn_level()) {
+				continue;
+			}
+			if (!are_job_requirements_met(e->get_required_jobs())) {
+				continue;
+			}
+			const int32_t imode = e->get_inherit_mode();
+			bool allowed = false;
+			if (imode == JOB_INHERIT_SHARED) {
+				allowed = true;
+			} else if (imode == JOB_INHERIT_EXCLUSIVE_ALLOW) {
+				allowed = is_active || inherit_sources.has(jid);
+			} else {
+				allowed = is_active;
+			}
+			if (allowed) {
+				out.push_back(mid);
+			}
+		}
+	}
+	return out;
+}
+
+int32_t BattlerState::apply_system_stat_cap(int32_t p_value, int32_t p_dep_stat) const {
+	if (!system_db_ctx.is_valid()) {
+		return p_value;
+	}
+	const int64_t cap = system_db_ctx->get_stat_cap_for_dependent_stat(p_dep_stat);
+	if (cap > 0 && static_cast<int64_t>(p_value) > cap) {
+		return static_cast<int32_t>(std::min<int64_t>(cap, static_cast<int64_t>(std::numeric_limits<int32_t>::max())));
+	}
+	return p_value;
+}
+
+bool BattlerState::should_apply_battle_difficulty() const {
+	if (team != BATTLE_TEAM_ENEMY || !battle_difficulty_ctx.is_valid()) {
+		return false;
+	}
+	if (source_data.is_valid() && source_data->get_ignore_battle_difficulty()) {
+		return false;
+	}
+	return true;
+}
+
+int32_t BattlerState::apply_difficulty_stat_rate(int32_t p_value, double p_rate, int32_t p_min_value) const {
+	if (!should_apply_battle_difficulty() || p_rate == 0.0) {
+		return p_value;
+	}
+	const double mult = BattleDifficultyData::rate_to_multiplier(p_rate);
+	const int64_t scaled = static_cast<int64_t>(std::llround(static_cast<double>(p_value) * mult));
+	const int64_t clamped = std::clamp<int64_t>(
+			scaled,
+			static_cast<int64_t>(p_min_value),
+			static_cast<int64_t>(std::numeric_limits<int32_t>::max()));
+	return static_cast<int32_t>(clamped);
 }
 
 std::vector<std::pair<std::string, godot::Ref<EquipmentData>>> BattlerState::get_ordered_equipped_entries() const {
@@ -585,6 +2381,15 @@ bool BattlerState::is_passive_skill_active(const godot::Ref<SkillData> &p_skill)
 	if (!p_skill.is_valid() || p_skill->get_action_type() != ACTION_TYPE_PASSIVE) {
 		return false;
 	}
+	if (!is_skill_active_by_slot(p_skill)) {
+		return false;
+	}
+	if (is_job_system_enabled()) {
+		const godot::TypedArray<JobRequirementEntry> req_jobs = p_skill->get_required_jobs_for_passive();
+		if (!req_jobs.is_empty() && !are_job_requirements_met(req_jobs)) {
+			return false;
+		}
+	}
 	const godot::String cond_id = p_skill->get_passive_condition_id();
 	if (cond_id.is_empty()) {
 		return true;
@@ -643,6 +2448,8 @@ void BattlerState::prepare_for_battle_start(int32_t p_instance_id) {
 	instance_id = p_instance_id;
 	atb_gauge = 0.0;
 	is_guarding = false;
+	auto_battle_enabled = source_data.is_valid() ? source_data->get_auto_battle_ai() : false;
+	auto_battle_tactic = AUTO_TACTIC_BALANCED;
 	has_acted_this_turn = false;
 	escaped_from_battle = false;
 	reward_multiplier = 1.0;
@@ -688,7 +2495,7 @@ void BattlerState::set_resolved_skills(const godot::TypedArray<SkillData> &p_ski
 	}
 }
 
-godot::TypedArray<SkillData> BattlerState::get_skills() const {
+godot::TypedArray<SkillData> BattlerState::get_learned_skills() const {
 	if (!resolved_skills.is_empty()) {
 		return resolved_skills;
 	}
@@ -696,6 +2503,36 @@ godot::TypedArray<SkillData> BattlerState::get_skills() const {
 		return source_data->get_skills();
 	}
 	return godot::TypedArray<SkillData>();
+}
+
+godot::Ref<SkillData> BattlerState::find_learned_skill_by_id(const godot::String &p_skill_id) const {
+	const godot::String target = p_skill_id.strip_edges();
+	if (target.is_empty()) {
+		return godot::Ref<SkillData>();
+	}
+	const godot::TypedArray<SkillData> all = get_learned_skills();
+	for (int64_t i = 0; i < all.size(); ++i) {
+		const godot::Ref<SkillData> sk = all[i];
+		if (sk.is_valid() && sk->get_skill_id().strip_edges() == target) {
+			return sk;
+		}
+	}
+	return godot::Ref<SkillData>();
+}
+
+godot::TypedArray<SkillData> BattlerState::get_skills() const {
+	const godot::TypedArray<SkillData> all = get_learned_skills();
+	if (!is_skill_slot_system_enabled()) {
+		return all;
+	}
+	godot::TypedArray<SkillData> active;
+	for (int64_t i = 0; i < all.size(); ++i) {
+		const godot::Ref<SkillData> sk = all[i];
+		if (sk.is_valid() && is_skill_active_by_slot(sk)) {
+			active.push_back(sk);
+		}
+	}
+	return active;
 }
 
 void BattlerState::set_extra_learned_skill_ids(const godot::PackedStringArray &p_ids) {
@@ -793,14 +2630,39 @@ bool BattlerState::forget_skill_by_id(const godot::String &p_skill_id) {
 
 int32_t BattlerState::get_instance_id() const { return instance_id; }
 int32_t BattlerState::get_team() const { return team; }
-godot::String BattlerState::get_display_name() const { return source_data.is_valid() ? source_data->get_display_name() : "Unknown"; }
+void BattlerState::set_custom_display_name(const godot::String &p_name) { custom_display_name = p_name; }
+godot::String BattlerState::get_custom_display_name() const { return custom_display_name; }
+godot::String BattlerState::get_display_name() const {
+	if (!custom_display_name.is_empty()) {
+		return custom_display_name;
+	}
+	return source_data.is_valid() ? source_data->get_display_name() : "Unknown";
+}
 
 int32_t BattlerState::get_level() const { return current_level; }
-int32_t BattlerState::get_max_level() const { return source_data.is_valid() ? source_data->get_max_level() : 99; }
+int32_t BattlerState::get_max_level() const {
+	if (!is_ally_character()) {
+		return 999;
+	}
+	return source_data.is_valid() ? std::clamp(source_data->get_max_level(), 1, 999) : 99;
+}
+void BattlerState::set_ally_level_cap(int32_t p_cap) {
+	ally_level_cap = std::clamp(p_cap, 0, 999);
+}
+int32_t BattlerState::get_ally_level_cap() const {
+	return ally_level_cap;
+}
+int32_t BattlerState::get_effective_max_level() const {
+	const int32_t base_max = get_max_level();
+	if (is_ally_character() && ally_level_cap >= 1) {
+		return std::min(base_max, ally_level_cap);
+	}
+	return base_max;
+}
 int32_t BattlerState::get_experience() const { return is_ally_character() ? current_experience : 0; }
 
 int64_t BattlerState::get_required_exp_for_next_level() const {
-	if (!is_ally_character() || !source_data.is_valid() || current_level >= get_max_level()) {
+	if (!is_ally_character() || !source_data.is_valid() || current_level >= get_effective_max_level()) {
 		return 0;
 	}
 	return source_data->calculate_required_exp(current_level);
@@ -815,7 +2677,11 @@ int32_t BattlerState::gain_experience(int32_t p_amount) {
 	if (!is_ally_character() || !source_data.is_valid() || p_amount == 0) {
 		return 0;
 	}
-	const int32_t max_lv = get_max_level();
+	const int32_t max_lv = get_effective_max_level();
+	if (p_amount > 0 && current_level >= max_lv) {
+		return 0;
+	}
+	const int32_t prev_level = current_level;
 	int64_t exp_acc = static_cast<int64_t>(current_experience) + static_cast<int64_t>(p_amount);
 
 	int32_t levels_gained = 0;
@@ -845,6 +2711,10 @@ int32_t BattlerState::gain_experience(int32_t p_amount) {
 	current_experience = static_cast<int32_t>(std::clamp<int64_t>(exp_acc, 0, std::numeric_limits<int32_t>::max()));
 
 	if (levels_gained != 0) {
+		const int32_t jp_delta = get_max_job_points_for_level(current_level) - get_max_job_points_for_level(prev_level);
+		if (jp_delta != 0) {
+			job_points = std::max(0, job_points + jp_delta);
+		}
 		// レベル変動時は新しい最大値に合わせて上限クランプ
 		clamp_resources_to_max();
 	}
@@ -852,6 +2722,11 @@ int32_t BattlerState::gain_experience(int32_t p_amount) {
 }
 
 int32_t BattlerState::change_level(int32_t p_delta, bool p_reset_exp_on_change) {
+	if (p_delta > 0 && is_ally_character() && ally_level_cap >= 1) {
+		const int32_t eff_cap = std::max(current_level, get_effective_max_level());
+		const int32_t target_lv = std::min(current_level + p_delta, eff_cap);
+		return set_level_direct(target_lv, p_reset_exp_on_change);
+	}
 	return set_level_direct(current_level + p_delta, p_reset_exp_on_change);
 }
 
@@ -863,6 +2738,10 @@ int32_t BattlerState::set_level_direct(int32_t p_level, bool p_reset_exp_on_chan
 	const int32_t next_level = std::clamp(p_level, 1, get_max_level());
 	current_level = next_level;
 	if (next_level != prev_level) {
+		const int32_t jp_delta = get_max_job_points_for_level(next_level) - get_max_job_points_for_level(prev_level);
+		if (jp_delta != 0) {
+			job_points = std::max(0, job_points + jp_delta);
+		}
 		if (p_reset_exp_on_change || next_level >= get_max_level()) {
 			current_experience = 0;
 		}
@@ -885,13 +2764,17 @@ int32_t BattlerState::get_max_hp() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_max_hp(), source_data->get_max_hp_growth())
 			: 1;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_NONE,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_max_hp_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_max_hp_flat(); },
 			1,
 			DEP_STAT_MAX_HP);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_max_hp_rate(), 1)
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_MAX_HP);
 }
 
 int32_t BattlerState::get_current_mp() const { return current_mp; }
@@ -900,13 +2783,17 @@ int32_t BattlerState::get_max_mp() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_max_mp(), source_data->get_max_mp_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_NONE,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_max_mp_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_max_mp_flat(); },
 			0,
 			DEP_STAT_MAX_MP);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_max_mp_rate(), 0)
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_MAX_MP);
 }
 
 double BattlerState::get_current_tp() const { return current_tp; }
@@ -916,130 +2803,170 @@ int32_t BattlerState::get_effective_attack() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_attack(), source_data->get_attack_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_ATTACK,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_attack_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_attack_flat(); },
 			0,
 			DEP_STAT_ATTACK);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_attack_rate(), 0)
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_ATTACK);
 }
 
 int32_t BattlerState::get_effective_defense() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_defense(), source_data->get_defense_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_DEFENSE,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_defense_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_defense_flat(); },
 			0,
 			DEP_STAT_DEFENSE);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_defense_rate(), 0)
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_DEFENSE);
 }
 
 int32_t BattlerState::get_effective_magic_attack() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_magic_attack(), source_data->get_magic_attack_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_MAGIC_ATTACK,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_magic_attack_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_magic_attack_flat(); },
 			0,
 			DEP_STAT_MAGIC_ATTACK);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_magic_attack_rate(), 0)
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_MAGIC_ATTACK);
 }
 
 int32_t BattlerState::get_effective_magic_defense() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_magic_defense(), source_data->get_magic_defense_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_MAGIC_DEFENSE,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_magic_defense_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_magic_defense_flat(); },
 			0,
 			DEP_STAT_MAGIC_DEFENSE);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_magic_defense_rate(), 0)
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_MAGIC_DEFENSE);
 }
 
 int32_t BattlerState::get_effective_agility() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_agility(), source_data->get_agility_growth())
 			: 1;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_AGILITY,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_agility_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_agility_flat(); },
 			1,
 			DEP_STAT_AGILITY);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_agility_rate(), 1)
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_AGILITY);
 }
 
 int32_t BattlerState::get_effective_custom_stat_1() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_custom_stat_1(), source_data->get_custom_stat_1_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_CUSTOM_1,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_1_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_1_flat(); },
 			std::numeric_limits<int32_t>::min(),
 			DEP_STAT_CUSTOM_1);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_custom_stat_1_rate(), std::numeric_limits<int32_t>::min())
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_CUSTOM_1);
 }
 
 int32_t BattlerState::get_effective_custom_stat_2() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_custom_stat_2(), source_data->get_custom_stat_2_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_CUSTOM_2,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_2_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_2_flat(); },
 			std::numeric_limits<int32_t>::min(),
 			DEP_STAT_CUSTOM_2);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_custom_stat_2_rate(), std::numeric_limits<int32_t>::min())
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_CUSTOM_2);
 }
 
 int32_t BattlerState::get_effective_custom_stat_3() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_custom_stat_3(), source_data->get_custom_stat_3_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_CUSTOM_3,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_3_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_3_flat(); },
 			std::numeric_limits<int32_t>::min(),
 			DEP_STAT_CUSTOM_3);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_custom_stat_3_rate(), std::numeric_limits<int32_t>::min())
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_CUSTOM_3);
 }
 
 int32_t BattlerState::get_effective_custom_stat_4() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_custom_stat_4(), source_data->get_custom_stat_4_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_CUSTOM_4,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_4_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_4_flat(); },
 			std::numeric_limits<int32_t>::min(),
 			DEP_STAT_CUSTOM_4);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_custom_stat_4_rate(), std::numeric_limits<int32_t>::min())
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_CUSTOM_4);
 }
 
 int32_t BattlerState::get_effective_custom_stat_5() const {
 	const int32_t base = source_data.is_valid()
 			? compute_leveled_value(source_data->get_custom_stat_5(), source_data->get_custom_stat_5_growth())
 			: 0;
-	return compute_prioritized_stat(
+	const int32_t val = compute_prioritized_stat(
 			base,
 			STAT_TYPE_CUSTOM_5,
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_5_rate(); },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_custom_stat_5_flat(); },
 			std::numeric_limits<int32_t>::min(),
 			DEP_STAT_CUSTOM_5);
+	const int32_t res = should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_custom_stat_5_rate(), std::numeric_limits<int32_t>::min())
+			: val;
+	return apply_system_stat_cap(res, DEP_STAT_CUSTOM_5);
 }
 
 double BattlerState::get_effective_hit_rate() const {
@@ -1066,13 +2993,20 @@ double BattlerState::get_effective_evasion_rate() const {
 
 double BattlerState::get_effective_critical_rate() const {
 	const double base = source_data.is_valid() ? source_data->get_critical_rate() : 0.05;
-	return compute_prioritized_rate(
+	double val = compute_prioritized_rate(
 			base,
 			STAT_TYPE_CRITICAL_RATE,
 			[](const godot::Ref<StatModifierProfile> &) { return 0.0; },
 			[](const godot::Ref<StatModifierProfile> &p) { return p->get_critical_rate_flat(); },
 			0.0,
 			1.0);
+	if (should_apply_battle_difficulty()) {
+		const double rate = battle_difficulty_ctx->get_critical_rate();
+		if (rate != 0.0) {
+			val = std::clamp(val * BattleDifficultyData::rate_to_multiplier(rate), 0.0, 1.0);
+		}
+	}
+	return val;
 }
 
 double BattlerState::get_effective_guard_rate() const {
@@ -1745,9 +3679,17 @@ godot::PackedStringArray BattlerState::get_auto_status_ids_from_passives_and_equ
 			continue;
 		}
 		collect(kv.second->get_stat_changes());
+		const godot::TypedArray<StatModifierProfile> extras = kv.second->get_extra_stat_profiles();
+		for (int64_t ei = 0; ei < extras.size(); ++ei) {
+			collect(extras[ei]);
+		}
 	}
 	if (weapon_filter_active && active_weapon_filter.is_valid()) {
 		collect(active_weapon_filter->get_stat_changes());
+		const godot::TypedArray<StatModifierProfile> extras = active_weapon_filter->get_extra_stat_profiles();
+		for (int64_t ei = 0; ei < extras.size(); ++ei) {
+			collect(extras[ei]);
+		}
 	}
 	for (const auto &profile : equipment_profiles) {
 		collect(profile);
@@ -1828,12 +3770,34 @@ godot::PackedStringArray BattlerState::get_unlocked_weapon_slot_ids(const godot:
 		if (prof.is_valid()) {
 			push_unique(prof->get_weapon_equipable_slot_ids());
 		}
+		const godot::TypedArray<StatModifierProfile> extras = kv.second->get_extra_stat_profiles();
+		for (int64_t ei = 0; ei < extras.size(); ++ei) {
+			const godot::Ref<StatModifierProfile> ep = extras[ei];
+			if (ep.is_valid()) {
+				push_unique(ep->get_weapon_equipable_slot_ids());
+			}
+		}
 	}
 	return unlocked;
 }
 
+bool BattlerState::is_slot_locked(const godot::String &p_slot_id) const {
+	if (!is_ally_character() || !source_data.is_valid()) {
+		return false;
+	}
+	return source_data->is_equipment_slot_locked(p_slot_id);
+}
+
 bool BattlerState::can_equip(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip) const {
+	return can_equip_ex(p_slot_id, p_equip, false);
+}
+
+bool BattlerState::can_equip_ex(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip, bool p_ignore_lock) const {
 	if (p_slot_id.is_empty() || !p_equip.is_valid()) {
+		return false;
+	}
+	// 0. 装備固定スロットチェック
+	if (!p_ignore_lock && is_slot_locked(p_slot_id)) {
 		return false;
 	}
 	// 1. 装備可能箇所チェック（武器の場合は武器欄装備可能スロット解放も許可）
@@ -1862,8 +3826,9 @@ bool BattlerState::can_equip(const godot::String &p_slot_id, const godot::Ref<Eq
 		}
 		ep_without_target += kv.second->get_required_ep();
 	}
-	// 3. 必要EPチェック（EPが足りない装備は装備不可）
-	if ((ep_without_target + p_equip->get_required_ep()) > get_max_ep()) {
+	// 3. 必要EPチェック（システムDB「装備EP制有効フラグ」ON時のみ適用）
+	const bool use_ep = !system_db_ctx.is_valid() || system_db_ctx->get_use_equipment_ep();
+	if (use_ep && (ep_without_target + p_equip->get_required_ep()) > get_max_ep()) {
 		return false;
 	}
 	// 4. 装備条件チェック（汎用条件DB参照・空欄なら無条件で許可）
@@ -1883,7 +3848,23 @@ bool BattlerState::equip_item(const godot::String &p_slot_id, const godot::Ref<E
 	return true;
 }
 
+bool BattlerState::equip_item_force(const godot::String &p_slot_id, const godot::Ref<EquipmentData> &p_equip) {
+	if (!can_equip_ex(p_slot_id, p_equip, true)) {
+		return false;
+	}
+	const std::string key(p_slot_id.utf8().get_data());
+	if (equipped_items.find(key) == equipped_items.end()) {
+		equipped_slot_order.push_back(key);
+	}
+	equipped_items[key] = p_equip;
+	clamp_resources_to_max();
+	return true;
+}
+
 void BattlerState::unequip_slot(const godot::String &p_slot_id) {
+	if (is_slot_locked(p_slot_id)) {
+		return;
+	}
 	const std::string key(p_slot_id.utf8().get_data());
 	equipped_items.erase(key);
 	equipped_slot_order.erase(
@@ -2128,6 +4109,13 @@ ElementResistanceResult BattlerState::compute_element_resistance_result(
 			if (p.is_valid()) {
 				append_int_resistance(stage1_values, p->get_element_resistances());
 			}
+			const godot::TypedArray<StatModifierProfile> extras = kv.second->get_extra_stat_profiles();
+			for (int64_t ei = 0; ei < extras.size(); ++ei) {
+				const godot::Ref<StatModifierProfile> ep = extras[ei];
+				if (ep.is_valid()) {
+					append_int_resistance(stage1_values, ep->get_element_resistances());
+				}
+			}
 		}
 	}
 	for (const auto &p : equipment_profiles) {
@@ -2173,6 +4161,13 @@ ElementResistanceResult BattlerState::compute_element_resistance_result(
 		const godot::Ref<StatModifierProfile> p = st->get_stat_changes();
 		if (p.is_valid()) {
 			append_int_resistance(stage2_values, p->get_element_resistances());
+		}
+	}
+	// 変化戦闘フィールド由来の属性耐性も Stage 2 に加算
+	if (battle_field_status_ctx.is_valid()) {
+		const godot::Ref<StatModifierProfile> fp = battle_field_status_ctx->get_stat_changes();
+		if (fp.is_valid()) {
+			append_int_resistance(stage2_values, fp->get_element_resistances());
 		}
 	}
 
@@ -2284,10 +4279,28 @@ bool BattlerState::has_skill_tag(const godot::String &p_tag) const {
 }
 
 godot::PackedStringArray BattlerState::get_equipment_tags() const {
+	godot::PackedStringArray merged;
+	auto append_unique = [&merged](const godot::PackedStringArray &p_tags) {
+		for (int64_t i = 0; i < p_tags.size(); ++i) {
+			const godot::String t = p_tags[i].strip_edges();
+			if (!t.is_empty() && !merged.has(t)) {
+				merged.push_back(t);
+			}
+		}
+	};
 	if (source_data.is_valid()) {
-		return source_data->get_equipment_tags();
+		append_unique(source_data->get_equipment_tags());
 	}
-	return godot::PackedStringArray();
+	if (is_job_system_enabled() && job_db_ctx.is_valid()) {
+		const godot::PackedStringArray stat_job_ids = get_effective_job_ids_for_stats();
+		for (int64_t i = 0; i < stat_job_ids.size(); ++i) {
+			const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(stat_job_ids[i]);
+			if (job.is_valid()) {
+				append_unique(job->get_equipment_tags());
+			}
+		}
+	}
+	return merged;
 }
 
 bool BattlerState::has_equipment_tag(const godot::String &p_tag) const {
@@ -2791,7 +4804,7 @@ std::vector<godot::Ref<JammerEntry>> BattlerState::collect_active_jammers() cons
 	auto append_array = [&list](const godot::TypedArray<JammerEntry> &p_entries) {
 		for (int64_t i = 0; i < p_entries.size(); ++i) {
 			const godot::Ref<JammerEntry> entry = p_entries[i];
-			if (entry.is_valid() && !entry->get_skill_id().is_empty()) {
+			if (entry.is_valid() && (!entry->get_skill_id().is_empty() || entry->has_self_effects())) {
 				list.push_back(entry);
 			}
 		}
@@ -3310,7 +5323,13 @@ void BattlerState::apply_turn_end_regeneration_detailed(
 		r_hp_delta = apply_heal(raw_hp);
 	} else if (raw_hp < 0) {
 		if (!is_invincible()) {
-			r_hp_delta = -apply_damage_detailed(-raw_hp, r_auto_revived, r_auto_removed_statuses);
+			const bool allow_slip_ko = !system_db_ctx.is_valid() || system_db_ctx->get_allow_slip_damage_ko();
+			const int32_t slip_dmg = allow_slip_ko
+					? (-raw_hp)
+					: std::min(-raw_hp, std::max(0, current_hp - 1));
+			if (slip_dmg > 0) {
+				r_hp_delta = -apply_damage_detailed(slip_dmg, r_auto_revived, r_auto_removed_statuses);
+			}
 		}
 	}
 
@@ -3505,6 +5524,10 @@ std::vector<WeaponFollowupTrigger> BattlerState::get_weapon_followup_triggers() 
 		}
 		const std::string key = "equip:" + kv.first;
 		push_trigger(key, kv.second->get_stat_changes());
+		const godot::TypedArray<StatModifierProfile> extras = kv.second->get_extra_stat_profiles();
+		for (int64_t ei = 0; ei < extras.size(); ++ei) {
+			push_trigger(key + ":extra:" + std::to_string(ei), extras[ei]);
+		}
 	}
 
 	// 4. 補助装備プロファイル（1エントリにつき1回）
@@ -3576,6 +5599,12 @@ void BattlerState::transform_to(
 }
 bool BattlerState::get_is_guarding() const { return is_guarding; }
 void BattlerState::set_is_guarding(bool p_guarding) { is_guarding = p_guarding; }
+void BattlerState::set_auto_battle_tactic(int32_t p_tactic) {
+	auto_battle_tactic = std::clamp(p_tactic, static_cast<int32_t>(AUTO_TACTIC_BALANCED), static_cast<int32_t>(AUTO_TACTIC_SAVE));
+}
+int32_t BattlerState::get_auto_battle_tactic() const { return auto_battle_tactic; }
+void BattlerState::set_auto_battle_enabled(bool p_enabled) { auto_battle_enabled = p_enabled; }
+bool BattlerState::get_auto_battle_enabled() const { return auto_battle_enabled; }
 bool BattlerState::get_has_acted_this_turn() const { return has_acted_this_turn; }
 void BattlerState::set_has_acted_this_turn(bool p_acted) { has_acted_this_turn = p_acted; }
 
@@ -3681,7 +5710,10 @@ int32_t BattlerState::get_full_heal_block_threshold() const {
 	if (!source_data.is_valid()) {
 		return 0;
 	}
-	return std::max(0, compute_leveled_value(source_data->get_enemy_full_heal_block_base(), source_data->get_enemy_full_heal_block_growth()));
+	const int32_t val = std::max(0, compute_leveled_value(source_data->get_enemy_full_heal_block_base(), source_data->get_enemy_full_heal_block_growth()));
+	return should_apply_battle_difficulty()
+			? apply_difficulty_stat_rate(val, battle_difficulty_ctx->get_full_heal_block_rate(), 0)
+			: val;
 }
 
 int32_t BattlerState::get_full_heal_turn_counter() const { return full_heal_turn_counter; }
@@ -3947,6 +5979,14 @@ void BattlerState::advance_atb(double p_delta, double p_speed_scale) {
 }
 
 void BattlerState::reset_atb() { atb_gauge = 0.0; }
+void BattlerState::set_atb_gauge(double p_value) {
+	atb_gauge = std::clamp(p_value, -ATB_MAX_GAUGE * 9.0, ATB_MAX_GAUGE);
+}
+void BattlerState::consume_atb_with_multiplier(double p_cost_multiplier) {
+	const double mult = std::max(0.0, p_cost_multiplier);
+	const double cost = ATB_MAX_GAUGE * mult;
+	atb_gauge = std::clamp(atb_gauge - cost, -ATB_MAX_GAUGE * 9.0, ATB_MAX_GAUGE);
+}
 void BattlerState::set_atb_gauge_full() {
 	if (is_alive()) {
 		atb_gauge = ATB_MAX_GAUGE;

@@ -28,7 +28,42 @@ enum BattleState : int32_t {
 	BATTLE_STATE_CHECK_BATTLE_END = 7,
 	BATTLE_STATE_VICTORY = 8,
 	BATTLE_STATE_DEFEAT = 9,
-	BATTLE_STATE_ESCAPED = 10
+	BATTLE_STATE_ESCAPED = 10,
+	BATTLE_STATE_DRAW = 11,
+	BATTLE_STATE_ABORTED = 12
+};
+
+// システムDB：戦闘敗北条件
+enum BattleDefeatCondition : int32_t {
+	BATTLE_DEFEAT_ALL_KO = 0,     // 味方全滅
+	BATTLE_DEFEAT_LEADER_KO = 1   // リーダー戦闘不能
+};
+
+// 敵グループDB：勝利条件
+enum TroopVictoryCondition : int32_t {
+	TROOP_VICTORY_ALL_ENEMIES = 0,     // 敵全体の全滅
+	TROOP_VICTORY_SPECIFIC_ENEMIES = 1 // 指定敵の全滅
+};
+
+// 敵グループDB：ターン経過での勝利判定
+enum TroopTurnLimitResult : int32_t {
+	TROOP_TURN_RESULT_VICTORY = 0, // 勝利
+	TROOP_TURN_RESULT_DEFEAT = 1,  // 敗北
+	TROOP_TURN_RESULT_DRAW = 2,    // 引き分け
+	TROOP_TURN_RESULT_ABORT = 3    // 中断
+};
+
+// 敵グループDB：連戦条件種別（全9種）
+enum EnemyTroopChainConditionType : int32_t {
+	CHAIN_COND_PROBABILITY = 0,     // A値の確率
+	CHAIN_COND_CHAIN_COUNT_LE = 1,  // 連戦回数が B値 以下
+	CHAIN_COND_CHAIN_COUNT_GE = 2,  // 連戦回数が C値 以上
+	CHAIN_COND_CHAIN_COUNT_MOD = 3, // 連戦回数が (D値 + (E値 * n)) と同じ
+	CHAIN_COND_FLAG_ON = 4,         // フラグが ON
+	CHAIN_COND_FLAG_OFF = 5,        // フラグが OFF
+	CHAIN_COND_TURN_LE = 6,         // 現在ターン数が F値 以下
+	CHAIN_COND_TURN_GE = 7,         // 現在ターン数が G値 以上
+	CHAIN_COND_TURN_MOD = 8         // 現在ターン数が (H値 + (I値 * n)) と同じ
 };
 
 // 所属陣営
@@ -180,15 +215,35 @@ enum ActionRestriction : int32_t {
 	ACTION_RESTRICTION_CANNOT_ACT = 5
 };
 
-// ジャマーのトリガー種別（全7種・「味方」「敵」はジャマー保持者から見た相対陣営）
+// オートバトル作戦タイプ（全5種）
+enum AutoBattleTactic : int32_t {
+	AUTO_TACTIC_BALANCED = 0, // バランス型（回復ライン50%）
+	AUTO_TACTIC_ATTACK = 1,   // 攻撃型（回復ライン10%）
+	AUTO_TACTIC_HEAL = 2,     // 回復型（回復ライン80%）
+	AUTO_TACTIC_SUPPORT = 3,  // 補助型（回復ライン40%・攻撃技不使用）
+	AUTO_TACTIC_SAVE = 4      // 節約型（回復ライン50%・コスト/CTありスキル不使用）
+};
+
+// ジャマーのトリガー種別（全18種・「味方」「敵」はジャマー保持者から見た相対陣営）
 enum JammerTriggerType : int32_t {
-	JAMMER_TRIGGER_ALLY_ATTACK = 0, // 味方が敵を攻撃した時（対象：味方が攻撃した敵）
-	JAMMER_TRIGGER_ENEMY_ATTACK = 1, // 敵が自分を攻撃した時（対象：攻撃した敵・割り込み可）
-	JAMMER_TRIGGER_ALLY_HEAL = 2,   // 味方が味方を回復した時（対象：回復された味方）
-	JAMMER_TRIGGER_ENEMY_HEAL = 3,  // 敵が敵を回復した時（対象：回復された敵）
-	JAMMER_TRIGGER_ENEMY_BUFF = 4,  // 敵が敵を強化した時（対象：強化された敵）
-	JAMMER_TRIGGER_ENEMY_DEBUFF = 5, // 敵が味方を弱体した時（対象：弱体された味方）
-	JAMMER_TRIGGER_ENEMY_ITEM = 6   // 敵がアイテムを使用した時（対象：使用した敵・割り込み可）
+	JAMMER_TRIGGER_ALLY_ATTACK = 0,         // 味方が敵を攻撃した時（対象：味方が攻撃した敵）
+	JAMMER_TRIGGER_ENEMY_ATTACK = 1,        // 敵が自分を攻撃した時（対象：攻撃した敵・割り込み可）
+	JAMMER_TRIGGER_ALLY_HEAL = 2,           // 味方が味方を回復した時（対象：回復された味方）
+	JAMMER_TRIGGER_ENEMY_HEAL = 3,          // 敵が敵を回復した時（対象：回復された敵）
+	JAMMER_TRIGGER_ENEMY_BUFF = 4,          // 敵が敵を強化した時（対象：強化された敵）
+	JAMMER_TRIGGER_ENEMY_DEBUFF = 5,        // 敵が味方を弱体した時（対象：弱体された味方）
+	JAMMER_TRIGGER_ENEMY_ITEM = 6,          // 敵がアイテムを使用した時（対象：使用した敵・割り込み可）
+	JAMMER_TRIGGER_BATTLE_START = 7,        // 戦闘開始時（対象：パターンA DB設定準拠）
+	JAMMER_TRIGGER_TURN_START = 8,          // ターン開始時（対象：パターンA DB設定準拠）
+	JAMMER_TRIGGER_TURN_END = 9,            // ターン終了時（対象：パターンA DB設定準拠）
+	JAMMER_TRIGGER_SELF_TAKE_DAMAGE = 10,   // 自分被ダメージ時（対象：パターンB 自分を攻撃した敵／対味方無効）
+	JAMMER_TRIGGER_SELF_EVADE = 11,         // 自分回避時（対象：パターンB 自分を攻撃した敵／対味方無効）
+	JAMMER_TRIGGER_SELF_GUARD = 12,         // 自分ガード時（対象：パターンB 自分を攻撃した敵／対味方無効）
+	JAMMER_TRIGGER_SELF_DEAL_DAMAGE = 13,   // 自分与ダメージ時（対象：パターンB 自分が攻撃した敵／対味方無効）
+	JAMMER_TRIGGER_SELF_DEAL_CRITICAL = 14, // 自分与クリティカル時（対象：パターンB 自分が攻撃した敵／対味方無効）
+	JAMMER_TRIGGER_SELF_DEFEATED = 15,      // 自身戦闘不能時（対象：パターンB 自分にとどめをさした敵／対味方無効）
+	JAMMER_TRIGGER_ALLY_DEFEATED = 16,      // 味方戦闘不能時（対象：パターンB 味方にとどめをさした敵／対味方無効）
+	JAMMER_TRIGGER_ENEMY_DEFEATED = 17      // 敵戦闘不能時（自分または味方が敵を倒した時／対象：パターンA DB設定準拠）
 };
 
 // ジャマーの対象属性フィルタ種別
@@ -495,6 +550,11 @@ struct ActionExecutionResult {
 	bool enemy_full_heal_blocked = false;
 	int32_t enemy_full_heal_amount = 0;
 	godot::String enemy_full_heal_animation_set_id;
+	godot::String applied_battle_field_name;
+	int32_t applied_battle_field_turns = 0;
+	bool react_triggered = false;
+	godot::String react_reason;
+	bool use_cutin = false;
 };
 
 // 追撃・武器依存追撃・将来のカウンター／ジャマー等で共通利用する連鎖ネスト上限ガード。

@@ -13,6 +13,8 @@
 #include "drop_item_entry.h"
 #include "enemy_action_pattern.h"
 #include "jammer_entry.h"
+#include "job_database.h"
+#include "mastery_database.h"
 #include "skill_data.h"
 #include "skill_learn_entry.h"
 #include "status_inflict_entry.h"
@@ -27,6 +29,10 @@ class BattlerData : public godot::Resource {
 private:
 	godot::String battler_id = "battler_default";
 	godot::String display_name = "Unnamed";
+	godot::String description; // 共通：キャラ説明（味方はステータス画面で表示）
+	godot::String title_name; // 味方のみ：肩書き
+	godot::String status_portrait_path; // 味方のみ：立ち絵ステータス画面（背面表示）
+	godot::String cutin_graphic_path; // 共通（敵・味方）：立ち絵カットイン（graphics/charapic 参照）
 	bool is_ally = false;
 	bool is_metal_body = false;
 	godot::PackedStringArray battle_start_status_ids;
@@ -49,6 +55,34 @@ private:
 	double exp_coeff_a = 10.0;
 	double exp_coeff_b = 20.0;
 	double exp_coeff_c = 30.0;
+	// 敵バトラー専用：Lv0時の動的レベル補正・名前表示制御・難易度無効
+	int32_t lv0_min_offset = 0;
+	int32_t lv0_max_offset = 0;
+	double lv_min_variance = 0.0;
+	double lv_max_variance = 0.0;
+	int32_t enemy_min_level = 1;
+	int32_t enemy_max_level = 999;
+	bool hide_name_suffix = false;
+	bool hide_name_level = true;
+	bool ignore_battle_difficulty = false;
+	godot::String summon_tag; // 敵のみ：仲間呼びタグ（空欄=タグ無し）
+	bool disable_exp_level_diff_correction = false; // 敵のみ：獲得経験値補正禁止
+	bool disable_gold_level_diff_correction = false; // 敵のみ：獲得金額補正禁止
+	// 敵のみ：エネミー図鑑設定
+	godot::String encyclopedia_display_name;
+	godot::String encyclopedia_shared_battler_id;
+	godot::Array encyclopedia_extra_descriptions; // [{ "flag_key": "1", "text": "..." }]
+	godot::String encyclopedia_category_tag;
+	godot::String encyclopedia_category_display_name;
+
+	// 味方バトラー専用：装備固定スロット・顔画像設定DB参照・最大アイテムスロット数
+	godot::PackedStringArray locked_equipment_slot_ids;
+	godot::String map_face_id;
+	godot::String battle_face_id;
+	int32_t max_item_slots = 0;
+	bool auto_battle_ai = false;
+	bool lock_auto_tactic = false;
+
 	// 敵撃破時の獲得経験値・金額（基本値 + 係数A * Lv^2 + 係数B * Lv）
 	int32_t reward_exp = 25;
 	double reward_exp_coeff_a = 0.0;
@@ -64,6 +98,11 @@ private:
 	int32_t initial_tp = 0;
 	int32_t base_ep = 10;     // 味方用：基本EP（装備必要ポイント上限）
 	double ep_growth = 1.0;   // 味方用：1LvあたりのEP成長値（小数点対応）
+	int32_t base_cp = 0;      // 味方用：基本CP（極意強化・スキルスロット共用）
+	double cp_growth = 0.0;   // 味方用：1LvあたりのCP成長値（小数点対応）
+	int32_t base_job_points = 0;    // 味方用：職業ポイント基本値（整数）
+	double job_point_growth = 0.0;  // 味方用：1Lv職業ポイント成長値（小数点2桁まで）
+	int32_t max_skill_slots = 0; // 味方用：最大スキルスロット数
 
 	// Lv1 基準の基本能力値
 	int32_t attack = 15;
@@ -138,6 +177,13 @@ private:
 
 	// スキル参照（味方用習得レベル付き + 敵/互換用 skill_ids）
 	godot::TypedArray<SkillLearnEntry> learnable_skills;
+	godot::TypedArray<BattlerMasteryLearnEntry> learnable_masteries; // 味方用：習得極意強化
+	godot::TypedArray<BattlerInitialJobEntry> initial_jobs;          // 味方用：初期所属職業
+	godot::PackedStringArray job_change_allowed_tags;                // 味方用：クラスチェンジ可能タグ
+	godot::PackedStringArray job_lock_tags;                          // 味方用：クラスロックタグ
+	godot::PackedStringArray forbidden_job_ids;                      // 味方用：転職禁止職業
+	bool forbid_job_change = false;                                  // 味方用：職業変更禁止
+	bool reset_on_new_game_plus = false;                             // 味方用：周回時初期化（デフォルトOFF）
 	godot::PackedStringArray skill_ids;
 	godot::TypedArray<SkillData> skills;
 
@@ -180,6 +226,14 @@ public:
 	godot::String get_battler_id() const;
 	void set_display_name(const godot::String &p_name);
 	godot::String get_display_name() const;
+	void set_description(const godot::String &p_desc);
+	godot::String get_description() const;
+	void set_title_name(const godot::String &p_title);
+	godot::String get_title_name() const;
+	void set_status_portrait_path(const godot::String &p_path);
+	godot::String get_status_portrait_path() const;
+	void set_cutin_graphic_path(const godot::String &p_path);
+	godot::String get_cutin_graphic_path() const;
 	void set_is_ally(bool p_is_ally);
 	bool get_is_ally() const;
 	void set_is_metal_body(bool p_v);
@@ -254,6 +308,16 @@ public:
 	int32_t get_base_ep() const;
 	void set_ep_growth(double p_v);
 	double get_ep_growth() const;
+	void set_base_cp(int32_t p_value);
+	int32_t get_base_cp() const;
+	void set_cp_growth(double p_v);
+	double get_cp_growth() const;
+	void set_base_job_points(int32_t p_value);
+	int32_t get_base_job_points() const;
+	void set_job_point_growth(double p_v);
+	double get_job_point_growth() const;
+	void set_max_skill_slots(int32_t p_slots);
+	int32_t get_max_skill_slots() const;
 	void set_attack(int32_t p_value);
 	int32_t get_attack() const;
 	void set_defense(int32_t p_value);
@@ -368,8 +432,72 @@ public:
 	godot::Dictionary get_initial_equipment() const;
 	void set_weapon_equipable_slot_ids(const godot::PackedStringArray &p_slot_ids);
 	godot::PackedStringArray get_weapon_equipable_slot_ids() const;
+	void set_locked_equipment_slot_ids(const godot::PackedStringArray &p_slot_ids);
+	godot::PackedStringArray get_locked_equipment_slot_ids() const;
+	bool is_equipment_slot_locked(const godot::String &p_slot_id) const;
+	void set_equipment_slot_locked(const godot::String &p_slot_id, bool p_locked);
+	void set_map_face_id(const godot::String &p_id);
+	godot::String get_map_face_id() const;
+	void set_battle_face_id(const godot::String &p_id);
+	godot::String get_battle_face_id() const;
+	void set_max_item_slots(int32_t p_slots);
+	int32_t get_max_item_slots() const;
+	void set_auto_battle_ai(bool p_v);
+	bool get_auto_battle_ai() const;
+	void set_lock_auto_tactic(bool p_v);
+	bool get_lock_auto_tactic() const;
+
+	// 敵専用：Lv0動的レベル補正・名前表示制御・難易度無効・仲間呼びタグ・報酬Lv差補正禁止
+	void set_summon_tag(const godot::String &p_tag);
+	godot::String get_summon_tag() const;
+	void set_encyclopedia_display_name(const godot::String &p_name);
+	godot::String get_encyclopedia_display_name() const;
+	void set_encyclopedia_shared_battler_id(const godot::String &p_id);
+	godot::String get_encyclopedia_shared_battler_id() const;
+	void set_encyclopedia_extra_descriptions(const godot::Array &p_entries);
+	godot::Array get_encyclopedia_extra_descriptions() const;
+	void set_encyclopedia_category_tag(const godot::String &p_tag);
+	godot::String get_encyclopedia_category_tag() const;
+	void set_encyclopedia_category_display_name(const godot::String &p_name);
+	godot::String get_encyclopedia_category_display_name() const;
+	void set_disable_exp_level_diff_correction(bool p_v);
+	bool get_disable_exp_level_diff_correction() const;
+	void set_disable_gold_level_diff_correction(bool p_v);
+	bool get_disable_gold_level_diff_correction() const;
+	void set_lv0_min_offset(int32_t p_v);
+	int32_t get_lv0_min_offset() const;
+	void set_lv0_max_offset(int32_t p_v);
+	int32_t get_lv0_max_offset() const;
+	void set_lv_min_variance(double p_v);
+	double get_lv_min_variance() const;
+	void set_lv_max_variance(double p_v);
+	double get_lv_max_variance() const;
+	void set_enemy_min_level(int32_t p_v);
+	int32_t get_enemy_min_level() const;
+	void set_enemy_max_level(int32_t p_v);
+	int32_t get_enemy_max_level() const;
+	void set_hide_name_suffix(bool p_v);
+	bool get_hide_name_suffix() const;
+	void set_hide_name_level(bool p_v);
+	bool get_hide_name_level() const;
+	void set_ignore_battle_difficulty(bool p_v);
+	bool get_ignore_battle_difficulty() const;
 	void set_learnable_skills(const godot::TypedArray<SkillLearnEntry> &p_entries);
 	godot::TypedArray<SkillLearnEntry> get_learnable_skills() const;
+	void set_learnable_masteries(const godot::TypedArray<BattlerMasteryLearnEntry> &p_entries);
+	godot::TypedArray<BattlerMasteryLearnEntry> get_learnable_masteries() const;
+	void set_initial_jobs(const godot::TypedArray<BattlerInitialJobEntry> &p_entries);
+	godot::TypedArray<BattlerInitialJobEntry> get_initial_jobs() const;
+	void set_job_change_allowed_tags(const godot::PackedStringArray &p_tags);
+	godot::PackedStringArray get_job_change_allowed_tags() const;
+	void set_job_lock_tags(const godot::PackedStringArray &p_tags);
+	godot::PackedStringArray get_job_lock_tags() const;
+	void set_forbidden_job_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_forbidden_job_ids() const;
+	void set_forbid_job_change(bool p_v);
+	bool get_forbid_job_change() const;
+	void set_reset_on_new_game_plus(bool p_v);
+	bool get_reset_on_new_game_plus() const;
 	void set_skill_ids(const godot::PackedStringArray &p_skill_ids);
 	godot::PackedStringArray get_skill_ids() const;
 	void set_skills(const godot::TypedArray<SkillData> &p_skills);

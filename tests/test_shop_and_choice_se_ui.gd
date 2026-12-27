@@ -153,7 +153,10 @@ func _run_all() -> void:
 	await process_frame
 	await process_frame
 	var main_tabs: TabContainer = ed.get_node("MarginContainer/RootVBox/MainTabs")
-	main_tabs.current_tab = 13
+	for i in range(main_tabs.get_tab_count()):
+		if main_tabs.get_tab_title(i) == "システムDB":
+			main_tabs.current_tab = i
+			break
 	await process_frame
 	var found_shop_se_label := false
 	for lbl in ed._system_detail_box.find_children("*", "Label", true, false):

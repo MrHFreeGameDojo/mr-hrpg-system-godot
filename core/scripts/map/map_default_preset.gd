@@ -198,7 +198,14 @@ static func create_prototype_map() -> MapData:
 	ev2.direction = MapEventData.Direction.LEFT
 	ev2.move_type = MapEventData.MoveType.RANDOM
 	ev2.through = false
-	ev2.message = "モグラ：ぼくも3×4キャラチップで歩いてるよ！お互いすり抜けられないからぶつかるね。"
+	ev2.message = "ランダム移動NPCサンプル"
+	ev2.commands = [
+		{
+			"type": MapEventCommand.TYPE_SHOW_TEXT,
+			"speaker": "散歩モグラ",
+			"text": "モグラ：ぼくも3×4キャラチップで歩いてるよ！お互いすり抜けられないからぶつかるね。",
+		},
+	]
 
 	var ev3 := MapEventData.new()
 	ev3.event_id = "ev_devil"
@@ -272,7 +279,14 @@ static func create_prototype_map() -> MapData:
 	ev4.direction = MapEventData.Direction.DOWN
 	ev4.move_type = MapEventData.MoveType.FIXED
 	ev4.through = false
-	ev4.message = "ウサギ：屋根の上段は☆設定だから、ここみたいに屋根の裏に隠れられるよ！"
+	ev4.message = "☆上段屋根の背面表示テストNPC"
+	ev4.commands = [
+		{
+			"type": MapEventCommand.TYPE_SHOW_TEXT,
+			"speaker": "屋根裏ウサギ",
+			"text": "ウサギ：屋根の上段は☆設定だから、ここみたいに屋根の裏に隠れられるよ！",
+		},
+	]
 
 	var ev5 := MapEventData.new()
 	ev5.event_id = "ev_shop"

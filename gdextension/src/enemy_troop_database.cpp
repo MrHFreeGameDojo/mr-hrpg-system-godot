@@ -34,6 +34,173 @@ void EnemyTroopRandomEntry::set_weight(double p_weight) {
 double EnemyTroopRandomEntry::get_weight() const { return weight; }
 
 // ============================================================================
+// EnemyTroopChainCondition
+// ============================================================================
+
+void EnemyTroopChainCondition::_bind_methods() {
+	using namespace godot;
+
+	ClassDB::bind_method(D_METHOD("set_condition_type", "type"), &EnemyTroopChainCondition::set_condition_type);
+	ClassDB::bind_method(D_METHOD("get_condition_type"), &EnemyTroopChainCondition::get_condition_type);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "condition_type", PROPERTY_HINT_ENUM,
+					"Probability:0,ChainCountLE:1,ChainCountGE:2,ChainCountMod:3,FlagOn:4,FlagOff:5,TurnLE:6,TurnGE:7,TurnMod:8"),
+			"set_condition_type",
+			"get_condition_type");
+
+	ClassDB::bind_method(D_METHOD("set_probability", "probability"), &EnemyTroopChainCondition::set_probability);
+	ClassDB::bind_method(D_METHOD("get_probability"), &EnemyTroopChainCondition::get_probability);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::FLOAT, "probability", PROPERTY_HINT_RANGE, "0.0,1.0,0.01"),
+			"set_probability",
+			"get_probability");
+
+	ClassDB::bind_method(D_METHOD("set_value_a", "value"), &EnemyTroopChainCondition::set_value_a);
+	ClassDB::bind_method(D_METHOD("get_value_a"), &EnemyTroopChainCondition::get_value_a);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "value_a", PROPERTY_HINT_RANGE, "0,9999,1"),
+			"set_value_a",
+			"get_value_a");
+
+	ClassDB::bind_method(D_METHOD("set_value_b", "value"), &EnemyTroopChainCondition::set_value_b);
+	ClassDB::bind_method(D_METHOD("get_value_b"), &EnemyTroopChainCondition::get_value_b);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "value_b", PROPERTY_HINT_RANGE, "0,9999,1"),
+			"set_value_b",
+			"get_value_b");
+
+	ClassDB::bind_method(D_METHOD("set_flag_key", "key"), &EnemyTroopChainCondition::set_flag_key);
+	ClassDB::bind_method(D_METHOD("get_flag_key"), &EnemyTroopChainCondition::get_flag_key);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "flag_key"), "set_flag_key", "get_flag_key");
+
+	ClassDB::bind_method(D_METHOD("evaluate", "chain_count", "current_turn", "flags", "rand_01"), &EnemyTroopChainCondition::evaluate);
+
+	BIND_CONSTANT(CHAIN_COND_PROBABILITY);
+	BIND_CONSTANT(CHAIN_COND_CHAIN_COUNT_LE);
+	BIND_CONSTANT(CHAIN_COND_CHAIN_COUNT_GE);
+	BIND_CONSTANT(CHAIN_COND_CHAIN_COUNT_MOD);
+	BIND_CONSTANT(CHAIN_COND_FLAG_ON);
+	BIND_CONSTANT(CHAIN_COND_FLAG_OFF);
+	BIND_CONSTANT(CHAIN_COND_TURN_LE);
+	BIND_CONSTANT(CHAIN_COND_TURN_GE);
+	BIND_CONSTANT(CHAIN_COND_TURN_MOD);
+}
+
+void EnemyTroopChainCondition::set_condition_type(int32_t p_type) {
+	condition_type = std::clamp(p_type, static_cast<int32_t>(CHAIN_COND_PROBABILITY), static_cast<int32_t>(CHAIN_COND_TURN_MOD));
+}
+int32_t EnemyTroopChainCondition::get_condition_type() const { return condition_type; }
+void EnemyTroopChainCondition::set_probability(double p_prob) { probability = std::clamp(p_prob, 0.0, 1.0); }
+double EnemyTroopChainCondition::get_probability() const { return probability; }
+void EnemyTroopChainCondition::set_value_a(int32_t p_v) { value_a = std::max(0, p_v); }
+int32_t EnemyTroopChainCondition::get_value_a() const { return value_a; }
+void EnemyTroopChainCondition::set_value_b(int32_t p_v) { value_b = std::max(0, p_v); }
+int32_t EnemyTroopChainCondition::get_value_b() const { return value_b; }
+void EnemyTroopChainCondition::set_flag_key(const godot::String &p_key) { flag_key = p_key.strip_edges(); }
+godot::String EnemyTroopChainCondition::get_flag_key() const { return flag_key; }
+
+static bool matches_linear_sequence(int32_t p_target, int32_t p_offset, int32_t p_step) {
+	if (p_step <= 0) {
+		return p_target == p_offset;
+	}
+	return (p_target >= p_offset) && (((p_target - p_offset) % p_step) == 0);
+}
+
+bool EnemyTroopChainCondition::evaluate(int32_t p_chain_count, int32_t p_current_turn, const godot::Dictionary &p_flags, double p_rand_01) const {
+	switch (condition_type) {
+		case CHAIN_COND_PROBABILITY:
+			if (probability >= 1.0) {
+				return true;
+			}
+			if (probability <= 0.0) {
+				return false;
+			}
+			return p_rand_01 < probability;
+		case CHAIN_COND_CHAIN_COUNT_LE:
+			return p_chain_count <= value_a;
+		case CHAIN_COND_CHAIN_COUNT_GE:
+			return p_chain_count >= value_a;
+		case CHAIN_COND_CHAIN_COUNT_MOD:
+			return matches_linear_sequence(p_chain_count, value_a, value_b);
+		case CHAIN_COND_FLAG_ON: {
+			if (flag_key.is_empty()) {
+				return false;
+			}
+			return static_cast<bool>(p_flags.get(flag_key, false));
+		}
+		case CHAIN_COND_FLAG_OFF: {
+			if (flag_key.is_empty()) {
+				return false;
+			}
+			return !static_cast<bool>(p_flags.get(flag_key, false));
+		}
+		case CHAIN_COND_TURN_LE:
+			return p_current_turn <= value_a;
+		case CHAIN_COND_TURN_GE:
+			return p_current_turn >= value_a;
+		case CHAIN_COND_TURN_MOD:
+			return matches_linear_sequence(p_current_turn, value_a, value_b);
+		default:
+			return false;
+	}
+}
+
+// ============================================================================
+// EnemyTroopChainEntry
+// ============================================================================
+
+void EnemyTroopChainEntry::_bind_methods() {
+	using namespace godot;
+
+	const String cond_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":EnemyTroopChainCondition";
+	ClassDB::bind_method(D_METHOD("set_conditions", "conditions"), &EnemyTroopChainEntry::set_conditions);
+	ClassDB::bind_method(D_METHOD("get_conditions"), &EnemyTroopChainEntry::get_conditions);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "conditions", PROPERTY_HINT_ARRAY_TYPE, cond_hint), "set_conditions", "get_conditions");
+
+	ClassDB::bind_method(D_METHOD("set_next_troop_id", "troop_id"), &EnemyTroopChainEntry::set_next_troop_id);
+	ClassDB::bind_method(D_METHOD("get_next_troop_id"), &EnemyTroopChainEntry::get_next_troop_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "next_troop_id"), "set_next_troop_id", "get_next_troop_id");
+
+	ClassDB::bind_method(D_METHOD("set_pre_common_event_id", "id"), &EnemyTroopChainEntry::set_pre_common_event_id);
+	ClassDB::bind_method(D_METHOD("get_pre_common_event_id"), &EnemyTroopChainEntry::get_pre_common_event_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "pre_common_event_id"), "set_pre_common_event_id", "get_pre_common_event_id");
+
+	ClassDB::bind_method(D_METHOD("set_post_common_event_id", "id"), &EnemyTroopChainEntry::set_post_common_event_id);
+	ClassDB::bind_method(D_METHOD("get_post_common_event_id"), &EnemyTroopChainEntry::get_post_common_event_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "post_common_event_id"), "set_post_common_event_id", "get_post_common_event_id");
+
+	ClassDB::bind_method(D_METHOD("evaluate_conditions", "chain_count", "current_turn", "flags"), &EnemyTroopChainEntry::evaluate_conditions);
+}
+
+void EnemyTroopChainEntry::set_conditions(const godot::TypedArray<EnemyTroopChainCondition> &p_conditions) { conditions = p_conditions; }
+godot::TypedArray<EnemyTroopChainCondition> EnemyTroopChainEntry::get_conditions() const { return conditions; }
+void EnemyTroopChainEntry::set_next_troop_id(const godot::String &p_id) { next_troop_id = p_id.strip_edges(); }
+godot::String EnemyTroopChainEntry::get_next_troop_id() const { return next_troop_id; }
+void EnemyTroopChainEntry::set_pre_common_event_id(const godot::String &p_id) { pre_common_event_id = p_id.strip_edges(); }
+godot::String EnemyTroopChainEntry::get_pre_common_event_id() const { return pre_common_event_id; }
+void EnemyTroopChainEntry::set_post_common_event_id(const godot::String &p_id) { post_common_event_id = p_id.strip_edges(); }
+godot::String EnemyTroopChainEntry::get_post_common_event_id() const { return post_common_event_id; }
+
+bool EnemyTroopChainEntry::evaluate_conditions(int32_t p_chain_count, int32_t p_current_turn, const godot::Dictionary &p_flags) const {
+	if (next_troop_id.strip_edges().is_empty()) {
+		return false;
+	}
+	std::random_device rd;
+	std::mt19937 rng(rd());
+	std::uniform_real_distribution<double> dist(0.0, 1.0);
+	for (int64_t i = 0; i < conditions.size(); ++i) {
+		const godot::Ref<EnemyTroopChainCondition> cond = conditions[i];
+		if (!cond.is_valid()) {
+			continue;
+		}
+		if (!cond->evaluate(p_chain_count, p_current_turn, p_flags, dist(rng))) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// ============================================================================
 // EnemyTroopData
 // ============================================================================
 
@@ -79,6 +246,18 @@ void EnemyTroopData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_enemy_position", "index"), &EnemyTroopData::get_enemy_position);
 	ClassDB::bind_method(D_METHOD("has_custom_enemy_position", "index"), &EnemyTroopData::has_custom_enemy_position);
 
+	ClassDB::bind_method(D_METHOD("set_enemy_level_override_fixed", "levels"), &EnemyTroopData::set_enemy_level_override_fixed);
+	ClassDB::bind_method(D_METHOD("get_enemy_level_override_fixed"), &EnemyTroopData::get_enemy_level_override_fixed);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "enemy_level_override_fixed"), "set_enemy_level_override_fixed", "get_enemy_level_override_fixed");
+	ClassDB::bind_method(D_METHOD("set_enemy_level_override_fixed_at", "index", "level"), &EnemyTroopData::set_enemy_level_override_fixed_at);
+	ClassDB::bind_method(D_METHOD("get_enemy_level_override_fixed_at", "index"), &EnemyTroopData::get_enemy_level_override_fixed_at);
+
+	ClassDB::bind_method(D_METHOD("set_enemy_level_override_var_keys", "keys"), &EnemyTroopData::set_enemy_level_override_var_keys);
+	ClassDB::bind_method(D_METHOD("get_enemy_level_override_var_keys"), &EnemyTroopData::get_enemy_level_override_var_keys);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "enemy_level_override_var_keys"), "set_enemy_level_override_var_keys", "get_enemy_level_override_var_keys");
+	ClassDB::bind_method(D_METHOD("set_enemy_level_override_var_key_at", "index", "key"), &EnemyTroopData::set_enemy_level_override_var_key_at);
+	ClassDB::bind_method(D_METHOD("get_enemy_level_override_var_key_at", "index"), &EnemyTroopData::get_enemy_level_override_var_key_at);
+
 	ClassDB::bind_method(D_METHOD("set_max_enemy_count", "count"), &EnemyTroopData::set_max_enemy_count);
 	ClassDB::bind_method(D_METHOD("get_max_enemy_count"), &EnemyTroopData::get_max_enemy_count);
 	ADD_PROPERTY(
@@ -122,6 +301,86 @@ void EnemyTroopData::_bind_methods() {
 			PropertyInfo(Variant::ARRAY, "random_group_3", PROPERTY_HINT_ARRAY_TYPE, "EnemyTroopRandomEntry"),
 			"set_random_group_3",
 			"get_random_group_3");
+
+	ADD_GROUP("Common Events", "");
+	ClassDB::bind_method(D_METHOD("set_common_event_battle_start", "id"), &EnemyTroopData::set_common_event_battle_start);
+	ClassDB::bind_method(D_METHOD("get_common_event_battle_start"), &EnemyTroopData::get_common_event_battle_start);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_battle_start"), "set_common_event_battle_start", "get_common_event_battle_start");
+
+	ClassDB::bind_method(D_METHOD("set_common_event_battle_end", "id"), &EnemyTroopData::set_common_event_battle_end);
+	ClassDB::bind_method(D_METHOD("get_common_event_battle_end"), &EnemyTroopData::get_common_event_battle_end);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_battle_end"), "set_common_event_battle_end", "get_common_event_battle_end");
+
+	ClassDB::bind_method(D_METHOD("set_common_event_turn_start", "id"), &EnemyTroopData::set_common_event_turn_start);
+	ClassDB::bind_method(D_METHOD("get_common_event_turn_start"), &EnemyTroopData::get_common_event_turn_start);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_turn_start"), "set_common_event_turn_start", "get_common_event_turn_start");
+
+	ClassDB::bind_method(D_METHOD("set_common_event_turn_end", "id"), &EnemyTroopData::set_common_event_turn_end);
+	ClassDB::bind_method(D_METHOD("get_common_event_turn_end"), &EnemyTroopData::get_common_event_turn_end);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_turn_end"), "set_common_event_turn_end", "get_common_event_turn_end");
+
+	ClassDB::bind_method(D_METHOD("set_common_event_action_start", "id"), &EnemyTroopData::set_common_event_action_start);
+	ClassDB::bind_method(D_METHOD("get_common_event_action_start"), &EnemyTroopData::get_common_event_action_start);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_action_start"), "set_common_event_action_start", "get_common_event_action_start");
+
+	ClassDB::bind_method(D_METHOD("set_common_event_action_end", "id"), &EnemyTroopData::set_common_event_action_end);
+	ClassDB::bind_method(D_METHOD("get_common_event_action_end"), &EnemyTroopData::get_common_event_action_end);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_action_end"), "set_common_event_action_end", "get_common_event_action_end");
+
+	ClassDB::bind_method(D_METHOD("set_common_event_ko", "id"), &EnemyTroopData::set_common_event_ko);
+	ClassDB::bind_method(D_METHOD("get_common_event_ko"), &EnemyTroopData::get_common_event_ko);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_ko"), "set_common_event_ko", "get_common_event_ko");
+
+	ADD_GROUP("Victory & Turn Limit", "");
+	ClassDB::bind_method(D_METHOD("set_victory_condition", "condition"), &EnemyTroopData::set_victory_condition);
+	ClassDB::bind_method(D_METHOD("get_victory_condition"), &EnemyTroopData::get_victory_condition);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "victory_condition", PROPERTY_HINT_ENUM, "AllEnemies:0,SpecificEnemies:1"),
+			"set_victory_condition",
+			"get_victory_condition");
+
+	ClassDB::bind_method(D_METHOD("set_victory_target_slot_indices", "slots"), &EnemyTroopData::set_victory_target_slot_indices);
+	ClassDB::bind_method(D_METHOD("get_victory_target_slot_indices"), &EnemyTroopData::get_victory_target_slot_indices);
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "victory_target_slot_indices"), "set_victory_target_slot_indices", "get_victory_target_slot_indices");
+
+	ClassDB::bind_method(D_METHOD("set_turn_limit_result", "result"), &EnemyTroopData::set_turn_limit_result);
+	ClassDB::bind_method(D_METHOD("get_turn_limit_result"), &EnemyTroopData::get_turn_limit_result);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "turn_limit_result", PROPERTY_HINT_ENUM, "Victory:0,Defeat:1,Draw:2,Abort:3"),
+			"set_turn_limit_result",
+			"get_turn_limit_result");
+
+	ClassDB::bind_method(D_METHOD("set_turn_limit_turns", "turns"), &EnemyTroopData::set_turn_limit_turns);
+	ClassDB::bind_method(D_METHOD("get_turn_limit_turns"), &EnemyTroopData::get_turn_limit_turns);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "turn_limit_turns", PROPERTY_HINT_RANGE, "0,9999,1"),
+			"set_turn_limit_turns",
+			"get_turn_limit_turns");
+
+	ADD_GROUP("Chain Battles", "");
+	const String chain_entry_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":EnemyTroopChainEntry";
+	ClassDB::bind_method(D_METHOD("set_chain_entries", "entries"), &EnemyTroopData::set_chain_entries);
+	ClassDB::bind_method(D_METHOD("get_chain_entries"), &EnemyTroopData::get_chain_entries);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "chain_entries", PROPERTY_HINT_ARRAY_TYPE, chain_entry_hint), "set_chain_entries", "get_chain_entries");
+
+	ClassDB::bind_method(D_METHOD("set_common_event_chain_end", "id"), &EnemyTroopData::set_common_event_chain_end);
+	ClassDB::bind_method(D_METHOD("get_common_event_chain_end"), &EnemyTroopData::get_common_event_chain_end);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "common_event_chain_end"), "set_common_event_chain_end", "get_common_event_chain_end");
+
+	ClassDB::bind_method(D_METHOD("set_job_exp_level_cap", "cap"), &EnemyTroopData::set_job_exp_level_cap);
+	ClassDB::bind_method(D_METHOD("get_job_exp_level_cap"), &EnemyTroopData::get_job_exp_level_cap);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "job_exp_level_cap", PROPERTY_HINT_RANGE, "0,999,1"), "set_job_exp_level_cap", "get_job_exp_level_cap");
+
+	ClassDB::bind_method(D_METHOD("set_reward_job_exp", "exp"), &EnemyTroopData::set_reward_job_exp);
+	ClassDB::bind_method(D_METHOD("get_reward_job_exp"), &EnemyTroopData::get_reward_job_exp);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "reward_job_exp", PROPERTY_HINT_RANGE, "0,999999,1"), "set_reward_job_exp", "get_reward_job_exp");
+
+	BIND_CONSTANT(TROOP_VICTORY_ALL_ENEMIES);
+	BIND_CONSTANT(TROOP_VICTORY_SPECIFIC_ENEMIES);
+	BIND_CONSTANT(TROOP_TURN_RESULT_VICTORY);
+	BIND_CONSTANT(TROOP_TURN_RESULT_DEFEAT);
+	BIND_CONSTANT(TROOP_TURN_RESULT_DRAW);
+	BIND_CONSTANT(TROOP_TURN_RESULT_ABORT);
 
 	ClassDB::bind_method(D_METHOD("get_random_group_entries", "group_index"), &EnemyTroopData::get_random_group_entries);
 	ClassDB::bind_method(D_METHOD("roll_random_group_enemy_id", "group_index"), &EnemyTroopData::roll_random_group_enemy_id);
@@ -291,6 +550,68 @@ bool EnemyTroopData::has_custom_enemy_position(int32_t p_index) const {
 	return (x != 0.0 || y != 0.0);
 }
 
+void EnemyTroopData::set_enemy_level_override_fixed(const godot::PackedInt32Array &p_levels) {
+	godot::PackedInt32Array clamped;
+	const int64_t limit = std::min<int64_t>(p_levels.size(), MAX_TROOP_ENEMIES);
+	for (int64_t i = 0; i < limit; ++i) {
+		clamped.push_back(std::clamp(p_levels[i], 0, 999));
+	}
+	enemy_level_override_fixed = clamped;
+}
+
+godot::PackedInt32Array EnemyTroopData::get_enemy_level_override_fixed() const {
+	return enemy_level_override_fixed;
+}
+
+void EnemyTroopData::set_enemy_level_override_fixed_at(int32_t p_index, int32_t p_level) {
+	if (p_index < 0 || p_index >= MAX_TROOP_ENEMIES) {
+		return;
+	}
+	const int64_t target_size = std::max<int64_t>(enemy_level_override_fixed.size(), static_cast<int64_t>(p_index) + 1);
+	while (enemy_level_override_fixed.size() < target_size) {
+		enemy_level_override_fixed.push_back(0);
+	}
+	enemy_level_override_fixed.set(p_index, std::clamp(p_level, 0, 999));
+}
+
+int32_t EnemyTroopData::get_enemy_level_override_fixed_at(int32_t p_index) const {
+	if (p_index < 0 || p_index >= enemy_level_override_fixed.size()) {
+		return 0;
+	}
+	return std::clamp(enemy_level_override_fixed[p_index], 0, 999);
+}
+
+void EnemyTroopData::set_enemy_level_override_var_keys(const godot::PackedStringArray &p_keys) {
+	godot::PackedStringArray clamped;
+	const int64_t limit = std::min<int64_t>(p_keys.size(), MAX_TROOP_ENEMIES);
+	for (int64_t i = 0; i < limit; ++i) {
+		clamped.push_back(p_keys[i].strip_edges());
+	}
+	enemy_level_override_var_keys = clamped;
+}
+
+godot::PackedStringArray EnemyTroopData::get_enemy_level_override_var_keys() const {
+	return enemy_level_override_var_keys;
+}
+
+void EnemyTroopData::set_enemy_level_override_var_key_at(int32_t p_index, const godot::String &p_key) {
+	if (p_index < 0 || p_index >= MAX_TROOP_ENEMIES) {
+		return;
+	}
+	const int64_t target_size = std::max<int64_t>(enemy_level_override_var_keys.size(), static_cast<int64_t>(p_index) + 1);
+	while (enemy_level_override_var_keys.size() < target_size) {
+		enemy_level_override_var_keys.push_back(godot::String());
+	}
+	enemy_level_override_var_keys.set(p_index, p_key.strip_edges());
+}
+
+godot::String EnemyTroopData::get_enemy_level_override_var_key_at(int32_t p_index) const {
+	if (p_index < 0 || p_index >= enemy_level_override_var_keys.size()) {
+		return godot::String();
+	}
+	return enemy_level_override_var_keys[p_index].strip_edges();
+}
+
 void EnemyTroopData::set_max_enemy_count(int32_t p_count) {
 	max_enemy_count = std::clamp(p_count, 1, MAX_TROOP_ENEMIES);
 }
@@ -335,6 +656,57 @@ void EnemyTroopData::set_random_group_3(const godot::TypedArray<EnemyTroopRandom
 	random_group_3 = p_entries;
 }
 godot::TypedArray<EnemyTroopRandomEntry> EnemyTroopData::get_random_group_3() const { return random_group_3; }
+
+void EnemyTroopData::set_common_event_battle_start(const godot::String &p_id) { common_event_battle_start = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_battle_start() const { return common_event_battle_start; }
+void EnemyTroopData::set_common_event_battle_end(const godot::String &p_id) { common_event_battle_end = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_battle_end() const { return common_event_battle_end; }
+void EnemyTroopData::set_common_event_turn_start(const godot::String &p_id) { common_event_turn_start = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_turn_start() const { return common_event_turn_start; }
+void EnemyTroopData::set_common_event_turn_end(const godot::String &p_id) { common_event_turn_end = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_turn_end() const { return common_event_turn_end; }
+void EnemyTroopData::set_common_event_action_start(const godot::String &p_id) { common_event_action_start = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_action_start() const { return common_event_action_start; }
+void EnemyTroopData::set_common_event_action_end(const godot::String &p_id) { common_event_action_end = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_action_end() const { return common_event_action_end; }
+void EnemyTroopData::set_common_event_ko(const godot::String &p_id) { common_event_ko = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_ko() const { return common_event_ko; }
+
+void EnemyTroopData::set_victory_condition(int32_t p_cond) {
+	victory_condition = std::clamp(p_cond, static_cast<int32_t>(TROOP_VICTORY_ALL_ENEMIES), static_cast<int32_t>(TROOP_VICTORY_SPECIFIC_ENEMIES));
+}
+int32_t EnemyTroopData::get_victory_condition() const { return victory_condition; }
+
+void EnemyTroopData::set_victory_target_slot_indices(const godot::PackedInt32Array &p_slots) {
+	godot::PackedInt32Array clean;
+	for (int64_t i = 0; i < p_slots.size(); ++i) {
+		const int32_t idx = p_slots[i];
+		if (idx >= 0 && idx < MAX_TROOP_ENEMIES && !clean.has(idx)) {
+			clean.push_back(idx);
+		}
+	}
+	victory_target_slot_indices = clean;
+}
+godot::PackedInt32Array EnemyTroopData::get_victory_target_slot_indices() const { return victory_target_slot_indices; }
+
+void EnemyTroopData::set_turn_limit_result(int32_t p_result) {
+	turn_limit_result = std::clamp(p_result, static_cast<int32_t>(TROOP_TURN_RESULT_VICTORY), static_cast<int32_t>(TROOP_TURN_RESULT_ABORT));
+}
+int32_t EnemyTroopData::get_turn_limit_result() const { return turn_limit_result; }
+
+void EnemyTroopData::set_turn_limit_turns(int32_t p_turns) {
+	turn_limit_turns = std::clamp(p_turns, 0, 9999);
+}
+int32_t EnemyTroopData::get_turn_limit_turns() const { return turn_limit_turns; }
+
+void EnemyTroopData::set_chain_entries(const godot::TypedArray<EnemyTroopChainEntry> &p_entries) { chain_entries = p_entries; }
+godot::TypedArray<EnemyTroopChainEntry> EnemyTroopData::get_chain_entries() const { return chain_entries; }
+void EnemyTroopData::set_common_event_chain_end(const godot::String &p_id) { common_event_chain_end = p_id.strip_edges(); }
+godot::String EnemyTroopData::get_common_event_chain_end() const { return common_event_chain_end; }
+void EnemyTroopData::set_job_exp_level_cap(int32_t p_cap) { job_exp_level_cap = std::clamp(p_cap, 0, 999); }
+int32_t EnemyTroopData::get_job_exp_level_cap() const { return job_exp_level_cap; }
+void EnemyTroopData::set_reward_job_exp(int32_t p_exp) { reward_job_exp = std::max(0, p_exp); }
+int32_t EnemyTroopData::get_reward_job_exp() const { return reward_job_exp; }
 
 godot::TypedArray<EnemyTroopRandomEntry> EnemyTroopData::get_random_group_entries(int32_t p_group_index) const {
 	switch (p_group_index) {
@@ -457,12 +829,22 @@ godot::TypedArray<godot::Dictionary> EnemyTroopData::roll_initial_spawn_slots() 
 			godot::Dictionary d;
 			d["slot_index"] = static_cast<int32_t>(i);
 			d["enemy_id"] = eid;
+			d["override_level_fixed"] = get_enemy_level_override_fixed_at(static_cast<int32_t>(i));
+			d["override_level_var_key"] = get_enemy_level_override_var_key_at(static_cast<int32_t>(i));
 			out.push_back(d);
 		}
 	}
 
 	// 全員が抽選漏れした場合も、戦闘開始不能を防ぐため1体は保証出現させる
 	if (out.is_empty() && !valid_candidates.empty() && cap > 0) {
+		auto push_slot_entry = [&](const Candidate &c) {
+			godot::Dictionary d;
+			d["slot_index"] = c.slot_index;
+			d["enemy_id"] = c.id;
+			d["override_level_fixed"] = get_enemy_level_override_fixed_at(c.slot_index);
+			d["override_level_var_key"] = get_enemy_level_override_var_key_at(c.slot_index);
+			out.push_back(d);
+		};
 		if (positive_weight_sum > 0.0) {
 			std::uniform_real_distribution<double> wdist(0.0, positive_weight_sum);
 			double pick = wdist(rng);
@@ -472,29 +854,20 @@ godot::TypedArray<godot::Dictionary> EnemyTroopData::roll_initial_spawn_slots() 
 				}
 				pick -= c.rate;
 				if (pick <= 0.0) {
-					godot::Dictionary d;
-					d["slot_index"] = c.slot_index;
-					d["enemy_id"] = c.id;
-					out.push_back(d);
+					push_slot_entry(c);
 					break;
 				}
 			}
 			if (out.is_empty()) {
 				for (const auto &c : valid_candidates) {
 					if (c.rate > 0.0) {
-						godot::Dictionary d;
-						d["slot_index"] = c.slot_index;
-						d["enemy_id"] = c.id;
-						out.push_back(d);
+						push_slot_entry(c);
 						break;
 					}
 				}
 			}
 		} else {
-			godot::Dictionary d;
-			d["slot_index"] = valid_candidates[0].slot_index;
-			d["enemy_id"] = valid_candidates[0].id;
-			out.push_back(d);
+			push_slot_entry(valid_candidates[0]);
 		}
 	}
 	return out;

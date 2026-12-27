@@ -1,0 +1,64 @@
+[gd_resource type="MasteryDatabase" format=3]
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_q123j"]
+required_points = 2
+skill_id = "power_slash"
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_3rrg2"]
+required_points = 3
+skill_id = "passive_warrior_spirit"
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_gdsqh"]
+required_points = 5
+skill_id = "flame_slash"
+
+[sub_resource type="MasteryUnlockEntry" id="MasteryUnlockEntry_63flo"]
+mastery_id = "mastery_sword_master"
+unlock_level = 2
+
+[sub_resource type="MasteryData" id="MasteryData_hhndy"]
+mastery_id = "mastery_sword"
+display_name = "剣術の極意"
+description = "基本的な剣技と戦士の闘志を習得する極意。Lv2で上位極意「剣聖の極意」が解放される。"
+skill_learns = Array[MasterySkillLearnEntry]([SubResource("MasterySkillLearnEntry_q123j"), SubResource("MasterySkillLearnEntry_3rrg2"), SubResource("MasterySkillLearnEntry_gdsqh")])
+unlock_masteries = Array[MasteryUnlockEntry]([SubResource("MasteryUnlockEntry_63flo")])
+
+[sub_resource type="MasteryRequirementEntry" id="MasteryRequirementEntry_c7fcq"]
+mastery_id = "mastery_sword"
+required_level = 2
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_lg3nv"]
+required_points = 4
+skill_id = "armor_break"
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_rx618"]
+required_points = 6
+skill_id = "haste"
+
+[sub_resource type="MasteryData" id="MasteryData_8xj7i"]
+mastery_id = "mastery_sword_master"
+display_name = "剣聖の極意"
+description = "剣術の極意Lv2以上で強化可能になる上位極意。高威力の連撃・防御崩しを習得する。"
+skill_learns = Array[MasterySkillLearnEntry]([SubResource("MasterySkillLearnEntry_lg3nv"), SubResource("MasterySkillLearnEntry_rx618")])
+required_masteries = Array[MasteryRequirementEntry]([SubResource("MasteryRequirementEntry_c7fcq")])
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_gnbkl"]
+required_points = 2
+skill_id = "fireball"
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_k4sk4"]
+required_points = 3
+skill_id = "heal"
+
+[sub_resource type="MasterySkillLearnEntry" id="MasterySkillLearnEntry_7s5tw"]
+required_points = 5
+skill_id = "reflect_barrier"
+
+[sub_resource type="MasteryData" id="MasteryData_tdn1e"]
+mastery_id = "mastery_magic"
+display_name = "魔導の極意"
+description = "攻撃・回復・補助の各種魔法を段階的に習得する極意。"
+skill_learns = Array[MasterySkillLearnEntry]([SubResource("MasterySkillLearnEntry_gnbkl"), SubResource("MasterySkillLearnEntry_k4sk4"), SubResource("MasterySkillLearnEntry_7s5tw")])
+
+[resource]
+masteries = Array[MasteryData]([SubResource("MasteryData_hhndy"), SubResource("MasteryData_8xj7i"), SubResource("MasteryData_tdn1e")])

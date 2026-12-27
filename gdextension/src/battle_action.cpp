@@ -268,6 +268,12 @@ void BattleAction::_bind_methods() {
 	BIND_PROP(Variant::BOOL, summon_disable_item_morph);
 	BIND_PROP(Variant::STRING, transform_battler_id);
 	BIND_PROP(Variant::INT, transform_hp_mp_mode);
+	BIND_PROP(Variant::STRING, battle_field_status_id);
+	BIND_PROP(Variant::BOOL, react_on_enemy_defeat);
+	BIND_PROP(Variant::BOOL, react_on_weakness);
+	BIND_PROP(Variant::BOOL, react_on_critical);
+	BIND_PROP(Variant::BOOL, use_cutin);
+	BIND_PROP(Variant::INT, item_slot_index);
 
 	BIND_CONSTANT(ACTION_TYPE_ATTACK);
 	BIND_CONSTANT(ACTION_TYPE_SKILL_PHYSICAL);
@@ -759,5 +765,17 @@ void BattleAction::set_transform_battler_id(const godot::String &p_id) { transfo
 godot::String BattleAction::get_transform_battler_id() const { return transform_battler_id; }
 void BattleAction::set_transform_hp_mp_mode(int32_t p_mode) { transform_hp_mp_mode = std::clamp(p_mode, 0, 2); }
 int32_t BattleAction::get_transform_hp_mp_mode() const { return transform_hp_mp_mode; }
+void BattleAction::set_battle_field_status_id(const godot::String &p_id) { battle_field_status_id = p_id.strip_edges(); }
+godot::String BattleAction::get_battle_field_status_id() const { return battle_field_status_id; }
+void BattleAction::set_react_on_enemy_defeat(bool p_v) { react_on_enemy_defeat = p_v; }
+bool BattleAction::get_react_on_enemy_defeat() const { return react_on_enemy_defeat; }
+void BattleAction::set_react_on_weakness(bool p_v) { react_on_weakness = p_v; }
+bool BattleAction::get_react_on_weakness() const { return react_on_weakness; }
+void BattleAction::set_react_on_critical(bool p_v) { react_on_critical = p_v; }
+bool BattleAction::get_react_on_critical() const { return react_on_critical; }
+void BattleAction::set_use_cutin(bool p_v) { use_cutin = p_v; }
+bool BattleAction::get_use_cutin() const { return use_cutin; }
+void BattleAction::set_item_slot_index(int32_t p_index) { item_slot_index = p_index; }
+int32_t BattleAction::get_item_slot_index() const { return item_slot_index; }
 
 } // namespace hrpg

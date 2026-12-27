@@ -13,6 +13,12 @@ signal message_requested(speaker: String, body: String, options: Dictionary)
 signal message_hidden()
 signal shop_requested(config: Dictionary)
 signal menu_requested()
+signal teleport_requested()
+signal enemy_encyclopedia_requested()
+signal item_encyclopedia_requested()
+signal name_input_requested(config: Dictionary)
+signal forged_equipment_ui_requested(mode: String)
+signal new_game_plus_reset_requested()
 signal battle_requested(enemy_ids: PackedStringArray, can_escape: bool, continue_on_lose: bool)
 signal battle_with_audio_requested(enemy_ids: PackedStringArray, can_escape: bool, continue_on_lose: bool, audio_config: Dictionary)
 signal transfer_requested(config: Dictionary)
@@ -24,9 +30,15 @@ signal _sig_scroll_done()
 signal _sig_staff_roll_done()
 signal _sig_shop_done()
 signal _sig_menu_done()
+signal _sig_teleport_done()
+signal _sig_encyclopedia_done()
+signal _sig_name_input_done()
+signal _sig_forged_ui_done()
 signal _sig_battle_done(outcome: String)
 signal _sig_transfer_done()
 signal _sig_gameover_done()
+
+const MAX_COMMON_EVENT_DEPTH := 32
 
 var _running: bool = false
 var _abort_requested: bool = false
@@ -109,6 +121,22 @@ func notify_menu_closed() -> void:
 	_sig_menu_done.emit()
 
 
+func notify_teleport_finished() -> void:
+	_sig_teleport_done.emit()
+
+
+func notify_encyclopedia_closed() -> void:
+	_sig_encyclopedia_done.emit()
+
+
+func notify_name_input_finished() -> void:
+	_sig_name_input_done.emit()
+
+
+func notify_forged_equipment_ui_finished() -> void:
+	_sig_forged_ui_done.emit()
+
+
 func notify_battle_finished(outcome: String) -> void:
 	_sig_battle_done.emit(outcome)
 
@@ -146,24 +174,13 @@ func run_event(ev: MapEventData, session: MapRuntimeSession, map_id: String = ""
 func run_event_page(ev: MapEventData, page: MapEventPageData, session: MapRuntimeSession, map_id: String = "") -> void:
 	if _running or ev == null:
 		return
+	var cmd_list: Array = page.commands if page != null else ev.commands
+	if cmd_list.is_empty():
+		return
 	_running = true
 	_abort_requested = false
 	_active_session = session
 	event_started.emit()
-
-	var cmd_list: Array = page.commands if page != null else ev.commands
-	if cmd_list.is_empty():
-		var raw_msg := page.message if page != null else ev.message
-		var body := raw_msg.strip_edges()
-		if body.is_empty():
-			body = "（%s はこちらを見ている）" % ev.event_name
-		cmd_list = [{
-			"type": MapEventCommand.TYPE_SHOW_TEXT,
-			"speaker": ev.event_name,
-			"text": body,
-			"position": 0,
-			"window_style": 0,
-		}]
 
 	var scope_key := MapRuntimeSession.build_event_scope_key(map_id, ev.event_id)
 	await _execute_command_list(cmd_list, ev.event_name, session, scope_key)
@@ -198,7 +215,53 @@ func run_game_start_event(commands: Array, session: MapRuntimeSession) -> void:
 	event_finished.emit()
 
 
-func _execute_command_list(commands: Array, default_speaker: String, session: MapRuntimeSession, event_scope_key: String = "") -> void:
+## 指定されたコモンイベントIDを単体実行する（マップイベント以外からの呼び出し時は event_scope_key="" を渡す）
+func run_common_event(common_event_id: String, session: MapRuntimeSession, event_scope_key: String = "") -> void:
+	var clean_id := common_event_id.strip_edges()
+	if clean_id.is_empty():
+		return
+	await run_common_events(PackedStringArray([clean_id]), session, event_scope_key)
+
+
+## 複数のコモンイベントIDを順番に実行する（存在しないID・未指定IDはエラーなくスキップ）
+func run_common_events(common_event_ids: PackedStringArray, session: MapRuntimeSession, event_scope_key: String = "") -> void:
+	if _running or common_event_ids.is_empty():
+		return
+	var ce_db: CommonEventDatabase = session.common_event_db if (session != null and session.common_event_db != null) else DatabaseStorage.load_common_event_database()
+	if ce_db == null:
+		return
+	var resolved_events: Array[CommonEventData] = []
+	for raw_id: String in common_event_ids:
+		var clean_id := raw_id.strip_edges()
+		if clean_id.is_empty():
+			continue
+		var ev := ce_db.get_event_by_id(clean_id)
+		if ev != null and not ev.commands.is_empty():
+			resolved_events.append(ev)
+	if resolved_events.is_empty():
+		return
+
+	_running = true
+	_abort_requested = false
+	_active_session = session
+	event_started.emit()
+
+	for ev: CommonEventData in resolved_events:
+		if _abort_requested:
+			break
+		var speaker := ev.display_name if not ev.display_name.strip_edges().is_empty() else "システム"
+		await _execute_command_list(ev.commands, speaker, session, event_scope_key, 1)
+
+	_running = false
+	_waiting_message = false
+	_waiting_choice = false
+	_waiting_scroll = false
+	_waiting_staff_roll = false
+	_waiting_gameover = false
+	event_finished.emit()
+
+
+func _execute_command_list(commands: Array, default_speaker: String, session: MapRuntimeSession, event_scope_key: String = "", common_depth: int = 0) -> void:
 	for raw_cmd in commands:
 		if _abort_requested:
 			return
@@ -208,14 +271,33 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 		var t := str(cmd.get("type", ""))
 		match t:
 			MapEventCommand.TYPE_SHOW_TEXT:
+				var face_source_type := str(cmd.get("face_source_type", MapEventCommand.TEXT_FACE_SOURCE_ACTOR)).strip_edges()
+				if not face_source_type in [
+					MapEventCommand.TEXT_FACE_SOURCE_ACTOR,
+					MapEventCommand.TEXT_FACE_SOURCE_FACE_DB,
+					MapEventCommand.TEXT_FACE_SOURCE_CHARACHIP,
+				]:
+					face_source_type = MapEventCommand.TEXT_FACE_SOURCE_ACTOR
+				var face_actor_id := str(cmd.get("face_actor_id", "")).strip_edges()
+				var face_graphic_id := str(cmd.get("face_graphic_id", "")).strip_edges()
+				var face_charachip_path := str(cmd.get("face_charachip_path", "")).strip_edges()
 				var sp := str(cmd.get("speaker", "")).strip_edges()
 				if sp.is_empty():
-					sp = default_speaker
+					if face_source_type == MapEventCommand.TEXT_FACE_SOURCE_ACTOR and not face_actor_id.is_empty() and session != null and session.battler_db != null:
+						var ab: BattlerData = session.battler_db.get_battler_by_id(face_actor_id)
+						if ab != null and not ab.display_name.is_empty():
+							sp = ab.display_name
+					if sp.is_empty():
+						sp = default_speaker
 				var raw_body := str(cmd.get("text", ""))
 				var body := session.expand_text_placeholders(raw_body, event_scope_key) if session != null else raw_body
 				var text_opts := {
 					"position": clampi(int(cmd.get("position", 0)), 0, 3),
 					"window_style": clampi(int(cmd.get("window_style", 0)), 0, 1),
+					"face_source_type": face_source_type,
+					"face_actor_id": face_actor_id,
+					"face_graphic_id": face_graphic_id,
+					"face_charachip_path": face_charachip_path,
 				}
 				_waiting_message = true
 				message_requested.emit(sp, body, text_opts)
@@ -243,7 +325,7 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				# 終了後〜タイトル遷移前に挿入された後続イベントコマンドを実行
 				var post_cmds: Array = cmd.get("post_commands", [])
 				if not post_cmds.is_empty():
-					await _execute_command_list(post_cmds, default_speaker, session, event_scope_key)
+					await _execute_command_list(post_cmds, default_speaker, session, event_scope_key, common_depth)
 				if _abort_requested:
 					return
 				if int(cmd.get("after_action", 0)) == 1:
@@ -286,11 +368,11 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 					if typeof(ch_dict) == TYPE_DICTIONARY:
 						var sub_cmds: Array = ch_dict.get("commands", [])
 						if not sub_cmds.is_empty():
-							await _execute_command_list(sub_cmds, default_speaker, session, event_scope_key)
+							await _execute_command_list(sub_cmds, default_speaker, session, event_scope_key, common_depth)
 				elif picked_idx == -2:
 					var cancel_cmds: Array = cmd.get("cancel_commands", [])
 					if not cancel_cmds.is_empty():
-						await _execute_command_list(cancel_cmds, default_speaker, session, event_scope_key)
+						await _execute_command_list(cancel_cmds, default_speaker, session, event_scope_key, common_depth)
 
 			MapEventCommand.TYPE_SCROLL_TEXT:
 				var title_raw := str(cmd.get("title", ""))
@@ -304,9 +386,15 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 			MapEventCommand.TYPE_BATTLE:
 				var eids := PackedStringArray()
 				var slot_indices := PackedInt32Array()
+				var lv_override_fixed := PackedInt32Array()
+				var lv_override_var_keys := PackedStringArray()
 				var max_enemy_cnt := EnemyTroopData.MAX_TROOP_ENEMIES
 				var esc_rate := 1.0
 				var esc_lv_affected := false
+				var victory_cond := BattleManager.TROOP_VICTORY_ALL_ENEMIES
+				var victory_target_slots := PackedInt32Array()
+				var turn_limit_res := BattleManager.TROOP_TURN_RESULT_VICTORY
+				var turn_limit_turns := 0
 				var troop_id := str(cmd.get("enemy_troop_id", "")).strip_edges()
 				if not troop_id.is_empty() and session != null and session.enemy_troop_db != null:
 					var troop: EnemyTroopData = session.enemy_troop_db.get_troop_by_id(troop_id)
@@ -318,9 +406,15 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 								if not se.is_empty():
 									eids.push_back(se)
 									slot_indices.push_back(int(entry.get("slot_index", -1)))
+									lv_override_fixed.push_back(int(entry.get("override_level_fixed", 0)))
+									lv_override_var_keys.push_back(str(entry.get("override_level_var_key", "")))
 						max_enemy_cnt = troop.max_enemy_count
 						esc_rate = troop.escape_success_rate
 						esc_lv_affected = troop.escape_affected_by_enemy_level
+						victory_cond = troop.victory_condition
+						victory_target_slots = troop.victory_target_slot_indices
+						turn_limit_res = troop.turn_limit_result
+						turn_limit_turns = troop.turn_limit_turns
 				if eids.is_empty():
 					var eids_raw: Array = cmd.get("enemy_ids", [])
 					for eid in eids_raw:
@@ -332,10 +426,18 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				var battle_audio := _resolve_battle_audio_config(cmd, session)
 				battle_audio["troop_id"] = troop_id
 				battle_audio["enemy_slot_indices"] = slot_indices
+				battle_audio["enemy_level_override_fixed"] = lv_override_fixed
+				battle_audio["enemy_level_override_var_keys"] = lv_override_var_keys
 				battle_audio["max_enemy_count"] = max_enemy_cnt
 				battle_audio["escape_success_rate"] = esc_rate
 				battle_audio["escape_affected_by_enemy_level"] = esc_lv_affected
+				battle_audio["victory_condition"] = victory_cond
+				battle_audio["victory_target_slot_indices"] = victory_target_slots
+				battle_audio["turn_limit_result"] = turn_limit_res
+				battle_audio["turn_limit_turns"] = turn_limit_turns
 				battle_audio["preemptive_mode"] = str(cmd.get("preemptive_mode", "none"))
+				battle_audio["battle_background_mode"] = str(cmd.get("battle_background_mode", "map"))
+				battle_audio["battle_background_id"] = str(cmd.get("battle_background_id", ""))
 				if battle_with_audio_requested.get_connections().is_empty():
 					battle_requested.emit(eids, can_escape, continue_on_lose)
 				else:
@@ -346,17 +448,20 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				if outcome == "win":
 					var win_cmds: Array = cmd.get("win_commands", [])
 					if not win_cmds.is_empty():
-						await _execute_command_list(win_cmds, default_speaker, session, event_scope_key)
+						await _execute_command_list(win_cmds, default_speaker, session, event_scope_key, common_depth)
 				elif outcome == "escape":
 					var esc_cmds: Array = cmd.get("escape_commands", [])
 					if not esc_cmds.is_empty():
-						await _execute_command_list(esc_cmds, default_speaker, session, event_scope_key)
+						await _execute_command_list(esc_cmds, default_speaker, session, event_scope_key, common_depth)
+				elif outcome == "abort":
+					# ターン経過での中断：勝敗分岐に入らずイベントを続行
+					pass
 				else:
-					# 戦闘敗北時: イベント続行 or ゲームオーバー
+					# 戦闘敗北時（引き分け含む）: イベント続行 or ゲームオーバー
 					if continue_on_lose:
 						var lose_cmds: Array = cmd.get("lose_commands", [])
 						if not lose_cmds.is_empty():
-							await _execute_command_list(lose_cmds, default_speaker, session, event_scope_key)
+							await _execute_command_list(lose_cmds, default_speaker, session, event_scope_key, common_depth)
 					else:
 						await _show_game_over_and_wait()
 						_abort_requested = true
@@ -371,16 +476,95 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				menu_requested.emit()
 				await _sig_menu_done
 
+			MapEventCommand.TYPE_EXECUTE_TELEPORT:
+				teleport_requested.emit()
+				await _sig_teleport_done
+
+			MapEventCommand.TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA:
+				enemy_encyclopedia_requested.emit()
+				await _sig_encyclopedia_done
+
+			MapEventCommand.TYPE_EXECUTE_ITEM_ENCYCLOPEDIA:
+				item_encyclopedia_requested.emit()
+				await _sig_encyclopedia_done
+
+			MapEventCommand.TYPE_NAME_INPUT:
+				var ni_cfg := {
+					"actor_id": str(cmd.get("actor_id", "")).strip_edges(),
+					"max_length": clampi(int(cmd.get("max_length", 8)), NameInputOverlay.MIN_NAME_LENGTH, NameInputOverlay.MAX_NAME_LENGTH),
+					"use_initial_name": bool(cmd.get("use_initial_name", true)),
+					"allow_cancel": bool(cmd.get("allow_cancel", true)),
+				}
+				name_input_requested.emit(ni_cfg)
+				await _sig_name_input_done
+
+			MapEventCommand.TYPE_FORGED_RECYCLE:
+				forged_equipment_ui_requested.emit("recycle")
+				await _sig_forged_ui_done
+
+			MapEventCommand.TYPE_FORGED_REFORGE:
+				forged_equipment_ui_requested.emit("reforge")
+				await _sig_forged_ui_done
+
+			MapEventCommand.TYPE_FORGED_SALVAGE:
+				forged_equipment_ui_requested.emit("salvage")
+				await _sig_forged_ui_done
+
+			MapEventCommand.TYPE_NG_PLUS_RESET:
+				# マップ移動・開始イベント起動はシーン側が制御するため、このコマンド発行で現イベントは終了する
+				_abort_requested = true
+				new_game_plus_reset_requested.emit()
+				return
+
+			MapEventCommand.TYPE_SELECT_DIFFICULTY:
+				if session != null:
+					var selectable := session.get_selectable_difficulties()
+					if not selectable.is_empty():
+						var prompt_raw := str(cmd.get("prompt", "戦闘難易度を選択してください"))
+						var prompt_txt := session.expand_text_placeholders(prompt_raw, event_scope_key)
+						var diff_choices: Array = []
+						for d: BattleDifficultyData in selectable:
+							var mark := "★ " if d.difficulty_id == session.current_difficulty_id else ""
+							var desc := d.description.strip_edges()
+							var lbl := "%s%s" % [mark, d.display_name]
+							if not desc.is_empty():
+								lbl += "  - %s" % desc
+							diff_choices.append({ "label": lbl })
+						var allow_cancel := bool(cmd.get("allow_cancel", true))
+						var cancel_mode := -2 if allow_cancel else -1
+						var picked_diff := await _show_choices_and_wait(prompt_txt, diff_choices, cancel_mode, session, event_scope_key)
+						if picked_diff >= 0 and picked_diff < selectable.size():
+							session.set_current_difficulty_id(selectable[picked_diff].difficulty_id)
+
 			MapEventCommand.TYPE_RETURN_TO_TITLE:
 				_abort_requested = true
 				return_to_game_title_requested.emit()
 				return
 
+			MapEventCommand.TYPE_CALL_COMMON_EVENT:
+				var ce_id := str(cmd.get("common_event_id", "")).strip_edges()
+				if ce_id.is_empty():
+					continue
+				if common_depth >= MAX_COMMON_EVENT_DEPTH:
+					push_warning("MapEventRunner: コモンイベントの呼び出しネスト上限 (%d) を超えたため '%s' をスキップしました。" % [MAX_COMMON_EVENT_DEPTH, ce_id])
+					continue
+				var ce_db: CommonEventDatabase = session.common_event_db if (session != null and session.common_event_db != null) else DatabaseStorage.load_common_event_database()
+				if ce_db == null:
+					continue
+				var ce_data: CommonEventData = ce_db.get_event_by_id(ce_id)
+				if ce_data == null or ce_data.commands.is_empty():
+					continue
+				# 呼び出し元の event_scope_key を引き継ぐ（マップイベント由来なら適用、それ以外は空文字のまま無視）
+				await _execute_command_list(ce_data.commands, default_speaker, session, event_scope_key, common_depth + 1)
+
 			MapEventCommand.TYPE_CONDITIONAL_BRANCH:
+				# マップイベント以外（event_scope_key 空）ではセルフフラグ・セルフ通常変数の参照自体を無視してスキップする
+				if event_scope_key.strip_edges().is_empty() and MapEventCommand.is_self_scoped_condition(cmd):
+					continue
 				var matched := MapEventCommand.evaluate_condition(cmd, session, event_scope_key)
 				var branch_cmds: Array = cmd.get("then_commands", []) if matched else cmd.get("else_commands", [])
 				if not branch_cmds.is_empty():
-					await _execute_command_list(branch_cmds, default_speaker, session, event_scope_key)
+					await _execute_command_list(branch_cmds, default_speaker, session, event_scope_key, common_depth)
 
 			_:
 				if MapEventCommand.is_state_command_type(t):
@@ -659,11 +843,20 @@ func _show_staff_roll_and_wait(data: StaffRollData, speed: float, skip_mode: int
 func _show_game_over_and_wait(config: Dictionary = {}) -> void:
 	if _gameover_overlay == null:
 		return
+	var merged_cfg := config.duplicate(true)
+	if merged_cfg.get("background_texture", null) == null:
+		var sys_db: GameSystemDatabase = _active_session.system_db if (_active_session != null and _active_session.system_db != null) else (DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase)
+		if sys_db != null:
+			var img_path := sys_db.gameover_image_path.strip_edges()
+			if not img_path.is_empty():
+				var tex := DatabaseStorage.resolve_graphics_subdir_texture(img_path, "gameover")
+				if tex != null:
+					merged_cfg["background_texture"] = tex
 	_waiting_gameover = true
 	_gameover_audio_seq_id += 1
 	var seq_id := _gameover_audio_seq_id
 	_start_gameover_audio_sequence(seq_id)
-	_gameover_overlay.show_game_over(config)
+	_gameover_overlay.show_game_over(merged_cfg)
 	await _sig_gameover_done
 	_gameover_audio_seq_id += 1
 	AudioManager.stop_me(false)

@@ -48,6 +48,10 @@ var _is_encounter_battle: bool = false
 var _event_battle_continue_on_lose: bool = false
 var _pre_battle_bgm_snapshot: Dictionary = {}
 var _is_transferring: bool = false
+var _teleport_overlay: TeleportSelectOverlay = null
+var _encyclopedia_overlay: EncyclopediaOverlay = null
+var _name_input_overlay: NameInputOverlay = null
+var _forged_equipment_overlay: ForgedEquipmentOverlay = null
 var _is_returning_to_title: bool = false
 var _runtime_session: MapRuntimeSession = null
 
@@ -55,6 +59,8 @@ var _runtime_session: MapRuntimeSession = null
 var _fade_rect: ColorRect = null
 var _crossfade_rect: TextureRect = null
 var _default_message_panel_style: StyleBox = null
+var _message_face_panel: PanelContainer = null
+var _message_face_rect: TextureRect = null
 var _message_pause_sign: Control = null
 
 
@@ -70,6 +76,7 @@ func _ready() -> void:
 	if message_panel != null:
 		_default_message_panel_style = WindowSkinHelper.create_window_stylebox(16.0, 12.0, 16.0, 12.0)
 		message_panel.add_theme_stylebox_override("panel", _default_message_panel_style)
+		_setup_message_face_slot()
 		var pause_overlay := Control.new()
 		pause_overlay.name = "MessagePauseOverlay"
 		pause_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -127,6 +134,8 @@ func _ready() -> void:
 		map_menu.menu_closed.connect(_on_map_menu_closed)
 		map_menu.return_to_title_requested.connect(_return_to_game_title)
 		map_menu.save_loaded.connect(_on_save_loaded)
+		map_menu.common_event_requested.connect(_on_map_menu_common_event_requested)
+		map_menu.teleport_transfer_requested.connect(_on_teleport_transfer_requested)
 
 	if map_shop != null:
 		map_shop.visible = false
@@ -152,6 +161,12 @@ func _ready() -> void:
 		event_runner.battle_requested.connect(_start_event_battle)
 		event_runner.battle_with_audio_requested.connect(_start_event_battle)
 		event_runner.transfer_requested.connect(_on_transfer_requested)
+		event_runner.teleport_requested.connect(_on_event_teleport_requested)
+		event_runner.enemy_encyclopedia_requested.connect(_on_event_enemy_encyclopedia_requested)
+		event_runner.item_encyclopedia_requested.connect(_on_event_item_encyclopedia_requested)
+		event_runner.name_input_requested.connect(_on_event_name_input_requested)
+		event_runner.forged_equipment_ui_requested.connect(_on_event_forged_equipment_ui_requested)
+		event_runner.new_game_plus_reset_requested.connect(_on_event_new_game_plus_reset_requested)
 		event_runner.return_to_game_title_requested.connect(_return_to_game_title)
 
 	_bind_pad_button(btn_up, MapEventData.Direction.UP)
@@ -320,6 +335,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _is_menu_open or _is_shop_open or _is_battle_open or _is_transferring:
 		return
+	if _name_input_overlay != null and _name_input_overlay.visible:
+		return
+	if _forged_equipment_overlay != null and _forged_equipment_overlay.visible:
+		return
 	if event_runner != null and (event_runner.is_showing_choices() or event_runner.is_scrolling_text() or event_runner.is_showing_staff_roll() or event_runner.is_showing_game_over()):
 		return
 	if GameOptionsManager.is_accept_pressed_event(event, false):
@@ -439,12 +458,6 @@ func _trigger_event_node(ev_node: MapCharacterNode, player: MapCharacterNode, fa
 	if event_runner != null:
 		var map_id := _map_data.map_id if _map_data != null else "default_map"
 		event_runner.run_event_page(ev, ev_node.active_page, _runtime_session, map_id)
-	else:
-		var raw_msg := ev_node.active_page.message if ev_node.active_page != null else ev.message
-		var body := raw_msg.strip_edges()
-		if body.is_empty():
-			body = "（%s はこちらを見ている）" % ev.event_name
-		_open_message(ev.event_name, body, {})
 
 
 func _on_character_step_finished(character: MapCharacterNode) -> void:
@@ -507,6 +520,8 @@ func _try_trigger_step_encounter() -> bool:
 
 	var eids := PackedStringArray()
 	var slot_indices := PackedInt32Array()
+	var lv_override_fixed := PackedInt32Array()
+	var lv_override_var_keys := PackedStringArray()
 	var max_enemy_cnt := EnemyTroopData.MAX_TROOP_ENEMIES
 	var esc_rate := 1.0
 	var esc_lv_affected := false
@@ -520,13 +535,15 @@ func _try_trigger_step_encounter() -> bool:
 					if not eid.is_empty():
 						eids.push_back(eid)
 						slot_indices.push_back(int(entry.get("slot_index", -1)))
+						lv_override_fixed.push_back(int(entry.get("override_level_fixed", 0)))
+						lv_override_var_keys.push_back(str(entry.get("override_level_var_key", "")))
 			max_enemy_cnt = troop.max_enemy_count
 			esc_rate = troop.escape_success_rate
 			esc_lv_affected = troop.escape_affected_by_enemy_level
 	if eids.is_empty():
 		return false
 
-	_start_encounter_battle(eids, max_enemy_cnt, esc_rate, esc_lv_affected, troop_id, slot_indices)
+	_start_encounter_battle(eids, max_enemy_cnt, esc_rate, esc_lv_affected, troop_id, slot_indices, lv_override_fixed, lv_override_var_keys)
 	return true
 
 
@@ -566,11 +583,57 @@ func _on_message_confirm_pressed() -> void:
 		_close_message()
 
 
+func _setup_message_face_slot() -> void:
+	if message_panel == null or _message_face_panel != null:
+		return
+	var vbox := message_panel.get_node_or_null("VBox") as VBoxContainer
+	if vbox == null:
+		return
+	var hbox := HBoxContainer.new()
+	hbox.name = "MessageContentHBox"
+	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hbox.add_theme_constant_override("separation", 12)
+	message_panel.add_child(hbox)
+	message_panel.move_child(hbox, 0)
+
+	_message_face_panel = PanelContainer.new()
+	_message_face_panel.name = "FacePanel"
+	_message_face_panel.custom_minimum_size = Vector2(96, 96)
+	_message_face_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_message_face_panel.visible = false
+	var fstyle := StyleBoxFlat.new()
+	fstyle.bg_color = Color(0.06, 0.08, 0.14, 0.78)
+	fstyle.border_color = Color(0.45, 0.56, 0.78, 0.75)
+	fstyle.set_border_width_all(1)
+	fstyle.set_corner_radius_all(4)
+	_message_face_panel.add_theme_stylebox_override("panel", fstyle)
+	hbox.add_child(_message_face_panel)
+
+	_message_face_rect = FaceGraphicHelper.create_fitted_face_rect(null, Vector2(92, 92))
+	_message_face_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_message_face_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_message_face_panel.add_child(_message_face_rect)
+
+	vbox.reparent(hbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+
 func _open_message(speaker: String, body: String, options: Dictionary = {}) -> void:
 	_is_message_open = true
 	message_speaker_label.text = speaker
 	message_speaker_label.visible = not speaker.strip_edges().is_empty()
 	message_body_label.text = body
+
+	if _message_face_panel != null and _message_face_rect != null:
+		var face_tex: Texture2D = FaceGraphicHelper.resolve_message_face_texture(
+			options,
+			_runtime_session.battler_db if _runtime_session != null else null,
+			_runtime_session.face_graphic_db if _runtime_session != null else null
+		)
+		_message_face_rect.texture = face_tex
+		_message_face_panel.visible = (face_tex != null)
 
 	var pos_mode := clampi(int(options.get("position", 0)), 0, 3)
 	var win_style := clampi(int(options.get("window_style", 0)), 0, 1)
@@ -653,6 +716,216 @@ func _close_message() -> void:
 
 func _on_transfer_requested(config: Dictionary) -> void:
 	_execute_transfer(config)
+
+
+func _ensure_encyclopedia_overlay() -> EncyclopediaOverlay:
+	if _encyclopedia_overlay == null:
+		_encyclopedia_overlay = EncyclopediaOverlay.new()
+		_encyclopedia_overlay.name = "EncyclopediaOverlay"
+		add_child(_encyclopedia_overlay)
+	return _encyclopedia_overlay
+
+
+func _on_event_enemy_encyclopedia_requested() -> void:
+	var overlay := _ensure_encyclopedia_overlay()
+	var on_closed := Callable()
+	on_closed = func() -> void:
+		if overlay.closed.is_connected(on_closed):
+			overlay.closed.disconnect(on_closed)
+		if event_runner != null:
+			event_runner.notify_encyclopedia_closed()
+	overlay.closed.connect(on_closed)
+	overlay.open_enemy_encyclopedia(_runtime_session)
+
+
+func _on_event_item_encyclopedia_requested() -> void:
+	var overlay := _ensure_encyclopedia_overlay()
+	var on_closed := Callable()
+	on_closed = func() -> void:
+		if overlay.closed.is_connected(on_closed):
+			overlay.closed.disconnect(on_closed)
+		if event_runner != null:
+			event_runner.notify_encyclopedia_closed()
+	overlay.closed.connect(on_closed)
+	overlay.open_item_encyclopedia(_runtime_session)
+
+
+func _ensure_name_input_overlay() -> NameInputOverlay:
+	if _name_input_overlay == null:
+		_name_input_overlay = NameInputOverlay.new()
+		_name_input_overlay.name = "NameInputOverlay"
+		if ui_layer != null:
+			ui_layer.add_child(_name_input_overlay)
+		else:
+			add_child(_name_input_overlay)
+	return _name_input_overlay
+
+
+func _on_event_name_input_requested(config: Dictionary) -> void:
+	if _runtime_session == null:
+		if event_runner != null:
+			event_runner.notify_name_input_finished()
+		return
+	var overlay := _ensure_name_input_overlay()
+	var finished := [false]
+	var on_confirmed := Callable()
+	var on_cancelled := Callable()
+	var cleanup := func() -> void:
+		if overlay.name_confirmed.is_connected(on_confirmed):
+			overlay.name_confirmed.disconnect(on_confirmed)
+		if overlay.name_cancelled.is_connected(on_cancelled):
+			overlay.name_cancelled.disconnect(on_cancelled)
+	on_confirmed = func(_aid: String, _new_name: String) -> void:
+		if finished[0]:
+			return
+		finished[0] = true
+		cleanup.call()
+		_refresh_after_state_change()
+		if event_runner != null:
+			event_runner.notify_name_input_finished()
+	on_cancelled = func() -> void:
+		if finished[0]:
+			return
+		finished[0] = true
+		cleanup.call()
+		if event_runner != null:
+			event_runner.notify_name_input_finished()
+	overlay.name_confirmed.connect(on_confirmed)
+	overlay.name_cancelled.connect(on_cancelled)
+	overlay.open_for_actor(
+		_runtime_session,
+		str(config.get("actor_id", "")),
+		int(config.get("max_length", 8)),
+		bool(config.get("use_initial_name", true)),
+		bool(config.get("allow_cancel", true))
+	)
+
+
+func _ensure_forged_equipment_overlay() -> ForgedEquipmentOverlay:
+	if _forged_equipment_overlay == null:
+		_forged_equipment_overlay = ForgedEquipmentOverlay.new()
+		_forged_equipment_overlay.name = "ForgedEquipmentOverlay"
+		if ui_layer != null:
+			ui_layer.add_child(_forged_equipment_overlay)
+		else:
+			add_child(_forged_equipment_overlay)
+	return _forged_equipment_overlay
+
+
+func _on_event_forged_equipment_ui_requested(mode: String) -> void:
+	if _runtime_session == null:
+		if event_runner != null:
+			event_runner.notify_forged_equipment_ui_finished()
+		return
+	var overlay := _ensure_forged_equipment_overlay()
+	var finished := [false]
+	var on_done := Callable()
+	on_done = func(_res: Dictionary) -> void:
+		if finished[0]:
+			return
+		finished[0] = true
+		if overlay.finished.is_connected(on_done):
+			overlay.finished.disconnect(on_done)
+		_refresh_after_state_change()
+		if event_runner != null:
+			event_runner.notify_forged_equipment_ui_finished()
+	overlay.finished.connect(on_done)
+	overlay.open(_runtime_session, mode)
+
+
+func _on_event_new_game_plus_reset_requested() -> void:
+	if _runtime_session == null or _is_transferring:
+		return
+	_is_transferring = true
+	_held_pad_dir = -1
+
+	# ① 画面を黒く暗転
+	if _fade_rect != null:
+		_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+		_fade_rect.visible = true
+		var tw_out := create_tween()
+		tw_out.tween_property(_fade_rect, "color:a", 1.0, 0.28)
+		await tw_out.finished
+
+	# ② データ初期化・一時退避・周回数更新・全セルフ状態リセット
+	var res := _runtime_session.execute_new_game_plus_reset()
+	var start_map_id := str(res.get("start_map_id", _runtime_session.resolve_initial_start_map_id()))
+
+	# ③ ゲーム開始位置（初期マップ・初期座標）へ移動
+	_load_map_and_tileset(start_map_id)
+	var player := map_view.get_player_node()
+	if player != null and _runtime_session.system_db != null:
+		var sx := int(_runtime_session.system_db.start_pos_x)
+		var sy := int(_runtime_session.system_db.start_pos_y)
+		if _map_data != null:
+			sx = clampi(sx, 0, maxi(0, _map_data.width - 1))
+			sy = clampi(sy, 0, maxi(0, _map_data.height - 1))
+		var pchip := map_view.resolve_default_player_walk_graphic(_runtime_session)
+		player.setup_character(Vector2i(sx, sy), pchip, MapEventData.Direction.DOWN, false, true, null)
+	_refresh_after_state_change()
+	_sync_camera_immediately()
+	await get_tree().process_frame
+
+	# 暗転解除（フェードイン）
+	if _fade_rect != null:
+		var tw_in := create_tween()
+		tw_in.tween_property(_fade_rect, "color:a", 0.0, 0.28)
+		await tw_in.finished
+		_fade_rect.visible = false
+
+	_is_transferring = false
+
+	# ④ ゲーム開始時の自動実行イベントを起動
+	_run_game_start_event_if_needed()
+
+
+func _ensure_teleport_overlay() -> TeleportSelectOverlay:
+	if _teleport_overlay == null:
+		_teleport_overlay = TeleportSelectOverlay.new()
+		_teleport_overlay.name = "TeleportSelectOverlay"
+		add_child(_teleport_overlay)
+	return _teleport_overlay
+
+
+func _on_teleport_transfer_requested(config: Dictionary) -> void:
+	_execute_transfer(config)
+
+
+func _on_event_teleport_requested() -> void:
+	if _runtime_session == null:
+		if event_runner != null:
+			event_runner.notify_teleport_finished()
+		return
+	var overlay := _ensure_teleport_overlay()
+	var locs := _runtime_session.get_available_teleport_locations()
+	var on_confirm := Callable()
+	var on_cancel := Callable()
+	var finished := [false]
+	on_confirm = func(loc: LocationData) -> void:
+		if finished[0]:
+			return
+		finished[0] = true
+		if overlay.location_confirmed.is_connected(on_confirm):
+			overlay.location_confirmed.disconnect(on_confirm)
+		if overlay.cancelled.is_connected(on_cancel):
+			overlay.cancelled.disconnect(on_cancel)
+		_runtime_session.reset_escape_state_after_travel()
+		await _execute_transfer(_runtime_session.build_transfer_config_from_location(loc))
+		if event_runner != null:
+			event_runner.notify_teleport_finished()
+	on_cancel = func() -> void:
+		if finished[0]:
+			return
+		finished[0] = true
+		if overlay.location_confirmed.is_connected(on_confirm):
+			overlay.location_confirmed.disconnect(on_confirm)
+		if overlay.cancelled.is_connected(on_cancel):
+			overlay.cancelled.disconnect(on_cancel)
+		if event_runner != null:
+			event_runner.notify_teleport_finished()
+	overlay.location_confirmed.connect(on_confirm)
+	overlay.cancelled.connect(on_cancel)
+	overlay.open_with_locations(locs)
 
 
 func _execute_transfer(config: Dictionary) -> void:
@@ -770,6 +1043,25 @@ func _on_map_menu_closed() -> void:
 		event_runner.notify_menu_closed()
 
 
+func _on_map_menu_common_event_requested(common_event_ids: PackedStringArray) -> void:
+	if common_event_ids.is_empty() or event_runner == null or _runtime_session == null:
+		return
+	# マップイベント以外（メニューのスキル・アイテム・装備使用）からの呼び出しのため event_scope_key は空文字とする
+	if event_runner.is_running():
+		# イベントコマンド「メニューの呼び出し」経由でメニューが開かれていた場合は終了待ち後に実行
+		call_deferred("_run_deferred_menu_common_events", common_event_ids)
+		return
+	event_runner.run_common_events(common_event_ids, _runtime_session, "")
+
+
+func _run_deferred_menu_common_events(common_event_ids: PackedStringArray) -> void:
+	if event_runner == null or _runtime_session == null:
+		return
+	if event_runner.is_running():
+		await event_runner.event_finished
+	event_runner.run_common_events(common_event_ids, _runtime_session, "")
+
+
 func _open_map_shop(config: Dictionary) -> void:
 	if map_shop == null:
 		if event_runner != null:
@@ -788,6 +1080,31 @@ func _on_map_shop_closed() -> void:
 		event_runner.notify_shop_closed()
 
 
+func _resolve_effective_battle_background_id(battle_config: Dictionary) -> String:
+	# 優先順位1: イベントコマンド「バトルの実行」で「なし」または特定の「戦闘背景DB」が指定されている場合は最優先
+	var mode := str(battle_config.get("battle_background_mode", "map")).strip_edges().to_lower()
+	if mode == "none":
+		return ""
+	if mode == "db":
+		return str(battle_config.get("battle_background_id", "")).strip_edges()
+
+	# 優先順位2: 「マップの戦闘背景」（および通常エンカウント時）
+	# 2-1. イベントコマンド「戦闘背景の変更」で上書きされている場合
+	if _runtime_session != null:
+		var override_id := _runtime_session.current_battle_background_override_id.strip_edges()
+		if override_id == BattleBackgroundHelper.NONE_BG_ID:
+			return ""
+		if not override_id.is_empty():
+			return override_id
+
+	# 2-2. プレイヤー足元タイルの背景タグ（マップ設定 > タイルセット設定） -> 2-3. マップ全体の戦闘背景
+	if _map_data != null:
+		var player := map_view.get_player_node() if map_view != null else null
+		var pos := player.grid_pos if player != null else _map_data.player_start_pos
+		return _map_data.resolve_map_battle_background_id(pos, _tileset_data)
+	return ""
+
+
 func _start_event_battle(
 		enemy_ids: PackedStringArray,
 		can_escape: bool,
@@ -802,7 +1119,9 @@ func _start_event_battle(
 	_is_encounter_battle = false
 	_event_battle_continue_on_lose = continue_on_lose
 	_pre_battle_bgm_snapshot = AudioManager.capture_bgm_state()
-	event_battle.start_event_battle(_runtime_session, enemy_ids, can_escape, continue_on_lose, audio_config)
+	var resolved_cfg := audio_config.duplicate(true)
+	resolved_cfg["resolved_battle_background_id"] = _resolve_effective_battle_background_id(resolved_cfg)
+	event_battle.start_event_battle(_runtime_session, enemy_ids, can_escape, continue_on_lose, resolved_cfg)
 
 
 func _start_encounter_battle(
@@ -811,7 +1130,9 @@ func _start_encounter_battle(
 		escape_success_rate: float = 1.0,
 		escape_affected_by_enemy_level: bool = false,
 		troop_id: String = "",
-		enemy_slot_indices: PackedInt32Array = PackedInt32Array()) -> void:
+		enemy_slot_indices: PackedInt32Array = PackedInt32Array(),
+		enemy_level_override_fixed: PackedInt32Array = PackedInt32Array(),
+		enemy_level_override_var_keys: PackedStringArray = PackedStringArray()) -> void:
 	if event_battle == null or not event_battle.has_method("start_event_battle"):
 		return
 	_held_pad_dir = -1
@@ -822,6 +1143,8 @@ func _start_encounter_battle(
 	var audio_cfg := {
 		"troop_id": troop_id,
 		"enemy_slot_indices": enemy_slot_indices,
+		"enemy_level_override_fixed": enemy_level_override_fixed,
+		"enemy_level_override_var_keys": enemy_level_override_var_keys,
 		"max_enemy_count": max_enemy_count,
 		"escape_success_rate": escape_success_rate,
 		"escape_affected_by_enemy_level": escape_affected_by_enemy_level,
@@ -831,6 +1154,8 @@ func _start_encounter_battle(
 		audio_cfg = {
 			"troop_id": troop_id,
 			"enemy_slot_indices": enemy_slot_indices,
+			"enemy_level_override_fixed": enemy_level_override_fixed,
+			"enemy_level_override_var_keys": enemy_level_override_var_keys,
 			"battle_bgm_id": _runtime_session.current_battle_bgm_id,
 			"victory_me_id": _runtime_session.current_victory_me_id,
 			"victory_bgm_id": _runtime_session.current_victory_bgm_id,
@@ -839,6 +1164,14 @@ func _start_encounter_battle(
 			"escape_affected_by_enemy_level": escape_affected_by_enemy_level,
 			"preemptive_mode": "random",
 		}
+	if _runtime_session != null and not troop_id.is_empty() and _runtime_session.enemy_troop_db != null:
+		var enc_troop: EnemyTroopData = _runtime_session.enemy_troop_db.get_troop_by_id(troop_id)
+		if enc_troop != null:
+			audio_cfg["victory_condition"] = enc_troop.victory_condition
+			audio_cfg["victory_target_slot_indices"] = enc_troop.victory_target_slot_indices
+			audio_cfg["turn_limit_result"] = enc_troop.turn_limit_result
+			audio_cfg["turn_limit_turns"] = enc_troop.turn_limit_turns
+	audio_cfg["resolved_battle_background_id"] = _resolve_effective_battle_background_id({ "battle_background_mode": "map" })
 	event_battle.start_event_battle(_runtime_session, enemy_ids, true, false, audio_cfg)
 
 
@@ -850,14 +1183,15 @@ func _on_event_battle_finished(outcome: String) -> void:
 	_event_battle_continue_on_lose = false
 	_held_pad_dir = -1
 
-	var will_gameover := (outcome == "lose") and (was_encounter or not was_cont_lose)
+	var is_defeat_or_draw := (outcome == "lose" or outcome == "draw")
+	var will_gameover := is_defeat_or_draw and (was_encounter or not was_cont_lose)
 	if not will_gameover:
 		var bgm_db: AudioDatabase = _runtime_session.bgm_db if _runtime_session != null else null
 		AudioManager.restore_bgm_state(_pre_battle_bgm_snapshot, bgm_db)
 	_pre_battle_bgm_snapshot = {}
 
 	if was_encounter:
-		if outcome == "lose" and event_runner != null:
+		if is_defeat_or_draw and event_runner != null:
 			event_runner.show_game_over_and_return_to_title({ "title_text": "GAMEOVER" }, _runtime_session)
 		else:
 			_refresh_after_state_change()

@@ -137,6 +137,9 @@ bool MenuSkillItemListModel::can_use_item_on_map(const godot::Ref<SkillData> &p_
 	if (p_item->get_usable_in_test_only() || !p_item->get_usable_on_map()) {
 		return false;
 	}
+	if (!p_item->get_map_common_event_id().strip_edges().is_empty()) {
+		return true;
+	}
 	if (!is_ally_target_scope(p_item->get_target_scope())) {
 		return false;
 	}
@@ -159,8 +162,15 @@ bool MenuSkillItemListModel::can_use_skill_on_map(const godot::Ref<SkillData> &p
 	if (action_type == ACTION_TYPE_PASSIVE) {
 		return false;
 	}
+	if (p_skill->get_is_map_teleport_skill() || p_skill->get_is_map_escape_skill()) {
+		return true;
+	}
 	if (p_skill->get_usable_in_test_only() || !p_skill->get_usable_on_map()) {
 		return false;
+	}
+	// 移動時コモンイベントが設定されているスキルはマップ上で使用可能
+	if (!p_skill->get_map_common_event_id().strip_edges().is_empty()) {
+		return true;
 	}
 	// エンカウント率操作スキルはマップ専用効果のため、味方対象・非パッシブであれば使用可能
 	if (p_skill->get_encounter_rate_modifier() != 0.0 && p_skill->get_encounter_rate_modifier_steps() > 0) {

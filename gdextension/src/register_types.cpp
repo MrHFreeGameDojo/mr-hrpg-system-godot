@@ -7,6 +7,7 @@
 #include "animation_database.h"
 #include "audio_database.h"
 #include "battle_action.h"
+#include "battle_difficulty_database.h"
 #include "battle_manager.h"
 #include "battler_data.h"
 #include "battler_database.h"
@@ -18,11 +19,14 @@
 #include "enemy_troop_database.h"
 #include "editor_android_apk_tools.h"
 #include "equipment_database.h"
+#include "forged_equipment_database.h"
 #include "game_package_archive.h"
 #include "game_system_database.h"
 #include "icon_set_database.h"
 #include "item_cost_entry.h"
 #include "jammer_entry.h"
+#include "job_database.h"
+#include "mastery_database.h"
 #include "menu_skill_item_list_model.h"
 #include "midi_soundfont_stream.h"
 #include "named_variable_database.h"
@@ -60,6 +64,8 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::OggLoopHelper);
 	GDREGISTER_CLASS(hrpg::AudioStreamPlaybackMidi);
 	GDREGISTER_CLASS(hrpg::AudioStreamMidi);
+	GDREGISTER_CLASS(hrpg::SummonLimitEntry);
+	GDREGISTER_CLASS(hrpg::ItemPossessionTagLimitEntry);
 	GDREGISTER_CLASS(hrpg::GameSystemDatabase);
 	GDREGISTER_CLASS(hrpg::IconSetData);
 	GDREGISTER_CLASS(hrpg::IconSetDatabase);
@@ -69,8 +75,12 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::FloatVarNameDatabase);
 	GDREGISTER_CLASS(hrpg::StringVarNameDatabase);
 	GDREGISTER_CLASS(hrpg::EnemyTroopRandomEntry);
+	GDREGISTER_CLASS(hrpg::EnemyTroopChainCondition);
+	GDREGISTER_CLASS(hrpg::EnemyTroopChainEntry);
 	GDREGISTER_CLASS(hrpg::EnemyTroopData);
 	GDREGISTER_CLASS(hrpg::EnemyTroopDatabase);
+	GDREGISTER_CLASS(hrpg::BattleDifficultyData);
+	GDREGISTER_CLASS(hrpg::BattleDifficultyDatabase);
 	GDREGISTER_CLASS(hrpg::EnemyActionCondition);
 	GDREGISTER_CLASS(hrpg::EnemyActionPattern);
 	GDREGISTER_CLASS(hrpg::TagConditionData);
@@ -91,11 +101,30 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::StatusOverlapEntry);
 	GDREGISTER_CLASS(hrpg::StatusRemoveEntry);
 	GDREGISTER_CLASS(hrpg::SkillLearnEntry);
+	GDREGISTER_CLASS(hrpg::MasterySkillLearnEntry);
+	GDREGISTER_CLASS(hrpg::MasteryRequirementEntry);
+	GDREGISTER_CLASS(hrpg::MasteryUnlockEntry);
+	GDREGISTER_CLASS(hrpg::BattlerMasteryLearnEntry);
+	GDREGISTER_CLASS(hrpg::MasteryData);
+	GDREGISTER_CLASS(hrpg::MasteryDatabase);
+	GDREGISTER_CLASS(hrpg::JobRequirementEntry);
+	GDREGISTER_CLASS(hrpg::JobSkillLearnEntry);
+	GDREGISTER_CLASS(hrpg::JobMasteryLearnEntry);
+	GDREGISTER_CLASS(hrpg::BattlerInitialJobEntry);
+	GDREGISTER_CLASS(hrpg::JobTagAllocationLimitEntry);
+	GDREGISTER_CLASS(hrpg::JobData);
+	GDREGISTER_CLASS(hrpg::JobDatabase);
 	GDREGISTER_CLASS(hrpg::StatReferenceEntry);
 	GDREGISTER_CLASS(hrpg::EquipmentSlotData);
 	GDREGISTER_CLASS(hrpg::EquipmentSlotDatabase);
+	GDREGISTER_CLASS(hrpg::EquipmentMasteryBonusEntry);
 	GDREGISTER_CLASS(hrpg::EquipmentData);
 	GDREGISTER_CLASS(hrpg::EquipmentDatabase);
+	GDREGISTER_CLASS(hrpg::ForgedEquipmentAffixCandidate);
+	GDREGISTER_CLASS(hrpg::ForgedEquipmentAffixSlot);
+	GDREGISTER_CLASS(hrpg::ForgedEquipmentEffectData);
+	GDREGISTER_CLASS(hrpg::ForgedEquipmentEffectDatabase);
+	GDREGISTER_CLASS(hrpg::ForgedEquipmentInstance);
 	GDREGISTER_CLASS(hrpg::StatusEffectData);
 	GDREGISTER_CLASS(hrpg::StatusEffectDatabase);
 	GDREGISTER_CLASS(hrpg::SkillData);

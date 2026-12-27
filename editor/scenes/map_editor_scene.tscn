@@ -384,11 +384,12 @@ text = "すり抜け可能にする"
 
 [node name="EvMsgLbl" type="Label" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
 layout_mode = 2
-text = "調べた時のメッセージ:"
+text = "イベントのメモ:"
 
 [node name="EvMsgEdit" type="TextEdit" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox"]
 custom_minimum_size = Vector2(0, 72)
 layout_mode = 2
+placeholder_text = "開発用メモ（ゲーム実行時には表示されません）"
 
 [node name="RightVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox"]
 layout_mode = 2
