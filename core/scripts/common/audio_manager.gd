@@ -45,6 +45,8 @@ var _me_master_volume: int = 100
 var _se_master_volume: int = 100
 var _bgm_paused_by_me: bool = false
 var _bgm_fade_tween: Tween = null
+var _bgs_fade_tween: Tween = null
+var _saved_bgm_state: Dictionary = {}
 var _me_generation: int = 0
 
 var _cached_dbs: Dictionary = {} # category -> AudioDatabase
@@ -340,6 +342,12 @@ func _cancel_bgm_fade() -> void:
 	_bgm_fade_tween = null
 
 
+func _cancel_bgs_fade() -> void:
+	if _bgs_fade_tween != null and is_instance_valid(_bgs_fade_tween):
+		_bgs_fade_tween.kill()
+	_bgs_fade_tween = null
+
+
 static func _should_skip_ogg_playback_on_dummy(stream: AudioStream) -> bool:
 	# Godot 4.7.2 の Dummy オーディオドライバー（--headless）で AudioStreamOggVorbis を再生すると
 	# stop() / stream = null 後も内部の OggPlayback 4件が ObjectDB リークするため再生のみ抑止する。
@@ -475,6 +483,46 @@ func _restore_bgm_state_impl(snapshot: Dictionary, db_override: AudioDatabase = 
 	_play_bgm_entry_impl(entry, pos)
 
 
+## BGMを現在の再生位置・エントリごと一時保存する（イベントコマンド「BGMの保存」）
+static func save_bgm() -> void:
+	ensure_instance()._saved_bgm_state = capture_bgm_state()
+
+
+## 保存済みのBGM状態を返す（テスト・確認用）
+static func get_saved_bgm_state() -> Dictionary:
+	return ensure_instance()._saved_bgm_state.duplicate()
+
+
+## 保存済みのBGMを再開する（イベントコマンド「BGMの再開」）
+static func replay_bgm(db_override: AudioDatabase = null) -> void:
+	var inst := ensure_instance()
+	if inst._saved_bgm_state.is_empty():
+		return
+	inst._restore_bgm_state_impl(inst._saved_bgm_state, db_override)
+
+
+## 再生中のBGMを指定秒数かけてフェードアウトし、完了後に停止する
+static func fadeout_bgm(duration_sec: float = 1.0) -> void:
+	ensure_instance()._fadeout_bgm_impl(duration_sec)
+
+
+func _fadeout_bgm_impl(duration_sec: float) -> void:
+	_ensure_players_initialized()
+	_cancel_bgm_fade()
+	var dur := maxf(0.0, duration_sec)
+	if dur <= 0.001 or _bgm_player == null or not _bgm_player.playing or not is_inside_tree():
+		_stop_bgm_impl()
+		return
+	var tw := create_tween()
+	_bgm_fade_tween = tw
+	tw.tween_property(_bgm_player, "volume_db", -80.0, dur)
+	tw.tween_callback(func() -> void:
+		if _bgm_fade_tween == tw:
+			_bgm_fade_tween = null
+		_stop_bgm_impl()
+	)
+
+
 # ============================================================================
 # BGS 制御
 # ============================================================================
@@ -516,6 +564,7 @@ func _play_bgs_entry_impl(entry: AudioEntryData) -> bool:
 		_stop_bgs_impl()
 		return false
 
+	_cancel_bgs_fade()
 	_current_bgs_id = entry.audio_id
 	_bgs_target_linear = float(built["volume_linear"])
 	_bgs_player.stop()
@@ -535,10 +584,33 @@ static func stop_bgs() -> void:
 
 
 func _stop_bgs_impl() -> void:
+	_cancel_bgs_fade()
 	_current_bgs_id = ""
 	if _bgs_player != null:
 		_bgs_player.stop()
 		_bgs_player.stream = null
+
+
+## 再生中のBGSを指定秒数かけてフェードアウトし、完了後に停止する
+static func fadeout_bgs(duration_sec: float = 1.0) -> void:
+	ensure_instance()._fadeout_bgs_impl(duration_sec)
+
+
+func _fadeout_bgs_impl(duration_sec: float) -> void:
+	_ensure_players_initialized()
+	_cancel_bgs_fade()
+	var dur := maxf(0.0, duration_sec)
+	if dur <= 0.001 or _bgs_player == null or not _bgs_player.playing or not is_inside_tree():
+		_stop_bgs_impl()
+		return
+	var tw := create_tween()
+	_bgs_fade_tween = tw
+	tw.tween_property(_bgs_player, "volume_db", -80.0, dur)
+	tw.tween_callback(func() -> void:
+		if _bgs_fade_tween == tw:
+			_bgs_fade_tween = null
+		_stop_bgs_impl()
+	)
 
 
 static func get_current_bgs_id() -> String:

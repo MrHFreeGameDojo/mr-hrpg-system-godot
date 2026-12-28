@@ -610,6 +610,97 @@ func _rebuild_detail() -> void:
 			_build_conditional_branch_detail(cmd)
 		MapEventCommand.TYPE_CALL_COMMON_EVENT:
 			_build_call_common_event_detail(cmd)
+		MapEventCommand.TYPE_COMMENT:
+			_build_comment_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_FORMATION_ACCESS:
+			_build_access_permission_detail(cmd, "メニュー画面でのパーティ並び替えを許可または禁止します。")
+		MapEventCommand.TYPE_CHANGE_MAP_NAME_DISPLAY:
+			_build_toggle_flag_detail(cmd, "ON（表示）", "OFF（非表示）", "マップ遷移時などのマップ名表示のON/OFFを切り替えます。", true)
+		MapEventCommand.TYPE_CHANGE_TRANSPARENCY:
+			_build_toggle_flag_detail(cmd, "透明にする (ON)", "通常に戻す (OFF)", "プレイヤーキャラクターの透明状態を切り替えます。", false)
+		MapEventCommand.TYPE_CHANGE_FOLLOWERS:
+			_build_toggle_flag_detail(cmd, "ON（表示）", "OFF（非表示）", "隊列歩行（パーティ追従表示）のON/OFFを切り替えます。", true)
+		MapEventCommand.TYPE_ERASE_EVENT:
+			var erl := Label.new()
+			erl.text = "このイベントを一時的に消去（非表示・当たり判定無効）し、以降のコマンド実行を終了します。\nマップを移動したりロードしたりすると元の状態に戻ります。"
+			erl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(erl)
+		MapEventCommand.TYPE_OPEN_SAVE:
+			var sl := Label.new()
+			sl.text = "セーブ / ロード画面を直接開きます。\n画面を閉じると次のコマンドへ進みます。"
+			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(sl)
+		MapEventCommand.TYPE_CHANGE_GOLD:
+			_build_change_gold_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_NAME:
+			_build_change_actor_text_detail(cmd, "新しい名前:", "変更後の名前", "指定した味方（文字列変数参照時はID/名前一致、該当なし・敵はスルー）の名前を変更します。")
+		MapEventCommand.TYPE_CHANGE_TITLE:
+			_build_change_actor_text_detail(cmd, "新しい肩書き:", "変更後の肩書き（空でクリア可）", "指定した味方（文字列変数参照時はID/名前一致、該当なし・敵はスルー）の肩書きを変更します。")
+		MapEventCommand.TYPE_CHANGE_STAT:
+			_build_change_stat_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_EQUIP:
+			_build_change_equip_detail(cmd)
+		MapEventCommand.TYPE_WAIT:
+			_add_labeled_spin("待機フレーム (60=1秒):", float(maxi(0, int(cmd.get("frames", 60)))), 0.0, 36000.0, 1.0, func(v: float) -> void:
+				cmd["frames"] = int(v)
+			)
+		MapEventCommand.TYPE_STOP_SE:
+			var sl_se := Label.new()
+			sl_se.text = "現在再生中のすべてのSEを即座に停止します。"
+			sl_se.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(sl_se)
+		MapEventCommand.TYPE_FADEOUT_BGM:
+			_add_labeled_spin("フェードアウト時間 (秒):", maxf(0.0, float(cmd.get("duration_sec", 1.0))), 0.0, 60.0, 0.1, func(v: float) -> void:
+				cmd["duration_sec"] = v
+			)
+		MapEventCommand.TYPE_FADEOUT_BGS:
+			_add_labeled_spin("フェードアウト時間 (秒):", maxf(0.0, float(cmd.get("duration_sec", 1.0))), 0.0, 60.0, 0.1, func(v: float) -> void:
+				cmd["duration_sec"] = v
+			)
+		MapEventCommand.TYPE_SAVE_BGM:
+			var sl_save := Label.new()
+			sl_save.text = "現在再生中のBGMと再生位置を一時保存します（「BGMの再開」で復帰できます）。"
+			sl_save.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(sl_save)
+		MapEventCommand.TYPE_REPLAY_BGM:
+			var sl_rep := Label.new()
+			sl_rep.text = "「BGMの保存」で保存したBGMを再生位置から再開します。"
+			sl_rep.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(sl_rep)
+		MapEventCommand.TYPE_CONTROL_TIMER:
+			_build_control_timer_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_CHANGE_HP:
+			_build_battle_change_hp_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_CHANGE_MP:
+			_build_battle_change_mp_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_CHANGE_TP:
+			_build_battle_change_tp_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_CHANGE_STATUS:
+			_build_battle_change_status_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_CHANGE_FIELD:
+			_build_battle_change_field_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_FULL_RECOVER:
+			_add_battle_target_selector(cmd)
+			var bfr_note := Label.new()
+			bfr_note.text = "対象バトラーのHP・MP・TP・状態異常を全回復します。"
+			bfr_note.modulate = Color(0.80, 0.88, 0.96)
+			bfr_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(bfr_note)
+		MapEventCommand.TYPE_BATTLE_ABORT:
+			_add_labeled_option("終了結果:", MapEventCommand.BATTLE_ABORT_RESULT_OPTIONS, str(cmd.get("result", "abort")), func(val: String) -> void:
+				cmd["result"] = val
+			)
+			var ba_note := Label.new()
+			ba_note.text = "戦闘イベントを終了し、指定した結果（中断 / 勝利 / 敗北 / 引き分け）でバトルを終了します。"
+			ba_note.modulate = Color(0.80, 0.88, 0.96)
+			ba_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(ba_note)
+		MapEventCommand.TYPE_BATTLE_ENEMY_APPEAR:
+			_build_battle_enemy_appear_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_ENEMY_TRANSFORM:
+			_build_battle_enemy_transform_detail(cmd)
+		MapEventCommand.TYPE_BATTLE_FORCE_ACTION:
+			_build_battle_force_action_detail(cmd)
 
 	_is_rebuilding = false
 
@@ -1138,6 +1229,428 @@ func _build_access_permission_detail(cmd: Dictionary, description: String) -> vo
 	)
 	var note := Label.new()
 	note.text = description
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_toggle_flag_detail(cmd: Dictionary, on_label: String, off_label: String, description: String, default_value: bool = true) -> void:
+	var opts: Array[Dictionary] = [
+		{ "id": "on", "label": on_label },
+		{ "id": "off", "label": off_label },
+	]
+	_add_labeled_option("設定:", opts, "on" if bool(cmd.get("enabled", default_value)) else "off", func(val: String) -> void:
+		cmd["enabled"] = (val == "on")
+	)
+	var note := Label.new()
+	note.text = description
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_comment_detail(cmd: Dictionary) -> void:
+	var lbl := Label.new()
+	lbl.text = "コメント内容（ゲーム実行時は何もしません）:"
+	_detail_box.add_child(lbl)
+	var edit := TextEdit.new()
+	edit.custom_minimum_size = Vector2(0, 140)
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	edit.text = str(cmd.get("text", ""))
+	edit.text_changed.connect(func() -> void:
+		if _is_rebuilding:
+			return
+		cmd["text"] = edit.text
+		_mark_changed()
+		_refresh_list()
+	)
+	_detail_box.add_child(edit)
+
+
+## 味方ターゲット指定（直接選択 / 文字列変数参照）共通UIヘルパー
+func _add_ally_ref_selector(cmd: Dictionary) -> void:
+	var src_type := str(cmd.get("actor_source_type", "actor"))
+	_add_labeled_option("対象指定方法:", [
+		{ "id": "actor", "label": "味方を直接選択" },
+		{ "id": "string_var", "label": "文字列変数で味方を検索" },
+	], src_type, func(val: String) -> void:
+		cmd["actor_source_type"] = val
+		_rebuild_detail()
+	)
+	if src_type == "string_var":
+		_add_named_db_key_option("参照する文字列変数:", _string_var_name_db, "文字列変数名", str(cmd.get("actor_var_key", "1")), func(val: String) -> void:
+			cmd["actor_var_key"] = val
+		)
+	else:
+		_add_labeled_option("対象の味方:", _build_ally_options(true), str(cmd.get("actor_id", "")), func(val: String) -> void:
+			cmd["actor_id"] = val
+		)
+
+
+func _build_change_gold_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("操作:", [
+		{ "id": "add", "label": "増やす (+)" },
+		{ "id": "sub", "label": "減らす (-)" },
+	], str(cmd.get("operation", "add")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+	var otype := str(cmd.get("operand_type", "const"))
+	_add_labeled_option("指定方法:", [
+		{ "id": "const", "label": "定数" },
+		{ "id": "int_var", "label": "通常変数 (整数)" },
+	], otype, func(val: String) -> void:
+		cmd["operand_type"] = val
+		_rebuild_detail()
+	)
+	if otype == "int_var":
+		_add_named_db_key_option("参照する通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("var_key", "1")), func(val: String) -> void:
+			cmd["var_key"] = val
+		)
+	else:
+		_add_labeled_spin("金額 (G):", float(int(cmd.get("amount", 100))), 0.0, 999999999.0, 1.0, func(v: float) -> void:
+			cmd["amount"] = int(v)
+		)
+	var note := Label.new()
+	note.text = "システム設定の「所持金上限」〜0 の範囲で自動クランプされます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_actor_text_detail(cmd: Dictionary, value_label: String, placeholder: String, description: String) -> void:
+	_add_ally_ref_selector(cmd)
+	var v_src := str(cmd.get("value_source_type", "const"))
+	_add_labeled_option("設定値の指定:", [
+		{ "id": "const", "label": "文字列を直接入力" },
+		{ "id": "string_var", "label": "文字列変数を参照" },
+	], v_src, func(val: String) -> void:
+		cmd["value_source_type"] = val
+		_rebuild_detail()
+	)
+	if v_src == "string_var":
+		_add_named_db_key_option("値の文字列変数:", _string_var_name_db, "文字列変数名", str(cmd.get("value_var_key", "1")), func(val: String) -> void:
+			cmd["value_var_key"] = val
+		)
+	else:
+		_add_labeled_line(value_label, str(cmd.get("value", "")), func(t: String) -> void:
+			cmd["value"] = t
+		, placeholder)
+	var note := Label.new()
+	note.text = description
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_stat_detail(cmd: Dictionary) -> void:
+	_add_party_target_selector(cmd)
+	_add_labeled_option("対象能力値:", MapEventCommand.CHANGE_STAT_OPTIONS, str(cmd.get("stat_key", "attack")), func(val: String) -> void:
+		cmd["stat_key"] = val
+	)
+	_add_labeled_option("操作:", [
+		{ "id": "add", "label": "増やす (+)" },
+		{ "id": "sub", "label": "減らす (-)" },
+	], str(cmd.get("operation", "add")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+	var otype := str(cmd.get("operand_type", "const"))
+	_add_labeled_option("指定方法:", [
+		{ "id": "const", "label": "定数" },
+		{ "id": "int_var", "label": "通常変数 (整数)" },
+	], otype, func(val: String) -> void:
+		cmd["operand_type"] = val
+		_rebuild_detail()
+	)
+	if otype == "int_var":
+		_add_named_db_key_option("参照する通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("var_key", "1")), func(val: String) -> void:
+			cmd["var_key"] = val
+		)
+	else:
+		_add_labeled_spin("変化量 (0〜999999):", float(clampi(abs(int(cmd.get("amount", 5))), 0, 999999)), 0.0, 999999.0, 1.0, func(v: float) -> void:
+			cmd["amount"] = int(v)
+		)
+
+
+func _build_change_equip_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("対象の味方:", _build_ally_options(true), str(cmd.get("actor_id", "")), func(val: String) -> void:
+		cmd["actor_id"] = val
+	)
+	_add_labeled_line("スロットID (空=装備データの既定スロット):", str(cmd.get("slot_id", "")), func(t: String) -> void:
+		cmd["slot_id"] = t.strip_edges()
+	, "例: weapon / armor / accessory")
+	var eq_opts: Array = [{ "id": "", "label": "（装備を外す）" }]
+	for eq_row in _build_equipment_options():
+		eq_opts.append(eq_row)
+	_add_labeled_option("変更後の装備:", eq_opts, str(cmd.get("equipment_id", "")), func(val: String) -> void:
+		cmd["equipment_id"] = val
+	)
+	var note := Label.new()
+	note.text = "所持数・装備条件・固定スロットをチェックしたうえで差し替え、外れた旧装備はインベントリへ返却します。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_control_timer_detail(cmd: Dictionary) -> void:
+	var op := str(cmd.get("operation", "start"))
+	_add_labeled_option("操作:", [
+		{ "id": "start", "label": "始動（カウントダウン開始）" },
+		{ "id": "stop", "label": "停止（非表示）" },
+	], op, func(val: String) -> void:
+		cmd["operation"] = val
+		_rebuild_detail()
+	)
+	if op == "start":
+		_add_labeled_spin("分 (0〜99):", float(clampi(int(cmd.get("minutes", 1)), 0, 99)), 0.0, 99.0, 1.0, func(v: float) -> void:
+			cmd["minutes"] = clampi(int(v), 0, 99)
+		)
+		_add_labeled_spin("秒 (0〜59):", float(clampi(int(cmd.get("seconds", 0)), 0, 59)), 0.0, 59.0, 1.0, func(v: float) -> void:
+			cmd["seconds"] = clampi(int(v), 0, 59)
+		)
+	var note := Label.new()
+	note.text = "画面右上に「MM:SS」形式でタイマーを表示してカウントダウンします（残り10秒以下で赤字表示）。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+## 戦闘イベントコマンド共通ターゲット選択UI（味方1〜10 / 敵1〜10 対応）
+func _add_battle_target_selector(cmd: Dictionary) -> void:
+	var scope := str(cmd.get("target_scope", "ally_index"))
+	_add_labeled_option("対象:", MapEventCommand.BATTLE_TARGET_SCOPE_OPTIONS, scope, func(val: String) -> void:
+		cmd["target_scope"] = val
+		_rebuild_detail()
+	)
+	if scope == "ally_index" or scope == "enemy_index":
+		var prefix := "味方" if scope == "ally_index" else "敵"
+		_add_labeled_spin("%s番号 (1〜10):" % prefix, float(clampi(int(cmd.get("target_index", 1)), 1, 10)), 1.0, 10.0, 1.0, func(v: float) -> void:
+			cmd["target_index"] = clampi(int(v), 1, 10)
+		)
+
+
+func _build_status_options_for_event(include_empty: bool = false) -> Array:
+	var opts: Array = []
+	if include_empty:
+		opts.append({ "id": "", "label": "（未選択）" })
+	if _status_db != null:
+		for st: StatusEffectData in _status_db.status_effects:
+			if st != null and not st.status_id.strip_edges().is_empty():
+				opts.append({ "id": st.status_id, "label": "%s (%s)" % [st.display_name, st.status_id] })
+	if opts.is_empty():
+		opts.append({ "id": "", "label": "（状態異常DB未登録）" })
+	return opts
+
+
+func _build_battle_change_hp_detail(cmd: Dictionary) -> void:
+	_add_battle_target_selector(cmd)
+	var op := str(cmd.get("operation", "sub"))
+	_add_labeled_option("操作:", [
+		{ "id": "add", "label": "増やす (+)" },
+		{ "id": "sub", "label": "減らす (-)" },
+	], op, func(val: String) -> void:
+		cmd["operation"] = val
+		_rebuild_detail()
+	)
+	var otype := str(cmd.get("operand_type", "const"))
+	_add_labeled_option("指定方法:", [
+		{ "id": "const", "label": "定数" },
+		{ "id": "int_var", "label": "通常変数 (整数)" },
+	], otype, func(val: String) -> void:
+		cmd["operand_type"] = val
+		_rebuild_detail()
+	)
+	if otype == "int_var":
+		_add_named_db_key_option("参照する通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("var_key", "1")), func(val: String) -> void:
+			cmd["var_key"] = val
+		)
+	else:
+		_add_labeled_spin("HP変化量:", float(abs(int(cmd.get("amount", 50)))), 0.0, 999999999.0, 1.0, func(v: float) -> void:
+			cmd["amount"] = int(v)
+		)
+	if op == "sub":
+		_add_labeled_option("減少時の下限:", [
+			{ "id": "keep1", "label": "HP1生存（戦闘不能にしない）" },
+			{ "id": "allow0", "label": "HP0許可（戦闘不能にする）" },
+		], "allow0" if bool(cmd.get("allow_knockout", false)) else "keep1", func(val: String) -> void:
+			cmd["allow_knockout"] = (val == "allow0")
+		)
+
+
+func _build_battle_change_mp_detail(cmd: Dictionary) -> void:
+	_add_battle_target_selector(cmd)
+	_add_labeled_option("操作:", [
+		{ "id": "add", "label": "増やす (+)" },
+		{ "id": "sub", "label": "減らす (-)" },
+	], str(cmd.get("operation", "add")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+	var otype := str(cmd.get("operand_type", "const"))
+	_add_labeled_option("指定方法:", [
+		{ "id": "const", "label": "定数" },
+		{ "id": "int_var", "label": "通常変数 (整数)" },
+	], otype, func(val: String) -> void:
+		cmd["operand_type"] = val
+		_rebuild_detail()
+	)
+	if otype == "int_var":
+		_add_named_db_key_option("参照する通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("var_key", "1")), func(val: String) -> void:
+			cmd["var_key"] = val
+		)
+	else:
+		_add_labeled_spin("MP変化量:", float(abs(int(cmd.get("amount", 20)))), 0.0, 999999999.0, 1.0, func(v: float) -> void:
+			cmd["amount"] = int(v)
+		)
+
+
+func _build_battle_change_tp_detail(cmd: Dictionary) -> void:
+	_add_battle_target_selector(cmd)
+	_add_labeled_option("操作:", [
+		{ "id": "add", "label": "増やす (+)" },
+		{ "id": "sub", "label": "減らす (-)" },
+	], str(cmd.get("operation", "add")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+	var otype := str(cmd.get("operand_type", "const"))
+	_add_labeled_option("指定方法:", [
+		{ "id": "const", "label": "定数" },
+		{ "id": "int_var", "label": "通常変数 (整数)" },
+		{ "id": "float_var", "label": "小数点変数 (小数)" },
+	], otype, func(val: String) -> void:
+		cmd["operand_type"] = val
+		_rebuild_detail()
+	)
+	if otype == "int_var":
+		_add_named_db_key_option("参照する通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("var_key", "1")), func(val: String) -> void:
+			cmd["var_key"] = val
+		)
+	elif otype == "float_var":
+		_add_named_db_key_option("参照する小数点変数:", _float_var_name_db, "小数点変数名", str(cmd.get("var_key", "1")), func(val: String) -> void:
+			cmd["var_key"] = val
+		)
+	else:
+		_add_labeled_spin("TP変化量:", absf(float(cmd.get("amount", 25.0))), 0.0, 9999.0, 0.5, func(v: float) -> void:
+			cmd["amount"] = v
+		)
+
+
+func _build_battle_change_status_detail(cmd: Dictionary) -> void:
+	_add_battle_target_selector(cmd)
+	_add_labeled_option("操作:", [
+		{ "id": "add", "label": "付与する" },
+		{ "id": "remove", "label": "解除する" },
+	], str(cmd.get("operation", "add")), func(val: String) -> void:
+		cmd["operation"] = val
+	)
+	_add_labeled_option("状態異常:", _build_status_options_for_event(false), str(cmd.get("status_id", "")), func(val: String) -> void:
+		cmd["status_id"] = val
+	)
+
+
+func _build_battle_change_field_detail(cmd: Dictionary) -> void:
+	var op := str(cmd.get("operation", "set"))
+	_add_labeled_option("操作:", [
+		{ "id": "set", "label": "フィールドを設定・上書き" },
+		{ "id": "clear", "label": "フィールドを解除" },
+	], op, func(val: String) -> void:
+		cmd["operation"] = val
+		_rebuild_detail()
+	)
+	if op == "set":
+		_add_labeled_option("フィールド状態異常:", _build_status_options_for_event(false), str(cmd.get("status_id", "")), func(val: String) -> void:
+			cmd["status_id"] = val
+		)
+		_add_labeled_spin("持続ターン (0=永続):", float(int(cmd.get("turns", 3))), 0.0, 99.0, 1.0, func(v: float) -> void:
+			cmd["turns"] = int(v)
+		)
+
+
+## 敵バトラー一覧の共通選択肢ビルダー
+func _build_enemy_options_for_event() -> Array:
+	var opts: Array = [{ "id": "", "label": "（未選択）" }]
+	if _battler_db != null:
+		for b: BattlerData in _battler_db.battlers:
+			if b != null and not b.is_ally:
+				opts.append({ "id": b.battler_id, "label": "%s (%s)" % [b.display_name, b.battler_id] })
+	return opts
+
+
+func _build_battle_enemy_appear_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("出現させる敵:", _build_enemy_options_for_event(), str(cmd.get("battler_id", "")), func(val: String) -> void:
+		cmd["battler_id"] = val
+	)
+	var smode := str(cmd.get("slot_mode", "empty"))
+	_add_labeled_option("出現先スロット:", [
+		{ "id": "empty", "label": "空きスロット（自動）" },
+		{ "id": "index", "label": "敵スロット指定 (1〜10)" },
+	], smode, func(val: String) -> void:
+		cmd["slot_mode"] = val
+		_rebuild_detail()
+	)
+	if smode == "index":
+		_add_labeled_spin("敵スロット番号 (1〜10):", float(clampi(int(cmd.get("slot_index", 1)), 1, 10)), 1.0, 10.0, 1.0, func(v: float) -> void:
+			cmd["slot_index"] = clampi(int(v), 1, 10)
+		)
+	var note := Label.new()
+	note.text = "最大敵数上限または指定スロットが既に生存敵で埋まっている場合は安全にスキップします。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_battle_enemy_transform_detail(cmd: Dictionary) -> void:
+	_add_labeled_spin("対象の敵番号 (1〜10):", float(clampi(int(cmd.get("enemy_index", 1)), 1, 10)), 1.0, 10.0, 1.0, func(v: float) -> void:
+		cmd["enemy_index"] = clampi(int(v), 1, 10)
+	)
+	_add_labeled_option("変身先の敵:", _build_enemy_options_for_event(), str(cmd.get("battler_id", "")), func(val: String) -> void:
+		cmd["battler_id"] = val
+	)
+	_add_labeled_option("HP/MP引き継ぎ:", MapEventCommand.TRANSFORM_HP_MP_MODE_OPTIONS, str(clampi(int(cmd.get("hp_mp_mode", 0)), 0, 2)), func(val: String) -> void:
+		cmd["hp_mp_mode"] = clampi(int(val), 0, 2)
+	)
+	var note := Label.new()
+	note.text = "指定スロットの生存中の敵を別の敵データへ差し替えます（未存在・戦闘不能時はスキップ）。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_battle_force_action_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("行動者の陣営:", [
+		{ "id": "ally", "label": "味方" },
+		{ "id": "enemy", "label": "敵" },
+	], str(cmd.get("actor_team", "enemy")), func(val: String) -> void:
+		cmd["actor_team"] = val
+	)
+	_add_labeled_spin("行動者番号 (1〜10):", float(clampi(int(cmd.get("actor_index", 1)), 1, 10)), 1.0, 10.0, 1.0, func(v: float) -> void:
+		cmd["actor_index"] = clampi(int(v), 1, 10)
+	)
+	var sk_opts: Array = [{ "id": "", "label": "通常攻撃" }]
+	if _skill_db != null:
+		for sk: SkillData in _skill_db.skills:
+			if sk != null and sk.action_type != SkillData.ACTION_TYPE_PASSIVE and not sk.skill_id.strip_edges().is_empty():
+				sk_opts.append({ "id": sk.skill_id, "label": "%s (%s)" % [sk.display_name, sk.skill_id] })
+	_add_labeled_option("実行する行動:", sk_opts, str(cmd.get("skill_id", "")), func(val: String) -> void:
+		cmd["skill_id"] = val
+	)
+	var tmode := str(cmd.get("target_mode", "last_target"))
+	_add_labeled_option("対象の決め方:", MapEventCommand.FORCE_ACTION_TARGET_MODE_OPTIONS, tmode, func(val: String) -> void:
+		cmd["target_mode"] = val
+		_rebuild_detail()
+	)
+	if tmode == "index":
+		_add_labeled_option("対象陣営:", [
+			{ "id": "auto", "label": "スキルの対象範囲から自動" },
+			{ "id": "ally", "label": "味方" },
+			{ "id": "enemy", "label": "敵" },
+		], str(cmd.get("target_team", "auto")), func(val: String) -> void:
+			cmd["target_team"] = val
+		)
+		_add_labeled_spin("対象番号 (1〜10):", float(clampi(int(cmd.get("target_index", 1)), 1, 10)), 1.0, 10.0, 1.0, func(v: float) -> void:
+			cmd["target_index"] = clampi(int(v), 1, 10)
+		)
+	var note := Label.new()
+	note.text = "通常の行動順・ATBゲージを消費せず、最優先で行動順キューへ割り込み実行します。"
 	note.modulate = Color(0.80, 0.88, 0.96)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_box.add_child(note)

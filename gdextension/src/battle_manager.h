@@ -2,6 +2,7 @@
 #define HRPG_BATTLE_MANAGER_H
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -121,6 +122,22 @@ private:
 		int32_t remaining_turns = 0;
 	};
 	std::vector<ReservedSkillEntry> reserved_skills;
+
+	// イベントコマンド「戦闘行動の強制」用の割り込みキュー＆ラストターゲット履歴
+	struct ForcedActionEntry {
+		int32_t actor_id = -1;
+		godot::String skill_id;
+		int32_t target_mode = 0; // 0: last_target, 1: random, 2: index
+		int32_t target_team = -1; // -1: 自動, 0: 味方, 1: 敵
+		int32_t target_index_1based = 1;
+	};
+	std::deque<ForcedActionEntry> forced_action_queue;
+	bool is_executing_forced_action = false;
+	int32_t saved_active_actor_id = -1;
+	int32_t saved_remaining_actions = 0;
+	int32_t saved_action_ordinal = 1;
+	std::unordered_map<int32_t, int32_t> last_target_id_by_battler;
+	int32_t last_target_id_global = -1;
 
 	// 追撃・武器依存追撃・将来のカウンター／ジャマー等で共通利用するネスト上限カウンタ
 	ActionChainGuard action_chain_guard;
@@ -263,6 +280,17 @@ private:
 			const std::vector<godot::Ref<BattlerState>> &p_orig_targets,
 			const ActionExecutionResult &p_orig_result);
 	void process_reserved_skills_on_turn_start();
+	void reset_event_battle_queues();
+	godot::Ref<BattlerState> find_battler_by_team_and_index(
+			int32_t p_team,
+			int32_t p_index_1based,
+			bool p_alive_only = true) const;
+	godot::PackedInt32Array resolve_forced_action_target_ids(
+			const godot::Ref<BattlerState> &p_actor,
+			int32_t p_target_scope,
+			const ForcedActionEntry &p_entry);
+	bool try_pop_and_start_forced_action();
+	void restore_after_forced_action();
 	int32_t find_first_free_enemy_troop_slot() const;
 	godot::Ref<BattlerState> find_battler_internal(int32_t p_battler_id) const;
 	int32_t resolve_effective_scope(
@@ -398,6 +426,7 @@ public:
 	godot::String get_active_battle_field_id() const;
 	godot::String get_active_battle_field_name() const;
 	int32_t get_active_battle_field_turns() const;
+	void set_battle_field_by_event(const godot::Ref<StatusEffectData> &p_status, int32_t p_turns = -1);
 	void clear_battle_field();
 
 	double get_battle_exp_rate_modifier() const;
@@ -493,6 +522,26 @@ public:
 	bool execute_enemy_ai_turn(int32_t p_actor_id);
 	bool attempt_escape(int32_t p_actor_id = -1);
 	void notify_presentation_finished();
+
+	// 戦闘イベントコマンド用API（敵出現・変身・強制行動キュー割り込み）
+	godot::Ref<BattlerState> appear_enemy_by_event(
+			const godot::String &p_battler_id,
+			int32_t p_slot_index_1based = 0);
+	bool transform_enemy_by_event(
+			int32_t p_enemy_index_1based,
+			const godot::String &p_new_battler_id,
+			int32_t p_hp_mp_mode = 0);
+	bool enqueue_forced_action(
+			int32_t p_actor_team,
+			int32_t p_actor_index_1based,
+			const godot::String &p_skill_id,
+			int32_t p_target_mode = 0,
+			int32_t p_target_index_1based = 1,
+			int32_t p_target_team = -1);
+	bool process_forced_action_if_ready();
+	int32_t get_forced_action_queue_size() const;
+	void clear_forced_action_queue();
+	int32_t get_last_target_id(int32_t p_actor_id = -1) const;
 
 	// 状態照会API（UI同期用）
 	int32_t get_current_state() const;

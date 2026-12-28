@@ -52,6 +52,7 @@ const ESCAPE_PERMISSION_ALLOW := 2
 var party: Array[BattlerState] = []
 var reserve_actors: Dictionary = {}        # battler_id (String) -> BattlerState（離脱時の状態退避用）
 var actor_display_name_overrides: Dictionary = {} # battler_id (String) -> 変更後表示名（未加入キャラ含む）
+var actor_title_name_overrides: Dictionary = {}   # battler_id (String) -> 変更後肩書き（未加入キャラ含む）
 var inventory_items: Dictionary = {}       # skill_id (String) -> count (int)
 var inventory_equipments: Dictionary = {}  # equipment_id (String) -> count (int)
 var gold: int = 500
@@ -63,10 +64,18 @@ var encounter_step_counter: int = 0
 var encounter_rate_modifier_value: float = 0.0
 var encounter_rate_modifier_steps_remaining: int = 0
 
-## システム禁止フラグ（イベントコマンド「メニュー／セーブ／エンカウントの許可」で切替）
+## システム禁止フラグ（イベントコマンド「メニュー／セーブ／エンカウント／並び替えの許可」で切替）
 var save_disabled: bool = false
 var menu_disabled: bool = false
 var encounter_disabled: bool = false
+var formation_disabled: bool = false
+## マップ表示関連フラグ（イベントコマンドで切替・セーブ対象）
+var map_name_display_enabled: bool = true
+var player_transparent: bool = false
+var followers_enabled: bool = true
+## イベントコマンド「タイマーの操作」用状態（分0〜99・秒0〜59、セーブ対象）
+var timer_active: bool = false
+var timer_seconds: float = 0.0
 
 ## テレポート・エスケープ制御（イベントコマンド・スキルで切替・セーブ対象）
 var escape_location_id: String = ""
@@ -150,6 +159,7 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	party.clear()
 	reserve_actors.clear()
 	actor_display_name_overrides.clear()
+	actor_title_name_overrides.clear()
 	inventory_items.clear()
 	inventory_equipments.clear()
 	flags.clear()
@@ -168,6 +178,12 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	save_disabled = false
 	menu_disabled = false
 	encounter_disabled = false
+	formation_disabled = false
+	map_name_display_enabled = true
+	player_transparent = false
+	followers_enabled = true
+	timer_active = false
+	timer_seconds = 0.0
 	escape_location_id = ""
 	escape_permission = ESCAPE_PERMISSION_DENY
 	teleport_allowed = true
@@ -830,7 +846,7 @@ func get_leader_walk_graphic_path() -> String:
 	return ""
 
 
-## システム禁止フラグの設定 ("save" | "menu" | "encounter")
+## システム禁止フラグの設定 ("save" | "menu" | "encounter" | "formation")
 func set_system_restriction(flag_target: String, disabled: bool) -> void:
 	match flag_target:
 		"save":
@@ -839,6 +855,8 @@ func set_system_restriction(flag_target: String, disabled: bool) -> void:
 			menu_disabled = disabled
 		"encounter":
 			encounter_disabled = disabled
+		"formation":
+			formation_disabled = disabled
 
 
 func is_system_restricted(flag_target: String) -> bool:
@@ -849,7 +867,58 @@ func is_system_restricted(flag_target: String) -> bool:
 			return menu_disabled
 		"encounter":
 			return encounter_disabled
+		"formation":
+			return formation_disabled
 	return false
+
+
+func set_map_name_display_enabled(enabled: bool) -> void:
+	map_name_display_enabled = enabled
+
+
+func set_player_transparent(transparent: bool) -> void:
+	player_transparent = transparent
+
+
+func set_followers_enabled(enabled: bool) -> void:
+	followers_enabled = enabled
+
+
+## タイマーを始動する（分: 0〜99、秒: 0〜59 にクランプ）
+func start_timer(minutes: int, seconds: int) -> void:
+	var m := clampi(minutes, 0, 99)
+	var s := clampi(seconds, 0, 59)
+	timer_seconds = float(m * 60 + s)
+	timer_active = true
+
+
+## タイマーを停止して非表示状態に戻す
+func stop_timer() -> void:
+	timer_active = false
+	timer_seconds = 0.0
+
+
+## タイマーを delta 秒進める。0秒に到達して自動停止したフレームのみ true を返す。
+func tick_timer(delta: float) -> bool:
+	if not timer_active:
+		return false
+	timer_seconds = maxf(0.0, timer_seconds - maxf(0.0, delta))
+	if timer_seconds <= 0.0:
+		timer_active = false
+		return true
+	return false
+
+
+## 秒数を MM:SS 形式に整形する（00:00〜99:59）
+static func format_timer_seconds(total_sec: float) -> String:
+	var clamped_sec := clampi(int(ceil(maxf(0.0, total_sec))), 0, 99 * 60 + 59)
+	var mins := int(clamped_sec / 60)
+	var secs := clamped_sec % 60
+	return "%02d:%02d" % [mins, secs]
+
+
+func get_timer_formatted_text() -> String:
+	return format_timer_seconds(timer_seconds)
 
 
 ## テストプレイ判定（テスト用オーバーライド対応）
@@ -1370,6 +1439,168 @@ func set_actor_current_name(actor_id: String, new_name: String) -> bool:
 			return false
 	actor_display_name_overrides[aid] = new_name
 	return true
+
+
+## 味方指定（直接ID または 文字列変数参照）から有効な味方バトラーIDを解決する。
+## 文字列変数参照時に該当キャラが存在しない、または敵バトラーの場合は空文字を返して呼び出し元でスルーさせる。
+func resolve_ally_actor_id_by_ref(actor_source_type: String, actor_id: String, string_var_key: String = "") -> String:
+	var lookup := actor_id.strip_edges()
+	if actor_source_type == "string_var":
+		lookup = get_string_var(string_var_key).strip_edges()
+		if lookup.is_empty():
+			return ""
+	elif lookup.is_empty():
+		var leader := find_party_member("")
+		if leader != null and leader.get_source_data() != null and leader.get_source_data().is_ally:
+			return leader.get_source_data().battler_id
+		return ""
+
+	if battler_db != null:
+		var by_id: BattlerData = battler_db.get_battler_by_id(lookup)
+		if by_id != null:
+			return by_id.battler_id if by_id.is_ally else ""
+		for b: BattlerData in battler_db.battlers:
+			if b == null:
+				continue
+			if b.is_ally:
+				var cur_name := get_actor_current_name(b.battler_id)
+				if b.display_name == lookup or cur_name == lookup:
+					return b.battler_id
+			elif b.display_name == lookup:
+				# 敵バトラーに一致した場合は安全のためスルー
+				return ""
+
+	# DB未登録でもパーティ/控えに存在する味方（カスタム名含む）をチェック
+	for m: BattlerState in party:
+		if m == null or m.get_source_data() == null or not m.get_source_data().is_ally:
+			continue
+		if m.get_source_data().battler_id == lookup or m.get_display_name() == lookup:
+			return m.get_source_data().battler_id
+	for r_id in reserve_actors.keys():
+		var rm = reserve_actors[r_id]
+		if rm is BattlerState and (rm as BattlerState).get_source_data() != null and (rm as BattlerState).get_source_data().is_ally:
+			var rbs := rm as BattlerState
+			if rbs.get_source_data().battler_id == lookup or rbs.get_display_name() == lookup:
+				return rbs.get_source_data().battler_id
+	return ""
+
+
+## 指定した味方バトラーの「現在の肩書き」を返す（上書き未設定時はDBの title_name）
+func get_actor_current_title(actor_id: String) -> String:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return ""
+	if actor_title_name_overrides.has(aid):
+		return str(actor_title_name_overrides[aid])
+	if battler_db != null:
+		var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+		if b_data != null:
+			return b_data.title_name
+	return ""
+
+
+## 指定した味方バトラーの「現在の肩書き」を更新する（敵・該当なしは false でスルー）
+func set_actor_current_title(actor_id: String, new_title: String) -> bool:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return false
+	if battler_db != null:
+		var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+		if b_data == null or not b_data.is_ally:
+			return false
+	else:
+		var exists := false
+		for m: BattlerState in party:
+			if m != null and m.get_source_data() != null and m.get_source_data().battler_id == aid and m.get_source_data().is_ally:
+				exists = true
+				break
+		if not exists and not reserve_actors.has(aid):
+			return false
+	actor_title_name_overrides[aid] = new_title
+	return true
+
+
+## stat_key ("max_hp".."custom_5") を C++ BattlerState の DEP_STAT_* 整数値へ変換する
+static func resolve_dep_stat_id(stat_key: String) -> int:
+	match stat_key:
+		"max_hp":
+			return 1
+		"max_mp":
+			return 2
+		"attack":
+			return 3
+		"defense":
+			return 4
+		"magic_attack":
+			return 5
+		"magic_defense":
+			return 6
+		"agility":
+			return 7
+		"custom_1":
+			return 8
+		"custom_2":
+			return 9
+		"custom_3":
+			return 10
+		"custom_4":
+			return 11
+		"custom_5":
+			return 12
+	return 0
+
+
+## 対象の味方の恒久能力値ボーナスを増減する（1回の変化量を -999999〜999999 にクランプ）
+func change_stat_targets(target_scope: String, actor_id: String, stat_key: String, delta: int) -> void:
+	var dep_stat_id := resolve_dep_stat_id(stat_key)
+	if dep_stat_id <= 0:
+		return
+	var clamped_delta := clampi(delta, -999999, 999999)
+	if clamped_delta == 0:
+		return
+	for m: BattlerState in _resolve_target_members(target_scope, actor_id):
+		if m != null:
+			m.add_permanent_stat_bonus(dep_stat_id, clamped_delta)
+
+
+## イベントコマンド「装備の変更」：所持・装備可能チェック付きでスロットを差し替える。
+## equip_id が空の場合は対象スロットの装備を外してインベントリへ返却する。
+func change_actor_equipment_by_event(actor_id: String, slot_id: String, equip_id: String) -> bool:
+	var resolved_aid := actor_id.strip_edges()
+	var member_idx := -1
+	for i in range(party.size()):
+		var m := party[i]
+		if m != null and m.get_source_data() != null and (resolved_aid.is_empty() or m.get_source_data().battler_id == resolved_aid):
+			member_idx = i
+			break
+	if member_idx < 0:
+		return false
+	var clean_slot := slot_id.strip_edges()
+	var clean_eq_id := equip_id.strip_edges()
+	if clean_slot.is_empty():
+		if clean_eq_id.is_empty():
+			return false
+		var eq_check := get_equipment_data(clean_eq_id)
+		if eq_check == null or eq_check.equipable_slot_ids.is_empty():
+			return false
+		var member := party[member_idx]
+		member.set_condition_context(condition_db, tag_condition_db, 1)
+		for cand_slot: String in eq_check.equipable_slot_ids:
+			var sc := cand_slot.strip_edges()
+			if sc.is_empty():
+				continue
+			if member.can_equip(sc, eq_check):
+				clean_slot = sc
+				break
+		if clean_slot.is_empty():
+			clean_slot = str(eq_check.equipable_slot_ids[0]).strip_edges()
+		if clean_slot.is_empty():
+			return false
+	if clean_eq_id.is_empty():
+		var un_res := unequip_to_inventory(member_idx, clean_slot)
+		return bool(un_res.get("ok", false))
+	var eq_res := equip_from_inventory(member_idx, clean_slot, clean_eq_id)
+	return bool(eq_res.get("ok", false))
 
 
 func _resolve_target_members(target_scope: String, actor_id: String) -> Array[BattlerState]:
@@ -2469,6 +2700,12 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"save_disabled": save_disabled,
 		"menu_disabled": menu_disabled,
 		"encounter_disabled": encounter_disabled,
+		"formation_disabled": formation_disabled,
+		"map_name_display_enabled": map_name_display_enabled,
+		"player_transparent": player_transparent,
+		"followers_enabled": followers_enabled,
+		"timer_active": timer_active,
+		"timer_seconds": timer_seconds,
 		"escape_location_id": escape_location_id,
 		"escape_permission": escape_permission,
 		"teleport_allowed": teleport_allowed,
@@ -2493,6 +2730,7 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"party": party_arr,
 		"reserve_actors": reserve_dict,
 		"actor_display_name_overrides": actor_display_name_overrides.duplicate(true),
+		"actor_title_name_overrides": actor_title_name_overrides.duplicate(true),
 		"inventory_items": inventory_items.duplicate(true),
 		"inventory_equipments": inventory_equipments.duplicate(true),
 		"flags": flags.duplicate(true),
@@ -2532,6 +2770,12 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	save_disabled = bool(summary.get("save_disabled", false))
 	menu_disabled = bool(summary.get("menu_disabled", false))
 	encounter_disabled = bool(summary.get("encounter_disabled", false))
+	formation_disabled = bool(summary.get("formation_disabled", false))
+	map_name_display_enabled = bool(summary.get("map_name_display_enabled", true))
+	player_transparent = bool(summary.get("player_transparent", false))
+	followers_enabled = bool(summary.get("followers_enabled", true))
+	timer_active = bool(summary.get("timer_active", false))
+	timer_seconds = clampf(float(summary.get("timer_seconds", 0.0)), 0.0, float(99 * 60 + 59))
 	escape_location_id = str(summary.get("escape_location_id", "")).strip_edges()
 	escape_permission = clampi(int(summary.get("escape_permission", ESCAPE_PERMISSION_DENY)), ESCAPE_PERMISSION_DENY, ESCAPE_PERMISSION_ALLOW)
 	teleport_allowed = bool(summary.get("teleport_allowed", true))
@@ -2649,6 +2893,13 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 			var ov_name := str(saved_name_overrides[k])
 			if not ov_aid.is_empty() and not ov_name.is_empty():
 				actor_display_name_overrides[ov_aid] = ov_name
+	actor_title_name_overrides.clear()
+	var saved_title_overrides = summary.get("actor_title_name_overrides", {})
+	if typeof(saved_title_overrides) == TYPE_DICTIONARY:
+		for k in saved_title_overrides.keys():
+			var ov_tid := str(k).strip_edges()
+			if not ov_tid.is_empty():
+				actor_title_name_overrides[ov_tid] = str(saved_title_overrides[k])
 
 	_next_actor_instance_id = 1
 	if battler_db != null and summary.has("party"):
@@ -3974,6 +4225,7 @@ func _process_actor_for_ng_plus(member: BattlerState, kept_forged_ids: Dictionar
 		return member
 	if src.reset_on_new_game_plus:
 		actor_display_name_overrides.erase(src.battler_id)
+		actor_title_name_overrides.erase(src.battler_id)
 		var fresh := BattlerState.new()
 		fresh.initialize_from_data(src, _next_actor_instance_id, BattleManager.BATTLE_TEAM_PLAYER)
 		_next_actor_instance_id += 1
@@ -4100,6 +4352,12 @@ func execute_new_game_plus_reset() -> Dictionary:
 	save_disabled = false
 	menu_disabled = false
 	encounter_disabled = false
+	formation_disabled = false
+	map_name_display_enabled = true
+	player_transparent = false
+	followers_enabled = true
+	timer_active = false
+	timer_seconds = 0.0
 	escape_location_id = ""
 	escape_permission = ESCAPE_PERMISSION_DENY
 	teleport_allowed = true

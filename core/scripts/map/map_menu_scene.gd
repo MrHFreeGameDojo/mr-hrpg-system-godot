@@ -147,7 +147,7 @@ func _ready() -> void:
 		})
 
 
-func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}) -> void:
+func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}, initial_section: int = Section.PARTY) -> void:
 	GameOptionsManager.ensure_initialized(true)
 	AudioManager.play_system_ok()
 	_session = session
@@ -156,8 +156,8 @@ func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}) -> void
 		_selected_member_idx = clampi(_selected_member_idx, 0, _session.party.size() - 1)
 	else:
 		_selected_member_idx = 0
-	_current_section = Section.PARTY
-	_remembered_sidebar_section = Section.PARTY
+	_current_section = initial_section
+	_remembered_sidebar_section = initial_section
 	_sidebar_page = 0
 	_selected_item_id = ""
 	_selected_skill_idx = -1
@@ -178,8 +178,13 @@ func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}) -> void
 	visible = true
 	_set_feedback("コマンドを選択してください（Esc キーでマップへ戻ります）。", false)
 	_refresh_all()
-	_focus_sidebar_section_button(Section.PARTY)
-	call_deferred("_focus_sidebar_section_button", Section.PARTY)
+	_focus_sidebar_section_button(initial_section)
+	call_deferred("_focus_sidebar_section_button", initial_section)
+
+
+## イベントコマンド「セーブ画面の呼び出し」用：セーブ/ロードセクションでメニューを開く
+func open_save_menu(session: MapRuntimeSession, map_context: Dictionary = {}) -> void:
+	open_menu(session, map_context, Section.SAVE)
 
 
 func close_menu() -> void:

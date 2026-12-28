@@ -13,6 +13,8 @@ signal message_requested(speaker: String, body: String, options: Dictionary)
 signal message_hidden()
 signal shop_requested(config: Dictionary)
 signal menu_requested()
+signal save_requested()
+signal erase_event_requested(event_scope_key: String)
 signal teleport_requested()
 signal enemy_encyclopedia_requested()
 signal item_encyclopedia_requested()
@@ -23,6 +25,7 @@ signal battle_requested(enemy_ids: PackedStringArray, can_escape: bool, continue
 signal battle_with_audio_requested(enemy_ids: PackedStringArray, can_escape: bool, continue_on_lose: bool, audio_config: Dictionary)
 signal transfer_requested(config: Dictionary)
 signal return_to_game_title_requested()
+signal battle_abort_requested(result: String)
 
 signal _sig_message_done()
 signal _sig_choice_picked(choice_idx: int)
@@ -30,6 +33,7 @@ signal _sig_scroll_done()
 signal _sig_staff_roll_done()
 signal _sig_shop_done()
 signal _sig_menu_done()
+signal _sig_save_done()
 signal _sig_teleport_done()
 signal _sig_encyclopedia_done()
 signal _sig_name_input_done()
@@ -49,6 +53,9 @@ var _waiting_staff_roll: bool = false
 var _waiting_gameover: bool = false
 var _gameover_audio_seq_id: int = 0
 var _active_session: MapRuntimeSession = null
+var _battle_ally_states: Array = []
+var _battle_enemy_states: Array = []
+var _battle_manager_ref: Object = null
 
 var _choice_cancel_type: int = -1
 var _choice_count: int = 0
@@ -121,6 +128,10 @@ func notify_menu_closed() -> void:
 	_sig_menu_done.emit()
 
 
+func notify_save_closed() -> void:
+	_sig_save_done.emit()
+
+
 func notify_teleport_finished() -> void:
 	_sig_teleport_done.emit()
 
@@ -143,6 +154,19 @@ func notify_battle_finished(outcome: String) -> void:
 
 func notify_transfer_finished() -> void:
 	_sig_transfer_done.emit()
+
+
+## 戦闘中イベントコマンド実行用のバトラー配列・BattleManager参照を設定する
+func set_battle_context(ally_states: Array, enemy_states: Array, battle_manager: Object = null) -> void:
+	_battle_ally_states = ally_states
+	_battle_enemy_states = enemy_states
+	_battle_manager_ref = battle_manager
+
+
+func clear_battle_context() -> void:
+	_battle_ally_states = []
+	_battle_enemy_states = []
+	_battle_manager_ref = null
 
 
 ## エンカウント戦闘敗北など、イベント実行外からも共通のゲームオーバー画面＆タイトル遷移を実行する
@@ -345,6 +369,28 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 			MapEventCommand.TYPE_PLAY_SE:
 				AudioManager.play_se(str(cmd.get("audio_id", "")), session.se_db if session != null else null)
 
+			MapEventCommand.TYPE_STOP_SE:
+				AudioManager.stop_all_se()
+
+			MapEventCommand.TYPE_FADEOUT_BGM:
+				AudioManager.fadeout_bgm(maxf(0.0, float(cmd.get("duration_sec", 1.0))))
+
+			MapEventCommand.TYPE_FADEOUT_BGS:
+				AudioManager.fadeout_bgs(maxf(0.0, float(cmd.get("duration_sec", 1.0))))
+
+			MapEventCommand.TYPE_SAVE_BGM:
+				AudioManager.save_bgm()
+
+			MapEventCommand.TYPE_REPLAY_BGM:
+				AudioManager.replay_bgm(session.bgm_db if session != null else null)
+
+			MapEventCommand.TYPE_WAIT:
+				var wait_frames := maxi(0, int(cmd.get("frames", 60)))
+				if wait_frames > 0 and is_inside_tree():
+					await get_tree().create_timer(float(wait_frames) / 60.0).timeout
+					if _abort_requested:
+						return
+
 			MapEventCommand.TYPE_GAME_OVER:
 				await _show_game_over_and_wait({
 					"title_text": str(cmd.get("title_text", "GAMEOVER")),
@@ -476,6 +522,20 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				menu_requested.emit()
 				await _sig_menu_done
 
+			MapEventCommand.TYPE_OPEN_SAVE:
+				save_requested.emit()
+				await _sig_save_done
+
+			MapEventCommand.TYPE_ERASE_EVENT:
+				if not event_scope_key.strip_edges().is_empty():
+					erase_event_requested.emit(event_scope_key)
+				_abort_requested = true
+				return
+
+			MapEventCommand.TYPE_COMMENT:
+				# 実行時は何もしない（エディタ用メモ）
+				pass
+
 			MapEventCommand.TYPE_EXECUTE_TELEPORT:
 				teleport_requested.emit()
 				await _sig_teleport_done
@@ -567,7 +627,14 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 					await _execute_command_list(branch_cmds, default_speaker, session, event_scope_key, common_depth)
 
 			_:
-				if MapEventCommand.is_state_command_type(t):
+				if MapEventCommand.is_battle_command_type(t):
+					var b_res := MapEventCommand.apply_battle_command(cmd, session, _battle_ally_states, _battle_enemy_states, _battle_manager_ref)
+					var abort_res := str(b_res.get("abort_result", ""))
+					if not abort_res.is_empty():
+						_abort_requested = true
+						battle_abort_requested.emit(abort_res)
+						return
+				elif MapEventCommand.is_state_command_type(t):
 					MapEventCommand.apply_state_command(cmd, session, event_scope_key)
 
 

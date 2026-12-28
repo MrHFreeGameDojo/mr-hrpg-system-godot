@@ -26,6 +26,7 @@ var _layer_overs: Dictionary = {}
 var _characters_root: Node2D = null
 var _player_node: MapCharacterNode = null
 var _event_nodes: Array[MapCharacterNode] = []
+var _erased_event_scope_keys: Dictionary = {}
 var _mark_block_texture: Texture2D = null
 var _mark_allow_texture: Texture2D = null
 var _autotile_anim_timer: float = 0.0
@@ -163,6 +164,7 @@ func clear_characters() -> void:
 			child.queue_free()
 	_player_node = null
 	_event_nodes.clear()
+	_erased_event_scope_keys.clear()
 
 
 func resolve_default_player_walk_graphic(session: MapRuntimeSession = null) -> String:
@@ -246,10 +248,34 @@ func refresh_event_pages(session: MapRuntimeSession, map_id: String = "") -> voi
 		var ev := ev_node.event_data
 		ev.ensure_pages_initialized()
 		var scope_key := MapRuntimeSession.build_event_scope_key(mid, ev.event_id)
+		if _erased_event_scope_keys.has(scope_key):
+			if ev_node.active_page != null:
+				ev_node.apply_event_page(null, tileset_data, tileset_texture, false)
+			continue
 		var next_page := ev.resolve_active_page(session, scope_key)
 		var same_page := (next_page == ev_node.active_page)
 		if not same_page:
 			ev_node.apply_event_page(next_page, tileset_data, tileset_texture, false)
+
+
+## 指定スコープキーのイベントを現在のマップ上で一時消去する（マップ再読込・移動で復元）
+func erase_event_by_scope_key(scope_key: String) -> void:
+	var clean_key := scope_key.strip_edges()
+	if clean_key.is_empty():
+		return
+	_erased_event_scope_keys[clean_key] = true
+	if map_data == null:
+		return
+	var mid := map_data.map_id if not map_data.map_id.is_empty() else "default_map"
+	for ev_node: MapCharacterNode in _event_nodes:
+		if ev_node == null or ev_node.event_data == null:
+			continue
+		if MapRuntimeSession.build_event_scope_key(mid, ev_node.event_data.event_id) == clean_key:
+			ev_node.apply_event_page(null, tileset_data, tileset_texture, false)
+
+
+func clear_erased_events() -> void:
+	_erased_event_scope_keys.clear()
 
 
 func get_player_node() -> MapCharacterNode:

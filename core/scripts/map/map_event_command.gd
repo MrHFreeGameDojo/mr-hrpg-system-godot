@@ -67,6 +67,77 @@ const TYPE_FORGED_REFORGE := "forged_reforge"
 const TYPE_FORGED_SALVAGE := "forged_salvage"
 const TYPE_NG_PLUS_RESET := "ng_plus_reset"
 const TYPE_NG_PLUS_ITEM_CARRYOVER := "ng_plus_item_carryover"
+const TYPE_COMMENT := "comment"
+const TYPE_CHANGE_FORMATION_ACCESS := "change_formation_access"
+const TYPE_CHANGE_MAP_NAME_DISPLAY := "change_map_name_display"
+const TYPE_CHANGE_TRANSPARENCY := "change_transparency"
+const TYPE_CHANGE_FOLLOWERS := "change_followers"
+const TYPE_ERASE_EVENT := "erase_event"
+const TYPE_OPEN_SAVE := "open_save"
+const TYPE_CHANGE_GOLD := "change_gold"
+const TYPE_CHANGE_NAME := "change_name"
+const TYPE_CHANGE_TITLE := "change_title"
+const TYPE_CHANGE_STAT := "change_stat"
+const TYPE_CHANGE_EQUIP := "change_equip"
+const TYPE_WAIT := "wait"
+const TYPE_STOP_SE := "stop_se"
+const TYPE_FADEOUT_BGM := "fadeout_bgm"
+const TYPE_FADEOUT_BGS := "fadeout_bgs"
+const TYPE_SAVE_BGM := "save_bgm"
+const TYPE_REPLAY_BGM := "replay_bgm"
+const TYPE_CONTROL_TIMER := "control_timer"
+const TYPE_BATTLE_CHANGE_HP := "battle_change_hp"
+const TYPE_BATTLE_CHANGE_MP := "battle_change_mp"
+const TYPE_BATTLE_CHANGE_TP := "battle_change_tp"
+const TYPE_BATTLE_CHANGE_STATUS := "battle_change_status"
+const TYPE_BATTLE_CHANGE_FIELD := "battle_change_field"
+const TYPE_BATTLE_FULL_RECOVER := "battle_full_recover"
+const TYPE_BATTLE_ABORT := "battle_abort"
+const TYPE_BATTLE_ENEMY_APPEAR := "battle_enemy_appear"
+const TYPE_BATTLE_ENEMY_TRANSFORM := "battle_enemy_transform"
+const TYPE_BATTLE_FORCE_ACTION := "battle_force_action"
+
+const TRANSFORM_HP_MP_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "0", "label": "現在値そのまま引き継ぐ" },
+	{ "id": "1", "label": "HP・MPを全回復" },
+	{ "id": "2", "label": "HP・MP割合を引き継ぐ" },
+]
+
+const FORCE_ACTION_TARGET_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "last_target", "label": "ラストターゲット" },
+	{ "id": "random", "label": "ランダム" },
+	{ "id": "index", "label": "個別指定 (1〜10)" },
+]
+
+const BATTLE_TARGET_SCOPE_OPTIONS: Array[Dictionary] = [
+	{ "id": "all_allies", "label": "味方全員" },
+	{ "id": "all_enemies", "label": "敵全員" },
+	{ "id": "all_battlers", "label": "味方・敵全員" },
+	{ "id": "ally_index", "label": "味方単体 (1〜10)" },
+	{ "id": "enemy_index", "label": "敵単体 (1〜10)" },
+]
+
+const BATTLE_ABORT_RESULT_OPTIONS: Array[Dictionary] = [
+	{ "id": "abort", "label": "中断（勝敗なし）" },
+	{ "id": "win", "label": "勝利" },
+	{ "id": "lose", "label": "敗北" },
+	{ "id": "draw", "label": "引き分け" },
+]
+
+const CHANGE_STAT_OPTIONS: Array[Dictionary] = [
+	{ "id": "max_hp", "label": "最大HP" },
+	{ "id": "max_mp", "label": "最大MP" },
+	{ "id": "attack", "label": "攻撃力" },
+	{ "id": "defense", "label": "防御力" },
+	{ "id": "magic_attack", "label": "魔法力" },
+	{ "id": "magic_defense", "label": "抵抗力" },
+	{ "id": "agility", "label": "素早さ" },
+	{ "id": "custom_1", "label": "カスタム1" },
+	{ "id": "custom_2", "label": "カスタム2" },
+	{ "id": "custom_3", "label": "カスタム3" },
+	{ "id": "custom_4", "label": "カスタム4" },
+	{ "id": "custom_5", "label": "カスタム5" },
+]
 
 const TEXT_POSITION_OPTIONS: Array[Dictionary] = [
 	{ "id": 0, "label": "下" },
@@ -181,6 +252,35 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_CHANGE_ENCOUNTER_ACCESS, "label": "エンカウントの許可" },
 	{ "type": TYPE_CHANGE_DIFFICULTY, "label": "難易度の変更" },
 	{ "type": TYPE_CHANGE_BATTLE_BACKGROUND, "label": "戦闘背景の変更" },
+	{ "type": TYPE_COMMENT, "label": "コメント文" },
+	{ "type": TYPE_CHANGE_FORMATION_ACCESS, "label": "並び替えの許可" },
+	{ "type": TYPE_CHANGE_MAP_NAME_DISPLAY, "label": "マップ名表示の変更" },
+	{ "type": TYPE_CHANGE_TRANSPARENCY, "label": "透明状態の変更" },
+	{ "type": TYPE_CHANGE_FOLLOWERS, "label": "隊列歩行の変更" },
+	{ "type": TYPE_ERASE_EVENT, "label": "イベントの一時消去" },
+	{ "type": TYPE_OPEN_SAVE, "label": "セーブ画面の呼び出し" },
+	{ "type": TYPE_CHANGE_GOLD, "label": "所持金の増減" },
+	{ "type": TYPE_CHANGE_NAME, "label": "名前の変更" },
+	{ "type": TYPE_CHANGE_TITLE, "label": "肩書きの変更" },
+	{ "type": TYPE_CHANGE_STAT, "label": "能力値の増減" },
+	{ "type": TYPE_CHANGE_EQUIP, "label": "装備の変更" },
+	{ "type": TYPE_WAIT, "label": "ウェイト" },
+	{ "type": TYPE_STOP_SE, "label": "SEの停止" },
+	{ "type": TYPE_FADEOUT_BGM, "label": "BGMのフェードアウト" },
+	{ "type": TYPE_FADEOUT_BGS, "label": "BGSのフェードアウト" },
+	{ "type": TYPE_SAVE_BGM, "label": "BGMの保存" },
+	{ "type": TYPE_REPLAY_BGM, "label": "BGMの再開" },
+	{ "type": TYPE_CONTROL_TIMER, "label": "タイマーの操作" },
+	{ "type": TYPE_BATTLE_CHANGE_HP, "label": "バトラーのHP増減" },
+	{ "type": TYPE_BATTLE_CHANGE_MP, "label": "バトラーのMP増減" },
+	{ "type": TYPE_BATTLE_CHANGE_TP, "label": "バトラーのTP増減" },
+	{ "type": TYPE_BATTLE_CHANGE_STATUS, "label": "バトラーの状態異常の操作" },
+	{ "type": TYPE_BATTLE_CHANGE_FIELD, "label": "戦闘フィールドの操作" },
+	{ "type": TYPE_BATTLE_FULL_RECOVER, "label": "バトラーの全回復" },
+	{ "type": TYPE_BATTLE_ABORT, "label": "バトルの中断" },
+	{ "type": TYPE_BATTLE_ENEMY_APPEAR, "label": "バトラーの出現" },
+	{ "type": TYPE_BATTLE_ENEMY_TRANSFORM, "label": "バトラーの変身" },
+	{ "type": TYPE_BATTLE_FORCE_ACTION, "label": "戦闘行動の強制" },
 ]
 
 const SELF_SLOT_OPTIONS: Array[Dictionary] = [
@@ -404,6 +504,200 @@ static func create_default(cmd_type: String) -> Dictionary:
 			return { "type": TYPE_NG_PLUS_RESET }
 		TYPE_NG_PLUS_ITEM_CARRYOVER:
 			return { "type": TYPE_NG_PLUS_ITEM_CARRYOVER }
+		TYPE_COMMENT:
+			return {
+				"type": TYPE_COMMENT,
+				"text": "",
+			}
+		TYPE_CHANGE_FORMATION_ACCESS:
+			return {
+				"type": TYPE_CHANGE_FORMATION_ACCESS,
+				"enabled": true, # true=許可（デフォルト） / false=禁止
+			}
+		TYPE_CHANGE_MAP_NAME_DISPLAY:
+			return {
+				"type": TYPE_CHANGE_MAP_NAME_DISPLAY,
+				"enabled": true, # true=表示する（デフォルト） / false=非表示
+			}
+		TYPE_CHANGE_TRANSPARENCY:
+			return {
+				"type": TYPE_CHANGE_TRANSPARENCY,
+				"enabled": false, # true=透明にする / false=透明解除（デフォルト）
+			}
+		TYPE_CHANGE_FOLLOWERS:
+			return {
+				"type": TYPE_CHANGE_FOLLOWERS,
+				"enabled": true, # true=隊列歩行ON（デフォルト） / false=OFF
+			}
+		TYPE_ERASE_EVENT:
+			return {
+				"type": TYPE_ERASE_EVENT,
+			}
+		TYPE_OPEN_SAVE:
+			return {
+				"type": TYPE_OPEN_SAVE,
+			}
+		TYPE_CHANGE_GOLD:
+			return {
+				"type": TYPE_CHANGE_GOLD,
+				"operation": "add",      # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 100,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_NAME:
+			return {
+				"type": TYPE_CHANGE_NAME,
+				"actor_source_type": "actor", # "actor" | "string_var"
+				"actor_id": "",
+				"actor_var_key": "1",
+				"value_source_type": "const", # "const" | "string_var"
+				"value": "",
+				"value_var_key": "1",
+			}
+		TYPE_CHANGE_TITLE:
+			return {
+				"type": TYPE_CHANGE_TITLE,
+				"actor_source_type": "actor", # "actor" | "string_var"
+				"actor_id": "",
+				"actor_var_key": "1",
+				"value_source_type": "const", # "const" | "string_var"
+				"value": "",
+				"value_var_key": "1",
+			}
+		TYPE_CHANGE_STAT:
+			return {
+				"type": TYPE_CHANGE_STAT,
+				"target_scope": "all",   # "all" | "actor"
+				"actor_id": "",
+				"stat_key": "attack",
+				"operation": "add",      # "add" | "sub"
+				"operand_type": "const", # "const" | "int_var"
+				"amount": 5,
+				"var_key": "1",
+			}
+		TYPE_CHANGE_EQUIP:
+			return {
+				"type": TYPE_CHANGE_EQUIP,
+				"actor_id": "",
+				"slot_id": "",
+				"equipment_id": "", # 空=解除
+			}
+		TYPE_WAIT:
+			return {
+				"type": TYPE_WAIT,
+				"frames": 60, # 60フレーム = 1.0秒
+			}
+		TYPE_STOP_SE:
+			return {
+				"type": TYPE_STOP_SE,
+			}
+		TYPE_FADEOUT_BGM:
+			return {
+				"type": TYPE_FADEOUT_BGM,
+				"duration_sec": 1.0,
+			}
+		TYPE_FADEOUT_BGS:
+			return {
+				"type": TYPE_FADEOUT_BGS,
+				"duration_sec": 1.0,
+			}
+		TYPE_SAVE_BGM:
+			return {
+				"type": TYPE_SAVE_BGM,
+			}
+		TYPE_REPLAY_BGM:
+			return {
+				"type": TYPE_REPLAY_BGM,
+			}
+		TYPE_CONTROL_TIMER:
+			return {
+				"type": TYPE_CONTROL_TIMER,
+				"operation": "start", # "start" | "stop"
+				"minutes": 1,         # 0..99
+				"seconds": 0,         # 0..59
+			}
+		TYPE_BATTLE_CHANGE_HP:
+			return {
+				"type": TYPE_BATTLE_CHANGE_HP,
+				"target_scope": "ally_index", # "all_allies" | "all_enemies" | "all_battlers" | "ally_index" | "enemy_index"
+				"target_index": 1,            # 1..10
+				"operation": "sub",           # "add" | "sub"
+				"operand_type": "const",      # "const" | "int_var"
+				"amount": 50,
+				"var_key": "1",
+				"allow_knockout": false,      # false=HP1生存 / true=HP0許可
+			}
+		TYPE_BATTLE_CHANGE_MP:
+			return {
+				"type": TYPE_BATTLE_CHANGE_MP,
+				"target_scope": "ally_index",
+				"target_index": 1,
+				"operation": "add",
+				"operand_type": "const",
+				"amount": 20,
+				"var_key": "1",
+			}
+		TYPE_BATTLE_CHANGE_TP:
+			return {
+				"type": TYPE_BATTLE_CHANGE_TP,
+				"target_scope": "ally_index",
+				"target_index": 1,
+				"operation": "add",
+				"operand_type": "const", # "const" | "int_var" | "float_var"
+				"amount": 25.0,
+				"var_key": "1",
+			}
+		TYPE_BATTLE_CHANGE_STATUS:
+			return {
+				"type": TYPE_BATTLE_CHANGE_STATUS,
+				"target_scope": "enemy_index",
+				"target_index": 1,
+				"operation": "add", # "add" | "remove"
+				"status_id": "",
+			}
+		TYPE_BATTLE_CHANGE_FIELD:
+			return {
+				"type": TYPE_BATTLE_CHANGE_FIELD,
+				"operation": "set", # "set" | "clear"
+				"status_id": "",
+				"turns": 3,         # 0または-1=永続, 1..99=ターン数
+			}
+		TYPE_BATTLE_FULL_RECOVER:
+			return {
+				"type": TYPE_BATTLE_FULL_RECOVER,
+				"target_scope": "all_allies",
+				"target_index": 1,
+			}
+		TYPE_BATTLE_ABORT:
+			return {
+				"type": TYPE_BATTLE_ABORT,
+				"result": "abort", # "abort" | "win" | "lose" | "draw"
+			}
+		TYPE_BATTLE_ENEMY_APPEAR:
+			return {
+				"type": TYPE_BATTLE_ENEMY_APPEAR,
+				"battler_id": "",
+				"slot_mode": "empty", # "empty" | "index"
+				"slot_index": 1,      # 1..10 (slot_mode == "index" 時)
+			}
+		TYPE_BATTLE_ENEMY_TRANSFORM:
+			return {
+				"type": TYPE_BATTLE_ENEMY_TRANSFORM,
+				"enemy_index": 1, # 1..10
+				"battler_id": "",
+				"hp_mp_mode": 0,  # 0:現在値維持, 1:全回復, 2:割合維持
+			}
+		TYPE_BATTLE_FORCE_ACTION:
+			return {
+				"type": TYPE_BATTLE_FORCE_ACTION,
+				"actor_team": "enemy",         # "ally" | "enemy"
+				"actor_index": 1,              # 1..10
+				"skill_id": "",                # 空=通常攻撃
+				"target_mode": "last_target",  # "last_target" | "random" | "index"
+				"target_team": "auto",         # "auto" | "ally" | "enemy"
+				"target_index": 1,             # 1..10
+			}
 		TYPE_GAME_OVER:
 			return {
 				"type": TYPE_GAME_OVER,
@@ -1126,6 +1420,165 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			return "◆周回時データ初期化（暗転→初期化/退避→開始位置移動→開始イベント実行）"
 		TYPE_NG_PLUS_ITEM_CARRYOVER:
 			return "◆周回時アイテム引き継ぎ（一時退避分を加算復元）"
+		TYPE_COMMENT:
+			var cbody := str(cmd.get("text", "")).replace("\n", " ").strip_edges()
+			if cbody.length() > 36:
+				cbody = cbody.substr(0, 36) + "…"
+			return "◆コメント: %s" % (cbody if not cbody.is_empty() else "（空）")
+		TYPE_CHANGE_FORMATION_ACCESS:
+			return "◆並び替えの許可: %s" % ("許可" if bool(cmd.get("enabled", true)) else "禁止")
+		TYPE_CHANGE_MAP_NAME_DISPLAY:
+			return "◆マップ名表示の変更: %s" % ("ON（表示）" if bool(cmd.get("enabled", true)) else "OFF（非表示）")
+		TYPE_CHANGE_TRANSPARENCY:
+			return "◆透明状態の変更: %s" % ("透明にする (ON)" if bool(cmd.get("enabled", false)) else "通常に戻す (OFF)")
+		TYPE_CHANGE_FOLLOWERS:
+			return "◆隊列歩行の変更: %s" % ("ON（表示）" if bool(cmd.get("enabled", true)) else "OFF（非表示）")
+		TYPE_ERASE_EVENT:
+			return "◆イベントの一時消去"
+		TYPE_OPEN_SAVE:
+			return "◆セーブ画面の呼び出し"
+		TYPE_CHANGE_GOLD:
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 0)))
+			return "◆所持金の増減: %s%s G" % [sign_lbl, val_str]
+		TYPE_CHANGE_NAME:
+			var a_src := str(cmd.get("actor_source_type", "actor"))
+			var a_lbl := ("StrVar[%s]" % _format_db_key(str(cmd.get("actor_var_key", "1")), str_db)) if a_src == "string_var" else _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			var v_lbl := ("StrVar[%s]" % _format_db_key(str(cmd.get("value_var_key", "1")), str_db)) if str(cmd.get("value_source_type", "const")) == "string_var" else ("\"%s\"" % str(cmd.get("value", "")))
+			return "◆名前の変更: %s → %s" % [a_lbl, v_lbl]
+		TYPE_CHANGE_TITLE:
+			var a_src := str(cmd.get("actor_source_type", "actor"))
+			var a_lbl := ("StrVar[%s]" % _format_db_key(str(cmd.get("actor_var_key", "1")), str_db)) if a_src == "string_var" else _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			var v_lbl := ("StrVar[%s]" % _format_db_key(str(cmd.get("value_var_key", "1")), str_db)) if str(cmd.get("value_source_type", "const")) == "string_var" else ("\"%s\"" % str(cmd.get("value", "")))
+			return "◆肩書きの変更: %s → %s" % [a_lbl, v_lbl]
+		TYPE_CHANGE_STAT:
+			var tgt := _format_target_scope(str(cmd.get("target_scope", "all")), str(cmd.get("actor_id", "")), battler_db)
+			var stat_lbl := get_stat_label(str(cmd.get("stat_key", "attack")))
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 0)))
+			return "◆能力値の増減: %s の %s %s%s" % [tgt, stat_lbl, sign_lbl, val_str]
+		TYPE_CHANGE_EQUIP:
+			var tgt := _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			var sl_id := str(cmd.get("slot_id", "")).strip_edges()
+			var eq_id := str(cmd.get("equipment_id", "")).strip_edges()
+			var eq_name := "（解除）"
+			if not eq_id.is_empty():
+				eq_name = eq_id
+				if equipment_db != null:
+					var eq_o: EquipmentData = equipment_db.get_equipment_by_id(eq_id)
+					if eq_o != null and not eq_o.display_name.is_empty():
+						eq_name = eq_o.display_name
+			return "◆装備の変更: %s [%s] → %s" % [tgt, sl_id if not sl_id.is_empty() else "自動スロット", eq_name]
+		TYPE_WAIT:
+			var f := maxi(0, int(cmd.get("frames", 60)))
+			return "◆ウェイト: %dフレーム (%.2f秒)" % [f, float(f) / 60.0]
+		TYPE_STOP_SE:
+			return "◆SEの停止"
+		TYPE_FADEOUT_BGM:
+			return "◆BGMのフェードアウト: %.1f秒" % maxf(0.0, float(cmd.get("duration_sec", 1.0)))
+		TYPE_FADEOUT_BGS:
+			return "◆BGSのフェードアウト: %.1f秒" % maxf(0.0, float(cmd.get("duration_sec", 1.0)))
+		TYPE_SAVE_BGM:
+			return "◆BGMの保存"
+		TYPE_REPLAY_BGM:
+			return "◆BGMの再開"
+		TYPE_CONTROL_TIMER:
+			if str(cmd.get("operation", "start")) == "stop":
+				return "◆タイマーの操作: 停止"
+			var m := clampi(int(cmd.get("minutes", 0)), 0, 99)
+			var s := clampi(int(cmd.get("seconds", 0)), 0, 59)
+			return "◆タイマーの操作: 始動 (%02d:%02d)" % [m, s]
+		TYPE_BATTLE_CHANGE_HP:
+			var bt := format_battle_target_summary(cmd)
+			var sign_lbl := "+" if str(cmd.get("operation", "sub")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(abs(int(cmd.get("amount", 0))))
+			var ko_lbl := ""
+			if str(cmd.get("operation", "sub")) == "sub":
+				ko_lbl = " (HP0許可)" if bool(cmd.get("allow_knockout", false)) else " (HP1生存)"
+			return "◆バトラーHP増減: %s %s%s%s" % [bt, sign_lbl, val_str, ko_lbl]
+		TYPE_BATTLE_CHANGE_MP:
+			var bt := format_battle_target_summary(cmd)
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(abs(int(cmd.get("amount", 0))))
+			return "◆バトラーMP増減: %s %s%s" % [bt, sign_lbl, val_str]
+		TYPE_BATTLE_CHANGE_TP:
+			var bt := format_battle_target_summary(cmd)
+			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
+			var otype := str(cmd.get("operand_type", "const"))
+			var val_str := "%.1f" % absf(float(cmd.get("amount", 0.0)))
+			if otype == "int_var":
+				val_str = "IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)
+			elif otype == "float_var":
+				val_str = "FloatVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), float_db)
+			return "◆バトラーTP増減: %s %s%s" % [bt, sign_lbl, val_str]
+		TYPE_BATTLE_CHANGE_STATUS:
+			var bt := format_battle_target_summary(cmd)
+			var sid := str(cmd.get("status_id", ""))
+			var st_name := sid
+			if status_db != null and not sid.is_empty():
+				var st: StatusEffectData = status_db.get_status_effect_by_id(sid)
+				if st != null and not st.display_name.is_empty():
+					st_name = st.display_name
+			var op_lbl := "解除" if str(cmd.get("operation", "add")) == "remove" else "付与"
+			return "◆バトラー状態異常: %s に [%s] を%s" % [bt, st_name if not st_name.is_empty() else "(未選択)", op_lbl]
+		TYPE_BATTLE_CHANGE_FIELD:
+			if str(cmd.get("operation", "set")) == "clear":
+				return "◆戦闘フィールドの操作: 解除"
+			var fsid := str(cmd.get("status_id", ""))
+			var fst_name := fsid
+			if status_db != null and not fsid.is_empty():
+				var fst: StatusEffectData = status_db.get_status_effect_by_id(fsid)
+				if fst != null and not fst.display_name.is_empty():
+					fst_name = fst.display_name
+			var t_val := int(cmd.get("turns", 3))
+			var t_lbl := "永続" if t_val <= 0 else "%dターン" % t_val
+			return "◆戦闘フィールドの操作: [%s] (%s)" % [fst_name if not fst_name.is_empty() else "(未選択)", t_lbl]
+		TYPE_BATTLE_FULL_RECOVER:
+			return "◆バトラーの全回復: %s" % format_battle_target_summary(cmd)
+		TYPE_BATTLE_ABORT:
+			var res_id := str(cmd.get("result", "abort"))
+			var res_lbl := "中断"
+			for opt in BATTLE_ABORT_RESULT_OPTIONS:
+				if str(opt["id"]) == res_id:
+					res_lbl = str(opt["label"])
+					break
+			return "◆バトルの中断: %s" % res_lbl
+		TYPE_BATTLE_ENEMY_APPEAR:
+			var bid := str(cmd.get("battler_id", "")).strip_edges()
+			var bname := _format_db_key(bid, battler_db) if not bid.is_empty() else "(未選択)"
+			var slot_lbl := "空きスロット" if str(cmd.get("slot_mode", "empty")) == "empty" else ("敵%d" % clampi(int(cmd.get("slot_index", 1)), 1, 10))
+			return "◆バトラーの出現: [%s] → %s" % [bname, slot_lbl]
+		TYPE_BATTLE_ENEMY_TRANSFORM:
+			var eidx := clampi(int(cmd.get("enemy_index", 1)), 1, 10)
+			var bid := str(cmd.get("battler_id", "")).strip_edges()
+			var bname := _format_db_key(bid, battler_db) if not bid.is_empty() else "(未選択)"
+			var mode_id := str(clampi(int(cmd.get("hp_mp_mode", 0)), 0, 2))
+			var mode_lbl := "現在値維持"
+			for opt in TRANSFORM_HP_MP_MODE_OPTIONS:
+				if str(opt["id"]) == mode_id:
+					mode_lbl = str(opt["label"])
+					break
+			return "◆バトラーの変身: 敵%d → [%s] (%s)" % [eidx, bname, mode_lbl]
+		TYPE_BATTLE_FORCE_ACTION:
+			var a_team_lbl := "味方" if str(cmd.get("actor_team", "enemy")) == "ally" else "敵"
+			var a_idx := clampi(int(cmd.get("actor_index", 1)), 1, 10)
+			var skid := str(cmd.get("skill_id", "")).strip_edges()
+			var sk_lbl := "通常攻撃"
+			if not skid.is_empty():
+				sk_lbl = skid
+				if skill_db != null:
+					var sk_obj: SkillData = skill_db.get_skill_by_id(skid)
+					if sk_obj != null and not sk_obj.display_name.is_empty():
+						sk_lbl = sk_obj.display_name
+			var tmode := str(cmd.get("target_mode", "last_target"))
+			var tgt_lbl := "ラストターゲット"
+			if tmode == "random":
+				tgt_lbl = "ランダム"
+			elif tmode == "index":
+				var tteam := str(cmd.get("target_team", "auto"))
+				var tprefix := "味方" if tteam == "ally" else ("敵" if tteam == "enemy" else "自動対象")
+				tgt_lbl = "%s%d" % [tprefix, clampi(int(cmd.get("target_index", 1)), 1, 10)]
+			return "◆戦闘行動の強制: %s%d → [%s] (対象:%s)" % [a_team_lbl, a_idx, sk_lbl, tgt_lbl]
 	return "◆不明コマンド(%s)" % t
 
 
@@ -1172,6 +1625,210 @@ static func format_condition_summary(cmd: Dictionary, db_context: Dictionary = {
 	return ctype
 
 
+static func is_battle_command_type(cmd_type: String) -> bool:
+	return cmd_type in [
+		TYPE_BATTLE_CHANGE_HP,
+		TYPE_BATTLE_CHANGE_MP,
+		TYPE_BATTLE_CHANGE_TP,
+		TYPE_BATTLE_CHANGE_STATUS,
+		TYPE_BATTLE_CHANGE_FIELD,
+		TYPE_BATTLE_FULL_RECOVER,
+		TYPE_BATTLE_ABORT,
+		TYPE_BATTLE_ENEMY_APPEAR,
+		TYPE_BATTLE_ENEMY_TRANSFORM,
+		TYPE_BATTLE_FORCE_ACTION,
+	]
+
+
+## 戦闘イベントコマンドの対象表記（味方全員 / 敵全員 / 全員 / 味方1〜10 / 敵1〜10）を整形する
+static func format_battle_target_summary(cmd: Dictionary) -> String:
+	var scope := str(cmd.get("target_scope", "ally_index"))
+	var idx := clampi(int(cmd.get("target_index", 1)), 1, 10)
+	match scope:
+		"all_allies":
+			return "味方全員"
+		"all_enemies":
+			return "敵全員"
+		"all_battlers":
+			return "味方・敵全員"
+		"enemy_index":
+			return "敵%d" % idx
+		_:
+			return "味方%d" % idx
+
+
+## 戦闘イベントコマンド共通のターゲット解決ヘルパー（味方1〜10 / 敵1〜10 のインデックス解決対応）
+static func resolve_battle_targets(cmd: Dictionary, ally_states: Array, enemy_states: Array) -> Array[BattlerState]:
+	var result: Array[BattlerState] = []
+	var scope := str(cmd.get("target_scope", "ally_index"))
+	var idx := clampi(int(cmd.get("target_index", 1)), 1, 10) - 1
+	match scope:
+		"all_allies":
+			for a in ally_states:
+				if a is BattlerState:
+					result.append(a as BattlerState)
+		"all_enemies":
+			for e in enemy_states:
+				if e is BattlerState:
+					result.append(e as BattlerState)
+		"all_battlers":
+			for a in ally_states:
+				if a is BattlerState:
+					result.append(a as BattlerState)
+			for e in enemy_states:
+				if e is BattlerState:
+					result.append(e as BattlerState)
+		"enemy_index":
+			# C++ BattleManager::find_battler_by_team_and_index と同じく troop_slot_index 一致を優先
+			for e in enemy_states:
+				if e is BattlerState:
+					var eb := e as BattlerState
+					if not eb.is_escaped() and eb.get_troop_slot_index() == idx:
+						result.append(eb)
+						return result
+			if idx >= 0 and idx < enemy_states.size() and enemy_states[idx] is BattlerState:
+				result.append(enemy_states[idx] as BattlerState)
+		_:
+			if idx >= 0 and idx < ally_states.size() and ally_states[idx] is BattlerState:
+				result.append(ally_states[idx] as BattlerState)
+	return result
+
+
+## 戦闘中イベントコマンド7種を一括適用する共通実行ヘルパー
+static func apply_battle_command(
+		cmd: Dictionary,
+		session: MapRuntimeSession,
+		ally_states: Array,
+		enemy_states: Array,
+		battle_manager: Object = null) -> Dictionary:
+	var t := str(cmd.get("type", ""))
+	if not is_battle_command_type(t):
+		return { "handled": false, "abort_result": "" }
+
+	match t:
+		TYPE_BATTLE_CHANGE_HP:
+			var amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var" and session != null:
+				amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				amount = abs(int(cmd.get("amount", 0)))
+			var delta := amount if str(cmd.get("operation", "sub")) == "add" else -amount
+			var allow_ko := bool(cmd.get("allow_knockout", false))
+			for m: BattlerState in resolve_battle_targets(cmd, ally_states, enemy_states):
+				m.change_hp_by_event(delta, allow_ko)
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_CHANGE_MP:
+			var amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var" and session != null:
+				amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				amount = abs(int(cmd.get("amount", 0)))
+			var delta := amount if str(cmd.get("operation", "add")) == "add" else -amount
+			for m: BattlerState in resolve_battle_targets(cmd, ally_states, enemy_states):
+				m.change_mp_by_event(delta)
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_CHANGE_TP:
+			var otype := str(cmd.get("operand_type", "const"))
+			var amount: float = 0.0
+			if otype == "int_var" and session != null:
+				amount = absf(float(session.get_int_var(str(cmd.get("var_key", "1")))))
+			elif otype == "float_var" and session != null:
+				amount = absf(session.get_float_var(str(cmd.get("var_key", "1"))))
+			else:
+				amount = absf(float(cmd.get("amount", 0.0)))
+			var delta := amount if str(cmd.get("operation", "add")) == "add" else -amount
+			for m: BattlerState in resolve_battle_targets(cmd, ally_states, enemy_states):
+				m.change_tp_by_event(delta)
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_CHANGE_STATUS:
+			var sid := str(cmd.get("status_id", "")).strip_edges()
+			if sid.is_empty():
+				return { "handled": true, "abort_result": "" }
+			var targets := resolve_battle_targets(cmd, ally_states, enemy_states)
+			if str(cmd.get("operation", "add")) == "remove":
+				for m: BattlerState in targets:
+					m.remove_status_effect(sid)
+				return { "handled": true, "abort_result": "" }
+			var s_db: StatusEffectDatabase = session.status_db if (session != null and session.status_db != null) else (DatabaseStorage.load_database(DatabaseStorage.STATUS_DB_FILE) as StatusEffectDatabase)
+			if s_db != null:
+				var st: StatusEffectData = s_db.get_status_effect_by_id(sid)
+				if st != null:
+					var turns: int = -1 if st.is_permanent else maxi(1, int(st.min_duration))
+					for m: BattlerState in targets:
+						m.add_or_refresh_status_effect(st, turns, false)
+						if st.instant_death_mode == 2 and m.is_alive():
+							m.change_hp_by_event(-m.get_current_hp(), true)
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_CHANGE_FIELD:
+			if battle_manager != null:
+				if str(cmd.get("operation", "set")) == "clear":
+					if battle_manager.has_method("clear_battle_field"):
+						battle_manager.call("clear_battle_field")
+				else:
+					var fsid := str(cmd.get("status_id", "")).strip_edges()
+					var s_db: StatusEffectDatabase = session.status_db if (session != null and session.status_db != null) else (DatabaseStorage.load_database(DatabaseStorage.STATUS_DB_FILE) as StatusEffectDatabase)
+					var fst: StatusEffectData = s_db.get_status_effect_by_id(fsid) if (s_db != null and not fsid.is_empty()) else null
+					if fst != null and battle_manager.has_method("set_battle_field_by_event"):
+						var fturns := int(cmd.get("turns", 3))
+						battle_manager.call("set_battle_field_by_event", fst, fturns if fturns > 0 else -1)
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_FULL_RECOVER:
+			for m: BattlerState in resolve_battle_targets(cmd, ally_states, enemy_states):
+				m.full_recover()
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_ABORT:
+			var res := str(cmd.get("result", "abort"))
+			if not res in ["abort", "win", "lose", "draw"]:
+				res = "abort"
+			return { "handled": true, "abort_result": res }
+
+		TYPE_BATTLE_ENEMY_APPEAR:
+			if battle_manager != null and battle_manager.has_method("appear_enemy_by_event"):
+				var bid := str(cmd.get("battler_id", "")).strip_edges()
+				var slot_1based := 0 if str(cmd.get("slot_mode", "empty")) == "empty" else clampi(int(cmd.get("slot_index", 1)), 1, 10)
+				var spawned = battle_manager.call("appear_enemy_by_event", bid, slot_1based)
+				if spawned is BattlerState and not enemy_states.has(spawned):
+					enemy_states.append(spawned)
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_ENEMY_TRANSFORM:
+			if battle_manager != null and battle_manager.has_method("transform_enemy_by_event"):
+				var eidx := clampi(int(cmd.get("enemy_index", 1)), 1, 10)
+				var bid := str(cmd.get("battler_id", "")).strip_edges()
+				var hp_mp_mode := clampi(int(cmd.get("hp_mp_mode", 0)), 0, 2)
+				battle_manager.call("transform_enemy_by_event", eidx, bid, hp_mp_mode)
+			return { "handled": true, "abort_result": "" }
+
+		TYPE_BATTLE_FORCE_ACTION:
+			if battle_manager != null and battle_manager.has_method("enqueue_forced_action"):
+				var a_team := BattleManager.BATTLE_TEAM_PLAYER if str(cmd.get("actor_team", "enemy")) == "ally" else BattleManager.BATTLE_TEAM_ENEMY
+				var a_idx := clampi(int(cmd.get("actor_index", 1)), 1, 10)
+				var skid := str(cmd.get("skill_id", "")).strip_edges()
+				var tmode_str := str(cmd.get("target_mode", "last_target"))
+				var tmode_int := 0
+				if tmode_str == "random":
+					tmode_int = 1
+				elif tmode_str == "index":
+					tmode_int = 2
+				var tidx := clampi(int(cmd.get("target_index", 1)), 1, 10)
+				var tteam_str := str(cmd.get("target_team", "auto"))
+				var tteam_int := -1
+				if tteam_str == "ally":
+					tteam_int = BattleManager.BATTLE_TEAM_PLAYER
+				elif tteam_str == "enemy":
+					tteam_int = BattleManager.BATTLE_TEAM_ENEMY
+				battle_manager.call("enqueue_forced_action", a_team, a_idx, skid, tmode_int, tidx, tteam_int)
+			return { "handled": true, "abort_result": "" }
+
+	return { "handled": false, "abort_result": "" }
+
+
 static func is_state_command_type(cmd_type: String) -> bool:
 	return cmd_type in [
 		TYPE_FULL_RECOVER,
@@ -1212,6 +1869,16 @@ static func is_state_command_type(cmd_type: String) -> bool:
 		TYPE_LOCK_JOB_TAG,
 		TYPE_GRANT_FORGED_EQUIP,
 		TYPE_NG_PLUS_ITEM_CARRYOVER,
+		TYPE_CHANGE_FORMATION_ACCESS,
+		TYPE_CHANGE_MAP_NAME_DISPLAY,
+		TYPE_CHANGE_TRANSPARENCY,
+		TYPE_CHANGE_FOLLOWERS,
+		TYPE_CHANGE_GOLD,
+		TYPE_CHANGE_NAME,
+		TYPE_CHANGE_TITLE,
+		TYPE_CHANGE_STAT,
+		TYPE_CHANGE_EQUIP,
+		TYPE_CONTROL_TIMER,
 	]
 
 
@@ -1520,6 +2187,81 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 
 		TYPE_NG_PLUS_ITEM_CARRYOVER:
 			session.execute_new_game_plus_item_carryover()
+
+		TYPE_CHANGE_FORMATION_ACCESS:
+			session.set_system_restriction("formation", not bool(cmd.get("enabled", true)))
+
+		TYPE_CHANGE_MAP_NAME_DISPLAY:
+			session.set_map_name_display_enabled(bool(cmd.get("enabled", true)))
+
+		TYPE_CHANGE_TRANSPARENCY:
+			session.set_player_transparent(bool(cmd.get("enabled", false)))
+
+		TYPE_CHANGE_FOLLOWERS:
+			session.set_followers_enabled(bool(cmd.get("enabled", true)))
+
+		TYPE_CHANGE_GOLD:
+			var gold_amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				gold_amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				gold_amount = abs(int(cmd.get("amount", 0)))
+			var gold_delta := gold_amount if str(cmd.get("operation", "add")) == "add" else -gold_amount
+			session.add_gold(gold_delta)
+
+		TYPE_CHANGE_NAME:
+			var target_aid := session.resolve_ally_actor_id_by_ref(
+				str(cmd.get("actor_source_type", "actor")),
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("actor_var_key", "1"))
+			)
+			if target_aid.is_empty():
+				return
+			var new_name := session.get_string_var(str(cmd.get("value_var_key", "1"))) if str(cmd.get("value_source_type", "const")) == "string_var" else str(cmd.get("value", ""))
+			if not new_name.is_empty():
+				session.set_actor_current_name(target_aid, new_name)
+
+		TYPE_CHANGE_TITLE:
+			var target_aid := session.resolve_ally_actor_id_by_ref(
+				str(cmd.get("actor_source_type", "actor")),
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("actor_var_key", "1"))
+			)
+			if target_aid.is_empty():
+				return
+			var new_title := session.get_string_var(str(cmd.get("value_var_key", "1"))) if str(cmd.get("value_source_type", "const")) == "string_var" else str(cmd.get("value", ""))
+			session.set_actor_current_title(target_aid, new_title)
+
+		TYPE_CHANGE_STAT:
+			var stat_amount: int = 0
+			if str(cmd.get("operand_type", "const")) == "int_var":
+				stat_amount = abs(session.get_int_var(str(cmd.get("var_key", "1"))))
+			else:
+				stat_amount = abs(int(cmd.get("amount", 0)))
+			var stat_delta := stat_amount if str(cmd.get("operation", "add")) == "add" else -stat_amount
+			stat_delta = clampi(stat_delta, -999999, 999999)
+			session.change_stat_targets(
+				str(cmd.get("target_scope", "all")),
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("stat_key", "attack")),
+				stat_delta
+			)
+
+		TYPE_CHANGE_EQUIP:
+			session.change_actor_equipment_by_event(
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("slot_id", "")),
+				str(cmd.get("equipment_id", ""))
+			)
+
+		TYPE_CONTROL_TIMER:
+			if str(cmd.get("operation", "start")) == "stop":
+				session.stop_timer()
+			else:
+				session.start_timer(
+					clampi(int(cmd.get("minutes", 0)), 0, 99),
+					clampi(int(cmd.get("seconds", 0)), 0, 59)
+				)
 
 
 static func is_self_scoped_condition(cmd: Dictionary) -> bool:

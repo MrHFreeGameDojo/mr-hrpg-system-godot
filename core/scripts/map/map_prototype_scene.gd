@@ -42,6 +42,9 @@ var _held_pad_dir: int = -1
 var _event_move_timers: Dictionary = {}
 var _is_message_open: bool = false
 var _is_menu_open: bool = false
+var _menu_opened_for_save: bool = false
+var _timer_panel: PanelContainer = null
+var _timer_label: Label = null
 var _is_shop_open: bool = false
 var _is_battle_open: bool = false
 var _is_encounter_battle: bool = false
@@ -158,6 +161,8 @@ func _ready() -> void:
 		event_runner.message_hidden.connect(_close_message)
 		event_runner.shop_requested.connect(_open_map_shop)
 		event_runner.menu_requested.connect(_open_map_menu_from_event)
+		event_runner.save_requested.connect(_open_save_menu_from_event)
+		event_runner.erase_event_requested.connect(_on_event_erase_requested)
 		event_runner.battle_requested.connect(_start_event_battle)
 		event_runner.battle_with_audio_requested.connect(_start_event_battle)
 		event_runner.transfer_requested.connect(_on_transfer_requested)
@@ -197,6 +202,30 @@ func _ready() -> void:
 func _setup_transition_overlays() -> void:
 	if ui_layer == null:
 		return
+	_timer_panel = PanelContainer.new()
+	_timer_panel.name = "EventTimerPanel"
+	_timer_panel.anchor_left = 1.0
+	_timer_panel.anchor_right = 1.0
+	_timer_panel.anchor_top = 0.0
+	_timer_panel.anchor_bottom = 0.0
+	_timer_panel.offset_left = -152.0
+	_timer_panel.offset_top = 56.0
+	_timer_panel.offset_right = -16.0
+	_timer_panel.offset_bottom = 104.0
+	_timer_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timer_panel.visible = false
+	WindowSkinHelper.apply_window_style(_timer_panel, 8.0, 6.0, 8.0, 6.0)
+	_timer_label = Label.new()
+	_timer_label.name = "EventTimerLabel"
+	_timer_label.text = "00:00"
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_timer_label.add_theme_font_size_override("font_size", 24)
+	_timer_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.85))
+	_timer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_timer_panel.add_child(_timer_label)
+	ui_layer.add_child(_timer_panel)
+
 	_crossfade_rect = TextureRect.new()
 	_crossfade_rect.name = "CrossfadeOverlay"
 	_crossfade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -316,9 +345,27 @@ func _refresh_after_state_change() -> void:
 		return
 	if map_view != null and _map_data != null:
 		map_view.refresh_event_pages(_runtime_session, _map_data.map_id)
+		var player := map_view.get_player_node()
+		if player != null and _runtime_session != null:
+			player.visible = not _runtime_session.player_transparent
 	_sync_player_walk_graphic_from_party()
 	_sync_menu_restriction_ui()
 	_update_status_label()
+	_update_timer_ui()
+
+
+func _update_timer_ui() -> void:
+	if _timer_panel == null or _timer_label == null:
+		return
+	var active := (_runtime_session != null and _runtime_session.timer_active)
+	_timer_panel.visible = active
+	if not active:
+		return
+	_timer_label.text = _runtime_session.get_timer_formatted_text()
+	if _runtime_session.timer_seconds <= 10.0:
+		_timer_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.42))
+	else:
+		_timer_label.add_theme_color_override("font_color", Color(1.0, 0.96, 0.85))
 
 
 func _sync_menu_restriction_ui() -> void:
@@ -363,6 +410,9 @@ func _process(delta: float) -> void:
 		return
 	if _runtime_session != null:
 		_runtime_session.play_time_seconds += delta
+		if _runtime_session.timer_active and not _is_menu_open:
+			_runtime_session.tick_timer(delta)
+		_update_timer_ui()
 
 	if _is_map_input_locked():
 		_sync_camera_immediately()
@@ -1015,9 +1065,21 @@ func _open_map_menu_from_event() -> void:
 	_open_map_menu_internal()
 
 
-func _open_map_menu_internal() -> void:
+func _open_save_menu_from_event() -> void:
+	if _is_menu_open or map_menu == null:
+		return
+	_open_map_menu_internal(true)
+
+
+func _on_event_erase_requested(event_scope_key: String) -> void:
+	if map_view != null:
+		map_view.erase_event_by_scope_key(event_scope_key)
+
+
+func _open_map_menu_internal(open_save_directly: bool = false) -> void:
 	_held_pad_dir = -1
 	_is_menu_open = true
+	_menu_opened_for_save = open_save_directly
 	var player := map_view.get_player_node()
 	var pos := player.grid_pos if player != null else (_map_data.player_start_pos if _map_data != null else Vector2i.ZERO)
 	var dir := player.direction if player != null else MapEventData.Direction.DOWN
@@ -1032,15 +1094,23 @@ func _open_map_menu_internal() -> void:
 		"playing_bgm_id": AudioManager.get_current_bgm_id(),
 		"playing_bgs_id": AudioManager.get_current_bgs_id(),
 	}
-	map_menu.open_menu(_runtime_session, ctx)
+	if open_save_directly and map_menu.has_method("open_save_menu"):
+		map_menu.open_save_menu(_runtime_session, ctx)
+	else:
+		map_menu.open_menu(_runtime_session, ctx)
 
 
 func _on_map_menu_closed() -> void:
+	var closed_save := _menu_opened_for_save
 	_is_menu_open = false
+	_menu_opened_for_save = false
 	_held_pad_dir = -1
 	_refresh_after_state_change()
 	if event_runner != null and event_runner.is_running():
-		event_runner.notify_menu_closed()
+		if closed_save:
+			event_runner.notify_save_closed()
+		else:
+			event_runner.notify_menu_closed()
 
 
 func _on_map_menu_common_event_requested(common_event_ids: PackedStringArray) -> void:

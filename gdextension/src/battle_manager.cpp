@@ -137,6 +137,10 @@ void BattleManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_active_battle_field_id"), &BattleManager::get_active_battle_field_id);
 	ClassDB::bind_method(D_METHOD("get_active_battle_field_name"), &BattleManager::get_active_battle_field_name);
 	ClassDB::bind_method(D_METHOD("get_active_battle_field_turns"), &BattleManager::get_active_battle_field_turns);
+	ClassDB::bind_method(
+			D_METHOD("set_battle_field_by_event", "status", "turns"),
+			&BattleManager::set_battle_field_by_event,
+			DEFVAL(-1));
 	ClassDB::bind_method(D_METHOD("clear_battle_field"), &BattleManager::clear_battle_field);
 	ClassDB::bind_method(D_METHOD("get_battle_exp_rate_modifier"), &BattleManager::get_battle_exp_rate_modifier);
 	ClassDB::bind_method(D_METHOD("get_battle_gold_rate_modifier"), &BattleManager::get_battle_gold_rate_modifier);
@@ -281,6 +285,26 @@ void BattleManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("execute_enemy_ai_turn", "actor_id"), &BattleManager::execute_enemy_ai_turn);
 	ClassDB::bind_method(D_METHOD("attempt_escape", "actor_id"), &BattleManager::attempt_escape, DEFVAL(-1));
 	ClassDB::bind_method(D_METHOD("notify_presentation_finished"), &BattleManager::notify_presentation_finished);
+
+	// 戦闘イベントコマンド用API
+	ClassDB::bind_method(
+			D_METHOD("appear_enemy_by_event", "battler_id", "slot_index_1based"),
+			&BattleManager::appear_enemy_by_event,
+			DEFVAL(0));
+	ClassDB::bind_method(
+			D_METHOD("transform_enemy_by_event", "enemy_index_1based", "new_battler_id", "hp_mp_mode"),
+			&BattleManager::transform_enemy_by_event,
+			DEFVAL(0));
+	ClassDB::bind_method(
+			D_METHOD("enqueue_forced_action", "actor_team", "actor_index_1based", "skill_id", "target_mode", "target_index_1based", "target_team"),
+			&BattleManager::enqueue_forced_action,
+			DEFVAL(0),
+			DEFVAL(1),
+			DEFVAL(-1));
+	ClassDB::bind_method(D_METHOD("process_forced_action_if_ready"), &BattleManager::process_forced_action_if_ready);
+	ClassDB::bind_method(D_METHOD("get_forced_action_queue_size"), &BattleManager::get_forced_action_queue_size);
+	ClassDB::bind_method(D_METHOD("clear_forced_action_queue"), &BattleManager::clear_forced_action_queue);
+	ClassDB::bind_method(D_METHOD("get_last_target_id", "actor_id"), &BattleManager::get_last_target_id, DEFVAL(-1));
 
 	// 照会メソッド
 	ClassDB::bind_method(D_METHOD("get_current_state"), &BattleManager::get_current_state);
@@ -3663,6 +3687,11 @@ void BattleManager::handle_timeline_tick(double p_delta) {
 		rebuild_timeline();
 	}
 
+	// イベントコマンド「戦闘行動の強制」の割り込みキューがあればATB/ターン順より最優先で実行
+	if (try_pop_and_start_forced_action()) {
+		return;
+	}
+
 	timeline->tick(p_delta, atb_speed_scale, battlers);
 	if (battle_mode == BATTLE_MODE_ATB) {
 		emit_atb_update();
@@ -3716,6 +3745,13 @@ void BattleManager::handle_wait_for_command(double /*p_delta*/) {
 void BattleManager::handle_execute_action() {
 	const godot::Ref<BattlerState> actor = find_battler_internal(active_actor_id);
 	if (!actor.is_valid() || !actor->is_alive() || !pending_action.is_valid()) {
+		if (is_executing_forced_action) {
+			pending_action.unref();
+			pre_action_notified = false;
+			restore_after_forced_action();
+			change_state(BATTLE_STATE_CHECK_BATTLE_END);
+			return;
+		}
 		if (timeline && actor.is_valid()) {
 			timeline->on_action_completed(actor);
 		}
@@ -3916,6 +3952,11 @@ void BattleManager::handle_execute_action() {
 		if (!derived_failed && executed_action.is_valid()) {
 			const int32_t effective_scope = resolve_effective_scope(actor, executed_action, aoe_expanded);
 			executed_targets = resolve_targets(actor, executed_action, effective_scope);
+			if (!executed_targets.empty() && executed_targets[0].is_valid()) {
+				const int32_t primary_tid = executed_targets[0]->get_instance_id();
+				last_target_id_by_battler[actor->get_instance_id()] = primary_tid;
+				last_target_id_global = primary_tid;
+			}
 
 			// 行動前割り込みジャマー判定（敵が攻撃時／敵がアイテム使用時 かつ 割り込みフラグ=true）
 			bool escaped_by_interrupt = false;
@@ -4054,6 +4095,7 @@ void BattleManager::handle_execute_action() {
 	if (party_escaped_now) {
 		emit_action_result_signals(actor, exec_result, newly_summoned_battler);
 		pending_action.unref();
+		reset_event_battle_queues();
 		apply_battle_end_status_removals();
 		active_actor_id = -1;
 		remaining_actions_for_actor = 0;
@@ -4062,17 +4104,21 @@ void BattleManager::handle_execute_action() {
 		return;
 	}
 
-	if (remaining_actions_for_actor > 0) {
-		--remaining_actions_for_actor;
-	}
-	const bool will_continue_multi_action = (remaining_actions_for_actor > 0 && actor->is_alive());
-	if (will_continue_multi_action) {
-		++current_actor_action_ordinal;
-	}
-	exec_result.remaining_actions = will_continue_multi_action ? remaining_actions_for_actor : 0;
+	if (!is_executing_forced_action) {
+		if (remaining_actions_for_actor > 0) {
+			--remaining_actions_for_actor;
+		}
+		const bool will_continue_multi_action = (remaining_actions_for_actor > 0 && actor->is_alive());
+		if (will_continue_multi_action) {
+			++current_actor_action_ordinal;
+		}
+		exec_result.remaining_actions = will_continue_multi_action ? remaining_actions_for_actor : 0;
 
-	if (!will_continue_multi_action) {
-		finish_actor_turn(actor, exec_result);
+		if (!will_continue_multi_action) {
+			finish_actor_turn(actor, exec_result);
+		}
+	} else {
+		exec_result.remaining_actions = 0;
 	}
 
 	// 行動結果およびステータス変更を Godot 側へ通知
@@ -4123,6 +4169,9 @@ void BattleManager::handle_execute_action() {
 	}
 
 	pending_action.unref();
+	if (is_executing_forced_action) {
+		restore_after_forced_action();
+	}
 
 	change_state(BATTLE_STATE_WAIT_FOR_PRESENTATION);
 	if (auto_finish_presentation) {
@@ -4570,6 +4619,7 @@ bool BattleManager::can_summon_battler_id(const godot::String &p_battler_id) con
 }
 
 void BattleManager::finalize_battle_end_state(int32_t p_end_state) {
+	reset_event_battle_queues();
 	apply_battle_end_status_removals();
 	active_actor_id = -1;
 	remaining_actions_for_actor = 0;
@@ -4719,6 +4769,11 @@ void BattleManager::handle_check_battle_end() {
 	}
 	if (enemy_lost) {
 		finalize_victory();
+		return;
+	}
+
+	// イベントコマンド「戦闘行動の強制」の割り込みキューがあれば最優先で実行
+	if (try_pop_and_start_forced_action()) {
 		return;
 	}
 
@@ -5404,6 +5459,16 @@ int32_t BattleManager::get_active_battle_field_turns() const {
 	return active_battle_field_turns;
 }
 
+void BattleManager::set_battle_field_by_event(const godot::Ref<StatusEffectData> &p_status, int32_t p_turns) {
+	if (!p_status.is_valid()) {
+		clear_battle_field();
+		return;
+	}
+	active_battle_field_status = p_status;
+	active_battle_field_turns = (p_turns > 0) ? p_turns : -1;
+	sync_battle_field_to_all_battlers();
+}
+
 void BattleManager::clear_battle_field() {
 	if (!active_battle_field_status.is_valid() && active_battle_field_turns == 0) {
 		return;
@@ -6024,6 +6089,7 @@ void BattleManager::start_battle(
 	clear_chain_reward_buffers();
 	last_mimicable_action_global = MimicActionRecord{};
 	last_mimicable_action_by_battler.clear();
+	reset_event_battle_queues();
 	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
 	is_executing_jammer = false;
 	actor_react_count_this_turn = 0;
@@ -6146,6 +6212,7 @@ void BattleManager::start_battle_with_party_states(
 	clear_chain_reward_buffers();
 	last_mimicable_action_global = MimicActionRecord{};
 	last_mimicable_action_by_battler.clear();
+	reset_event_battle_queues();
 	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
 	is_executing_jammer = false;
 	actor_react_count_this_turn = 0;
@@ -6269,6 +6336,7 @@ void BattleManager::reset_battle() {
 	clear_chain_reward_buffers();
 	last_mimicable_action_global = MimicActionRecord{};
 	last_mimicable_action_by_battler.clear();
+	reset_event_battle_queues();
 	action_chain_guard.reset(MAX_ACTION_CHAIN_DEPTH);
 	is_executing_jammer = false;
 	actor_react_count_this_turn = 0;
@@ -7708,6 +7776,357 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 
 	// 4. フォールバック：有効な行動が存在しない場合は「防御」
 	return make_guard();
+}
+
+// ============================================================================
+// 戦闘イベントコマンド用API（敵出現・変身・強制行動キュー割り込み）
+// ============================================================================
+
+void BattleManager::reset_event_battle_queues() {
+	forced_action_queue.clear();
+	is_executing_forced_action = false;
+	saved_active_actor_id = -1;
+	saved_remaining_actions = 0;
+	saved_action_ordinal = 1;
+	last_target_id_by_battler.clear();
+	last_target_id_global = -1;
+}
+
+godot::Ref<BattlerState> BattleManager::find_battler_by_team_and_index(
+		int32_t p_team,
+		int32_t p_index_1based,
+		bool p_alive_only) const {
+	if (p_index_1based < 1 || p_index_1based > EnemyTroopData::MAX_TROOP_ENEMIES) {
+		return godot::Ref<BattlerState>();
+	}
+	const int32_t target_slot = p_index_1based - 1;
+
+	// 敵チームはまず troop_slot_index の一致を優先（スロット配置が飛び番でも直感的に一致させる）
+	if (p_team == BATTLE_TEAM_ENEMY) {
+		for (const auto &b : battlers) {
+			if (!b.is_valid() || b->get_team() != BATTLE_TEAM_ENEMY || b->is_escaped()) {
+				continue;
+			}
+			if (p_alive_only && !b->is_alive()) {
+				continue;
+			}
+			if (b->get_troop_slot_index() == target_slot) {
+				return b;
+			}
+		}
+	}
+
+	// 味方チーム、および敵スロット未設定時のフォールバック：出現順（0-based）で解決
+	int32_t idx = 0;
+	for (const auto &b : battlers) {
+		if (!b.is_valid() || b->get_team() != p_team || b->is_escaped()) {
+			continue;
+		}
+		if (idx == target_slot) {
+			if (p_alive_only && !b->is_alive()) {
+				return godot::Ref<BattlerState>();
+			}
+			return b;
+		}
+		++idx;
+	}
+	return godot::Ref<BattlerState>();
+}
+
+godot::Ref<BattlerState> BattleManager::appear_enemy_by_event(
+		const godot::String &p_battler_id,
+		int32_t p_slot_index_1based) {
+	const godot::String clean_id = p_battler_id.strip_edges();
+	if (clean_id.is_empty() || !battler_database.is_valid()) {
+		return godot::Ref<BattlerState>();
+	}
+	const godot::Ref<BattlerData> enemy_data = battler_database->get_battler_by_id(clean_id);
+	if (!enemy_data.is_valid()) {
+		return godot::Ref<BattlerState>();
+	}
+	const int32_t cap = std::clamp(max_enemy_count, 1, EnemyTroopData::MAX_TROOP_ENEMIES);
+	if (count_alive_enemies() >= cap) {
+		return godot::Ref<BattlerState>();
+	}
+
+	int32_t resolved_slot = -1;
+	if (p_slot_index_1based <= 0) {
+		resolved_slot = find_first_free_enemy_troop_slot();
+		if (resolved_slot < 0) {
+			return godot::Ref<BattlerState>();
+		}
+	} else if (p_slot_index_1based <= EnemyTroopData::MAX_TROOP_ENEMIES) {
+		resolved_slot = p_slot_index_1based - 1;
+		for (const auto &b : battlers) {
+			if (b.is_valid() && b->get_team() == BATTLE_TEAM_ENEMY && b->is_alive() && !b->is_escaped() && b->get_troop_slot_index() == resolved_slot) {
+				// 指定スロットが既に生存敵で埋まっている場合は安全にスルー
+				return godot::Ref<BattlerState>();
+			}
+		}
+	} else {
+		return godot::Ref<BattlerState>();
+	}
+
+	godot::Ref<BattlerState> spawned;
+	spawned.instantiate();
+	spawned->initialize_from_data(enemy_data, next_instance_id_seq++, BATTLE_TEAM_ENEMY);
+	const int32_t spawned_lv = resolve_enemy_spawn_level(enemy_data, 0, godot::String());
+	spawned->set_battle_difficulty(get_active_battle_difficulty());
+	spawned->set_game_system_database(game_system_database);
+	spawned->set_battle_field_status(active_battle_field_status);
+	spawned->set_level_direct(spawned_lv, true);
+	spawned->full_recover();
+	spawned->set_troop_slot_index(resolved_slot);
+	apply_initial_equipment_and_auto_statuses(spawned, enemy_data);
+	battlers.push_back(spawned);
+	apply_formations_to_battlers();
+	last_known_alive_by_battler[spawned->get_instance_id()] = spawned->is_alive();
+	emit_signal("battler_status_changed", spawned->get_instance_id(), spawned);
+	return spawned;
+}
+
+bool BattleManager::transform_enemy_by_event(
+		int32_t p_enemy_index_1based,
+		const godot::String &p_new_battler_id,
+		int32_t p_hp_mp_mode) {
+	const godot::String clean_id = p_new_battler_id.strip_edges();
+	if (clean_id.is_empty() || !battler_database.is_valid()) {
+		return false;
+	}
+	const godot::Ref<BattlerState> target = find_battler_by_team_and_index(BATTLE_TEAM_ENEMY, p_enemy_index_1based, true);
+	if (!target.is_valid() || !target->is_alive()) {
+		return false;
+	}
+	const godot::Ref<BattlerData> trans_data = battler_database->get_battler_by_id(clean_id);
+	if (!trans_data.is_valid()) {
+		return false;
+	}
+	const godot::TypedArray<SkillData> new_skills = resolve_skills_for_battler(
+			trans_data,
+			trans_data->get_level(),
+			godot::PackedStringArray());
+	target->transform_to(trans_data, p_hp_mp_mode, new_skills);
+	apply_formations_to_battlers();
+	refresh_alive_tracking_and_emit_ko();
+	emit_signal("battler_status_changed", target->get_instance_id(), target);
+	return true;
+}
+
+bool BattleManager::enqueue_forced_action(
+		int32_t p_actor_team,
+		int32_t p_actor_index_1based,
+		const godot::String &p_skill_id,
+		int32_t p_target_mode,
+		int32_t p_target_index_1based,
+		int32_t p_target_team) {
+	const godot::Ref<BattlerState> actor = find_battler_by_team_and_index(p_actor_team, p_actor_index_1based, true);
+	if (!actor.is_valid() || !actor->is_alive() || actor->is_escaped()) {
+		return false;
+	}
+	ForcedActionEntry entry;
+	entry.actor_id = actor->get_instance_id();
+	entry.skill_id = p_skill_id.strip_edges();
+	entry.target_mode = std::clamp(p_target_mode, 0, 2);
+	entry.target_team = p_target_team;
+	entry.target_index_1based = std::clamp(p_target_index_1based, 1, EnemyTroopData::MAX_TROOP_ENEMIES);
+	forced_action_queue.push_back(entry);
+	return true;
+}
+
+godot::PackedInt32Array BattleManager::resolve_forced_action_target_ids(
+		const godot::Ref<BattlerState> &p_actor,
+		int32_t p_target_scope,
+		const ForcedActionEntry &p_entry) {
+	godot::PackedInt32Array ids;
+	if (!p_actor.is_valid()) {
+		return ids;
+	}
+
+	if (p_target_scope == TARGET_SCOPE_SELF) {
+		ids.push_back(p_actor->get_instance_id());
+		return ids;
+	}
+	if (p_target_scope == TARGET_SCOPE_ALL_ENEMIES ||
+			p_target_scope == TARGET_SCOPE_ALL_ALLIES ||
+			p_target_scope == TARGET_SCOPE_ALL_ALLIES_EXCEPT_SELF ||
+			p_target_scope == TARGET_SCOPE_ALL_BOTH ||
+			p_target_scope == TARGET_SCOPE_ALL_BOTH_EXCEPT_SELF ||
+			p_target_scope == TARGET_SCOPE_SELF_AND_ALL_ENEMIES) {
+		// 全体系スコープは空配列を渡して resolve_targets に任せる
+		return ids;
+	}
+
+	const bool is_ally_scope = (p_target_scope == TARGET_SCOPE_SINGLE_ALLY ||
+			p_target_scope == TARGET_SCOPE_RANDOM_ALLY ||
+			p_target_scope == TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF);
+	const int32_t actor_team = p_actor->get_team();
+	const int32_t default_target_team = is_ally_scope
+			? actor_team
+			: (actor_team == BATTLE_TEAM_PLAYER ? BATTLE_TEAM_ENEMY : BATTLE_TEAM_PLAYER);
+	const int32_t desired_team = (p_entry.target_team == BATTLE_TEAM_PLAYER || p_entry.target_team == BATTLE_TEAM_ENEMY)
+			? p_entry.target_team
+			: default_target_team;
+
+	auto is_valid_candidate = [&](const godot::Ref<BattlerState> &cand) -> bool {
+		if (!cand.is_valid() || !cand->is_alive() || cand->is_escaped()) {
+			return false;
+		}
+		if (p_target_scope == TARGET_SCOPE_SINGLE_ALLY_EXCEPT_SELF && cand->get_instance_id() == p_actor->get_instance_id()) {
+			return false;
+		}
+		return true;
+	};
+
+	if (p_entry.target_mode == 0) {
+		// 0: ラストターゲット（行動者固有 → 全体直前ターゲットの順に参照）
+		int32_t last_tid = -1;
+		const auto it = last_target_id_by_battler.find(p_actor->get_instance_id());
+		if (it != last_target_id_by_battler.end()) {
+			last_tid = it->second;
+		} else {
+			last_tid = last_target_id_global;
+		}
+		if (last_tid >= 0) {
+			const godot::Ref<BattlerState> last_target = find_battler_internal(last_tid);
+			if (is_valid_candidate(last_target) && last_target->get_team() == desired_team) {
+				ids.push_back(last_target->get_instance_id());
+				return ids;
+			}
+		}
+	} else if (p_entry.target_mode == 2) {
+		// 2: 個別指定（1〜10）
+		const godot::Ref<BattlerState> picked = find_battler_by_team_and_index(desired_team, p_entry.target_index_1based, true);
+		if (is_valid_candidate(picked)) {
+			ids.push_back(picked->get_instance_id());
+			return ids;
+		}
+	}
+
+	// 1: ランダム、またはラストターゲット／個別指定が無効時の安全フォールバック
+	std::vector<int32_t> pool;
+	for (const auto &b : battlers) {
+		if (is_valid_candidate(b) && b->get_team() == desired_team) {
+			pool.push_back(b->get_instance_id());
+		}
+	}
+	if (!pool.empty()) {
+		const size_t ridx = static_cast<size_t>(calculator.roll_int_range(0, static_cast<int32_t>(pool.size()) - 1));
+		ids.push_back(pool[ridx]);
+	}
+	return ids;
+}
+
+bool BattleManager::try_pop_and_start_forced_action() {
+	if (is_executing_forced_action) {
+		return false;
+	}
+	while (!forced_action_queue.empty()) {
+		const ForcedActionEntry entry = forced_action_queue.front();
+		forced_action_queue.pop_front();
+
+		const godot::Ref<BattlerState> actor = find_battler_internal(entry.actor_id);
+		if (!actor.is_valid() || !actor->is_alive() || actor->is_escaped()) {
+			continue;
+		}
+
+		godot::Ref<BattleAction> action;
+		if (entry.skill_id.is_empty()) {
+			const godot::PackedInt32Array targets = resolve_forced_action_target_ids(actor, TARGET_SCOPE_SINGLE_ENEMY, entry);
+			action.instantiate();
+			action->set_action_type(ACTION_TYPE_ATTACK);
+			action->set_damage_type(DAMAGE_TYPE_PHYSICAL);
+			action->set_target_scope(TARGET_SCOPE_SINGLE_ENEMY);
+			action->set_actor_id(actor->get_instance_id());
+			action->set_affected_by_weapon(true);
+			action->set_repeat_by_weapon_count(true);
+			action->set_action_name(godot::String::utf8("攻撃"));
+			action->set_target_ids(targets);
+			action->set_power_multiplier(1.0);
+		} else {
+			if (!skill_database.is_valid()) {
+				continue;
+			}
+			const godot::Ref<SkillData> skill = skill_database->get_skill_by_id(entry.skill_id);
+			if (!skill.is_valid() || skill->get_action_type() == ACTION_TYPE_PASSIVE) {
+				continue;
+			}
+			const int32_t scope = skill->get_target_scope();
+			const godot::PackedInt32Array targets = resolve_forced_action_target_ids(actor, scope, entry);
+			action = skill->to_battle_action(actor->get_instance_id(), targets);
+			if (!action.is_valid()) {
+				continue;
+			}
+			// ラストターゲット／個別指定で対象IDを解決済みの場合はランダム単体スコープを単体化
+			if (!targets.is_empty() && entry.target_mode != 1) {
+				const int32_t orig_scope = action->get_target_scope();
+				if (orig_scope == TARGET_SCOPE_RANDOM_ENEMY) {
+					action->set_target_scope(TARGET_SCOPE_SINGLE_ENEMY);
+				} else if (orig_scope == TARGET_SCOPE_RANDOM_ALLY) {
+					action->set_target_scope(TARGET_SCOPE_SINGLE_ALLY);
+				}
+			}
+		}
+
+		if (!action.is_valid()) {
+			continue;
+		}
+
+		// 元の行動者・連続行動回数を退避して割り込み実行へ遷移
+		saved_active_actor_id = active_actor_id;
+		saved_remaining_actions = remaining_actions_for_actor;
+		saved_action_ordinal = current_actor_action_ordinal;
+		is_executing_forced_action = true;
+		active_actor_id = actor->get_instance_id();
+		pending_action = action;
+		pre_action_notified = false;
+		change_state(BATTLE_STATE_EXECUTE_ACTION);
+		handle_execute_action();
+		return true;
+	}
+	return false;
+}
+
+void BattleManager::restore_after_forced_action() {
+	is_executing_forced_action = false;
+	active_actor_id = saved_active_actor_id;
+	remaining_actions_for_actor = saved_remaining_actions;
+	current_actor_action_ordinal = saved_action_ordinal;
+	saved_active_actor_id = -1;
+	saved_remaining_actions = 0;
+	saved_action_ordinal = 1;
+}
+
+bool BattleManager::process_forced_action_if_ready() {
+	if (current_state == BATTLE_STATE_VICTORY ||
+			current_state == BATTLE_STATE_DEFEAT ||
+			current_state == BATTLE_STATE_ESCAPED ||
+			current_state == BATTLE_STATE_DRAW ||
+			current_state == BATTLE_STATE_ABORTED ||
+			current_state == BATTLE_STATE_IDLE) {
+		return false;
+	}
+	if (current_state == BATTLE_STATE_EXECUTE_ACTION || current_state == BATTLE_STATE_WAIT_FOR_PRESENTATION) {
+		return false;
+	}
+	return try_pop_and_start_forced_action();
+}
+
+int32_t BattleManager::get_forced_action_queue_size() const {
+	return static_cast<int32_t>(forced_action_queue.size());
+}
+
+void BattleManager::clear_forced_action_queue() {
+	forced_action_queue.clear();
+}
+
+int32_t BattleManager::get_last_target_id(int32_t p_actor_id) const {
+	if (p_actor_id >= 0) {
+		const auto it = last_target_id_by_battler.find(p_actor_id);
+		if (it != last_target_id_by_battler.end()) {
+			return it->second;
+		}
+	}
+	return last_target_id_global;
 }
 
 } // namespace hrpg
