@@ -69,7 +69,7 @@ func _test_state_commands_apply() -> void:
 	_assert(not session.formation_disabled, "初期状態: 並び替え許可 (formation_disabled=false)")
 	_assert(session.map_name_display_enabled, "初期状態: マップ名表示ON")
 	_assert(not session.player_transparent, "初期状態: 透明状態OFF")
-	_assert(session.followers_enabled, "初期状態: 隊列歩行ON")
+	_assert(not session.followers_enabled, "初期状態: 隊列歩行OFF")
 
 	var form_cmd := MapEventCommand.create_default(MapEventCommand.TYPE_CHANGE_FORMATION_ACCESS)
 	form_cmd["enabled"] = false
@@ -90,8 +90,11 @@ func _test_state_commands_apply() -> void:
 	_assert(session.player_transparent, "透明状態ONが反映された")
 
 	var followers_cmd := MapEventCommand.create_default(MapEventCommand.TYPE_CHANGE_FOLLOWERS)
-	followers_cmd["enabled"] = false
+	followers_cmd["enabled"] = true
 	_assert(MapEventCommand.is_state_command_type(MapEventCommand.TYPE_CHANGE_FOLLOWERS), "隊列歩行の変更は state command")
+	MapEventCommand.apply_state_command(followers_cmd, session)
+	_assert(session.followers_enabled, "隊列歩行ONが反映された")
+	followers_cmd["enabled"] = false
 	MapEventCommand.apply_state_command(followers_cmd, session)
 	_assert(not session.followers_enabled, "隊列歩行OFFが反映された")
 

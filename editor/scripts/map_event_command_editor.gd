@@ -34,10 +34,13 @@ var _current_map_id: String = ""
 var _current_map_data: MapData = null
 var _current_tileset_data: MapTilesetData = null
 var _tileset_db: TilesetDatabase = null
+var _animation_set_db: AnimationSetDatabase = null
 
 # 編集中の階層スタック: 各要素 { "label": String, "list": Array }
 var _scope_stack: Array[Dictionary] = []
 var _selected_idx: int = -1
+var _move_route_selected_idx: int = -1
+var _move_route_owner_cmd: Dictionary = {}
 var _is_rebuilding: bool = false
 
 var _breadcrumb_label: Label = null
@@ -83,7 +86,8 @@ func _load_editor_databases(overrides: Dictionary = {}) -> void:
 	_current_map_id = str(overrides.get("current_map_id", "")).strip_edges()
 	_current_map_data = overrides.get("current_map_data", null) as MapData
 	_current_tileset_data = overrides.get("current_tileset_data", null) as MapTilesetData
-	_tileset_db = overrides.get("tileset_db", null) as TilesetDatabase
+	_tileset_db = (overrides["tileset_db"] as TilesetDatabase) if overrides.has("tileset_db") else DatabaseStorage.load_tileset_database()
+	_animation_set_db = (overrides["animation_set_db"] as AnimationSetDatabase) if overrides.has("animation_set_db") else (DatabaseStorage.load_database(DatabaseStorage.ANIMATION_SET_DB_FILE) as AnimationSetDatabase)
 
 
 func _get_db_context() -> Dictionary:
@@ -108,6 +112,8 @@ func _get_db_context() -> Dictionary:
 		"bgs_db": _bgs_db,
 		"me_db": _me_db,
 		"se_db": _se_db,
+		"tileset_db": _tileset_db,
+		"animation_set_db": _animation_set_db,
 	}
 
 
@@ -358,6 +364,10 @@ func _apply_initial_db_defaults(cmd: Dictionary) -> void:
 	match t:
 		MapEventCommand.TYPE_SET_FLAG:
 			cmd["flag_key"] = _get_first_named_key(_flag_name_db, "1")
+		MapEventCommand.TYPE_INPUT_NUMBER:
+			cmd["var_key"] = _get_first_named_key(_int_var_name_db, "1")
+		MapEventCommand.TYPE_SELECT_ITEM:
+			cmd["var_key"] = _get_first_named_key(_string_var_name_db, "1")
 		MapEventCommand.TYPE_SET_INT_VAR:
 			var k := _get_first_named_key(_int_var_name_db, "1")
 			cmd["var_key"] = k
@@ -473,10 +483,18 @@ func _rebuild_detail() -> void:
 			_build_show_text_detail(cmd)
 		MapEventCommand.TYPE_SHOW_CHOICES:
 			_build_show_choices_detail(cmd)
+		MapEventCommand.TYPE_INPUT_NUMBER:
+			_build_input_number_detail(cmd)
+		MapEventCommand.TYPE_SELECT_ITEM:
+			_build_select_item_detail(cmd)
 		MapEventCommand.TYPE_SCROLL_TEXT:
 			_build_scroll_text_detail(cmd)
 		MapEventCommand.TYPE_TRANSFER_PLAYER:
 			_build_transfer_player_detail(cmd)
+		MapEventCommand.TYPE_SET_VEHICLE_LOCATION:
+			_build_set_vehicle_location_detail(cmd)
+		MapEventCommand.TYPE_VEHICLE_BOARDING:
+			_build_vehicle_boarding_detail(cmd)
 		MapEventCommand.TYPE_STAFF_ROLL:
 			_build_staff_roll_detail(cmd)
 		MapEventCommand.TYPE_CHANGE_MENU_ACCESS:
@@ -608,23 +626,92 @@ func _rebuild_detail() -> void:
 			_build_set_self_int_var_detail(cmd)
 		MapEventCommand.TYPE_CONDITIONAL_BRANCH:
 			_build_conditional_branch_detail(cmd)
+		MapEventCommand.TYPE_LOOP:
+			_build_loop_detail(cmd)
+		MapEventCommand.TYPE_BREAK_LOOP:
+			var bl := Label.new()
+			bl.text = "現在実行中の最も内側の「ループ」処理を中断し、そのループの次のコマンドへ進みます。\n※ループの外で実行された場合は何もせず次のコマンドへ進みます。"
+			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(bl)
+		MapEventCommand.TYPE_EXIT_EVENT:
+			var exl := Label.new()
+			exl.text = "現在実行中のイベント処理をここで直ちに終了します。\n※コモンイベント内で実行した場合は、そのコモンイベントのみを終了して呼び出し元の次のコマンドへ戻ります。"
+			exl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(exl)
+		MapEventCommand.TYPE_LABEL:
+			_build_label_detail(cmd)
+		MapEventCommand.TYPE_JUMP_TO_LABEL:
+			_build_jump_to_label_detail(cmd)
 		MapEventCommand.TYPE_CALL_COMMON_EVENT:
 			_build_call_common_event_detail(cmd)
 		MapEventCommand.TYPE_COMMENT:
 			_build_comment_detail(cmd)
 		MapEventCommand.TYPE_CHANGE_FORMATION_ACCESS:
 			_build_access_permission_detail(cmd, "メニュー画面でのパーティ並び替えを許可または禁止します。")
+		MapEventCommand.TYPE_CHANGE_ACTOR_FORMATION_LOCK:
+			_build_change_actor_formation_lock_detail(cmd)
 		MapEventCommand.TYPE_CHANGE_MAP_NAME_DISPLAY:
-			_build_toggle_flag_detail(cmd, "ON（表示）", "OFF（非表示）", "マップ遷移時などのマップ名表示のON/OFFを切り替えます。", true)
+			_build_toggle_flag_detail(cmd, "ON（表示）", "OFF（非表示）", "マップ上部のマップ名ウィンドウの表示ON/OFFを切り替えます（ゲーム開始時はON）。", true)
 		MapEventCommand.TYPE_CHANGE_TRANSPARENCY:
 			_build_toggle_flag_detail(cmd, "透明にする (ON)", "通常に戻す (OFF)", "プレイヤーキャラクターの透明状態を切り替えます。", false)
 		MapEventCommand.TYPE_CHANGE_FOLLOWERS:
-			_build_toggle_flag_detail(cmd, "ON（表示）", "OFF（非表示）", "隊列歩行（パーティ追従表示）のON/OFFを切り替えます。", true)
+			_build_toggle_flag_detail(cmd, "ON（表示）", "OFF（非表示）", "隊列歩行（パーティ追従表示）のON/OFFを切り替えます（ゲーム開始時はOFF）。", true)
 		MapEventCommand.TYPE_ERASE_EVENT:
 			var erl := Label.new()
 			erl.text = "このイベントを一時的に消去（非表示・当たり判定無効）し、以降のコマンド実行を終了します。\nマップを移動したりロードしたりすると元の状態に戻ります。"
 			erl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_detail_box.add_child(erl)
+		MapEventCommand.TYPE_CHANGE_TILESET:
+			_build_change_tileset_detail(cmd)
+		MapEventCommand.TYPE_GET_LOCATION_INFO:
+			_build_get_location_info_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_WINDOW_SKIN:
+			_build_change_window_skin_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_ACTOR_GRAPHIC:
+			_build_change_actor_graphic_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_VEHICLE_GRAPHIC:
+			_build_change_vehicle_graphic_detail(cmd)
+		MapEventCommand.TYPE_SET_EVENT_LOCATION:
+			_build_set_event_location_detail(cmd)
+		MapEventCommand.TYPE_SET_MOVE_ROUTE:
+			_build_set_move_route_detail(cmd)
+		MapEventCommand.TYPE_GATHER_FOLLOWERS:
+			var gfl := Label.new()
+			gfl.text = "隊列の後続メンバーをすべて先頭プレイヤーの現在位置・向きへ集合させ、追従履歴をリセットします。"
+			gfl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(gfl)
+		MapEventCommand.TYPE_SCROLL_MAP:
+			_build_scroll_map_detail(cmd)
+		MapEventCommand.TYPE_CHANGE_PANORAMA:
+			_build_change_backdrop_detail(cmd, false)
+		MapEventCommand.TYPE_CHANGE_FOG:
+			_build_change_backdrop_detail(cmd, true)
+		MapEventCommand.TYPE_SET_WEATHER:
+			_build_set_weather_detail(cmd)
+		MapEventCommand.TYPE_FADEOUT_SCREEN:
+			_build_fade_screen_detail(cmd, true)
+		MapEventCommand.TYPE_FADEIN_SCREEN:
+			_build_fade_screen_detail(cmd, false)
+		MapEventCommand.TYPE_TINT_SCREEN:
+			_build_tint_screen_detail(cmd)
+		MapEventCommand.TYPE_FLASH_SCREEN:
+			_build_flash_screen_detail(cmd)
+		MapEventCommand.TYPE_SHAKE_SCREEN:
+			_build_shake_screen_detail(cmd)
+		MapEventCommand.TYPE_SHOW_PICTURE:
+			_build_show_picture_detail(cmd)
+		MapEventCommand.TYPE_MOVE_PICTURE:
+			_build_move_picture_detail(cmd)
+		MapEventCommand.TYPE_ROTATE_PICTURE:
+			_build_rotate_picture_detail(cmd)
+		MapEventCommand.TYPE_TINT_PICTURE:
+			_build_tint_picture_detail(cmd)
+		MapEventCommand.TYPE_ERASE_PICTURE:
+			_build_erase_picture_detail(cmd)
+		MapEventCommand.TYPE_SHOW_ANIMATION:
+			_build_show_animation_detail(cmd, false)
+		MapEventCommand.TYPE_BATTLE_SHOW_ANIMATION:
+			_build_show_animation_detail(cmd, true)
 		MapEventCommand.TYPE_OPEN_SAVE:
 			var sl := Label.new()
 			sl.text = "セーブ / ロード画面を直接開きます。\n画面を閉じると次のコマンドへ進みます。"
@@ -1152,6 +1239,194 @@ func _build_transfer_player_detail(cmd: Dictionary) -> void:
 	)
 
 
+func _build_set_vehicle_location_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("乗り物の種別:", MapEventCommand.VEHICLE_TYPE_OPTIONS, str(cmd.get("vehicle_type", "ship")), func(val: String) -> void:
+		cmd["vehicle_type"] = val
+	)
+	var mode := str(cmd.get("mode", "direct")).strip_edges()
+	if not mode in ["direct", "variable", "remove"]:
+		mode = "direct"
+		cmd["mode"] = mode
+	_add_labeled_option("設定モード:", MapEventCommand.VEHICLE_LOCATION_MODE_OPTIONS, mode, func(val: String) -> void:
+		cmd["mode"] = val
+		_rebuild_detail()
+	)
+
+	match mode:
+		"remove":
+			var note := Label.new()
+			note.text = "指定した乗り物をマップ上から取り除きます。\n※該当乗り物に乗船中だった場合は徒歩状態に戻ります。"
+			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			note.modulate = Color(0.82, 0.90, 0.98)
+			_detail_box.add_child(note)
+
+		"variable":
+			_add_named_db_key_option("マップID (通常変数):", _int_var_name_db, "通常変数名DB", str(cmd.get("map_id_var_key", "1")), func(val: String) -> void:
+				cmd["map_id_var_key"] = val
+			)
+			_add_named_db_key_option("X座標 (通常変数):", _int_var_name_db, "通常変数名DB", str(cmd.get("x_var_key", "1")), func(val: String) -> void:
+				cmd["x_var_key"] = val
+			)
+			_add_named_db_key_option("Y座標 (通常変数):", _int_var_name_db, "通常変数名DB", str(cmd.get("y_var_key", "1")), func(val: String) -> void:
+				cmd["y_var_key"] = val
+			)
+			var entries := DatabaseStorage.list_map_entries()
+			var map_ref_lines := PackedStringArray()
+			for i in range(entries.size()):
+				var me := entries[i]
+				map_ref_lines.push_back("%d: %s [%s]" % [i + 1, str(me.get("map_name", "")), str(me.get("map_id", ""))])
+			var vnote := Label.new()
+			vnote.text = "※マップID変数には1始まりの整数を指定してください。\n現在のマップ番号一覧: %s" % " / ".join(map_ref_lines)
+			vnote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vnote.modulate = Color(0.75, 0.88, 0.98)
+			_detail_box.add_child(vnote)
+
+		_: # "direct"
+			var entries := DatabaseStorage.list_map_entries()
+			var cur_mid_int := int(cmd.get("map_id_int", 1))
+			if cur_mid_int <= 0 and not str(cmd.get("map_id", "")).strip_edges().is_empty():
+				cur_mid_int = DatabaseStorage.get_map_numeric_id(str(cmd.get("map_id", "")))
+			cur_mid_int = maxi(1, cur_mid_int)
+			cmd["map_id_int"] = cur_mid_int
+
+			# マップ選択ドロップダウン（整数マップIDと連動）
+			var map_opts: Array = []
+			for i in range(entries.size()):
+				var me := entries[i]
+				var num_id := i + 1
+				var mid := str(me.get("map_id", ""))
+				var mname := str(me.get("map_name", mid))
+				map_opts.append({ "id": str(num_id), "label": "%d: %s [%s]" % [num_id, mname, mid] })
+			if cur_mid_int > entries.size():
+				map_opts.append({ "id": str(cur_mid_int), "label": "%d: (未登録マップID)" % cur_mid_int })
+			_add_labeled_option("対象マップ (参照):", map_opts, str(cur_mid_int), func(val: String) -> void:
+				var nid := maxi(1, int(val))
+				cmd["map_id_int"] = nid
+				cmd["map_id"] = DatabaseStorage.resolve_map_id_from_numeric_id(nid)
+				_rebuild_detail()
+			)
+
+			var coord_section := HBoxContainer.new()
+			coord_section.add_theme_constant_override("separation", 10)
+			_detail_box.add_child(coord_section)
+
+			var coord_inputs := VBoxContainer.new()
+			coord_inputs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			coord_inputs.add_theme_constant_override("separation", 6)
+			coord_section.add_child(coord_inputs)
+
+			var m_row := HBoxContainer.new()
+			m_row.add_theme_constant_override("separation", 8)
+			coord_inputs.add_child(m_row)
+			var m_lbl := Label.new()
+			m_lbl.text = "マップID (整数):"
+			m_lbl.custom_minimum_size = Vector2(140, 0)
+			m_row.add_child(m_lbl)
+			var m_spin := SpinBox.new()
+			m_spin.min_value = 1.0
+			m_spin.max_value = 9999.0
+			m_spin.step = 1.0
+			m_spin.value = float(cur_mid_int)
+			m_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			m_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				var nid := maxi(1, int(v))
+				cmd["map_id_int"] = nid
+				cmd["map_id"] = DatabaseStorage.resolve_map_id_from_numeric_id(nid)
+				_mark_changed()
+				_refresh_list()
+			)
+			m_row.add_child(m_spin)
+
+			var x_row := HBoxContainer.new()
+			x_row.add_theme_constant_override("separation", 8)
+			coord_inputs.add_child(x_row)
+			var x_lbl := Label.new()
+			x_lbl.text = "X座標 (整数):"
+			x_lbl.custom_minimum_size = Vector2(140, 0)
+			x_row.add_child(x_lbl)
+			var x_spin := SpinBox.new()
+			x_spin.min_value = 0.0
+			x_spin.max_value = 999.0
+			x_spin.step = 1.0
+			x_spin.value = float(maxi(0, int(cmd.get("target_x", 0))))
+			x_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			x_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				cmd["target_x"] = maxi(0, int(v))
+				_mark_changed()
+				_refresh_list()
+			)
+			x_row.add_child(x_spin)
+
+			var y_row := HBoxContainer.new()
+			y_row.add_theme_constant_override("separation", 8)
+			coord_inputs.add_child(y_row)
+			var y_lbl := Label.new()
+			y_lbl.text = "Y座標 (整数):"
+			y_lbl.custom_minimum_size = Vector2(140, 0)
+			y_row.add_child(y_lbl)
+			var y_spin := SpinBox.new()
+			y_spin.min_value = 0.0
+			y_spin.max_value = 999.0
+			y_spin.step = 1.0
+			y_spin.value = float(maxi(0, int(cmd.get("target_y", 0))))
+			y_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			y_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				cmd["target_y"] = maxi(0, int(v))
+				_mark_changed()
+				_refresh_list()
+			)
+			y_row.add_child(y_spin)
+
+			var pick_btn := Button.new()
+			pick_btn.text = "マップを見ながら指定..."
+			pick_btn.custom_minimum_size = Vector2(176, 68)
+			pick_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			pick_btn.pressed.connect(func() -> void:
+				if _map_pos_picker == null:
+					return
+				var init_mid := DatabaseStorage.resolve_map_id_from_numeric_id(int(cmd.get("map_id_int", 1)))
+				if init_mid.is_empty():
+					init_mid = DatabaseStorage.get_default_start_map_id()
+				var init_pos := Vector2i(maxi(0, int(cmd.get("target_x", 0))), maxi(0, int(cmd.get("target_y", 0))))
+				var ctx := {
+					"dialog_title": "乗り物の配置先をマップから指定",
+					"map_label": "配置先マップ:",
+					"allow_same_map_option": false,
+					"current_map_id": _current_map_id,
+					"current_map_data": _current_map_data,
+					"current_tileset_data": _current_tileset_data,
+					"tileset_db": _tileset_db,
+				}
+				_map_pos_picker.open_picker(init_mid, init_pos, func(picked_map_id: String, picked_pos: Vector2i) -> void:
+					cmd["map_id"] = picked_map_id
+					cmd["map_id_int"] = maxi(1, DatabaseStorage.get_map_numeric_id(picked_map_id))
+					cmd["target_x"] = picked_pos.x
+					cmd["target_y"] = picked_pos.y
+					_mark_changed()
+					_refresh_list()
+					_rebuild_detail()
+				, ctx)
+			)
+			coord_section.add_child(pick_btn)
+
+
+func _build_vehicle_boarding_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("乗り物の種別:", MapEventCommand.VEHICLE_TYPE_OPTIONS, str(cmd.get("vehicle_type", "ship")), func(val: String) -> void:
+		cmd["vehicle_type"] = val
+	)
+	var note := Label.new()
+	note.text = "■ 挙動:\n・未乗船時（強制乗船）: 乗り物が離れていても現在位置へ呼び寄せて乗船します。\n  - 海上船: 向いている1マス先が「水」タイルの場合のみ、そこへ移動して乗船。\n  - 飛行船: 現在位置が「森」タイルでない場合のみ、その場で乗船。\n・乗船中（降船）: 該当乗り物から降船可能なタイルであれば降船します（不可なら何もしない）。"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.modulate = Color(0.78, 0.90, 0.98)
+	_detail_box.add_child(note)
+
+
 func _build_staff_roll_detail(cmd: Dictionary) -> void:
 	var sr_opts: Array = []
 	if _staff_roll_db != null:
@@ -1229,6 +1504,34 @@ func _build_access_permission_detail(cmd: Dictionary, description: String) -> vo
 	)
 	var note := Label.new()
 	note.text = description
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_actor_formation_lock_detail(cmd: Dictionary) -> void:
+	var ally_opts := _build_ally_options(false)
+	if not ally_opts.is_empty():
+		var cur_aid := str(cmd.get("actor_id", "")).strip_edges()
+		if cur_aid.is_empty():
+			cur_aid = str(ally_opts[0]["id"])
+			cmd["actor_id"] = cur_aid
+		_add_labeled_option("対象の味方:", ally_opts, cur_aid, func(val: String) -> void:
+			cmd["actor_id"] = val
+		)
+	else:
+		_add_labeled_line("対象の味方ID:", str(cmd.get("actor_id", "")), func(t: String) -> void:
+			cmd["actor_id"] = t.strip_edges()
+		)
+
+	_add_labeled_option("設定:", [
+		{ "id": "on", "label": "ON（並び替え禁止）" },
+		{ "id": "off", "label": "OFF（並び替え可）" },
+	], "on" if bool(cmd.get("locked", true)) else "off", func(val: String) -> void:
+		cmd["locked"] = (val == "on")
+	)
+	var note := Label.new()
+	note.text = "指定した味方をメニューの「並び替え」で選択・移動不可にします（主人公や重要キャラの固定用）。OFFで解除します。"
 	note.modulate = Color(0.80, 0.88, 0.96)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_box.add_child(note)
@@ -3385,3 +3688,1201 @@ func _build_conditional_branch_detail(cmd: Dictionary) -> void:
 		_enter_sub_list("条件不成立時 (%s)" % MapEventCommand.format_condition_summary(cmd, _get_db_context()), cmd["else_commands"])
 	)
 	_detail_box.add_child(else_btn)
+
+
+func _get_root_command_list() -> Array:
+	if _scope_stack.is_empty():
+		return []
+	return _scope_stack[0]["list"]
+
+
+func _build_loop_detail(cmd: Dictionary) -> void:
+	if not cmd.has("commands") or typeof(cmd["commands"]) != TYPE_ARRAY:
+		cmd["commands"] = []
+
+	var note := Label.new()
+	note.text = "ループ内のコマンドを先頭から繰り返し実行します。\n「ループの中断」「イベント処理の中断」「ループ外へのラベルジャンプ」のいずれかが実行されるまで繰り返します。"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+	_detail_box.add_child(HSeparator.new())
+
+	var loop_btn := Button.new()
+	loop_btn.text = "ループ内のコマンドを編集 (%d件) →" % (cmd["commands"] as Array).size()
+	loop_btn.custom_minimum_size = Vector2(0, 38)
+	loop_btn.pressed.connect(func() -> void:
+		_enter_sub_list("ループ内", cmd["commands"])
+	)
+	_detail_box.add_child(loop_btn)
+
+
+func _build_label_detail(cmd: Dictionary) -> void:
+	_add_labeled_line("ラベル名:", str(cmd.get("label_name", "")), func(t: String) -> void:
+		cmd["label_name"] = t
+	, "例: retry / skip_end")
+
+	var note := Label.new()
+	note.text = "「ラベルジャンプ」の移動先となる目印を設定します（前後の空白は無視されます）。\n同名のラベルが複数ある場合は、イベント先頭に近いものが優先されます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_jump_to_label_detail(cmd: Dictionary) -> void:
+	var existing_labels := MapEventCommand.collect_label_names(_get_root_command_list())
+	var status_lbl := Label.new()
+	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	var update_status := func(raw_name: String) -> void:
+		var clean := raw_name.strip_edges()
+		if clean.is_empty():
+			status_lbl.text = "ジャンプ先のラベル名を入力してください。"
+			status_lbl.modulate = Color(0.80, 0.88, 0.96)
+		elif clean in existing_labels:
+			status_lbl.text = "✓ イベント内にラベル「%s」が見つかりました。" % clean
+			status_lbl.modulate = Color(0.65, 0.96, 0.72)
+		else:
+			status_lbl.text = "※このイベント内にラベル「%s」が見つかりません（実行時はスキップされます）。" % clean
+			status_lbl.modulate = Color(1.0, 0.86, 0.55)
+
+	var line_edit := _add_labeled_line("ジャンプ先ラベル名:", str(cmd.get("label_name", "")), func(t: String) -> void:
+		cmd["label_name"] = t
+		update_status.call(t)
+	, "例: retry / skip_end")
+
+	if not existing_labels.is_empty():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_detail_box.add_child(row)
+		var lbl := Label.new()
+		lbl.text = "定義済みラベルから選択:"
+		lbl.custom_minimum_size = Vector2(160, 0)
+		row.add_child(lbl)
+
+		var opt := OptionButton.new()
+		opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		opt.clip_text = true
+		opt.add_item("（選択して入力...）", 0)
+		var cur_clean := str(cmd.get("label_name", "")).strip_edges()
+		var sel := 0
+		for i in range(existing_labels.size()):
+			var lname := existing_labels[i]
+			opt.add_item(lname, i + 1)
+			if lname == cur_clean:
+				sel = i + 1
+		opt.select(sel)
+		opt.item_selected.connect(func(idx: int) -> void:
+			if _is_rebuilding or idx <= 0 or idx > existing_labels.size():
+				return
+			var picked := existing_labels[idx - 1]
+			cmd["label_name"] = picked
+			line_edit.text = picked
+			update_status.call(picked)
+			_mark_changed()
+			_refresh_list()
+		)
+		row.add_child(opt)
+
+	update_status.call(str(cmd.get("label_name", "")))
+	_detail_box.add_child(status_lbl)
+
+	var note := Label.new()
+	note.text = "同じイベント（またはコモンイベント）内にある指定ラベルの位置へ処理位置を移動します。\n条件分岐やループの中から外側のラベルへ移動することもできます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_input_number_detail(cmd: Dictionary) -> void:
+	_add_named_db_key_option("代入先の通常変数:", _int_var_name_db, "通常変数名DB", str(cmd.get("var_key", "1")), func(val: String) -> void:
+		cmd["var_key"] = val
+	)
+	_add_labeled_spin("入力桁数 (1〜12桁):", float(MapEventCommand.clamp_number_input_digits(int(cmd.get("digits", 4)))), float(MapEventCommand.NUMBER_INPUT_MIN_DIGITS), float(MapEventCommand.NUMBER_INPUT_MAX_DIGITS), 1.0, func(v: float) -> void:
+		cmd["digits"] = MapEventCommand.clamp_number_input_digits(int(v))
+	)
+	_add_labeled_line("案内メッセージ (任意):", str(cmd.get("prompt", "")), func(t: String) -> void:
+		cmd["prompt"] = t
+	, "空欄の場合は「数値を入力してください（1〜N桁）」を表示")
+	_add_labeled_option("キャンセル操作:", [
+		{ "id": "allow", "label": "許可（キャンセル時は通常変数を変更しない）" },
+		{ "id": "deny", "label": "禁止（決定するまで閉じられない）" },
+	], "allow" if bool(cmd.get("allow_cancel", true)) else "deny", func(val: String) -> void:
+		cmd["allow_cancel"] = (val == "allow")
+	)
+	var note := Label.new()
+	note.text = "プレイヤーに1〜12桁の整数を入力させ、決定時に指定した通常変数へ代入します。\n※初期表示値は代入先通常変数の現在値（0〜10^桁数-1 にクランプ）です。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_select_item_detail(cmd: Dictionary) -> void:
+	_add_named_db_key_option("代入先の文字列変数:", _string_var_name_db, "文字列変数名DB", str(cmd.get("var_key", "1")), func(val: String) -> void:
+		cmd["var_key"] = val
+	)
+	_add_labeled_line("案内メッセージ (任意):", str(cmd.get("prompt", "")), func(t: String) -> void:
+		cmd["prompt"] = t
+	, "空欄の場合は「アイテムを選択してください」を表示")
+	_add_labeled_option("キャンセル操作:", [
+		{ "id": "allow", "label": "許可（キャンセル時は空文字を代入）" },
+		{ "id": "deny", "label": "禁止（選択するまで閉じられない）" },
+	], "allow" if bool(cmd.get("allow_cancel", true)) else "deny", func(val: String) -> void:
+		cmd["allow_cancel"] = (val == "allow")
+	)
+	var note := Label.new()
+	note.text = "現在所持しているアイテム（個数1以上）から1つを選択させ、そのアイテムIDを文字列変数に代入します。\n※所持アイテムが0種類の場合やキャンセル時は空文字（\"\"）が代入されます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_tileset_detail(cmd: Dictionary) -> void:
+	var opts: Array[Dictionary] = []
+	if _tileset_db != null:
+		_tileset_db.ensure_valid_entries()
+		for ts: MapTilesetData in _tileset_db.tilesets:
+			if ts == null:
+				continue
+			opts.append({
+				"id": ts.tileset_id,
+				"label": "%s (%s)" % [ts.tileset_name, ts.tileset_id],
+			})
+	if opts.is_empty():
+		opts.append({ "id": "", "label": "（タイルセット未登録）" })
+	var current_id := str(cmd.get("tileset_id", "")).strip_edges()
+	if current_id.is_empty() and not opts.is_empty():
+		current_id = str(opts[0]["id"])
+		cmd["tileset_id"] = current_id
+	_add_labeled_option("変更先のタイルセット:", opts, current_id, func(val: String) -> void:
+		cmd["tileset_id"] = val
+	)
+	var note := Label.new()
+	note.text = "現在のマップで使用しているタイルセットを即座に切り替えます。\n※マップを移動したり再読み込みすると、マップ本来のタイルセットに戻ります。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_get_location_info_detail(cmd: Dictionary) -> void:
+	_add_named_db_key_option("代入先の通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("var_key", "1")), func(val: String) -> void:
+		cmd["var_key"] = val
+	)
+	_add_labeled_option("情報タイプ:", MapEventCommand.LOCATION_INFO_TYPE_OPTIONS, str(cmd.get("info_type", "terrain_tag")), func(val: String) -> void:
+		cmd["info_type"] = val
+	)
+	var coord_mode := str(cmd.get("coord_mode", "direct"))
+	_add_labeled_option("位置の指定方法:", MapEventCommand.LOCATION_COORD_MODE_OPTIONS, coord_mode, func(val: String) -> void:
+		cmd["coord_mode"] = val
+		_rebuild_detail()
+	)
+	if coord_mode == "variable":
+		_add_named_db_key_option("X座標の通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("x_var_key", "1")), func(val: String) -> void:
+			cmd["x_var_key"] = val
+		)
+		_add_named_db_key_option("Y座標の通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("y_var_key", "1")), func(val: String) -> void:
+			cmd["y_var_key"] = val
+		)
+	else:
+		_add_labeled_spin("X座標:", float(int(cmd.get("target_x", 0))), 0.0, 9999.0, 1.0, func(v: float) -> void:
+			cmd["target_x"] = int(v)
+		)
+		_add_labeled_spin("Y座標:", float(int(cmd.get("target_y", 0))), 0.0, 9999.0, 1.0, func(v: float) -> void:
+			cmd["target_y"] = int(v)
+		)
+	var note := Label.new()
+	note.text = "現在のマップ上の指定座標から情報（地形タグ・背景タグ・イベントID・レイヤー1〜3タイルID・リージョン）を取得し、通常変数へ代入します。\n※イベントIDは数値（末尾数値 or 1始まりインデックス）、範囲外のタイルIDは -1、該当なしは 0 になります。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_window_skin_detail(cmd: Dictionary) -> void:
+	var opts: Array[Dictionary] = [{ "id": "", "label": "(システムDB既定に戻す)" }]
+	for p: String in WindowSkinHelper.list_window_skin_paths():
+		opts.append({ "id": p, "label": WindowSkinHelper.format_window_skin_display_name(p) })
+	var cur := str(cmd.get("window_skin_path", "")).strip_edges()
+	var found := false
+	for o: Dictionary in opts:
+		if str(o.get("id", "")) == cur:
+			found = true
+			break
+	if not found and not cur.is_empty():
+		opts.append({ "id": cur, "label": cur.get_file() })
+	_add_labeled_option("ウィンドウ画像:", opts, cur, func(val: String) -> void:
+		cmd["window_skin_path"] = val
+	)
+	var note := Label.new()
+	note.text = "graphics/window 内のウィンドウスキン画像へ動的に切り替え、表示中のウィンドウを再描画します。\n※セーブデータに保持されます。空（システムDB既定に戻す）を選ぶと解除できます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_actor_graphic_detail(cmd: Dictionary) -> void:
+	var actor_opts: Array[Dictionary] = [{ "id": "", "label": "（先頭メンバー）" }]
+	if _battler_db != null:
+		for b: BattlerData in _battler_db.battlers:
+			if b != null and b.is_ally:
+				actor_opts.append({ "id": b.battler_id, "label": "%s (%s)" % [b.display_name, b.battler_id] })
+	_add_labeled_option("対象の味方:", actor_opts, str(cmd.get("actor_id", "")), func(val: String) -> void:
+		cmd["actor_id"] = val
+	)
+	var slot_key := str(cmd.get("slot_key", "walk_graphic_path"))
+	_add_labeled_option("画像種別:", MapEventCommand.ACTOR_GRAPHIC_SLOT_OPTIONS, slot_key, func(val: String) -> void:
+		cmd["slot_key"] = val
+		cmd["graphic_value"] = ""
+		_rebuild_detail()
+	)
+	var val_opts: Array[Dictionary] = [{ "id": "", "label": "（解除 / 空）" }]
+	if slot_key == "walk_graphic_path":
+		for p: String in MapViewNode.list_charachip_paths():
+			val_opts.append({ "id": p, "label": MapViewNode.format_asset_display_name(p) })
+	elif slot_key == "map_face_id" or slot_key == "battle_face_id":
+		if _face_graphic_db != null:
+			for fg: FaceGraphicData in _face_graphic_db.faces:
+				if fg != null:
+					val_opts.append({ "id": fg.face_id, "label": "%s (%s)" % [fg.display_name, fg.face_id] })
+	else:
+		for p: String in DatabaseStorage.list_graphics_subdir_paths("charapic"):
+			val_opts.append({ "id": p, "label": p.get_file() })
+	var cur_val := str(cmd.get("graphic_value", "")).strip_edges()
+	var found := false
+	for o: Dictionary in val_opts:
+		if str(o.get("id", "")) == cur_val:
+			found = true
+			break
+	if not found and not cur_val.is_empty():
+		val_opts.append({ "id": cur_val, "label": cur_val.get_file() })
+	_add_labeled_option("変更後の画像 / ID:", val_opts, cur_val, func(val: String) -> void:
+		cmd["graphic_value"] = val
+	)
+	var note := Label.new()
+	note.text = "味方バトラーの画像（歩行・マップ顔・戦闘顔・立ち絵ステータス・立ち絵カットインの5種別）を動的に差し替えます。\n※歩行画像はマップ上の先頭/隊列スプライトも即時更新され、セーブデータに保持されます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_vehicle_graphic_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("乗り物:", MapEventCommand.VEHICLE_TYPE_OPTIONS, str(cmd.get("vehicle_type", "ship")), func(val: String) -> void:
+		cmd["vehicle_type"] = val
+	)
+	var opts: Array[Dictionary] = [{ "id": "", "label": "(システムDB既定に戻す)" }]
+	for p: String in MapViewNode.list_charachip_paths():
+		opts.append({ "id": p, "label": MapViewNode.format_asset_display_name(p) })
+	var cur := str(cmd.get("graphic_path", "")).strip_edges()
+	var found := false
+	for o: Dictionary in opts:
+		if str(o.get("id", "")) == cur:
+			found = true
+			break
+	if not found and not cur.is_empty():
+		opts.append({ "id": cur, "label": cur.get_file() })
+	_add_labeled_option("歩行グラフィック:", opts, cur, func(val: String) -> void:
+		cmd["graphic_path"] = val
+	)
+	var note := Label.new()
+	note.text = "海上船または飛行船の歩行グラフィック（graphics/charachip）を動的に差し替え、マップ上の乗り物表示を更新します。\n※セーブデータに保持されます。空（システムDB既定に戻す）を選ぶと解除できます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_set_event_location_detail(cmd: Dictionary) -> void:
+	var ev_opts: Array[Dictionary] = [{ "id": "", "label": "（このイベント自身）" }]
+	var swap_opts: Array[Dictionary] = [{ "id": "", "label": "（選択してください）" }]
+	if _current_map_data != null:
+		for ev: MapEventData in _current_map_data.events:
+			if ev == null:
+				continue
+			var label := "%s (%s)" % [ev.event_name, ev.event_id]
+			ev_opts.append({ "id": ev.event_id, "label": label })
+			swap_opts.append({ "id": ev.event_id, "label": label })
+	_add_labeled_option("対象イベント:", ev_opts, str(cmd.get("target_event_id", "")), func(val: String) -> void:
+		cmd["target_event_id"] = val
+	)
+	var mode := str(cmd.get("mode", "direct"))
+	_add_labeled_option("移動先の指定:", MapEventCommand.EVENT_LOCATION_MODE_OPTIONS, mode, func(val: String) -> void:
+		cmd["mode"] = val
+		_rebuild_detail()
+	)
+	if mode == "swap":
+		_add_labeled_option("交換相手イベント:", swap_opts, str(cmd.get("swap_event_id", "")), func(val: String) -> void:
+			cmd["swap_event_id"] = val
+		)
+	elif mode == "variable":
+		_add_named_db_key_option("X座標の通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("x_var_key", "1")), func(val: String) -> void:
+			cmd["x_var_key"] = val
+		)
+		_add_named_db_key_option("Y座標の通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("y_var_key", "1")), func(val: String) -> void:
+			cmd["y_var_key"] = val
+		)
+	else:
+		_add_labeled_spin("X座標:", float(int(cmd.get("target_x", 0))), 0.0, 9999.0, 1.0, func(v: float) -> void:
+			cmd["target_x"] = int(v)
+		)
+		_add_labeled_spin("Y座標:", float(int(cmd.get("target_y", 0))), 0.0, 9999.0, 1.0, func(v: float) -> void:
+			cmd["target_y"] = int(v)
+		)
+	_add_labeled_option("向き:", MapEventCommand.TRANSFER_DIRECTION_OPTIONS, str(int(cmd.get("direction", -1))), func(val: String) -> void:
+		cmd["direction"] = int(val)
+	)
+
+
+func _build_set_move_route_detail(cmd: Dictionary) -> void:
+	if not is_same(_move_route_owner_cmd, cmd):
+		_move_route_owner_cmd = cmd
+		_move_route_selected_idx = -1
+	# 既存データ・排他ルールを正規化して辞書へ反映
+	var norm := MapEventCommand.normalize_move_route_command(cmd)
+	cmd["target_type"] = norm["target_type"]
+	cmd["target_event_id"] = norm["target_event_id"]
+	cmd["repeat"] = norm["repeat"]
+	cmd["skippable"] = norm["skippable"]
+	cmd["wait_for_completion"] = norm["wait_for_completion"]
+	if not cmd.has("route") or typeof(cmd["route"]) != TYPE_ARRAY:
+		cmd["route"] = norm["route"]
+	else:
+		# 配列参照は維持したまま要素を正規化
+		var raw_arr: Array = cmd["route"]
+		raw_arr.clear()
+		for st in norm["route"]:
+			raw_arr.append(st)
+	var route: Array = cmd["route"]
+
+	# 1. 対象イベントID設定（プレイヤー / このイベント / イベントIDを参照）
+	var target_type := str(cmd.get("target_type", MapEventCommand.MOVE_ROUTE_TARGET_THIS_EVENT))
+	_add_labeled_option("イベントID (対象):", MapEventCommand.MOVE_ROUTE_TARGET_OPTIONS, target_type, func(val: String) -> void:
+		cmd["target_type"] = val
+		_rebuild_detail()
+	)
+	if target_type == MapEventCommand.MOVE_ROUTE_TARGET_EVENT_ID:
+		var cur_ev_id := str(cmd.get("target_event_id", "")).strip_edges()
+		if _current_map_data != null:
+			var ev_opts: Array[Dictionary] = [{ "id": "", "label": "（イベントを選択）" }]
+			var found_ev := cur_ev_id.is_empty()
+			for ev: MapEventData in _current_map_data.events:
+				if ev == null:
+					continue
+				ev_opts.append({ "id": ev.event_id, "label": "%s (%s)" % [ev.event_name, ev.event_id] })
+				if ev.event_id == cur_ev_id:
+					found_ev = true
+			if not found_ev:
+				ev_opts.append({ "id": cur_ev_id, "label": "(未登録) %s" % cur_ev_id })
+			_add_labeled_option("参照するイベントID:", ev_opts, cur_ev_id, func(val: String) -> void:
+				cmd["target_event_id"] = val
+			)
+		else:
+			_add_labeled_line("参照するイベントID:", cur_ev_id, func(txt: String) -> void:
+				cmd["target_event_id"] = txt.strip_edges()
+			, "例: event_1")
+
+	# 2. 移動ルート（キュー一覧・全26種の追加/挿入/並び替え/削除）
+	var route_header := Label.new()
+	route_header.text = "移動ルート（上から順にキュー実行 / 全26種）:"
+	route_header.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0))
+	_detail_box.add_child(route_header)
+
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 6)
+	_detail_box.add_child(add_row)
+
+	var action_opt := OptionButton.new()
+	action_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for i in range(MapEventCommand.MOVE_ROUTE_ACTION_LIST.size()):
+		var entry: Dictionary = MapEventCommand.MOVE_ROUTE_ACTION_LIST[i]
+		action_opt.add_item("%d. %s" % [i + 1, str(entry.get("label", ""))], i)
+	add_row.add_child(action_opt)
+
+	var add_end_btn := Button.new()
+	add_end_btn.text = "+ 末尾に追加"
+	add_row.add_child(add_end_btn)
+
+	var insert_btn := Button.new()
+	insert_btn.text = "+ 選択位置に挿入"
+	add_row.add_child(insert_btn)
+
+	var route_list := ItemList.new()
+	route_list.custom_minimum_size = Vector2(0, 190)
+	route_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_box.add_child(route_list)
+
+	var ctrl_row := HBoxContainer.new()
+	ctrl_row.add_theme_constant_override("separation", 6)
+	_detail_box.add_child(ctrl_row)
+
+	var up_btn := Button.new()
+	up_btn.text = "↑ 上へ"
+	ctrl_row.add_child(up_btn)
+
+	var down_btn := Button.new()
+	down_btn.text = "↓ 下へ"
+	ctrl_row.add_child(down_btn)
+
+	var dup_btn := Button.new()
+	dup_btn.text = "複製"
+	ctrl_row.add_child(dup_btn)
+
+	var del_btn := Button.new()
+	del_btn.text = "削除"
+	ctrl_row.add_child(del_btn)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "全消去"
+	ctrl_row.add_child(clear_btn)
+
+	# 選択ステップの個別パラメータ編集エリア
+	var param_panel := PanelContainer.new()
+	param_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_detail_box.add_child(param_panel)
+
+	var param_box := VBoxContainer.new()
+	param_box.add_theme_constant_override("separation", 6)
+	param_panel.add_child(param_box)
+
+	if route.is_empty():
+		_move_route_selected_idx = -1
+	elif _move_route_selected_idx >= 0:
+		_move_route_selected_idx = clampi(_move_route_selected_idx, 0, route.size() - 1)
+
+	var rebuild_step_param_ui: Callable
+	var refresh_route_items := func() -> void:
+		route_list.clear()
+		var ctx := _get_db_context()
+		for i in range(route.size()):
+			var st: Dictionary = route[i] as Dictionary
+			route_list.add_item("%02d: %s" % [i + 1, MapEventCommand.format_move_route_step_summary(st, ctx)])
+		if _move_route_selected_idx >= 0 and _move_route_selected_idx < route.size():
+			route_list.select(_move_route_selected_idx)
+		else:
+			_move_route_selected_idx = -1
+		var has_sel := (_move_route_selected_idx >= 0 and _move_route_selected_idx < route.size())
+		up_btn.disabled = (not has_sel or _move_route_selected_idx <= 0)
+		down_btn.disabled = (not has_sel or _move_route_selected_idx >= route.size() - 1)
+		dup_btn.disabled = not has_sel
+		del_btn.disabled = not has_sel
+		clear_btn.disabled = route.is_empty()
+
+	rebuild_step_param_ui = func() -> void:
+		for c in param_box.get_children():
+			c.queue_free()
+		if _move_route_selected_idx < 0 or _move_route_selected_idx >= route.size():
+			var empty_lbl := Label.new()
+			empty_lbl.text = "ステップを選択すると、詳細パラメータ（セルフフラグ番号・速度・頻度・不透明度・SE）を編集できます。"
+			empty_lbl.modulate = Color(0.75, 0.82, 0.90)
+			empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			param_box.add_child(empty_lbl)
+			return
+		var st: Dictionary = route[_move_route_selected_idx] as Dictionary
+		var code := str(st.get("code", "")).strip_edges()
+		var title_lbl := Label.new()
+		title_lbl.text = "選択中 #%02d のパラメータ: %s" % [_move_route_selected_idx + 1, MapEventCommand.format_move_route_step_summary(st, _get_db_context())]
+		title_lbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.65))
+		param_box.add_child(title_lbl)
+
+		var on_step_param_changed := func() -> void:
+			refresh_route_items.call()
+			title_lbl.text = "選択中 #%02d のパラメータ: %s" % [_move_route_selected_idx + 1, MapEventCommand.format_move_route_step_summary(st, _get_db_context())]
+			_refresh_list()
+			_mark_changed()
+
+		match code:
+			"self_flag_on", "self_flag_off":
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				var l := Label.new()
+				l.text = "セルフフラグ番号 (1〜5):"
+				l.custom_minimum_size = Vector2(180, 0)
+				row.add_child(l)
+				var opt := OptionButton.new()
+				opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var cur_slot := clampi(int(st.get("slot", 1)), 1, 5)
+				for i in range(MapEventCommand.SELF_SLOT_OPTIONS.size()):
+					var sopt: Dictionary = MapEventCommand.SELF_SLOT_OPTIONS[i]
+					opt.add_item(str(sopt["label"]), i)
+					if int(sopt["id"]) == cur_slot:
+						opt.select(i)
+				opt.item_selected.connect(func(idx: int) -> void:
+					if idx >= 0 and idx < MapEventCommand.SELF_SLOT_OPTIONS.size():
+						st["slot"] = clampi(int(MapEventCommand.SELF_SLOT_OPTIONS[idx]["id"]), 1, 5)
+						on_step_param_changed.call()
+				)
+				row.add_child(opt)
+				param_box.add_child(row)
+			"change_speed":
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				var l := Label.new()
+				l.text = "移動速度 (1〜5):"
+				l.custom_minimum_size = Vector2(180, 0)
+				row.add_child(l)
+				var opt := OptionButton.new()
+				opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var cur_spd := clampi(int(st.get("speed", 3)), 1, 5)
+				for i in range(MapEventPageData.MOVE_SPEED_OPTIONS.size()):
+					var sopt: Dictionary = MapEventPageData.MOVE_SPEED_OPTIONS[i]
+					opt.add_item(str(sopt["label"]), i)
+					if int(sopt["id"]) == cur_spd:
+						opt.select(i)
+				opt.item_selected.connect(func(idx: int) -> void:
+					if idx >= 0 and idx < MapEventPageData.MOVE_SPEED_OPTIONS.size():
+						st["speed"] = clampi(int(MapEventPageData.MOVE_SPEED_OPTIONS[idx]["id"]), 1, 5)
+						on_step_param_changed.call()
+				)
+				row.add_child(opt)
+				param_box.add_child(row)
+			"change_frequency":
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				var l := Label.new()
+				l.text = "移動頻度 (1〜5):"
+				l.custom_minimum_size = Vector2(180, 0)
+				row.add_child(l)
+				var opt := OptionButton.new()
+				opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var cur_freq := clampi(int(st.get("frequency", 3)), 1, 5)
+				for i in range(MapEventPageData.MOVE_FREQUENCY_OPTIONS.size()):
+					var fopt: Dictionary = MapEventPageData.MOVE_FREQUENCY_OPTIONS[i]
+					opt.add_item(str(fopt["label"]), i)
+					if int(fopt["id"]) == cur_freq:
+						opt.select(i)
+				opt.item_selected.connect(func(idx: int) -> void:
+					if idx >= 0 and idx < MapEventPageData.MOVE_FREQUENCY_OPTIONS.size():
+						st["frequency"] = clampi(int(MapEventPageData.MOVE_FREQUENCY_OPTIONS[idx]["id"]), 1, 5)
+						on_step_param_changed.call()
+				)
+				row.add_child(opt)
+				param_box.add_child(row)
+			"change_opacity":
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				var l := Label.new()
+				l.text = "不透明度 (0:透明〜255:不透明):"
+				l.custom_minimum_size = Vector2(210, 0)
+				row.add_child(l)
+				var spin := SpinBox.new()
+				spin.min_value = 0.0
+				spin.max_value = 255.0
+				spin.step = 1.0
+				spin.value = float(clampi(int(st.get("opacity", 255)), 0, 255))
+				spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				spin.value_changed.connect(func(v: float) -> void:
+					st["opacity"] = clampi(int(v), 0, 255)
+					on_step_param_changed.call()
+				)
+				row.add_child(spin)
+				param_box.add_child(row)
+			"play_se":
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 8)
+				var l := Label.new()
+				l.text = "再生するSE (SEDB参照):"
+				l.custom_minimum_size = Vector2(180, 0)
+				row.add_child(l)
+				var se_opts := _build_audio_options(_se_db, "（未選択）")
+				var cur_aid := str(st.get("audio_id", "")).strip_edges()
+				if not cur_aid.is_empty():
+					var found_se := false
+					for o in se_opts:
+						if str(o["id"]) == cur_aid:
+							found_se = true
+							break
+					if not found_se:
+						se_opts.append({ "id": cur_aid, "label": "(未登録) %s" % cur_aid })
+				var opt := OptionButton.new()
+				opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var sel_i := 0
+				for i in range(se_opts.size()):
+					opt.add_item(str(se_opts[i]["label"]), i)
+					if str(se_opts[i]["id"]) == cur_aid:
+						sel_i = i
+				opt.select(sel_i)
+				opt.item_selected.connect(func(idx: int) -> void:
+					if idx >= 0 and idx < se_opts.size():
+						st["audio_id"] = str(se_opts[idx]["id"])
+						on_step_param_changed.call()
+				)
+				row.add_child(opt)
+				param_box.add_child(row)
+			_:
+				var info := Label.new()
+				info.text = "この移動コマンドには追加パラメータはありません。"
+				info.modulate = Color(0.76, 0.84, 0.92)
+				param_box.add_child(info)
+
+	route_list.item_selected.connect(func(idx: int) -> void:
+		_move_route_selected_idx = idx
+		refresh_route_items.call()
+		rebuild_step_param_ui.call()
+	)
+
+	var append_step := func(insert_at_sel: bool) -> void:
+		var aidx := action_opt.selected
+		if aidx < 0 or aidx >= MapEventCommand.MOVE_ROUTE_ACTION_LIST.size():
+			return
+		var code := str(MapEventCommand.MOVE_ROUTE_ACTION_LIST[aidx]["code"])
+		var new_step := MapEventCommand.create_default_move_route_step(code)
+		if insert_at_sel and _move_route_selected_idx >= 0 and _move_route_selected_idx < route.size():
+			route.insert(_move_route_selected_idx, new_step)
+		else:
+			route.append(new_step)
+			_move_route_selected_idx = route.size() - 1
+		refresh_route_items.call()
+		rebuild_step_param_ui.call()
+		_refresh_list()
+		_mark_changed()
+
+	add_end_btn.pressed.connect(func() -> void:
+		append_step.call(false)
+	)
+	insert_btn.pressed.connect(func() -> void:
+		append_step.call(true)
+	)
+	up_btn.pressed.connect(func() -> void:
+		if _move_route_selected_idx <= 0 or _move_route_selected_idx >= route.size():
+			return
+		var tmp = route[_move_route_selected_idx]
+		route[_move_route_selected_idx] = route[_move_route_selected_idx - 1]
+		route[_move_route_selected_idx - 1] = tmp
+		_move_route_selected_idx -= 1
+		refresh_route_items.call()
+		rebuild_step_param_ui.call()
+		_refresh_list()
+		_mark_changed()
+	)
+	down_btn.pressed.connect(func() -> void:
+		if _move_route_selected_idx < 0 or _move_route_selected_idx >= route.size() - 1:
+			return
+		var tmp = route[_move_route_selected_idx]
+		route[_move_route_selected_idx] = route[_move_route_selected_idx + 1]
+		route[_move_route_selected_idx + 1] = tmp
+		_move_route_selected_idx += 1
+		refresh_route_items.call()
+		rebuild_step_param_ui.call()
+		_refresh_list()
+		_mark_changed()
+	)
+	dup_btn.pressed.connect(func() -> void:
+		if _move_route_selected_idx < 0 or _move_route_selected_idx >= route.size():
+			return
+		var copy: Dictionary = (route[_move_route_selected_idx] as Dictionary).duplicate(true)
+		route.insert(_move_route_selected_idx + 1, copy)
+		_move_route_selected_idx += 1
+		refresh_route_items.call()
+		rebuild_step_param_ui.call()
+		_refresh_list()
+		_mark_changed()
+	)
+	del_btn.pressed.connect(func() -> void:
+		if _move_route_selected_idx < 0 or _move_route_selected_idx >= route.size():
+			return
+		route.remove_at(_move_route_selected_idx)
+		if route.is_empty():
+			_move_route_selected_idx = -1
+		else:
+			_move_route_selected_idx = clampi(_move_route_selected_idx, 0, route.size() - 1)
+		refresh_route_items.call()
+		rebuild_step_param_ui.call()
+		_refresh_list()
+		_mark_changed()
+	)
+	clear_btn.pressed.connect(func() -> void:
+		route.clear()
+		_move_route_selected_idx = -1
+		refresh_route_items.call()
+		rebuild_step_param_ui.call()
+		_refresh_list()
+		_mark_changed()
+	)
+
+	refresh_route_items.call()
+	rebuild_step_param_ui.call()
+
+	# 3. オプションチェックボックス（排他制御付き）
+	var opt_header := Label.new()
+	opt_header.text = "オプション:"
+	opt_header.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0))
+	_detail_box.add_child(opt_header)
+
+	var repeat_cb := CheckBox.new()
+	repeat_cb.name = "MoveRouteRepeatCheckBox"
+	repeat_cb.text = "動作を繰り返す（※「移動が完了するまでウェイト」とは同時にON不可）"
+	repeat_cb.button_pressed = bool(cmd.get("repeat", false))
+	_detail_box.add_child(repeat_cb)
+
+	var skippable_cb := CheckBox.new()
+	skippable_cb.name = "MoveRouteSkippableCheckBox"
+	skippable_cb.text = "移動できない場合は飛ばす"
+	skippable_cb.button_pressed = bool(cmd.get("skippable", false))
+	_detail_box.add_child(skippable_cb)
+
+	var wait_cb := CheckBox.new()
+	wait_cb.name = "MoveRouteWaitCheckBox"
+	wait_cb.text = "移動が完了するまでウェイト（※「動作を繰り返す」とは同時にON不可）"
+	wait_cb.button_pressed = bool(cmd.get("wait_for_completion", true)) and (not repeat_cb.button_pressed)
+	_detail_box.add_child(wait_cb)
+
+	repeat_cb.toggled.connect(func(pressed: bool) -> void:
+		cmd["repeat"] = pressed
+		if pressed:
+			cmd["wait_for_completion"] = false
+			wait_cb.set_pressed_no_signal(false)
+		_refresh_list()
+		_mark_changed()
+	)
+	skippable_cb.toggled.connect(func(pressed: bool) -> void:
+		cmd["skippable"] = pressed
+		_refresh_list()
+		_mark_changed()
+	)
+	wait_cb.toggled.connect(func(pressed: bool) -> void:
+		cmd["wait_for_completion"] = pressed
+		if pressed:
+			cmd["repeat"] = false
+			repeat_cb.set_pressed_no_signal(false)
+		_refresh_list()
+		_mark_changed()
+	)
+
+
+func _build_scroll_map_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("スクロール方向:", MapEventCommand.SCROLL_DIRECTION_OPTIONS, str(int(cmd.get("direction", 0))), func(val: String) -> void:
+		cmd["direction"] = int(val)
+	)
+	_add_labeled_spin("距離 (タイル数):", float(maxi(0, int(cmd.get("distance", 4)))), 0.0, 200.0, 1.0, func(v: float) -> void:
+		cmd["distance"] = maxi(0, int(v))
+	)
+	_add_labeled_option("速度 (5段階):", MapEventPageData.MOVE_SPEED_OPTIONS, str(clampi(int(cmd.get("speed", 3)), 1, 5)), func(val: String) -> void:
+		cmd["speed"] = clampi(int(val), 1, 5)
+	)
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "完了まで待つ" },
+		{ "id": "0", "label": "待たずに次へ進む" },
+	], "1" if bool(cmd.get("wait_for_completion", true)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+	var note := Label.new()
+	note.text = "カメラを指定方向・距離・速度でスクロールさせます。\n※場所移動やマップ再読込でスクロールオフセットはリセットされます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_change_backdrop_detail(cmd: Dictionary, is_fog: bool) -> void:
+	var kind := MapBackdropHelper.KIND_FOG if is_fog else MapBackdropHelper.KIND_PANORAMA
+	var layer_opts: Array[Dictionary] = []
+	for i in range(1, MapBackdropHelper.LAYER_COUNT + 1):
+		layer_opts.append({ "id": str(i), "label": "レイヤー %d" % i })
+	_add_labeled_option("対象レイヤー:", layer_opts, str(clampi(int(cmd.get("layer_index", 1)), 1, MapBackdropHelper.LAYER_COUNT)), func(val: String) -> void:
+		cmd["layer_index"] = clampi(int(val), 1, MapBackdropHelper.LAYER_COUNT)
+	)
+
+	var available := MapBackdropHelper.list_fog_paths() if is_fog else MapBackdropHelper.list_panorama_paths()
+	var img_opts: Array[Dictionary] = [{ "id": "", "label": "(消去 / なし)" }]
+	var cur_path := str(cmd.get("image_path", "")).strip_edges()
+	var found_cur := cur_path.is_empty()
+	for p: String in available:
+		img_opts.append({ "id": p, "label": MapBackdropHelper.format_asset_display_name(p, kind) })
+		if p == cur_path:
+			found_cur = true
+	if not found_cur:
+		img_opts.append({ "id": cur_path, "label": MapBackdropHelper.format_asset_display_name(cur_path, kind) })
+	_add_labeled_option("画像ファイル:", img_opts, cur_path, func(val: String) -> void:
+		cmd["image_path"] = val
+	)
+
+	_add_labeled_spin("Xスクロール速度:", float(cmd.get("scroll_x", 0.0)), -50.0, 50.0, 0.5, func(v: float) -> void:
+		cmd["scroll_x"] = v
+	)
+	_add_labeled_spin("Yスクロール速度:", float(cmd.get("scroll_y", 0.0)), -50.0, 50.0, 0.5, func(v: float) -> void:
+		cmd["scroll_y"] = v
+	)
+	if is_fog:
+		_add_labeled_option("合成方法:", MapBackdropHelper.BLEND_MODE_OPTIONS, str(clampi(int(cmd.get("blend_mode", MapBackdropHelper.BLEND_NORMAL)), MapBackdropHelper.BLEND_NORMAL, MapBackdropHelper.BLEND_SUB)), func(val: String) -> void:
+			cmd["blend_mode"] = clampi(int(val), MapBackdropHelper.BLEND_NORMAL, MapBackdropHelper.BLEND_SUB)
+		)
+	var note := Label.new()
+	note.text = "現在のマップの指定レイヤーを即時変更し、セーブデータにも保持します。\n※画像に「(消去 / なし)」を選ぶと該当レイヤーを非表示にします。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_set_weather_detail(cmd: Dictionary) -> void:
+	_add_labeled_option("天候の種類:", MapWeatherLayer.WEATHER_TYPE_OPTIONS, str(clampi(int(cmd.get("weather_type", MapWeatherLayer.WEATHER_NONE)), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW)), func(val: String) -> void:
+		cmd["weather_type"] = clampi(int(val), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW)
+	)
+	_add_labeled_spin("強さ (0〜9):", float(clampi(int(cmd.get("power", 5)), MapWeatherLayer.POWER_MIN, MapWeatherLayer.POWER_MAX)), float(MapWeatherLayer.POWER_MIN), float(MapWeatherLayer.POWER_MAX), 1.0, func(v: float) -> void:
+		cmd["power"] = clampi(int(v), MapWeatherLayer.POWER_MIN, MapWeatherLayer.POWER_MAX)
+	)
+	_add_labeled_spin("フレーム補間 (0で即時):", float(maxi(0, int(cmd.get("duration_frames", 60)))), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["duration_frames"] = maxi(0, int(v))
+	)
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（補間完了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", false)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+	var note := Label.new()
+	note.text = "画面全体（フォグの上）の天候演出を指定フレーム数（60FPS基準）で滑らかに切り替えます。\n※マップ遷移しても天候は維持され、セーブデータにも保存されます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_fade_screen_detail(cmd: Dictionary, is_fadeout: bool) -> void:
+	if is_fadeout:
+		_add_labeled_spin("赤 (0〜255):", float(clampi(int(cmd.get("color_r", 0)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+			cmd["color_r"] = clampi(int(v), 0, 255)
+		)
+		_add_labeled_spin("緑 (0〜255):", float(clampi(int(cmd.get("color_g", 0)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+			cmd["color_g"] = clampi(int(v), 0, 255)
+		)
+		_add_labeled_spin("青 (0〜255):", float(clampi(int(cmd.get("color_b", 0)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+			cmd["color_b"] = clampi(int(v), 0, 255)
+		)
+	_add_labeled_spin("フレーム数 (0で即時):", float(maxi(0, int(cmd.get("duration_frames", 30)))), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["duration_frames"] = maxi(0, int(v))
+	)
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（完了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", true)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+	var note := Label.new()
+	note.text = "画面を指定色（初期値: 黒）へフェードアウトします。" if is_fadeout else "フェードアウトされた画面を元の明るさへフェードインします。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_tint_screen_detail(cmd: Dictionary) -> void:
+	_add_labeled_spin("赤 (-255〜255):", float(clampi(int(cmd.get("red", 0)), -255, 255)), -255.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["red"] = clampi(int(v), -255, 255)
+	)
+	_add_labeled_spin("緑 (-255〜255):", float(clampi(int(cmd.get("green", 0)), -255, 255)), -255.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["green"] = clampi(int(v), -255, 255)
+	)
+	_add_labeled_spin("青 (-255〜255):", float(clampi(int(cmd.get("blue", 0)), -255, 255)), -255.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["blue"] = clampi(int(v), -255, 255)
+	)
+	_add_labeled_spin("グレー強度 (0〜255):", float(clampi(int(cmd.get("gray", 0)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["gray"] = clampi(int(v), 0, 255)
+	)
+	_add_labeled_spin("フレーム数 (0で即時):", float(maxi(0, int(cmd.get("duration_frames", 60)))), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["duration_frames"] = maxi(0, int(v))
+	)
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（完了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", true)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+	var note := Label.new()
+	note.text = "画面全体の色調（RGB加算・減算およびグレースケール）を変更します。\n※セーブ＆ロード後も維持されます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_flash_screen_detail(cmd: Dictionary) -> void:
+	_add_labeled_spin("赤 (0〜255):", float(clampi(int(cmd.get("red", 255)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["red"] = clampi(int(v), 0, 255)
+	)
+	_add_labeled_spin("緑 (0〜255):", float(clampi(int(cmd.get("green", 255)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["green"] = clampi(int(v), 0, 255)
+	)
+	_add_labeled_spin("青 (0〜255):", float(clampi(int(cmd.get("blue", 255)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["blue"] = clampi(int(v), 0, 255)
+	)
+	_add_labeled_spin("強さ (0〜255):", float(clampi(int(cmd.get("strength", 170)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["strength"] = clampi(int(v), 0, 255)
+	)
+	_add_labeled_spin("フレーム数 (0で即時):", float(maxi(0, int(cmd.get("duration_frames", 30)))), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["duration_frames"] = maxi(0, int(v))
+	)
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（完了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", true)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+
+
+func _build_shake_screen_detail(cmd: Dictionary) -> void:
+	_add_labeled_spin("強さ (1〜9):", float(clampi(int(cmd.get("power", 5)), 1, 9)), 1.0, 9.0, 1.0, func(v: float) -> void:
+		cmd["power"] = clampi(int(v), 1, 9)
+	)
+	_add_labeled_spin("速さ (1〜9):", float(clampi(int(cmd.get("speed", 5)), 1, 9)), 1.0, 9.0, 1.0, func(v: float) -> void:
+		cmd["speed"] = clampi(int(v), 1, 9)
+	)
+	_add_labeled_spin("フレーム数 (0で即時):", float(maxi(0, int(cmd.get("duration_frames", 60)))), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["duration_frames"] = maxi(0, int(v))
+	)
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（完了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", true)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+
+
+func _build_picture_transform_fields(cmd: Dictionary, is_show: bool) -> void:
+	_add_labeled_spin("ピクチャ番号 (1〜100):", float(PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))), float(PictureManager.MIN_PICTURE_ID), float(PictureManager.MAX_PICTURE_ID), 1.0, func(v: float) -> void:
+		cmd["picture_id"] = PictureManager.clamp_picture_id(int(v))
+	)
+	if is_show:
+		var available := PictureManager.list_picture_paths()
+		var img_opts: Array[Dictionary] = [{ "id": "", "label": "(未設定)" }]
+		var cur_path := str(cmd.get("image_path", "")).strip_edges()
+		var found_cur := cur_path.is_empty()
+		for p: String in available:
+			img_opts.append({ "id": p, "label": PictureManager.format_asset_display_name(p) })
+			if p == cur_path:
+				found_cur = true
+		if not found_cur:
+			img_opts.append({ "id": cur_path, "label": PictureManager.format_asset_display_name(cur_path) })
+		_add_labeled_option("画像 (graphics/picture):", img_opts, cur_path, func(val: String) -> void:
+			cmd["image_path"] = val
+		)
+	_add_labeled_option("原点 (9点):", PictureManager.ORIGIN_OPTIONS, str(PictureManager.clamp_origin(int(cmd.get("origin", PictureManager.ORIGIN_TOP_LEFT)))), func(val: String) -> void:
+		cmd["origin"] = PictureManager.clamp_origin(int(val))
+	)
+	var coord_mode := str(cmd.get("coord_mode", "direct"))
+	_add_labeled_option("表示位置の指定:", MapEventCommand.LOCATION_COORD_MODE_OPTIONS, coord_mode, func(val: String) -> void:
+		cmd["coord_mode"] = val
+		_rebuild_detail()
+	)
+	if coord_mode == "variable":
+		_add_named_db_key_option("X座標の通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("x_var_key", "1")), func(val: String) -> void:
+			cmd["x_var_key"] = val
+		)
+		_add_named_db_key_option("Y座標の通常変数:", _int_var_name_db, "通常変数名", str(cmd.get("y_var_key", "1")), func(val: String) -> void:
+			cmd["y_var_key"] = val
+		)
+	else:
+		_add_labeled_spin("X座標 (px):", float(cmd.get("x", 0.0)), -9999.0, 9999.0, 1.0, func(v: float) -> void:
+			cmd["x"] = v
+		)
+		_add_labeled_spin("Y座標 (px):", float(cmd.get("y", 0.0)), -9999.0, 9999.0, 1.0, func(v: float) -> void:
+			cmd["y"] = v
+		)
+	_add_labeled_spin("拡大率 X (%):", float(cmd.get("scale_x", 100.0)), -1000.0, 1000.0, 1.0, func(v: float) -> void:
+		cmd["scale_x"] = v
+	)
+	_add_labeled_spin("拡大率 Y (%):", float(cmd.get("scale_y", 100.0)), -1000.0, 1000.0, 1.0, func(v: float) -> void:
+		cmd["scale_y"] = v
+	)
+	_add_labeled_spin("不透明度 (0〜255):", float(clampi(int(cmd.get("opacity", 255)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["opacity"] = clampi(int(v), 0, 255)
+	)
+	_add_labeled_option("合成方法:", PictureManager.BLEND_MODE_OPTIONS, str(PictureManager.clamp_blend_mode(int(cmd.get("blend_mode", PictureManager.BLEND_NORMAL)))), func(val: String) -> void:
+		cmd["blend_mode"] = PictureManager.clamp_blend_mode(int(val))
+	)
+	var default_dur := 0 if is_show else 60
+	_add_labeled_spin("補間フレーム数 (0で即時):", float(maxi(0, int(cmd.get("duration_frames", default_dur)))), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["duration_frames"] = maxi(0, int(v))
+	)
+	_add_labeled_option("補間方式:", PictureManager.EASING_OPTIONS, str(PictureManager.clamp_easing(int(cmd.get("easing_type", PictureManager.EASING_LINEAR)))), func(val: String) -> void:
+		cmd["easing_type"] = PictureManager.clamp_easing(int(val))
+	)
+	var default_wait := false if is_show else true
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（完了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", default_wait)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+
+
+func _build_show_picture_detail(cmd: Dictionary) -> void:
+	_build_picture_transform_fields(cmd, true)
+	var note := Label.new()
+	note.text = "graphics/picture 配下の画像を番号 1〜100 で表示します（番号が大きいほど手前に描画）。\n補間フレーム数を 1 以上にすると不透明度 0 から目標不透明度へ滑らかにフェード表示します。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_move_picture_detail(cmd: Dictionary) -> void:
+	_build_picture_transform_fields(cmd, false)
+	var note := Label.new()
+	note.text = "表示中の指定番号ピクチャの位置・拡大率・不透明度・原点・合成方法を補間しながら変更します。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_rotate_picture_detail(cmd: Dictionary) -> void:
+	_add_labeled_spin("ピクチャ番号 (1〜100):", float(PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))), float(PictureManager.MIN_PICTURE_ID), float(PictureManager.MAX_PICTURE_ID), 1.0, func(v: float) -> void:
+		cmd["picture_id"] = PictureManager.clamp_picture_id(int(v))
+	)
+	_add_labeled_spin("回転速度 (-90〜90, 0で停止):", float(cmd.get("speed", 0.0)), -90.0, 90.0, 0.5, func(v: float) -> void:
+		cmd["speed"] = v
+	)
+	var note := Label.new()
+	note.text = "指定番号のピクチャを 9点原点を中心に連続回転させます（正で時計回り、負で反時計回り、0で停止）。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_tint_picture_detail(cmd: Dictionary) -> void:
+	_add_labeled_spin("ピクチャ番号 (1〜100):", float(PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))), float(PictureManager.MIN_PICTURE_ID), float(PictureManager.MAX_PICTURE_ID), 1.0, func(v: float) -> void:
+		cmd["picture_id"] = PictureManager.clamp_picture_id(int(v))
+	)
+	_add_labeled_spin("赤 (-255〜255):", float(clampi(int(cmd.get("red", 0)), -255, 255)), -255.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["red"] = clampi(int(v), -255, 255)
+	)
+	_add_labeled_spin("緑 (-255〜255):", float(clampi(int(cmd.get("green", 0)), -255, 255)), -255.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["green"] = clampi(int(v), -255, 255)
+	)
+	_add_labeled_spin("青 (-255〜255):", float(clampi(int(cmd.get("blue", 0)), -255, 255)), -255.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["blue"] = clampi(int(v), -255, 255)
+	)
+	_add_labeled_spin("グレー強度 (0〜255):", float(clampi(int(cmd.get("gray", 0)), 0, 255)), 0.0, 255.0, 1.0, func(v: float) -> void:
+		cmd["gray"] = clampi(int(v), 0, 255)
+	)
+	_add_labeled_spin("フレーム数 (0で即時):", float(maxi(0, int(cmd.get("duration_frames", 60)))), 0.0, 999.0, 1.0, func(v: float) -> void:
+		cmd["duration_frames"] = maxi(0, int(v))
+	)
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（完了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", true)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+	var note := Label.new()
+	note.text = "指定番号のピクチャの色調（RGB加算/減算およびグレースケール）を変更します（加算・減算合成とも併用可能）。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_erase_picture_detail(cmd: Dictionary) -> void:
+	_add_labeled_spin("ピクチャ番号 (1〜100):", float(PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))), float(PictureManager.MIN_PICTURE_ID), float(PictureManager.MAX_PICTURE_ID), 1.0, func(v: float) -> void:
+		cmd["picture_id"] = PictureManager.clamp_picture_id(int(v))
+	)
+	var note := Label.new()
+	note.text = "指定番号のピクチャを画面から消去します。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_show_animation_detail(cmd: Dictionary, is_battle: bool) -> void:
+	var set_opts: Array[Dictionary] = [{ "id": "", "label": "(未選択)" }]
+	var cur_set_id := str(cmd.get("animation_set_id", "")).strip_edges()
+	var found_cur := cur_set_id.is_empty()
+	if _animation_set_db != null:
+		for s: AnimationSetData in _animation_set_db.sets:
+			if s == null:
+				continue
+			var sid := s.set_id.strip_edges()
+			if sid.is_empty():
+				continue
+			var disp := s.display_name.strip_edges()
+			set_opts.append({ "id": sid, "label": "%s (%s)" % [disp if not disp.is_empty() else sid, sid] })
+			if sid == cur_set_id:
+				found_cur = true
+	if not found_cur:
+		set_opts.append({ "id": cur_set_id, "label": "%s (未登録)" % cur_set_id })
+	_add_labeled_option("アニメーションセット:", set_opts, cur_set_id, func(val: String) -> void:
+		cmd["animation_set_id"] = val
+	)
+
+	var sp := MapEventCommand.normalize_animation_point(cmd.get("start_point", {}), "start", is_battle)
+	cmd["start_point"] = sp
+	_build_animation_point_section("始点", sp, "start", is_battle)
+
+	var mid_on := bool(cmd.get("mid_enabled", false))
+	_add_labeled_option("中間点を使用:", [
+		{ "id": "0", "label": "OFF（始点→終点）" },
+		{ "id": "1", "label": "ON（始点→中間点→終点）" },
+	], "1" if mid_on else "0", func(val: String) -> void:
+		var next_mid_on := (val == "1")
+		cmd["mid_enabled"] = next_mid_on
+		if not next_mid_on and cmd.get("end_point") is Dictionary and str((cmd["end_point"] as Dictionary).get("mode", "")) == "same_as_mid":
+			(cmd["end_point"] as Dictionary)["mode"] = "same_as_start"
+		_rebuild_detail()
+	)
+	if mid_on:
+		var mp := MapEventCommand.normalize_animation_point(cmd.get("mid_point", {}), "mid", is_battle)
+		cmd["mid_point"] = mp
+		_build_animation_point_section("中間点", mp, "mid", is_battle)
+
+	var ep := MapEventCommand.normalize_animation_point(cmd.get("end_point", {}), "end", is_battle)
+	cmd["end_point"] = ep
+	_build_animation_point_section("終点", ep, "end", is_battle)
+
+	_add_labeled_option("完了までウェイト:", [
+		{ "id": "1", "label": "ON（再生終了まで待つ）" },
+		{ "id": "0", "label": "OFF（待たずに次へ進む）" },
+	], "1" if bool(cmd.get("wait_for_completion", true)) else "0", func(val: String) -> void:
+		cmd["wait_for_completion"] = (val == "1")
+	)
+
+	var note := Label.new()
+	if is_battle:
+		note.text = "戦闘中に Effekseer アニメーションセットを始点→（中間点→）終点の軌道で再生します。\n各点はバトラー／画面中央／直接座標／通常変数／前点コピーから選択できます。"
+	else:
+		note.text = "マップ画面上で Effekseer アニメーションセットを始点→（中間点→）終点の軌道で再生します。\n各点はプレイヤー／このイベント／イベントID／画面中央／直接座標／通常変数／前点コピーから選択できます。"
+	note.modulate = Color(0.80, 0.88, 0.96)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(note)
+
+
+func _build_animation_point_section(title_text: String, pt: Dictionary, point_role: String, is_battle: bool) -> void:
+	var header := Label.new()
+	header.text = "── %s ──" % title_text
+	header.modulate = Color(0.95, 0.90, 0.65)
+	_detail_box.add_child(header)
+
+	var mode_opts := MapEventCommand.get_animation_point_mode_options(point_role, is_battle)
+	var mode := str(pt.get("mode", mode_opts[0]["id"]))
+	_add_labeled_option("%sの指定方法:" % title_text, mode_opts, mode, func(val: String) -> void:
+		pt["mode"] = val
+		_rebuild_detail()
+	)
+
+	match mode:
+		"event_id":
+			_add_labeled_line("%s イベントID:" % title_text, str(pt.get("event_id", "")), func(txt: String) -> void:
+				pt["event_id"] = txt.strip_edges()
+			, "例: ev_001")
+			_add_labeled_option("%s 基準位置:" % title_text, MapEventCommand.ANIM_ANCHOR_POS_OPTIONS, str(int(pt.get("anchor_pos", AnimationPartData.ANIM_ANCHOR_CENTER))), func(val: String) -> void:
+				pt["anchor_pos"] = int(val)
+			)
+		"player", "this_event":
+			_add_labeled_option("%s 基準位置:" % title_text, MapEventCommand.ANIM_ANCHOR_POS_OPTIONS, str(int(pt.get("anchor_pos", AnimationPartData.ANIM_ANCHOR_CENTER))), func(val: String) -> void:
+				pt["anchor_pos"] = int(val)
+			)
+		"battler":
+			_add_labeled_option("%s 陣営:" % title_text, [
+				{ "id": "ally", "label": "味方" },
+				{ "id": "enemy", "label": "敵" },
+			], str(pt.get("battler_team", "enemy")), func(val: String) -> void:
+				pt["battler_team"] = val
+			)
+			_add_labeled_spin("%s 番号 (1〜10):" % title_text, float(clampi(int(pt.get("battler_index", 1)), 1, 10)), 1.0, 10.0, 1.0, func(v: float) -> void:
+				pt["battler_index"] = clampi(int(v), 1, 10)
+			)
+			_add_labeled_option("%s 基準位置:" % title_text, MapEventCommand.ANIM_ANCHOR_POS_OPTIONS, str(int(pt.get("anchor_pos", AnimationPartData.ANIM_ANCHOR_CENTER))), func(val: String) -> void:
+				pt["anchor_pos"] = int(val)
+			)
+		"direct":
+			_add_labeled_spin("%s X座標 (px):" % title_text, float(pt.get("x", 0.0)), -9999.0, 9999.0, 1.0, func(v: float) -> void:
+				pt["x"] = v
+			)
+			_add_labeled_spin("%s Y座標 (px):" % title_text, float(pt.get("y", 0.0)), -9999.0, 9999.0, 1.0, func(v: float) -> void:
+				pt["y"] = v
+			)
+		"variable":
+			_add_named_db_key_option("%s X座標の通常変数:" % title_text, _int_var_name_db, "通常変数名", str(pt.get("x_var_key", "1")), func(val: String) -> void:
+				pt["x_var_key"] = val
+			)
+			_add_named_db_key_option("%s Y座標の通常変数:" % title_text, _int_var_name_db, "通常変数名", str(pt.get("y_var_key", "1")), func(val: String) -> void:
+				pt["y_var_key"] = val
+			)

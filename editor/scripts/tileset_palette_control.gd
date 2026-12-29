@@ -278,5 +278,11 @@ static func _pass_color(pass_val: int) -> Color:
 			return Color(1.0, 0.42, 0.42)
 		MapTilesetData.Passability.OVER:
 			return Color(1.0, 0.92, 0.32)
+		MapTilesetData.Passability.WATER:
+			return Color(0.35, 0.78, 1.0)
+		MapTilesetData.Passability.MOUNTAIN:
+			return Color(0.95, 0.62, 0.32)
+		MapTilesetData.Passability.FOREST:
+			return Color(0.32, 0.88, 0.48)
 		_:
 			return Color(0.45, 0.95, 0.55)

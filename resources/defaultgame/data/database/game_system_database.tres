@@ -15,14 +15,30 @@ ko_member_exp_rate = 1.0
 reserve_member_exp_rate = 1.0
 max_party_members = 6
 game_start_event_commands = [{
+"minutes": 3,
+"operation": "start",
+"seconds": 0,
+"type": "control_timer"
+}, {
 "allow_cancel": false,
 "prompt": "戦闘難易度を選択してください",
 "type": "select_difficulty"
+}, {
+"color_b": 0,
+"color_g": 0,
+"color_r": 0,
+"duration_frames": 30,
+"type": "fadeout_screen",
+"wait_for_completion": true
 }, {
 "actor_id": "hero_warrior",
 "initialize": true,
 "operation": "add",
 "type": "change_party"
+}, {
+"actor_id": "hero_warrior",
+"locked": true,
+"type": "change_actor_formation_lock"
 }, {
 "actor_id": "hero_warrior3",
 "initialize": true,
@@ -49,19 +65,68 @@ game_start_event_commands = [{
 "operation": "add",
 "type": "change_party"
 }, {
-"actor_id": "hero_warrior4",
-"amount": 29,
-"operand_type": "const",
-"operation": "add",
-"target_scope": "actor",
-"type": "change_level",
-"var_key": "1"
+"enabled": true,
+"type": "change_followers"
 }, {
 "actor_id": "hero_warrior",
 "allow_cancel": false,
 "max_length": 6,
 "type": "name_input",
 "use_initial_name": true
+}, {
+"map_id": "map_2",
+"map_id_int": 2,
+"map_id_var_key": "1",
+"mode": "direct",
+"target_x": 1,
+"target_y": 7,
+"type": "set_vehicle_location",
+"vehicle_type": "ship",
+"x_var_key": "1",
+"y_var_key": "1"
+}, {
+"map_id": "map_2",
+"map_id_int": 2,
+"map_id_var_key": "1",
+"mode": "direct",
+"target_x": 5,
+"target_y": 10,
+"type": "set_vehicle_location",
+"vehicle_type": "airship",
+"x_var_key": "1",
+"y_var_key": "1"
+}, {
+"duration_frames": 30,
+"type": "fadein_screen",
+"wait_for_completion": true
+}, {
+"blue": -34,
+"duration_frames": 60,
+"gray": 0,
+"green": -34,
+"red": -34,
+"type": "tint_screen",
+"wait_for_completion": true
+}, {
+"blue": 255,
+"duration_frames": 30,
+"green": 255,
+"red": 255,
+"strength": 170,
+"type": "flash_screen",
+"wait_for_completion": true
+}, {
+"duration_frames": 60,
+"power": 5,
+"speed": 5,
+"type": "shake_screen",
+"wait_for_completion": true
+}, {
+"duration_frames": 60,
+"power": 5,
+"type": "set_weather",
+"wait_for_completion": true,
+"weather_type": 2
 }, {
 "position": 0,
 "speaker": "　",
@@ -145,15 +210,38 @@ game_start_event_commands = [{
 "equipment_id": "equip_13",
 "type": "grant_forged_equip"
 }, {
-"type": "forged_recycle"
+"allow_cancel": true,
+"digits": 4,
+"prompt": "",
+"type": "input_number",
+"var_key": "1"
 }, {
-"type": "forged_reforge"
+"allow_cancel": true,
+"prompt": "",
+"type": "select_item",
+"var_key": "1"
 }, {
-"type": "forged_salvage"
+"face_actor_id": "",
+"face_charachip_path": "",
+"face_graphic_id": "",
+"face_source_type": "actor",
+"position": 0,
+"speaker": "",
+"text": "\\V[1]
+\\S[1]",
+"type": "show_text",
+"window_style": 0
+}, {
+"minutes": 1,
+"operation": "stop",
+"seconds": 0,
+"type": "control_timer"
 }]
 start_map_id = "prototype_map"
 start_pos_x = 4
 start_pos_y = 8
+ship_walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Blocka5.png"
+airship_walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Blocka4.png"
 title_bgm_id = "bgm_title001"
 battle_bgm_id = "bgm_battle001"
 victory_me_id = "me_victory001"
@@ -181,6 +269,7 @@ post_battle_recover_revive = true
 show_custom_stat_4 = false
 show_custom_stat_5 = false
 enable_exp_level_diff_correction = true
+show_menu_formation_command = false
 encyclopedia_enemy_order = PackedStringArray("enemy_goblin", "enemy_metalslime", "enemy_orc")
 encyclopedia_item_order = [{
 "id": "item_potion",

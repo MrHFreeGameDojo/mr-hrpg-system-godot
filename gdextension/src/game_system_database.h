@@ -90,6 +90,16 @@ private:
 	int32_t start_pos_x = -1;                 // プレイヤー初期位置X座標（-1=マップ側のplayer_start_posを使用）
 	int32_t start_pos_y = -1;                 // プレイヤー初期位置Y座標（-1=マップ側のplayer_start_posを使用）
 
+	// 乗り物設定（海上船・飛行船の歩行画像および初期位置。map_id空欄または座標<0で配置なし）
+	godot::String ship_walk_graphic_path;
+	godot::String ship_start_map_id;
+	int32_t ship_start_pos_x = -1;
+	int32_t ship_start_pos_y = -1;
+	godot::String airship_walk_graphic_path;
+	godot::String airship_start_map_id;
+	int32_t airship_start_pos_x = -1;
+	int32_t airship_start_pos_y = -1;
+
 	godot::String title_bgm_id;               // タイトルBGM（BGM DBの audio_id）
 	godot::String battle_bgm_id;              // 戦闘BGM デフォルト（BGM DBの audio_id）
 	godot::String victory_me_id;              // 勝利ME デフォルト（ME DBの audio_id）
@@ -154,6 +164,7 @@ private:
 	bool enable_gold_level_diff_correction = false;
 	bool use_item_slots = false;
 	bool show_menu_teleport_command = false;
+	bool show_menu_formation_command = true;
 	// 図鑑全体設定
 	bool encyclopedia_show_completion_rate = true;
 	bool encyclopedia_register_on_enemy_defeat = true;
@@ -264,6 +275,24 @@ public:
 
 	void set_start_pos_y(int32_t p_y);
 	int32_t get_start_pos_y() const;
+
+	void set_ship_walk_graphic_path(const godot::String &p_path);
+	godot::String get_ship_walk_graphic_path() const;
+	void set_ship_start_map_id(const godot::String &p_id);
+	godot::String get_ship_start_map_id() const;
+	void set_ship_start_pos_x(int32_t p_x);
+	int32_t get_ship_start_pos_x() const;
+	void set_ship_start_pos_y(int32_t p_y);
+	int32_t get_ship_start_pos_y() const;
+
+	void set_airship_walk_graphic_path(const godot::String &p_path);
+	godot::String get_airship_walk_graphic_path() const;
+	void set_airship_start_map_id(const godot::String &p_id);
+	godot::String get_airship_start_map_id() const;
+	void set_airship_start_pos_x(int32_t p_x);
+	int32_t get_airship_start_pos_x() const;
+	void set_airship_start_pos_y(int32_t p_y);
+	int32_t get_airship_start_pos_y() const;
 
 	void set_title_bgm_id(const godot::String &p_id);
 	godot::String get_title_bgm_id() const;
@@ -406,6 +435,8 @@ public:
 	bool get_use_item_slots() const;
 	void set_show_menu_teleport_command(bool p_v);
 	bool get_show_menu_teleport_command() const;
+	void set_show_menu_formation_command(bool p_v);
+	bool get_show_menu_formation_command() const;
 	void set_encyclopedia_show_completion_rate(bool p_v);
 	bool get_encyclopedia_show_completion_rate() const;
 	void set_encyclopedia_register_on_enemy_defeat(bool p_v);

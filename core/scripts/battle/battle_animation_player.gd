@@ -16,6 +16,8 @@ const MAX_ON_END_CHAIN_DEPTH := 10
 var _active_instances: Array[Dictionary] = []
 var _pending_part_spawns: Array[Dictionary] = []
 var _pending_callbacks: Array[Dictionary] = []
+var _pending_wait_callbacks: Array[Dictionary] = []
+var _wait_tag_seq: int = 0
 
 
 func _ready() -> void:
@@ -42,7 +44,9 @@ func _process(delta: float) -> void:
 					item.get("anim_part_db", null) as AnimationPartDatabase,
 					bool(item.get("has_start_override", false)),
 					item.get("start_override_pos", Vector2.ZERO) as Vector2,
-					int(item.get("chain_depth", 0))
+					int(item.get("chain_depth", 0)),
+					item.get("point_override", {}) as Dictionary,
+					str(item.get("wait_tag", ""))
 				)
 			else:
 				item["remaining_sec"] = rem
@@ -149,19 +153,52 @@ func _process(delta: float) -> void:
 
 		_active_instances = next_list
 
-	# 3. 次セット/後続処理ウェイト完了コールバックを進行
+	# 3. 次セット/後続処理ウェイト完了コールバックを進行（再入時に上書き消失しないよう分離）
 	if not _pending_callbacks.is_empty():
 		var next_cbs: Array[Dictionary] = []
+		var fired_cbs: Array[Callable] = []
 		for cb_item: Dictionary in _pending_callbacks:
 			var rem: float = float(cb_item["remaining_sec"]) - delta
 			if rem <= 0.0:
 				var cb: Callable = cb_item["callback"] as Callable
 				if cb.is_valid():
-					cb.call()
+					fired_cbs.append(cb)
 			else:
 				cb_item["remaining_sec"] = rem
 				next_cbs.append(cb_item)
 		_pending_callbacks = next_cbs
+		for cb: Callable in fired_cbs:
+			if cb.is_valid():
+				cb.call()
+
+	# 4. wait_tag 単位の再生完了コールバックを発火（再入時に上書き消失しないよう分離）
+	if not _pending_wait_callbacks.is_empty():
+		var next_wait_cbs: Array[Dictionary] = []
+		var fired_wait_cbs: Array[Callable] = []
+		for wcb: Dictionary in _pending_wait_callbacks:
+			var wtag: String = str(wcb.get("wait_tag", ""))
+			if _is_wait_tag_active(wtag):
+				next_wait_cbs.append(wcb)
+			else:
+				var cb: Callable = wcb["callback"] as Callable
+				if cb.is_valid():
+					fired_wait_cbs.append(cb)
+		_pending_wait_callbacks = next_wait_cbs
+		for cb: Callable in fired_wait_cbs:
+			if cb.is_valid():
+				cb.call()
+
+
+func _is_wait_tag_active(wait_tag: String) -> bool:
+	if wait_tag.is_empty():
+		return false
+	for inst: Dictionary in _active_instances:
+		if str(inst.get("wait_tag", "")) == wait_tag:
+			return true
+	for item: Dictionary in _pending_part_spawns:
+		if str(item.get("wait_tag", "")) == wait_tag:
+			return true
+	return false
 
 
 func clear_all() -> void:
@@ -172,10 +209,11 @@ func clear_all() -> void:
 	_active_instances.clear()
 	_pending_part_spawns.clear()
 	_pending_callbacks.clear()
+	_pending_wait_callbacks.clear()
 
 
 func is_playing() -> bool:
-	return (not _active_instances.is_empty()) or (not _pending_part_spawns.is_empty()) or (not _pending_callbacks.is_empty())
+	return (not _active_instances.is_empty()) or (not _pending_part_spawns.is_empty()) or (not _pending_callbacks.is_empty()) or (not _pending_wait_callbacks.is_empty())
 
 
 func get_pending_spawn_count() -> int:
@@ -376,6 +414,54 @@ func _can_part_play(part: AnimationPartData) -> bool:
 	return false
 
 
+## 解決済みの始点・中間点・終点座標を用いてアニメーションセットを再生する（マップ・バトル共通イベントコマンド用）。
+func play_animation_set_with_points(
+		anim_set: AnimationSetData,
+		start_pos: Vector2,
+		mid_enabled: bool,
+		mid_pos: Vector2,
+		end_pos: Vector2,
+		anim_part_db: AnimationPartDatabase,
+		se_db: AudioDatabase,
+		on_finished: Callable = Callable()) -> int:
+	if anim_set == null or anim_part_db == null:
+		if on_finished.is_valid():
+			on_finished.call()
+		return 0
+
+	_wait_tag_seq += 1
+	var wait_tag := "pts_%d" % _wait_tag_seq
+	var point_override := {
+		"enabled": true,
+		"start": start_pos,
+		"mid_enabled": mid_enabled,
+		"mid": mid_pos,
+		"end": end_pos,
+	}
+	var played := play_animation_set_by_ids(
+		anim_set,
+		-1,
+		[],
+		Callable(),
+		end_pos,
+		anim_part_db,
+		se_db,
+		{},
+		0,
+		point_override,
+		wait_tag
+	)
+	if on_finished.is_valid():
+		if played <= 0 or not _is_wait_tag_active(wait_tag):
+			on_finished.call()
+		else:
+			_pending_wait_callbacks.append({
+				"wait_tag": wait_tag,
+				"callback": on_finished,
+			})
+	return played
+
+
 func _schedule_or_spawn_part(
 		part: AnimationPartData,
 		actor_id: int,
@@ -387,11 +473,13 @@ func _schedule_or_spawn_part(
 		label: String,
 		is_initial: bool,
 		delay_frames: int,
-		anim_part_db: AnimationPartDatabase = null) -> bool:
+		anim_part_db: AnimationPartDatabase = null,
+		point_override: Dictionary = {},
+		wait_tag: String = "") -> bool:
 	if not _can_part_play(part):
 		return false
 	if delay_frames <= 0:
-		return _spawn_part_by_ids(part, actor_id, target_id, all_target_ids, anchor_resolver, screen_center, se_db, label, is_initial, anim_part_db)
+		return _spawn_part_by_ids(part, actor_id, target_id, all_target_ids, anchor_resolver, screen_center, se_db, label, is_initial, anim_part_db, false, Vector2.ZERO, 0, point_override, wait_tag)
 	_pending_part_spawns.append({
 		"remaining_sec": float(delay_frames) / SE_FPS,
 		"part": part,
@@ -407,6 +495,8 @@ func _schedule_or_spawn_part(
 		"has_start_override": false,
 		"start_override_pos": Vector2.ZERO,
 		"chain_depth": 0,
+		"point_override": point_override.duplicate(true),
+		"wait_tag": wait_tag,
 	})
 	return true
 
@@ -421,7 +511,9 @@ func play_animation_set_by_ids(
 		anim_part_db: AnimationPartDatabase,
 		se_db: AudioDatabase,
 		stats: Dictionary = {},
-		base_delay_frames: int = 0) -> int:
+		base_delay_frames: int = 0,
+		point_override: Dictionary = {},
+		wait_tag: String = "") -> int:
 	if anim_set == null or anim_part_db == null:
 		return 0
 
@@ -440,7 +532,7 @@ func play_animation_set_by_ids(
 		if part == null:
 			skipped += 1
 			continue
-		if _schedule_or_spawn_part(part, actor_id, first_target_id, target_ids, anchor_resolver, screen_center, se_db, "初回:" + part.display_name, true, part_delay, anim_part_db):
+		if _schedule_or_spawn_part(part, actor_id, first_target_id, target_ids, anchor_resolver, screen_center, se_db, "初回:" + part.display_name, true, part_delay, anim_part_db, point_override, wait_tag):
 			played += 1
 		else:
 			skipped += 1
@@ -452,6 +544,8 @@ func play_animation_set_by_ids(
 		per_target_ids = target_ids
 	elif actor_id >= 0:
 		per_target_ids = [actor_id]
+	elif bool(point_override.get("enabled", false)):
+		per_target_ids = [-1]
 
 	var per_tgt_delay := part_delay
 	for part_id: String in anim_set.per_target_part_ids:
@@ -465,7 +559,7 @@ func play_animation_set_by_ids(
 			continue
 		for ti in range(per_target_ids.size()):
 			var tid: int = per_target_ids[ti]
-			if _schedule_or_spawn_part(part, actor_id, tid, target_ids, anchor_resolver, screen_center, se_db, "対象%d:%s" % [ti + 1, part.display_name], false, per_tgt_delay, anim_part_db):
+			if _schedule_or_spawn_part(part, actor_id, tid, target_ids, anchor_resolver, screen_center, se_db, "対象%d:%s" % [ti + 1, part.display_name], false, per_tgt_delay, anim_part_db, point_override, wait_tag):
 				played += 1
 			else:
 				skipped += 1
@@ -573,7 +667,9 @@ func _spawn_part_by_ids(
 		anim_part_db: AnimationPartDatabase = null,
 		has_start_override: bool = false,
 		start_override_pos: Vector2 = Vector2.ZERO,
-		chain_depth: int = 0) -> bool:
+		chain_depth: int = 0,
+		point_override: Dictionary = {},
+		wait_tag: String = "") -> bool:
 	var eff_res: Resource = _EffectAnimationHelper.load_effekseer_effect(part.effect_file)
 	var se_queue: Array = []
 	var max_se_frame := 0
@@ -589,8 +685,15 @@ func _spawn_part_by_ids(
 	if eff_res == null and se_queue.is_empty():
 		return false
 
+	var use_point_override := bool(point_override.get("enabled", false))
 	var p0 := start_override_pos
-	if not has_start_override:
+	if use_point_override and not has_start_override:
+		var start_off := Vector2(
+			_EffectAnimationHelper.roll_safe_range(part.start_offset_x_min, part.start_offset_x_max),
+			_EffectAnimationHelper.roll_safe_range(part.start_offset_y_min, part.start_offset_y_max)
+		)
+		p0 = (point_override.get("start", screen_center) as Vector2) + start_off
+	elif not has_start_override:
 		var base_start := _resolve_point_by_ids(
 			part.start_target_type,
 			part.start_anchor_pos,
@@ -609,13 +712,13 @@ func _spawn_part_by_ids(
 		p0 = base_start + start_off
 
 	# 中間点を有効にしている場合は、終点「中間点と同じ」解決のため中間点を先に計算する
-	var mid_enabled := bool(part.mid_enabled)
+	var mid_enabled := bool(point_override.get("mid_enabled", false)) if use_point_override else bool(part.mid_enabled)
 	var mid_ratio := clampf(float(part.mid_ratio), 0.01, 0.99)
 	var p_mid := Vector2.ZERO
 	var scale_mid := Vector2.ONE
 	var rot_mid := Vector3.ZERO
 	if mid_enabled:
-		var base_mid := _resolve_point_by_ids(
+		var base_mid := (point_override.get("mid", p0) as Vector2) if use_point_override else _resolve_point_by_ids(
 			part.mid_target_type,
 			part.mid_anchor_pos,
 			actor_id,
@@ -641,7 +744,7 @@ func _spawn_part_by_ids(
 	if not mid_enabled and eff_end_target == AnimationPartData.ANIM_TARGET_SAME_AS_MID:
 		eff_end_target = AnimationPartData.ANIM_TARGET_SAME_AS_START
 
-	var base_end := _resolve_point_by_ids(
+	var base_end := (point_override.get("end", p0) as Vector2) if use_point_override else _resolve_point_by_ids(
 		eff_end_target,
 		part.end_anchor_pos,
 		actor_id,
@@ -750,6 +853,7 @@ func _spawn_part_by_ids(
 		"se_db": se_db,
 		"label": label,
 		"is_initial": is_initial,
+		"wait_tag": wait_tag,
 	})
 
 	# 再生終了後再生アニメ（終了前倒しフレーム対応・循環上限 MAX_ON_END_CHAIN_DEPTH）
@@ -780,5 +884,13 @@ func _spawn_part_by_ids(
 					"has_start_override": true,
 					"start_override_pos": p2,
 					"chain_depth": next_depth,
+					"point_override": ({
+						"enabled": true,
+						"start": p2,
+						"mid_enabled": false,
+						"mid": p2,
+						"end": p2,
+					} if use_point_override else {}),
+					"wait_tag": wait_tag,
 				})
 	return true

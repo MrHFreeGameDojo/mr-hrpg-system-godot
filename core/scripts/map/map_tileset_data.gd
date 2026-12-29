@@ -12,10 +12,21 @@ class_name MapTilesetData
 ##   -8〜-79: オートタイル（72スロット、画像はそれぞれ個別に指定可能）
 
 enum Passability {
-	ALLOW = 0, ## ○: 通行可能（キャラの下に描画）
-	BLOCK = 1, ## ✕: 通行不可
-	OVER = 2,  ## ☆: 通行可能（キャラの上に隠れる上層描画）
+	ALLOW = 0,    ## ○: 通行可能（通常陸地・キャラの下に描画）
+	BLOCK = 1,    ## ✕: 通行不可
+	OVER = 2,     ## ☆: 通行可能（キャラの上に隠れる上層描画・乗り物判定は○と同等）
+	WATER = 3,    ## 水: 海上船・飛行船通行可、徒歩不可、着陸不可
+	MOUNTAIN = 4, ## 高山: 全通行不可・全着陸不可
+	FOREST = 5,   ## 森: 徒歩・飛行船通行可、海上船不可、海上船降船可、飛行船降船不可
 }
+
+enum VehicleType {
+	NONE = 0,    ## 徒歩
+	SHIP = 1,    ## 海上船
+	AIRSHIP = 2, ## 飛行船
+}
+
+const PASSABILITY_COUNT := 6
 
 const EMPTY_TILE_ID := -1
 const TRANSPARENT_BLOCK_TILE_ID := -2
@@ -203,7 +214,7 @@ func get_passability(tile_id: int) -> int:
 
 
 func set_passability(tile_id: int, value: int) -> void:
-	var clamped := clampi(value, Passability.ALLOW, Passability.OVER)
+	var clamped := clampi(value, Passability.ALLOW, Passability.FOREST)
 	if is_autotile_id(tile_id):
 		var slot := autotile_id_to_slot(tile_id)
 		ensure_autotile_arrays()
@@ -222,9 +233,31 @@ func set_passability(tile_id: int, value: int) -> void:
 func cycle_passability(tile_id: int) -> int:
 	if not can_edit_passability(tile_id):
 		return get_passability(tile_id)
-	var next_val := (get_passability(tile_id) + 1) % 3
+	var next_val := (get_passability(tile_id) + 1) % PASSABILITY_COUNT
 	set_passability(tile_id, next_val)
 	return next_val
+
+
+## 指定通行フラグが対象移動手段（徒歩 / 海上船 / 飛行船）で通行可能かを返す。
+static func is_passability_walkable_for_vehicle(pass_val: int, vehicle_type: int) -> bool:
+	match vehicle_type:
+		VehicleType.SHIP:
+			return pass_val == Passability.WATER
+		VehicleType.AIRSHIP:
+			return pass_val != Passability.MOUNTAIN
+		_:
+			return pass_val == Passability.ALLOW or pass_val == Passability.OVER or pass_val == Passability.FOREST
+
+
+## 指定通行フラグが対象乗り物（海上船 / 飛行船）から降船（着陸）可能かを返す。
+static func is_passability_landable_from_vehicle(pass_val: int, vehicle_type: int) -> bool:
+	match vehicle_type:
+		VehicleType.SHIP:
+			return pass_val == Passability.ALLOW or pass_val == Passability.OVER or pass_val == Passability.FOREST
+		VehicleType.AIRSHIP:
+			return pass_val == Passability.ALLOW or pass_val == Passability.OVER
+		_:
+			return false
 
 
 func is_counter(tile_id: int) -> bool:
@@ -362,6 +395,12 @@ static func get_passability_symbol(pass_val: int) -> String:
 			return "✕"
 		Passability.OVER:
 			return "☆"
+		Passability.WATER:
+			return "水"
+		Passability.MOUNTAIN:
+			return "山"
+		Passability.FOREST:
+			return "森"
 		_:
 			return "○"
 
@@ -372,5 +411,11 @@ static func get_passability_label(pass_val: int) -> String:
 			return "✕ 通行不可"
 		Passability.OVER:
 			return "☆ 上層表示(隠れる)"
+		Passability.WATER:
+			return "水 (海上船可/徒歩不可)"
+		Passability.MOUNTAIN:
+			return "高山 (全通行不可)"
+		Passability.FOREST:
+			return "森 (徒歩可/飛行船着陸不可)"
 		_:
 			return "○ 通行可"

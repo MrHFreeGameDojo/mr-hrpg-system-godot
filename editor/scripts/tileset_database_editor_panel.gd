@@ -433,6 +433,9 @@ func _ensure_ui_built() -> void:
 	_auto_pass_opt.add_item("○ 通行可", MapTilesetData.Passability.ALLOW)
 	_auto_pass_opt.add_item("✕ 通行不可", MapTilesetData.Passability.BLOCK)
 	_auto_pass_opt.add_item("☆ 上層表示(隠れる)", MapTilesetData.Passability.OVER)
+	_auto_pass_opt.add_item("水 (海上船可/徒歩不可)", MapTilesetData.Passability.WATER)
+	_auto_pass_opt.add_item("高山 (全通行不可)", MapTilesetData.Passability.MOUNTAIN)
+	_auto_pass_opt.add_item("森 (徒歩可/飛行船着陸不可)", MapTilesetData.Passability.FOREST)
 	_auto_pass_opt.item_selected.connect(func(idx: int) -> void:
 		var ts := _get_selected_tileset()
 		if _is_rebuilding or ts == null:
@@ -490,7 +493,7 @@ func _ensure_ui_built() -> void:
 	pal_mode_row.add_child(pal_mode_lbl)
 
 	_pal_mode_pass_btn = Button.new()
-	_pal_mode_pass_btn.text = "通行 (○/✕/☆)"
+	_pal_mode_pass_btn.text = "通行 (○/✕/☆/水/山/森)"
 	_pal_mode_pass_btn.toggle_mode = true
 	_pal_mode_pass_btn.button_pressed = true
 	_pal_mode_pass_btn.pressed.connect(func() -> void:
@@ -779,7 +782,7 @@ func _refresh_autotile_slot_detail() -> void:
 			sel_idx = i + 1
 	_auto_img_opt.select(sel_idx)
 	_auto_path_edit.text = cur_path
-	_auto_pass_opt.select(clampi(ts.get_passability(aid), 0, 2))
+	_auto_pass_opt.select(clampi(ts.get_passability(aid), 0, MapTilesetData.Passability.FOREST))
 	if _auto_counter_check != null:
 		_auto_counter_check.button_pressed = ts.is_counter(aid)
 	_auto_preview_rect.texture = ts.load_autotile_texture(aid)

@@ -15,6 +15,27 @@ signal shop_requested(config: Dictionary)
 signal menu_requested()
 signal save_requested()
 signal erase_event_requested(event_scope_key: String)
+signal change_tileset_requested(tileset_id: String)
+signal get_location_info_requested(cmd: Dictionary)
+signal set_event_location_requested(cmd: Dictionary, event_scope_key: String)
+signal set_move_route_requested(config: Dictionary, event_scope_key: String)
+signal gather_followers_requested()
+signal scroll_map_requested(config: Dictionary)
+signal change_panorama_requested(config: Dictionary)
+signal change_fog_requested(config: Dictionary)
+signal set_weather_requested(config: Dictionary)
+signal fadeout_screen_requested(config: Dictionary)
+signal fadein_screen_requested(config: Dictionary)
+signal tint_screen_requested(config: Dictionary)
+signal flash_screen_requested(config: Dictionary)
+signal shake_screen_requested(config: Dictionary)
+signal show_picture_requested(config: Dictionary)
+signal move_picture_requested(config: Dictionary)
+signal rotate_picture_requested(config: Dictionary)
+signal tint_picture_requested(config: Dictionary)
+signal erase_picture_requested(config: Dictionary)
+signal show_animation_requested(config: Dictionary, event_scope_key: String)
+signal battle_show_animation_requested(config: Dictionary)
 signal teleport_requested()
 signal enemy_encyclopedia_requested()
 signal item_encyclopedia_requested()
@@ -24,11 +45,14 @@ signal new_game_plus_reset_requested()
 signal battle_requested(enemy_ids: PackedStringArray, can_escape: bool, continue_on_lose: bool)
 signal battle_with_audio_requested(enemy_ids: PackedStringArray, can_escape: bool, continue_on_lose: bool, audio_config: Dictionary)
 signal transfer_requested(config: Dictionary)
+signal vehicle_boarding_requested(vehicle_type: String)
 signal return_to_game_title_requested()
 signal battle_abort_requested(result: String)
+signal state_command_applied(cmd_type: String)
 
 signal _sig_message_done()
 signal _sig_choice_picked(choice_idx: int)
+signal _sig_number_input_done(accepted: bool, value: int)
 signal _sig_scroll_done()
 signal _sig_staff_roll_done()
 signal _sig_shop_done()
@@ -40,14 +64,40 @@ signal _sig_name_input_done()
 signal _sig_forged_ui_done()
 signal _sig_battle_done(outcome: String)
 signal _sig_transfer_done()
+signal _sig_vehicle_boarding_done()
 signal _sig_gameover_done()
+signal _sig_scroll_map_done()
+signal _sig_move_route_done(wait_key: String)
+signal _sig_weather_done()
+signal _sig_screen_effect_done(effect_kind: String)
+signal _sig_picture_effect_done(wait_key: String)
+signal _sig_animation_done(wait_key: String)
+
+var _animation_wait_seq: int = 0
+var _pending_animation_wait_keys: Dictionary = {}
+var _completed_animation_wait_keys: Dictionary = {}
+
+var _picture_wait_seq: int = 0
+var _pending_picture_wait_keys: Dictionary = {}
+var _completed_picture_wait_keys: Dictionary = {}
+var _move_route_wait_seq: int = 0
+var _pending_move_route_wait_keys: Dictionary = {}
+var _completed_move_route_wait_keys: Dictionary = {}
 
 const MAX_COMMON_EVENT_DEPTH := 32
+const MAX_SYNC_FLOW_STEPS := 10000
+
+const _FLOW_NONE := ""
+const _FLOW_BREAK_LOOP := "break_loop"
+const _FLOW_EXIT_EVENT := "exit_event"
+const _FLOW_JUMP_LABEL := "jump_label"
 
 var _running: bool = false
 var _abort_requested: bool = false
+var _sync_flow_steps: int = 0
 var _waiting_message: bool = false
 var _waiting_choice: bool = false
+var _waiting_number_input: bool = false
 var _waiting_scroll: bool = false
 var _waiting_staff_roll: bool = false
 var _waiting_gameover: bool = false
@@ -63,11 +113,27 @@ var _choice_focused_index: int = -1
 var _choice_suppress_cursor_se: bool = false
 var _choice_last_input_was_pointer: bool = false
 
-# UI ノード（選択肢 / 文章スクロール / スタッフロール / 共通ゲームオーバー）
+var _number_input_digits: int = 4
+var _number_input_allow_cancel: bool = true
+var _number_input_value_str: String = "0"
+var _number_input_focused_index: int = -1
+var _number_input_suppress_cursor_se: bool = false
+var _number_input_last_input_was_pointer: bool = false
+
+# UI ノード（選択肢 / 数値入力 / 文章スクロール / スタッフロール / 共通ゲームオーバー）
 var _choice_backdrop: ColorRect = null
 var _choice_panel: PanelContainer = null
 var _choice_prompt_label: Label = null
+var _choice_scroll: ScrollContainer = null
 var _choice_buttons_box: VBoxContainer = null
+
+var _number_backdrop: ColorRect = null
+var _number_panel: PanelContainer = null
+var _number_prompt_label: Label = null
+var _number_value_label: Label = null
+var _number_keypad_btns: Array[Button] = []
+var _number_cancel_btn: Button = null
+var _number_ok_btn: Button = null
 
 var _scroll_overlay: Control = null
 var _scroll_clip: Control = null
@@ -99,6 +165,10 @@ func is_waiting_message() -> bool:
 
 func is_showing_choices() -> bool:
 	return _waiting_choice
+
+
+func is_showing_number_input() -> bool:
+	return _waiting_number_input
 
 
 func is_scrolling_text() -> bool:
@@ -156,6 +226,151 @@ func notify_transfer_finished() -> void:
 	_sig_transfer_done.emit()
 
 
+func notify_vehicle_boarding_finished() -> void:
+	_sig_vehicle_boarding_done.emit()
+
+
+func notify_scroll_map_finished() -> void:
+	_sig_scroll_map_done.emit()
+
+
+func notify_move_route_finished(wait_key: String = "") -> void:
+	if not wait_key.is_empty() and _pending_move_route_wait_keys.has(wait_key):
+		_completed_move_route_wait_keys[wait_key] = true
+	_sig_move_route_done.emit(wait_key)
+
+
+func _next_move_route_wait_key() -> String:
+	_move_route_wait_seq += 1
+	return "ev_mroute_%d" % _move_route_wait_seq
+
+
+func _await_move_route(wait_key: String) -> void:
+	if wait_key.is_empty():
+		return
+	if _completed_move_route_wait_keys.has(wait_key):
+		_pending_move_route_wait_keys.erase(wait_key)
+		_completed_move_route_wait_keys.erase(wait_key)
+		_reset_sync_flow_steps()
+		return
+	while is_inside_tree():
+		var finished_key: String = await _sig_move_route_done
+		if finished_key.is_empty() or finished_key == wait_key:
+			break
+	_pending_move_route_wait_keys.erase(wait_key)
+	_completed_move_route_wait_keys.erase(wait_key)
+	_reset_sync_flow_steps()
+
+
+func notify_weather_finished() -> void:
+	_sig_weather_done.emit()
+
+
+func notify_screen_effect_finished(effect_kind: String = "") -> void:
+	_sig_screen_effect_done.emit(effect_kind)
+
+
+func _await_screen_effect(effect_kind: String) -> void:
+	while is_inside_tree():
+		var finished_kind: String = await _sig_screen_effect_done
+		if finished_kind.is_empty() or finished_kind == effect_kind:
+			break
+	_reset_sync_flow_steps()
+
+
+func notify_picture_effect_finished(wait_key: String = "") -> void:
+	if not wait_key.is_empty() and _pending_picture_wait_keys.has(wait_key):
+		_completed_picture_wait_keys[wait_key] = true
+	_sig_picture_effect_done.emit(wait_key)
+
+
+func _next_picture_wait_key(kind: String, picture_id: int) -> String:
+	_picture_wait_seq += 1
+	return "ev_pic_%s_%d_%d" % [kind, picture_id, _picture_wait_seq]
+
+
+func _await_picture_effect(wait_key: String) -> void:
+	if wait_key.is_empty():
+		return
+	if _completed_picture_wait_keys.has(wait_key):
+		_pending_picture_wait_keys.erase(wait_key)
+		_completed_picture_wait_keys.erase(wait_key)
+		_reset_sync_flow_steps()
+		return
+	while is_inside_tree():
+		var finished_key: String = await _sig_picture_effect_done
+		if finished_key.is_empty() or finished_key == wait_key:
+			break
+	_pending_picture_wait_keys.erase(wait_key)
+	_completed_picture_wait_keys.erase(wait_key)
+	_reset_sync_flow_steps()
+
+
+func _resolve_picture_xy(cmd: Dictionary) -> Vector2:
+	if str(cmd.get("coord_mode", "direct")) == "variable" and _active_session != null:
+		var vx := float(_active_session.get_int_var(str(cmd.get("x_var_key", "1"))))
+		var vy := float(_active_session.get_int_var(str(cmd.get("y_var_key", "1"))))
+		return Vector2(vx, vy)
+	return Vector2(float(cmd.get("x", 0.0)), float(cmd.get("y", 0.0)))
+
+
+func notify_animation_finished(wait_key: String = "") -> void:
+	if not wait_key.is_empty() and _pending_animation_wait_keys.has(wait_key):
+		_completed_animation_wait_keys[wait_key] = true
+		_pending_animation_wait_keys.erase(wait_key)
+	_sig_animation_done.emit(wait_key)
+
+
+func _next_animation_wait_key(is_battle: bool) -> String:
+	_animation_wait_seq += 1
+	return "%s_anim_%d" % ["battle" if is_battle else "map", _animation_wait_seq]
+
+
+func _await_animation_effect(wait_key: String) -> void:
+	if wait_key.is_empty():
+		return
+	if _completed_animation_wait_keys.has(wait_key):
+		_completed_animation_wait_keys.erase(wait_key)
+		_pending_animation_wait_keys.erase(wait_key)
+		_reset_sync_flow_steps()
+		return
+	while _pending_animation_wait_keys.has(wait_key):
+		var finished_key: String = await _sig_animation_done
+		if finished_key.is_empty() or finished_key == wait_key:
+			break
+	_pending_animation_wait_keys.erase(wait_key)
+	_completed_animation_wait_keys.erase(wait_key)
+	_reset_sync_flow_steps()
+
+
+func _run_show_animation_command(cmd: Dictionary, is_battle: bool, event_scope_key: String) -> void:
+	var anim_set_id := str(cmd.get("animation_set_id", "")).strip_edges()
+	var wait_flag := bool(cmd.get("wait_for_completion", true))
+	var sig_name: StringName = &"battle_show_animation_requested" if is_battle else &"show_animation_requested"
+	var has_listener := not get_signal_connection_list(sig_name).is_empty()
+	var payload := {
+		"animation_set_id": anim_set_id,
+		"start_point": MapEventCommand.normalize_animation_point(cmd.get("start_point", {}), "start", is_battle),
+		"mid_enabled": bool(cmd.get("mid_enabled", false)),
+		"mid_point": MapEventCommand.normalize_animation_point(cmd.get("mid_point", {}), "mid", is_battle),
+		"end_point": MapEventCommand.normalize_animation_point(cmd.get("end_point", {}), "end", is_battle),
+		"wait_for_completion": wait_flag,
+		"is_battle": is_battle,
+	}
+	var wait_key := ""
+	if wait_flag and not anim_set_id.is_empty() and has_listener:
+		wait_key = _next_animation_wait_key(is_battle)
+		payload["wait_key"] = wait_key
+		_pending_animation_wait_keys[wait_key] = true
+		_completed_animation_wait_keys.erase(wait_key)
+	if is_battle:
+		battle_show_animation_requested.emit(payload)
+	else:
+		show_animation_requested.emit(payload, event_scope_key)
+	if not wait_key.is_empty():
+		await _await_animation_effect(wait_key)
+
+
 ## 戦闘中イベントコマンド実行用のバトラー配列・BattleManager参照を設定する
 func set_battle_context(ally_states: Array, enemy_states: Array, battle_manager: Object = null) -> void:
 	_battle_ally_states = ally_states
@@ -195,6 +410,24 @@ func run_event(ev: MapEventData, session: MapRuntimeSession, map_id: String = ""
 	await run_event_page(ev, page, session, map_id)
 
 
+func _reset_wait_states() -> void:
+	_running = false
+	_waiting_message = false
+	_waiting_choice = false
+	_waiting_number_input = false
+	_number_input_focused_index = -1
+	_number_input_suppress_cursor_se = false
+	_waiting_scroll = false
+	_waiting_staff_roll = false
+	_waiting_gameover = false
+	_pending_animation_wait_keys.clear()
+	_completed_animation_wait_keys.clear()
+	if _number_backdrop != null:
+		_number_backdrop.visible = false
+	if _choice_backdrop != null:
+		_choice_backdrop.visible = false
+
+
 func run_event_page(ev: MapEventData, page: MapEventPageData, session: MapRuntimeSession, map_id: String = "") -> void:
 	if _running or ev == null:
 		return
@@ -203,18 +436,14 @@ func run_event_page(ev: MapEventData, page: MapEventPageData, session: MapRuntim
 		return
 	_running = true
 	_abort_requested = false
+	_sync_flow_steps = 0
 	_active_session = session
 	event_started.emit()
 
 	var scope_key := MapRuntimeSession.build_event_scope_key(map_id, ev.event_id)
-	await _execute_command_list(cmd_list, ev.event_name, session, scope_key)
+	await _execute_event_scope(cmd_list, ev.event_name, session, scope_key, 0)
 
-	_running = false
-	_waiting_message = false
-	_waiting_choice = false
-	_waiting_scroll = false
-	_waiting_staff_roll = false
-	_waiting_gameover = false
+	_reset_wait_states()
 	event_finished.emit()
 
 
@@ -224,18 +453,14 @@ func run_game_start_event(commands: Array, session: MapRuntimeSession) -> void:
 		return
 	_running = true
 	_abort_requested = false
+	_sync_flow_steps = 0
 	_active_session = session
 	event_started.emit()
 
 	# event_scope_key を空文字にすることで、セルフフラグ・セルフ通常変数の操作を完全無効化する
-	await _execute_command_list(commands, "システム", session, "")
+	await _execute_event_scope(commands, "システム", session, "", 0)
 
-	_running = false
-	_waiting_message = false
-	_waiting_choice = false
-	_waiting_scroll = false
-	_waiting_staff_roll = false
-	_waiting_gameover = false
+	_reset_wait_states()
 	event_finished.emit()
 
 
@@ -267,6 +492,7 @@ func run_common_events(common_event_ids: PackedStringArray, session: MapRuntimeS
 
 	_running = true
 	_abort_requested = false
+	_sync_flow_steps = 0
 	_active_session = session
 	event_started.emit()
 
@@ -274,21 +500,108 @@ func run_common_events(common_event_ids: PackedStringArray, session: MapRuntimeS
 		if _abort_requested:
 			break
 		var speaker := ev.display_name if not ev.display_name.strip_edges().is_empty() else "システム"
-		await _execute_command_list(ev.commands, speaker, session, event_scope_key, 1)
+		await _execute_event_scope(ev.commands, speaker, session, event_scope_key, 1)
 
-	_running = false
-	_waiting_message = false
-	_waiting_choice = false
-	_waiting_scroll = false
-	_waiting_staff_roll = false
-	_waiting_gameover = false
+	_reset_wait_states()
 	event_finished.emit()
 
 
-func _execute_command_list(commands: Array, default_speaker: String, session: MapRuntimeSession, event_scope_key: String = "", common_depth: int = 0) -> void:
-	for raw_cmd in commands:
-		if _abort_requested:
+static func _flow_none() -> Dictionary:
+	return { "action": _FLOW_NONE }
+
+
+func _reset_sync_flow_steps() -> void:
+	_sync_flow_steps = 0
+
+
+func _consume_sync_flow_step(context_label: String) -> bool:
+	_sync_flow_steps += 1
+	if _sync_flow_steps > MAX_SYNC_FLOW_STEPS:
+		push_warning("MapEventRunner: %s の同期連続実行上限 (%d) を超えたためイベント処理を安全に中断しました。" % [context_label, MAX_SYNC_FLOW_STEPS])
+		return false
+	return true
+
+
+func _execute_event_scope(
+		root_commands: Array,
+		default_speaker: String,
+		session: MapRuntimeSession,
+		event_scope_key: String = "",
+		common_depth: int = 0) -> void:
+	var flow: Dictionary = await _execute_command_list(
+		root_commands, default_speaker, session, event_scope_key, common_depth, root_commands, 0, 0
+	)
+	while not _abort_requested and str(flow.get("action", _FLOW_NONE)) == _FLOW_JUMP_LABEL:
+		if not _consume_sync_flow_step("ラベルジャンプ"):
 			return
+		var jump_path: Array = flow.get("path", [])
+		if jump_path.is_empty():
+			return
+		flow = await _execute_along_label_path(
+			jump_path, 0, default_speaker, session, event_scope_key, common_depth, root_commands, 0
+		)
+
+
+func _execute_along_label_path(
+		jump_path: Array,
+		depth: int,
+		default_speaker: String,
+		session: MapRuntimeSession,
+		event_scope_key: String,
+		common_depth: int,
+		scope_root_commands: Array,
+		loop_depth: int = 0) -> Dictionary:
+	if _abort_requested or depth < 0 or depth >= jump_path.size():
+		return _flow_none()
+	var node: Dictionary = jump_path[depth]
+	var cmds: Array = node["commands"]
+	var idx: int = int(node["index"])
+	var is_loop: bool = bool(node["is_loop"])
+	var next_loop_depth := loop_depth + (1 if is_loop else 0)
+
+	var flow := _flow_none()
+	if depth == jump_path.size() - 1:
+		flow = await _execute_command_list(
+			cmds, default_speaker, session, event_scope_key, common_depth, scope_root_commands, idx, next_loop_depth
+		)
+	else:
+		flow = await _execute_along_label_path(
+			jump_path, depth + 1, default_speaker, session, event_scope_key, common_depth, scope_root_commands, next_loop_depth
+		)
+		if not _abort_requested and str(flow.get("action", _FLOW_NONE)) == _FLOW_NONE:
+			flow = await _execute_command_list(
+				cmds, default_speaker, session, event_scope_key, common_depth, scope_root_commands, idx + 1, next_loop_depth
+			)
+
+	if is_loop:
+		while not _abort_requested:
+			var act := str(flow.get("action", _FLOW_NONE))
+			if act == _FLOW_BREAK_LOOP:
+				return _flow_none()
+			if act != _FLOW_NONE:
+				return flow
+			if not _consume_sync_flow_step("ループ"):
+				return { "action": _FLOW_EXIT_EVENT }
+			flow = await _execute_command_list(
+				cmds, default_speaker, session, event_scope_key, common_depth, scope_root_commands, 0, next_loop_depth
+			)
+	return flow
+
+
+func _execute_command_list(
+		commands: Array,
+		default_speaker: String,
+		session: MapRuntimeSession,
+		event_scope_key: String = "",
+		common_depth: int = 0,
+		scope_root_commands: Array = [],
+		start_index: int = 0,
+		loop_depth: int = 0) -> Dictionary:
+	var effective_root: Array = scope_root_commands if not scope_root_commands.is_empty() else commands
+	for cmd_idx in range(maxi(0, start_index), commands.size()):
+		if _abort_requested:
+			return _flow_none()
+		var raw_cmd = commands[cmd_idx]
 		if typeof(raw_cmd) != TYPE_DICTIONARY:
 			continue
 		var cmd: Dictionary = raw_cmd
@@ -326,10 +639,19 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				_waiting_message = true
 				message_requested.emit(sp, body, text_opts)
 				await _sig_message_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_TRANSFER_PLAYER:
 				transfer_requested.emit(cmd.duplicate(true))
 				await _sig_transfer_done
+				_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_VEHICLE_BOARDING:
+				if vehicle_boarding_requested.get_connections().is_empty():
+					continue
+				vehicle_boarding_requested.emit(str(cmd.get("vehicle_type", "ship")))
+				await _sig_vehicle_boarding_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_STAFF_ROLL:
 				var srid := str(cmd.get("staff_roll_id", ""))
@@ -344,18 +666,23 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				elif not sr_bgm_id.is_empty():
 					AudioManager.play_bgm(sr_bgm_id, true, session.bgm_db if session != null else null)
 				await _show_staff_roll_and_wait(sr_data, sr_speed, sr_skip, sr_ff_rate)
+				_reset_sync_flow_steps()
 				if _abort_requested:
-					return
+					return _flow_none()
 				# 終了後〜タイトル遷移前に挿入された後続イベントコマンドを実行
 				var post_cmds: Array = cmd.get("post_commands", [])
 				if not post_cmds.is_empty():
-					await _execute_command_list(post_cmds, default_speaker, session, event_scope_key, common_depth)
+					var post_flow: Dictionary = await _execute_command_list(post_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
+					if _abort_requested:
+						return _flow_none()
+					if str(post_flow.get("action", _FLOW_NONE)) != _FLOW_NONE:
+						return post_flow
 				if _abort_requested:
-					return
+					return _flow_none()
 				if int(cmd.get("after_action", 0)) == 1:
 					_abort_requested = true
 					return_to_game_title_requested.emit()
-					return
+					return _flow_none()
 
 			MapEventCommand.TYPE_PLAY_BGM:
 				AudioManager.play_bgm(str(cmd.get("audio_id", "")), true, session.bgm_db if session != null else null)
@@ -388,8 +715,9 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				var wait_frames := maxi(0, int(cmd.get("frames", 60)))
 				if wait_frames > 0 and is_inside_tree():
 					await get_tree().create_timer(float(wait_frames) / 60.0).timeout
+					_reset_sync_flow_steps()
 					if _abort_requested:
-						return
+						return _flow_none()
 
 			MapEventCommand.TYPE_GAME_OVER:
 				await _show_game_over_and_wait({
@@ -397,7 +725,7 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				})
 				_abort_requested = true
 				return_to_game_title_requested.emit()
-				return
+				return _flow_none()
 
 			MapEventCommand.TYPE_SHOW_CHOICES:
 				var raw_choices: Array = cmd.get("choices", [])
@@ -407,18 +735,64 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				var prompt := session.expand_text_placeholders(prompt_raw, event_scope_key) if session != null else prompt_raw
 				var cancel_type := int(cmd.get("cancel_type", -1))
 				var picked_idx := await _show_choices_and_wait(prompt, raw_choices, cancel_type, session, event_scope_key)
+				_reset_sync_flow_steps()
 				if _abort_requested:
-					return
+					return _flow_none()
 				if picked_idx >= 0 and picked_idx < raw_choices.size():
 					var ch_dict = raw_choices[picked_idx]
 					if typeof(ch_dict) == TYPE_DICTIONARY:
 						var sub_cmds: Array = ch_dict.get("commands", [])
 						if not sub_cmds.is_empty():
-							await _execute_command_list(sub_cmds, default_speaker, session, event_scope_key, common_depth)
+							var ch_flow: Dictionary = await _execute_command_list(sub_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
+							if str(ch_flow.get("action", _FLOW_NONE)) != _FLOW_NONE:
+								return ch_flow
 				elif picked_idx == -2:
 					var cancel_cmds: Array = cmd.get("cancel_commands", [])
 					if not cancel_cmds.is_empty():
-						await _execute_command_list(cancel_cmds, default_speaker, session, event_scope_key, common_depth)
+						var cancel_flow: Dictionary = await _execute_command_list(cancel_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
+						if str(cancel_flow.get("action", _FLOW_NONE)) != _FLOW_NONE:
+							return cancel_flow
+
+			MapEventCommand.TYPE_INPUT_NUMBER:
+				var ni_var_key := str(cmd.get("var_key", "1")).strip_edges()
+				var ni_digits := MapEventCommand.clamp_number_input_digits(int(cmd.get("digits", 4)))
+				var ni_prompt_raw := str(cmd.get("prompt", ""))
+				var ni_prompt := session.expand_text_placeholders(ni_prompt_raw, event_scope_key) if session != null else ni_prompt_raw
+				if ni_prompt.strip_edges().is_empty():
+					ni_prompt = "数値を入力してください（1〜%d桁）" % ni_digits
+				var ni_allow_cancel := bool(cmd.get("allow_cancel", true))
+				var ni_init := session.get_int_var(ni_var_key) if session != null else 0
+				var ni_res: Dictionary = await _show_number_input_and_wait(ni_prompt, ni_digits, ni_init, ni_allow_cancel)
+				_reset_sync_flow_steps()
+				if _abort_requested:
+					return _flow_none()
+				if bool(ni_res.get("accepted", false)) and session != null and not ni_var_key.is_empty():
+					session.set_int_var(ni_var_key, int(ni_res.get("value", 0)))
+					state_command_applied.emit(t)
+
+			MapEventCommand.TYPE_SELECT_ITEM:
+				var si_var_key := str(cmd.get("var_key", "1")).strip_edges()
+				var si_items := MapEventCommand.collect_selectable_items(session)
+				if si_items.is_empty():
+					if session != null and not si_var_key.is_empty():
+						session.set_string_var(si_var_key, "")
+						state_command_applied.emit(t)
+					continue
+				var si_prompt_raw := str(cmd.get("prompt", ""))
+				var si_prompt := session.expand_text_placeholders(si_prompt_raw, event_scope_key) if session != null else si_prompt_raw
+				if si_prompt.strip_edges().is_empty():
+					si_prompt = "アイテムを選択してください"
+				var si_cancel_mode := -2 if bool(cmd.get("allow_cancel", true)) else -1
+				var picked_item_idx := await _show_choices_and_wait(si_prompt, si_items, si_cancel_mode, session, event_scope_key, false)
+				_reset_sync_flow_steps()
+				if _abort_requested:
+					return _flow_none()
+				if session != null and not si_var_key.is_empty():
+					if picked_item_idx >= 0 and picked_item_idx < si_items.size():
+						session.set_string_var(si_var_key, str(si_items[picked_item_idx].get("id", "")))
+					else:
+						session.set_string_var(si_var_key, "")
+					state_command_applied.emit(t)
 
 			MapEventCommand.TYPE_SCROLL_TEXT:
 				var title_raw := str(cmd.get("title", ""))
@@ -428,6 +802,7 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				var speed := maxf(12.0, float(cmd.get("speed", 48.0)))
 				var allow_ff := bool(cmd.get("allow_fast_forward", true))
 				await _show_scroll_text_and_wait(title_txt, body_txt, speed, allow_ff)
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_BATTLE:
 				var eids := PackedStringArray()
@@ -489,16 +864,21 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				else:
 					battle_with_audio_requested.emit(eids, can_escape, continue_on_lose, battle_audio)
 				var outcome: String = await _sig_battle_done
+				_reset_sync_flow_steps()
 				if _abort_requested:
-					return
+					return _flow_none()
 				if outcome == "win":
 					var win_cmds: Array = cmd.get("win_commands", [])
 					if not win_cmds.is_empty():
-						await _execute_command_list(win_cmds, default_speaker, session, event_scope_key, common_depth)
+						var win_flow: Dictionary = await _execute_command_list(win_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
+						if str(win_flow.get("action", _FLOW_NONE)) != _FLOW_NONE:
+							return win_flow
 				elif outcome == "escape":
 					var esc_cmds: Array = cmd.get("escape_commands", [])
 					if not esc_cmds.is_empty():
-						await _execute_command_list(esc_cmds, default_speaker, session, event_scope_key, common_depth)
+						var esc_flow: Dictionary = await _execute_command_list(esc_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
+						if str(esc_flow.get("action", _FLOW_NONE)) != _FLOW_NONE:
+							return esc_flow
 				elif outcome == "abort":
 					# ターン経過での中断：勝敗分岐に入らずイベントを続行
 					pass
@@ -507,30 +887,231 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 					if continue_on_lose:
 						var lose_cmds: Array = cmd.get("lose_commands", [])
 						if not lose_cmds.is_empty():
-							await _execute_command_list(lose_cmds, default_speaker, session, event_scope_key, common_depth)
+							var lose_flow: Dictionary = await _execute_command_list(lose_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
+							if str(lose_flow.get("action", _FLOW_NONE)) != _FLOW_NONE:
+								return lose_flow
 					else:
 						await _show_game_over_and_wait()
 						_abort_requested = true
 						return_to_game_title_requested.emit()
-						return
+						return _flow_none()
 
 			MapEventCommand.TYPE_SHOP:
 				shop_requested.emit(cmd.duplicate(true))
 				await _sig_shop_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_OPEN_MENU:
 				menu_requested.emit()
 				await _sig_menu_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_OPEN_SAVE:
 				save_requested.emit()
 				await _sig_save_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_ERASE_EVENT:
 				if not event_scope_key.strip_edges().is_empty():
 					erase_event_requested.emit(event_scope_key)
 				_abort_requested = true
-				return
+				return _flow_none()
+
+			MapEventCommand.TYPE_CHANGE_TILESET:
+				change_tileset_requested.emit(str(cmd.get("tileset_id", "")).strip_edges())
+
+			MapEventCommand.TYPE_GET_LOCATION_INFO:
+				get_location_info_requested.emit(cmd)
+
+			MapEventCommand.TYPE_SET_EVENT_LOCATION:
+				set_event_location_requested.emit(cmd, event_scope_key)
+
+			MapEventCommand.TYPE_SET_MOVE_ROUTE:
+				var mr_cfg := MapEventCommand.normalize_move_route_command(cmd)
+				var mr_route: Array = mr_cfg.get("route", [])
+				var mr_wait := bool(mr_cfg.get("wait_for_completion", false)) and (not bool(mr_cfg.get("repeat", false))) and (not mr_route.is_empty())
+				var mr_wait_key := ""
+				var mr_has_listener := not get_signal_connection_list(&"set_move_route_requested").is_empty()
+				if mr_wait and mr_has_listener:
+					mr_wait_key = _next_move_route_wait_key()
+					mr_cfg["wait_key"] = mr_wait_key
+					_pending_move_route_wait_keys[mr_wait_key] = true
+					_completed_move_route_wait_keys.erase(mr_wait_key)
+				else:
+					mr_cfg["wait_key"] = ""
+				set_move_route_requested.emit(mr_cfg, event_scope_key)
+				if not mr_wait_key.is_empty():
+					await _await_move_route(mr_wait_key)
+
+			MapEventCommand.TYPE_GATHER_FOLLOWERS:
+				gather_followers_requested.emit()
+
+			MapEventCommand.TYPE_SCROLL_MAP:
+				var wait_flag := bool(cmd.get("wait_for_completion", true))
+				scroll_map_requested.emit(cmd.duplicate(true))
+				if wait_flag:
+					await _sig_scroll_map_done
+					_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_CHANGE_PANORAMA:
+				var p_layer := clampi(int(cmd.get("layer_index", 1)), 1, MapBackdropHelper.LAYER_COUNT)
+				var p_cfg := MapBackdropHelper.normalize_layer_entry(cmd, false)
+				if _active_session != null:
+					_active_session.set_panorama_override(p_layer, p_cfg)
+				var p_payload := p_cfg.duplicate(true)
+				p_payload["layer_index"] = p_layer
+				change_panorama_requested.emit(p_payload)
+
+			MapEventCommand.TYPE_CHANGE_FOG:
+				var f_layer := clampi(int(cmd.get("layer_index", 1)), 1, MapBackdropHelper.LAYER_COUNT)
+				var f_cfg := MapBackdropHelper.normalize_layer_entry(cmd, true)
+				if _active_session != null:
+					_active_session.set_fog_override(f_layer, f_cfg)
+				var f_payload := f_cfg.duplicate(true)
+				f_payload["layer_index"] = f_layer
+				change_fog_requested.emit(f_payload)
+
+			MapEventCommand.TYPE_SET_WEATHER:
+				var w_type := clampi(int(cmd.get("weather_type", MapWeatherLayer.WEATHER_NONE)), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW)
+				var w_pow := 0 if w_type == MapWeatherLayer.WEATHER_NONE else clampi(int(cmd.get("power", 5)), MapWeatherLayer.POWER_MIN, MapWeatherLayer.POWER_MAX)
+				var w_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+				var w_wait := bool(cmd.get("wait_for_completion", false))
+				if _active_session != null:
+					if w_dur <= 0:
+						_active_session.set_weather_state({
+							"weather_type": w_type,
+							"target_type": w_type,
+							"target_power": w_pow,
+							"current_strength": 0.0 if w_type == MapWeatherLayer.WEATHER_NONE else float(w_pow),
+							"remaining_frames": 0,
+						})
+					else:
+						var prev_ws := _active_session.get_weather_state()
+						_active_session.set_weather_state({
+							"weather_type": int(prev_ws.get("weather_type", w_type)),
+							"target_type": w_type,
+							"target_power": w_pow,
+							"current_strength": float(prev_ws.get("current_strength", 0.0)),
+							"remaining_frames": w_dur,
+						})
+				set_weather_requested.emit({
+					"weather_type": w_type,
+					"power": w_pow,
+					"duration_frames": w_dur,
+					"wait_for_completion": w_wait,
+				})
+				if w_wait and w_dur > 0:
+					await _sig_weather_done
+					_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_FADEOUT_SCREEN:
+				var fo_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+				var fo_wait := bool(cmd.get("wait_for_completion", true))
+				fadeout_screen_requested.emit(cmd.duplicate(true))
+				if fo_wait and fo_dur > 0:
+					await _await_screen_effect("fade")
+
+			MapEventCommand.TYPE_FADEIN_SCREEN:
+				var fi_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+				var fi_wait := bool(cmd.get("wait_for_completion", true))
+				fadein_screen_requested.emit(cmd.duplicate(true))
+				if fi_wait and fi_dur > 0:
+					await _await_screen_effect("fade")
+
+			MapEventCommand.TYPE_TINT_SCREEN:
+				var ts_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+				var ts_wait := bool(cmd.get("wait_for_completion", true))
+				tint_screen_requested.emit(cmd.duplicate(true))
+				if ts_wait and ts_dur > 0:
+					await _await_screen_effect("tint")
+
+			MapEventCommand.TYPE_FLASH_SCREEN:
+				var fl_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+				var fl_wait := bool(cmd.get("wait_for_completion", true))
+				flash_screen_requested.emit(cmd.duplicate(true))
+				if fl_wait and fl_dur > 0:
+					await _await_screen_effect("flash")
+
+			MapEventCommand.TYPE_SHAKE_SCREEN:
+				var sh_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+				var sh_wait := bool(cmd.get("wait_for_completion", true))
+				shake_screen_requested.emit(cmd.duplicate(true))
+				if sh_wait and sh_dur > 0:
+					await _await_screen_effect("shake")
+
+			MapEventCommand.TYPE_SHOW_PICTURE:
+				var sp_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+				var sp_xy := _resolve_picture_xy(cmd)
+				var sp_dur := maxi(0, int(cmd.get("duration_frames", 0)))
+				var sp_wait := bool(cmd.get("wait_for_completion", false))
+				var sp_payload := cmd.duplicate(true)
+				sp_payload["picture_id"] = sp_id
+				sp_payload["x"] = sp_xy.x
+				sp_payload["y"] = sp_xy.y
+				var sp_wait_key := ""
+				var sp_has_listener := not get_signal_connection_list(&"show_picture_requested").is_empty()
+				if sp_wait and sp_dur > 0 and sp_has_listener:
+					sp_wait_key = _next_picture_wait_key("show", sp_id)
+					sp_payload["wait_key"] = sp_wait_key
+					_pending_picture_wait_keys[sp_wait_key] = true
+					_completed_picture_wait_keys.erase(sp_wait_key)
+				show_picture_requested.emit(sp_payload)
+				if not sp_wait_key.is_empty():
+					await _await_picture_effect(sp_wait_key)
+
+			MapEventCommand.TYPE_MOVE_PICTURE:
+				var mp_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+				var mp_xy := _resolve_picture_xy(cmd)
+				var mp_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+				var mp_wait := bool(cmd.get("wait_for_completion", true))
+				var mp_payload := cmd.duplicate(true)
+				mp_payload["picture_id"] = mp_id
+				mp_payload["x"] = mp_xy.x
+				mp_payload["y"] = mp_xy.y
+				var mp_wait_key := ""
+				var mp_has_listener := not get_signal_connection_list(&"move_picture_requested").is_empty()
+				if mp_wait and mp_dur > 0 and mp_has_listener:
+					mp_wait_key = _next_picture_wait_key("move", mp_id)
+					mp_payload["wait_key"] = mp_wait_key
+					_pending_picture_wait_keys[mp_wait_key] = true
+					_completed_picture_wait_keys.erase(mp_wait_key)
+				move_picture_requested.emit(mp_payload)
+				if not mp_wait_key.is_empty():
+					await _await_picture_effect(mp_wait_key)
+
+			MapEventCommand.TYPE_ROTATE_PICTURE:
+				var rp_payload := cmd.duplicate(true)
+				rp_payload["picture_id"] = PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+				rotate_picture_requested.emit(rp_payload)
+
+			MapEventCommand.TYPE_TINT_PICTURE:
+				var tp_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+				var tp_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+				var tp_wait := bool(cmd.get("wait_for_completion", true))
+				var tp_payload := cmd.duplicate(true)
+				tp_payload["picture_id"] = tp_id
+				var tp_wait_key := ""
+				var tp_has_listener := not get_signal_connection_list(&"tint_picture_requested").is_empty()
+				if tp_wait and tp_dur > 0 and tp_has_listener:
+					tp_wait_key = _next_picture_wait_key("tint", tp_id)
+					tp_payload["wait_key"] = tp_wait_key
+					_pending_picture_wait_keys[tp_wait_key] = true
+					_completed_picture_wait_keys.erase(tp_wait_key)
+				tint_picture_requested.emit(tp_payload)
+				if not tp_wait_key.is_empty():
+					await _await_picture_effect(tp_wait_key)
+
+			MapEventCommand.TYPE_ERASE_PICTURE:
+				var ep_payload := {
+					"picture_id": PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1))),
+				}
+				erase_picture_requested.emit(ep_payload)
+
+			MapEventCommand.TYPE_SHOW_ANIMATION:
+				await _run_show_animation_command(cmd, false, event_scope_key)
+
+			MapEventCommand.TYPE_BATTLE_SHOW_ANIMATION:
+				await _run_show_animation_command(cmd, true, event_scope_key)
 
 			MapEventCommand.TYPE_COMMENT:
 				# 実行時は何もしない（エディタ用メモ）
@@ -539,14 +1120,17 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 			MapEventCommand.TYPE_EXECUTE_TELEPORT:
 				teleport_requested.emit()
 				await _sig_teleport_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA:
 				enemy_encyclopedia_requested.emit()
 				await _sig_encyclopedia_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_EXECUTE_ITEM_ENCYCLOPEDIA:
 				item_encyclopedia_requested.emit()
 				await _sig_encyclopedia_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_NAME_INPUT:
 				var ni_cfg := {
@@ -557,24 +1141,28 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				}
 				name_input_requested.emit(ni_cfg)
 				await _sig_name_input_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_FORGED_RECYCLE:
 				forged_equipment_ui_requested.emit("recycle")
 				await _sig_forged_ui_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_FORGED_REFORGE:
 				forged_equipment_ui_requested.emit("reforge")
 				await _sig_forged_ui_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_FORGED_SALVAGE:
 				forged_equipment_ui_requested.emit("salvage")
 				await _sig_forged_ui_done
+				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_NG_PLUS_RESET:
 				# マップ移動・開始イベント起動はシーン側が制御するため、このコマンド発行で現イベントは終了する
 				_abort_requested = true
 				new_game_plus_reset_requested.emit()
-				return
+				return _flow_none()
 
 			MapEventCommand.TYPE_SELECT_DIFFICULTY:
 				if session != null:
@@ -593,13 +1181,14 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 						var allow_cancel := bool(cmd.get("allow_cancel", true))
 						var cancel_mode := -2 if allow_cancel else -1
 						var picked_diff := await _show_choices_and_wait(prompt_txt, diff_choices, cancel_mode, session, event_scope_key)
+						_reset_sync_flow_steps()
 						if picked_diff >= 0 and picked_diff < selectable.size():
 							session.set_current_difficulty_id(selectable[picked_diff].difficulty_id)
 
 			MapEventCommand.TYPE_RETURN_TO_TITLE:
 				_abort_requested = true
 				return_to_game_title_requested.emit()
-				return
+				return _flow_none()
 
 			MapEventCommand.TYPE_CALL_COMMON_EVENT:
 				var ce_id := str(cmd.get("common_event_id", "")).strip_edges()
@@ -614,8 +1203,8 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				var ce_data: CommonEventData = ce_db.get_event_by_id(ce_id)
 				if ce_data == null or ce_data.commands.is_empty():
 					continue
-				# 呼び出し元の event_scope_key を引き継ぐ（マップイベント由来なら適用、それ以外は空文字のまま無視）
-				await _execute_command_list(ce_data.commands, default_speaker, session, event_scope_key, common_depth + 1)
+				# 呼び出し元の event_scope_key を引き継ぎ、コモンイベント自身のスコープで実行する
+				await _execute_event_scope(ce_data.commands, default_speaker, session, event_scope_key, common_depth + 1)
 
 			MapEventCommand.TYPE_CONDITIONAL_BRANCH:
 				# マップイベント以外（event_scope_key 空）ではセルフフラグ・セルフ通常変数の参照自体を無視してスキップする
@@ -624,7 +1213,50 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 				var matched := MapEventCommand.evaluate_condition(cmd, session, event_scope_key)
 				var branch_cmds: Array = cmd.get("then_commands", []) if matched else cmd.get("else_commands", [])
 				if not branch_cmds.is_empty():
-					await _execute_command_list(branch_cmds, default_speaker, session, event_scope_key, common_depth)
+					var branch_flow: Dictionary = await _execute_command_list(branch_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
+					if str(branch_flow.get("action", _FLOW_NONE)) != _FLOW_NONE:
+						return branch_flow
+
+			MapEventCommand.TYPE_LOOP:
+				var loop_cmds: Array = cmd.get("commands", []) if typeof(cmd.get("commands", [])) == TYPE_ARRAY else []
+				if loop_cmds.is_empty():
+					push_warning("MapEventRunner: 空のループコマンドを検出したためスキップしました。")
+					continue
+				while not _abort_requested:
+					var loop_flow: Dictionary = await _execute_command_list(loop_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth + 1)
+					if _abort_requested:
+						return _flow_none()
+					var loop_act := str(loop_flow.get("action", _FLOW_NONE))
+					if loop_act == _FLOW_BREAK_LOOP:
+						break
+					if loop_act != _FLOW_NONE:
+						return loop_flow
+					if not _consume_sync_flow_step("ループ"):
+						return { "action": _FLOW_EXIT_EVENT }
+
+			MapEventCommand.TYPE_BREAK_LOOP:
+				if loop_depth > 0:
+					return { "action": _FLOW_BREAK_LOOP }
+				continue
+
+			MapEventCommand.TYPE_EXIT_EVENT:
+				return { "action": _FLOW_EXIT_EVENT }
+
+			MapEventCommand.TYPE_LABEL:
+				# 実行時は何もしない（ラベルジャンプ用の目印）
+				pass
+
+			MapEventCommand.TYPE_JUMP_TO_LABEL:
+				var target_label := str(cmd.get("label_name", "")).strip_edges()
+				if target_label.is_empty():
+					continue
+				var target_path := MapEventCommand.find_label_path(effective_root, target_label)
+				if target_path.is_empty():
+					continue
+				return {
+					"action": _FLOW_JUMP_LABEL,
+					"path": target_path,
+				}
 
 			_:
 				if MapEventCommand.is_battle_command_type(t):
@@ -633,9 +1265,11 @@ func _execute_command_list(commands: Array, default_speaker: String, session: Ma
 					if not abort_res.is_empty():
 						_abort_requested = true
 						battle_abort_requested.emit(abort_res)
-						return
+						return _flow_none()
 				elif MapEventCommand.is_state_command_type(t):
 					MapEventCommand.apply_state_command(cmd, session, event_scope_key)
+					state_command_applied.emit(t)
+	return _flow_none()
 
 
 # ============================================================================
@@ -677,9 +1311,125 @@ func _build_overlays() -> void:
 	_choice_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cvb.add_child(_choice_prompt_label)
 
+	_choice_scroll = ScrollContainer.new()
+	_choice_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_choice_scroll.follow_focus = true
+	_choice_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cvb.add_child(_choice_scroll)
+
 	_choice_buttons_box = VBoxContainer.new()
+	_choice_buttons_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_choice_buttons_box.add_theme_constant_override("separation", 8)
-	cvb.add_child(_choice_buttons_box)
+	_choice_scroll.add_child(_choice_buttons_box)
+
+	# 1.5. 数値入力オーバーレイ（1〜12桁）
+	_number_backdrop = ColorRect.new()
+	_number_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_number_backdrop.color = Color(0.02, 0.04, 0.08, 0.55)
+	_number_backdrop.visible = false
+	_number_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_number_backdrop)
+
+	var num_center := CenterContainer.new()
+	num_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_number_backdrop.add_child(num_center)
+
+	_number_panel = PanelContainer.new()
+	_number_panel.custom_minimum_size = Vector2(360, 0)
+	WindowSkinHelper.apply_window_style(_number_panel, 8.0, 8.0, 8.0, 8.0)
+	num_center.add_child(_number_panel)
+
+	var npad := MarginContainer.new()
+	npad.add_theme_constant_override("margin_left", 18)
+	npad.add_theme_constant_override("margin_top", 16)
+	npad.add_theme_constant_override("margin_right", 18)
+	npad.add_theme_constant_override("margin_bottom", 16)
+	_number_panel.add_child(npad)
+
+	var nvb := VBoxContainer.new()
+	nvb.add_theme_constant_override("separation", 10)
+	npad.add_child(nvb)
+
+	_number_prompt_label = Label.new()
+	_number_prompt_label.add_theme_font_size_override("font_size", 16)
+	_number_prompt_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68))
+	_number_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nvb.add_child(_number_prompt_label)
+
+	var val_panel := PanelContainer.new()
+	WindowSkinHelper.apply_window_style(val_panel, 4.0, 4.0, 4.0, 4.0)
+	nvb.add_child(val_panel)
+
+	_number_value_label = Label.new()
+	_number_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_number_value_label.add_theme_font_size_override("font_size", 28)
+	_number_value_label.custom_minimum_size = Vector2(0, 44)
+	_number_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	val_panel.add_child(_number_value_label)
+
+	var keypad := GridContainer.new()
+	keypad.columns = 3
+	keypad.add_theme_constant_override("h_separation", 8)
+	keypad.add_theme_constant_override("v_separation", 8)
+	nvb.add_child(keypad)
+
+	_number_keypad_btns.clear()
+	var key_labels: Array[String] = ["7", "8", "9", "4", "5", "6", "1", "2", "3", "C", "0", "⌫"]
+	for i in range(key_labels.size()):
+		var kl: String = key_labels[i]
+		var kb := Button.new()
+		kb.text = kl
+		kb.custom_minimum_size = Vector2(96, 40)
+		kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kb.focus_mode = Control.FOCUS_ALL
+		kb.set_meta(&"system_se_kind", "none")
+		kb.set_meta(&"system_cursor_se", false)
+		WindowSkinHelper.apply_runtime_button_style(kb, false, false, 6.0, 4.0, 6.0, 4.0)
+		var btn_idx := i
+		kb.focus_entered.connect(func() -> void:
+			_on_number_input_button_focus_entered(btn_idx)
+		)
+		kb.pressed.connect(func() -> void:
+			_on_number_keypad_pressed(kl)
+		)
+		keypad.add_child(kb)
+		_number_keypad_btns.append(kb)
+
+	var num_actions := HBoxContainer.new()
+	num_actions.add_theme_constant_override("separation", 8)
+	nvb.add_child(num_actions)
+
+	_number_cancel_btn = Button.new()
+	_number_cancel_btn.text = "キャンセル"
+	_number_cancel_btn.custom_minimum_size = Vector2(0, 40)
+	_number_cancel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_number_cancel_btn.focus_mode = Control.FOCUS_ALL
+	_number_cancel_btn.set_meta(&"system_se_kind", "none")
+	_number_cancel_btn.set_meta(&"system_cursor_se", false)
+	WindowSkinHelper.apply_runtime_button_style(_number_cancel_btn, false, false, 6.0, 4.0, 6.0, 4.0)
+	_number_cancel_btn.focus_entered.connect(func() -> void:
+		_on_number_input_button_focus_entered(12)
+	)
+	_number_cancel_btn.pressed.connect(func() -> void:
+		_finish_number_input(false)
+	)
+	num_actions.add_child(_number_cancel_btn)
+
+	_number_ok_btn = Button.new()
+	_number_ok_btn.text = "決定"
+	_number_ok_btn.custom_minimum_size = Vector2(0, 40)
+	_number_ok_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_number_ok_btn.focus_mode = Control.FOCUS_ALL
+	_number_ok_btn.set_meta(&"system_se_kind", "none")
+	_number_ok_btn.set_meta(&"system_cursor_se", false)
+	WindowSkinHelper.apply_runtime_button_style(_number_ok_btn, false, false, 6.0, 4.0, 6.0, 4.0)
+	_number_ok_btn.focus_entered.connect(func() -> void:
+		_on_number_input_button_focus_entered(13)
+	)
+	_number_ok_btn.pressed.connect(func() -> void:
+		_finish_number_input(true)
+	)
+	num_actions.add_child(_number_ok_btn)
 
 	# 2. 文章のスクロール表示オーバーレイ
 	_scroll_overlay = Control.new()
@@ -774,13 +1524,19 @@ func _build_overlays() -> void:
 	_gameover_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _show_choices_and_wait(prompt: String, choices: Array, cancel_type: int, session: MapRuntimeSession, event_scope_key: String = "") -> int:
+func _show_choices_and_wait(prompt: String, choices: Array, cancel_type: int, session: MapRuntimeSession, event_scope_key: String = "", expand_placeholders: bool = true) -> int:
 	_waiting_choice = true
 	_choice_cancel_type = cancel_type
 	_choice_count = choices.size()
 
 	_choice_prompt_label.text = prompt
 	_choice_prompt_label.visible = not prompt.strip_edges().is_empty()
+
+	if _choice_scroll != null:
+		# 項目数が多い場合（アイテム選択など）でも画面外に溢れないようスクロール高さを制限
+		var target_h := mini(choices.size(), 8) * 50
+		_choice_scroll.custom_minimum_size = Vector2(0, mini(target_h, 400))
+		_choice_scroll.scroll_vertical = 0
 
 	for child in _choice_buttons_box.get_children():
 		child.queue_free()
@@ -793,7 +1549,7 @@ func _show_choices_and_wait(prompt: String, choices: Array, cancel_type: int, se
 	for i in range(choices.size()):
 		var ch = choices[i]
 		var lbl := str(ch.get("label", "選択肢%d" % (i + 1))) if typeof(ch) == TYPE_DICTIONARY else str(ch)
-		if session != null:
+		if expand_placeholders and session != null:
 			lbl = session.expand_text_placeholders(lbl, event_scope_key)
 		var btn := Button.new()
 		btn.text = "%d. %s" % [i + 1, lbl]
@@ -866,6 +1622,125 @@ func _finish_choice(idx: int, se_kind: String = "ok") -> void:
 		_play_choice_system_se(se_kind)
 	_choice_backdrop.visible = false
 	_sig_choice_picked.emit(idx)
+
+
+func _show_number_input_and_wait(prompt: String, digits: int, initial_value: int, allow_cancel: bool) -> Dictionary:
+	_waiting_number_input = true
+	_number_input_digits = MapEventCommand.clamp_number_input_digits(digits)
+	_number_input_allow_cancel = allow_cancel
+	var clamped_init := MapEventCommand.clamp_number_input_value(initial_value, _number_input_digits)
+	_number_input_value_str = str(clamped_init)
+
+	_number_prompt_label.text = prompt
+	_number_prompt_label.visible = not prompt.strip_edges().is_empty()
+	_number_cancel_btn.visible = allow_cancel
+	_wire_number_input_focus(allow_cancel)
+	_update_number_input_display()
+	_number_input_focused_index = -1
+	_number_input_last_input_was_pointer = false
+	_number_input_suppress_cursor_se = true
+	_number_backdrop.visible = true
+	if _number_ok_btn != null:
+		_number_ok_btn.grab_focus()
+		_number_input_focused_index = 13
+	_number_input_suppress_cursor_se = false
+
+	var result_state: Array = [false, 0]
+	var conn := func(accepted: bool, val: int) -> void:
+		result_state[0] = accepted
+		result_state[1] = val
+	_sig_number_input_done.connect(conn, CONNECT_ONE_SHOT)
+	await _sig_number_input_done
+	return {
+		"accepted": bool(result_state[0]),
+		"value": int(result_state[1]),
+	}
+
+
+func _wire_number_input_focus(allow_cancel: bool) -> void:
+	if _number_keypad_btns.size() != 12 or _number_cancel_btn == null or _number_ok_btn == null:
+		return
+	for i in range(12):
+		var b := _number_keypad_btns[i]
+		var col := i % 3
+		var row := i / 3
+		b.focus_neighbor_left = b.get_path_to(_number_keypad_btns[i - 1]) if col > 0 else b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(_number_keypad_btns[i + 1]) if col < 2 else b.get_path_to(b)
+		b.focus_neighbor_top = b.get_path_to(_number_keypad_btns[i - 3]) if row > 0 else b.get_path_to(b)
+		if row < 3:
+			b.focus_neighbor_bottom = b.get_path_to(_number_keypad_btns[i + 3])
+		else:
+			if allow_cancel and col < 2:
+				b.focus_neighbor_bottom = b.get_path_to(_number_cancel_btn)
+			else:
+				b.focus_neighbor_bottom = b.get_path_to(_number_ok_btn)
+
+	if allow_cancel:
+		_number_cancel_btn.focus_neighbor_top = _number_cancel_btn.get_path_to(_number_keypad_btns[9])
+		_number_cancel_btn.focus_neighbor_bottom = _number_cancel_btn.get_path_to(_number_cancel_btn)
+		_number_cancel_btn.focus_neighbor_left = _number_cancel_btn.get_path_to(_number_cancel_btn)
+		_number_cancel_btn.focus_neighbor_right = _number_cancel_btn.get_path_to(_number_ok_btn)
+
+		_number_ok_btn.focus_neighbor_top = _number_ok_btn.get_path_to(_number_keypad_btns[11])
+		_number_ok_btn.focus_neighbor_bottom = _number_ok_btn.get_path_to(_number_ok_btn)
+		_number_ok_btn.focus_neighbor_left = _number_ok_btn.get_path_to(_number_cancel_btn)
+		_number_ok_btn.focus_neighbor_right = _number_ok_btn.get_path_to(_number_ok_btn)
+	else:
+		_number_ok_btn.focus_neighbor_top = _number_ok_btn.get_path_to(_number_keypad_btns[10])
+		_number_ok_btn.focus_neighbor_bottom = _number_ok_btn.get_path_to(_number_ok_btn)
+		_number_ok_btn.focus_neighbor_left = _number_ok_btn.get_path_to(_number_ok_btn)
+		_number_ok_btn.focus_neighbor_right = _number_ok_btn.get_path_to(_number_ok_btn)
+
+
+func _on_number_input_button_focus_entered(idx: int) -> void:
+	if not _waiting_number_input:
+		return
+	var prev_idx := _number_input_focused_index
+	_number_input_focused_index = idx
+	if _number_input_suppress_cursor_se or _number_input_last_input_was_pointer:
+		return
+	if prev_idx >= 0 and prev_idx != idx:
+		_play_choice_system_se(AudioManager.SYSTEM_SE_KIND_CURSOR)
+
+
+func _update_number_input_display() -> void:
+	if _number_value_label != null:
+		_number_value_label.text = _number_input_value_str.lpad(_number_input_digits, "0")
+
+
+func _on_number_keypad_pressed(key_label: String) -> void:
+	if not _waiting_number_input:
+		return
+	if key_label == "C":
+		_number_input_value_str = "0"
+		_play_choice_system_se(AudioManager.SYSTEM_SE_KIND_OK)
+	elif key_label == "⌫":
+		if _number_input_value_str.length() <= 1:
+			_number_input_value_str = "0"
+		else:
+			_number_input_value_str = _number_input_value_str.left(_number_input_value_str.length() - 1)
+		_play_choice_system_se(AudioManager.SYSTEM_SE_KIND_OK)
+	elif key_label.length() == 1 and key_label.is_valid_int():
+		if _number_input_value_str == "0":
+			_number_input_value_str = key_label
+		elif _number_input_value_str.length() < _number_input_digits:
+			_number_input_value_str += key_label
+		_play_choice_system_se(AudioManager.SYSTEM_SE_KIND_OK)
+	_update_number_input_display()
+
+
+func _finish_number_input(accepted: bool) -> void:
+	if not _waiting_number_input:
+		return
+	if not accepted and not _number_input_allow_cancel:
+		return
+	_waiting_number_input = false
+	_number_input_focused_index = -1
+	_number_input_suppress_cursor_se = false
+	var val := MapEventCommand.clamp_number_input_value(int(_number_input_value_str), _number_input_digits)
+	_play_choice_system_se(AudioManager.SYSTEM_SE_KIND_OK if accepted else AudioManager.SYSTEM_SE_KIND_CANCEL)
+	_number_backdrop.visible = false
+	_sig_number_input_done.emit(accepted, val)
 
 
 func _show_scroll_text_and_wait(title_txt: String, body_txt: String, speed: float, allow_ff: bool) -> void:
@@ -994,19 +1869,50 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _waiting_choice:
+	if not _waiting_choice and not _waiting_number_input:
 		return
 	if event is InputEventMouseButton or event is InputEventMouseMotion or event is InputEventScreenTouch or event is InputEventScreenDrag:
 		_choice_last_input_was_pointer = true
+		_number_input_last_input_was_pointer = true
 	elif event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		if event is InputEventKey and not (event as InputEventKey).pressed:
 			return
 		if event is InputEventJoypadButton and not (event as InputEventJoypadButton).pressed:
 			return
 		_choice_last_input_was_pointer = false
+		_number_input_last_input_was_pointer = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _waiting_number_input:
+		if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
+			var ke := event as InputEventKey
+			var digit := -1
+			if ke.keycode >= KEY_0 and ke.keycode <= KEY_9:
+				digit = ke.keycode - KEY_0
+			elif ke.keycode >= KEY_KP_0 and ke.keycode <= KEY_KP_9:
+				digit = ke.keycode - KEY_KP_0
+			if digit >= 0:
+				_on_number_keypad_pressed(str(digit))
+				get_viewport().set_input_as_handled()
+				return
+			if ke.keycode == KEY_BACKSPACE:
+				_on_number_keypad_pressed("⌫")
+				get_viewport().set_input_as_handled()
+				return
+			if ke.keycode == KEY_DELETE:
+				_on_number_keypad_pressed("C")
+				get_viewport().set_input_as_handled()
+				return
+			if ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER:
+				_finish_number_input(true)
+				get_viewport().set_input_as_handled()
+				return
+		if GameOptionsManager.is_cancel_pressed_event(event, false):
+			if _number_input_allow_cancel:
+				_finish_number_input(false)
+			get_viewport().set_input_as_handled()
+			return
 	if GameOptionsManager.is_cancel_pressed_event(event, false):
 		if _waiting_scroll:
 			_finish_scroll_text()

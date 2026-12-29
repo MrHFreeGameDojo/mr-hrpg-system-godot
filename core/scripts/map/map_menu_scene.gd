@@ -30,6 +30,7 @@ enum Section {
 	SKILL_SLOT = 8,
 	MASTERY = 9,
 	JOB = 10,
+	FORMATION = 11,
 }
 
 const SIDEBAR_COMMANDS_PER_PAGE := 6
@@ -111,6 +112,11 @@ var _job_reset_dialog: ConfirmationDialog = null
 var _skill_slot_action_buttons: Array[Button] = []
 var _mastery_action_buttons: Array[Button] = []
 var _job_action_buttons: Array[Button] = []
+var _formation_first_idx: int = -1
+var _formation_focus_idx: int = 0
+var _formation_member_buttons: Array[Button] = []
+var _formation_cancel_btn: Button = null
+var _formation_back_btn: Button = null
 var _job_selected_tag_filter: String = ""
 var _pending_skill_slot_focus_idx: int = -1
 var _pending_mastery_focus_idx: int = -1
@@ -175,6 +181,8 @@ func open_menu(session: MapRuntimeSession, map_context: Dictionary = {}, initial
 	_item_slot_list_model.clear()
 	_item_slot_bag_list_model.clear()
 	_item_slot_active_pane = "slot"
+	_formation_first_idx = -1
+	_formation_focus_idx = 0
 	visible = true
 	_set_feedback("コマンドを選択してください（Esc キーでマップへ戻ります）。", false)
 	_refresh_all()
@@ -210,6 +218,10 @@ func _input(event: InputEvent) -> void:
 	if not visible or not is_visible_in_tree():
 		return
 	if (_quit_overlay != null and _quit_overlay.visible) or (_overwrite_save_overlay != null and _overwrite_save_overlay.visible) or (_options_overlay != null and _options_overlay.visible) or (_teleport_overlay != null and _teleport_overlay.visible) or (_encyclopedia_overlay != null and _encyclopedia_overlay.visible):
+		return
+	if _current_section == Section.FORMATION and _is_right_click_pressed_event(event):
+		_handle_formation_cancel_action()
+		get_viewport().set_input_as_handled()
 		return
 	if _current_section == Section.STATUS and _content_scroll != null:
 		var focus_owner := get_viewport().gui_get_focus_owner()
@@ -255,6 +267,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	if GameOptionsManager.is_cancel_pressed_event(event, false):
+		if _current_section == Section.FORMATION and not ((_quit_overlay != null and _quit_overlay.visible) or (_overwrite_save_overlay != null and _overwrite_save_overlay.visible)):
+			_handle_formation_cancel_action()
+			get_viewport().set_input_as_handled()
+			return
 		AudioManager.play_system_cancel()
 		if _quit_overlay != null and _quit_overlay.visible:
 			_close_quit_overlay()
@@ -348,6 +364,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif _current_section == Section.TACTIC and _focus_tactic_initial_option():
 			get_viewport().set_input_as_handled()
 			return
+		elif _current_section == Section.FORMATION and _focus_formation_member(_formation_focus_idx):
+			get_viewport().set_input_as_handled()
+			return
 
 	if _active_target_list != null and _active_target_list.is_visible_in_tree() and not _is_sidebar_button_focused(focus_owner):
 		if _active_target_list.handle_vertical_navigation(event, _active_target_back_btn):
@@ -412,6 +431,7 @@ func _build_ui() -> void:
 		{ "id": Section.ITEM_SLOT, "label": "アイテムスロット" },
 		{ "id": Section.TACTIC, "label": "作戦変更" },
 		{ "id": Section.STATUS, "label": "ステータス" },
+		{ "id": Section.FORMATION, "label": "並び替え" },
 		{ "id": Section.SAVE, "label": "セーブ / ロード" },
 	]
 	_sidebar_all_buttons.clear()
@@ -427,11 +447,33 @@ func _build_ui() -> void:
 			btn.name = "MenuJobButton"
 		elif int(item["id"]) == Section.TACTIC:
 			btn.name = "MenuTacticButton"
+		elif int(item["id"]) == Section.FORMATION:
+			btn.name = "MenuFormationButton"
 		btn.text = item["label"]
 		btn.custom_minimum_size = Vector2(0, 40)
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var sec_id: int = item["id"]
+		if sec_id == Section.FORMATION:
+			btn.gui_input.connect(func(ev: InputEvent) -> void:
+				if not btn.disabled:
+					return
+				var is_primary_press := false
+				if ev is InputEventMouseButton:
+					var mb := ev as InputEventMouseButton
+					is_primary_press = mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
+				elif ev is InputEventScreenTouch:
+					is_primary_press = (ev as InputEventScreenTouch).pressed
+				if is_primary_press:
+					AudioManager.play_system_buzzer()
+					if _session != null:
+						_set_feedback(_session.get_formation_disabled_reason(), true)
+			)
 		btn.pressed.connect(func() -> void:
+			if sec_id == Section.FORMATION and (_session == null or not _session.can_execute_formation()):
+				AudioManager.play_system_buzzer()
+				if _session != null:
+					_set_feedback(_session.get_formation_disabled_reason(), true)
+				return
 			_remembered_sidebar_section = sec_id
 			_switch_section(sec_id)
 			if sec_id == Section.PARTY:
@@ -444,6 +486,8 @@ func _build_ui() -> void:
 				_focus_save_initial_slot()
 			elif sec_id == Section.TACTIC:
 				_focus_tactic_initial_option()
+			elif sec_id == Section.FORMATION:
+				_focus_formation_member(0)
 		)
 		left_vbox.add_child(btn)
 		_cmd_buttons[sec_id] = btn
@@ -855,6 +899,8 @@ func _switch_section(sec: int) -> void:
 	_item_target_mode = false
 	_skill_target_mode = false
 	_target_cursor_index = -1
+	_formation_first_idx = -1
+	_formation_focus_idx = 0
 	if sec == Section.ITEM:
 		_selected_item_id = ""
 		_item_list_model.reset_navigation()
@@ -886,6 +932,8 @@ func _refresh_sidebar() -> void:
 	var skill_slots_enabled := (_session != null and _session.is_skill_slot_system_enabled())
 	var mastery_enabled := (_session != null and _session.is_mastery_menu_enabled())
 	var job_enabled := (_session != null and _session.is_job_menu_enabled())
+	var formation_shown := (_session != null and _session.is_formation_menu_shown())
+	var formation_allowed := (_session != null and _session.can_execute_formation())
 	if not item_slots_enabled and _current_section == Section.ITEM_SLOT:
 		_current_section = Section.PARTY
 		_remembered_sidebar_section = Section.PARTY
@@ -898,8 +946,13 @@ func _refresh_sidebar() -> void:
 	if not job_enabled and _current_section == Section.JOB:
 		_current_section = Section.PARTY
 		_remembered_sidebar_section = Section.PARTY
+	if (not formation_shown or not formation_allowed) and _current_section == Section.FORMATION:
+		_current_section = Section.PARTY
+		_remembered_sidebar_section = Section.PARTY
+		_formation_first_idx = -1
 	for sec_id in _cmd_buttons.keys():
 		var btn: Button = _cmd_buttons[sec_id]
+		var is_disabled_cmd := false
 		if int(sec_id) == Section.ITEM_SLOT:
 			btn.visible = item_slots_enabled
 		elif int(sec_id) == Section.SKILL_SLOT:
@@ -908,8 +961,13 @@ func _refresh_sidebar() -> void:
 			btn.visible = mastery_enabled
 		elif int(sec_id) == Section.JOB:
 			btn.visible = job_enabled
+		elif int(sec_id) == Section.FORMATION:
+			btn.visible = formation_shown
+			is_disabled_cmd = not formation_allowed
+			btn.disabled = is_disabled_cmd
+			btn.focus_mode = Control.FOCUS_NONE if is_disabled_cmd else Control.FOCUS_ALL
 		var is_cur: bool = (sec_id == _current_section)
-		WindowSkinHelper.apply_runtime_button_style(btn, is_cur, false, 10.0, 6.0, 10.0, 6.0)
+		WindowSkinHelper.apply_runtime_button_style(btn, is_cur, is_disabled_cmd, 10.0, 6.0, 10.0, 6.0)
 		btn.modulate = Color.WHITE
 	if _teleport_menu_btn != null:
 		var show_tp := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_teleport_command))
@@ -980,6 +1038,9 @@ func _clear_content() -> void:
 	_save_first_focus_btn = null
 	_save_first_focus_card = null
 	_save_first_focus_slot = 1
+	_formation_member_buttons.clear()
+	_formation_cancel_btn = null
+	_formation_back_btn = null
 	_member_selector_buttons.clear()
 	for btn: Button in _cmd_buttons.values():
 		if btn != null:
@@ -996,6 +1057,7 @@ func _get_eligible_sidebar_buttons() -> Array[Button]:
 	var skill_slots_enabled := (_session != null and _session.is_skill_slot_system_enabled())
 	var mastery_enabled := (_session != null and _session.is_mastery_menu_enabled())
 	var job_enabled := (_session != null and _session.is_job_menu_enabled())
+	var formation_shown := (_session != null and _session.is_formation_menu_shown())
 	var show_tp := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_teleport_command))
 	var show_ee := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_enemy_encyclopedia_command))
 	var show_ie := (_session != null and _session.system_db != null and bool(_session.system_db.show_menu_item_encyclopedia_command))
@@ -1010,6 +1072,8 @@ func _get_eligible_sidebar_buttons() -> Array[Button]:
 		if b.name == "MenuMasteryButton" and not mastery_enabled:
 			continue
 		if b.name == "MenuJobButton" and not job_enabled:
+			continue
+		if b.name == "MenuFormationButton" and not formation_shown:
 			continue
 		if b == _teleport_menu_btn and not show_tp:
 			continue
@@ -1346,6 +1410,9 @@ func _rebuild_section_content() -> void:
 		Section.STATUS:
 			_section_title_label.text = "ステータス"
 			_build_status_section()
+		Section.FORMATION:
+			_section_title_label.text = "並び替え"
+			_build_formation_section()
 		Section.SAVE:
 			_section_title_label.text = "セーブ / ロード"
 			_build_save_section()
@@ -2096,6 +2163,286 @@ func _build_tactic_section() -> void:
 			_set_feedback("%s の作戦を「%s」に変更しました。" % [member_ref.get_display_name(), str(tactic_defs[sel]["label"])], false)
 		)
 		row.add_child(opt)
+
+
+# ============================================================================
+# 並び替え（キーボード・ゲームパッド・マウス・タッチ対応）
+# ============================================================================
+
+func _is_right_click_pressed_event(event: InputEvent) -> bool:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		return mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT
+	return false
+
+
+func _handle_formation_cancel_action() -> void:
+	if _formation_first_idx >= 0:
+		_cancel_formation_selection()
+		return
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	AudioManager.play_system_cancel()
+	if not _is_in_left_sidebar(focus_owner):
+		_focus_sidebar_section_button(Section.FORMATION)
+	else:
+		close_menu()
+
+
+func _cancel_formation_selection() -> void:
+	if _formation_first_idx < 0:
+		return
+	var keep_idx := _formation_first_idx
+	_formation_first_idx = -1
+	_formation_focus_idx = keep_idx
+	AudioManager.play_system_cancel()
+	_set_feedback("選択を解除しました。入れ替える1人目のメンバーを選択してください。", false)
+	_rebuild_section_content()
+	_focus_formation_member(keep_idx)
+
+
+func _focus_formation_member(preferred_idx: int = 0) -> bool:
+	if _formation_member_buttons.is_empty():
+		return false
+	var target_idx := clampi(preferred_idx, 0, _formation_member_buttons.size() - 1)
+	var btn := _formation_member_buttons[target_idx]
+	if btn != null and is_instance_valid(btn) and btn.is_visible_in_tree() and not btn.disabled:
+		btn.grab_focus()
+		return true
+	for i in range(_formation_member_buttons.size()):
+		var b := _formation_member_buttons[i]
+		if b != null and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled:
+			b.grab_focus()
+			return true
+	if _formation_back_btn != null and is_instance_valid(_formation_back_btn) and _formation_back_btn.is_visible_in_tree() and not _formation_back_btn.disabled:
+		_formation_back_btn.grab_focus()
+		return true
+	return false
+
+
+func _on_formation_member_pressed(idx: int) -> void:
+	if _session == null or not _session.can_execute_formation():
+		AudioManager.play_system_buzzer()
+		if _session != null:
+			_set_feedback(_session.get_formation_disabled_reason(), true)
+		return
+	if idx < 0 or idx >= _session.party.size():
+		return
+	if _session.is_party_member_formation_locked(idx):
+		var locked_member := _session.party[idx]
+		var locked_name := locked_member.get_display_name() if locked_member != null else ""
+		AudioManager.play_system_buzzer()
+		_set_feedback("%s は並び替えが禁止されています。" % locked_name, true)
+		return
+
+	if _formation_first_idx < 0:
+		_formation_first_idx = idx
+		_formation_focus_idx = idx
+		var m := _session.party[idx]
+		AudioManager.play_system_ok()
+		_set_feedback("「%s」を選択しました。入れ替える2人目のメンバーを選択してください（キャンセル / 右クリックで選択解除）。" % (m.get_display_name() if m != null else ""), false)
+		_rebuild_section_content()
+		_focus_formation_member(idx)
+		return
+
+	if _formation_first_idx == idx:
+		_cancel_formation_selection()
+		return
+
+	var res := _session.swap_party_members(_formation_first_idx, idx)
+	if not bool(res.get("ok", false)):
+		AudioManager.play_system_buzzer()
+		_set_feedback(str(res.get("message", "並び替えできませんでした。")), true)
+		return
+
+	AudioManager.play_system_ok()
+	_formation_first_idx = -1
+	_formation_focus_idx = idx
+	_selected_member_idx = clampi(_selected_member_idx, 0, maxi(0, _session.party.size() - 1))
+	_set_feedback(str(res.get("message", "順番を入れ替えました。")), false)
+	_rebuild_section_content()
+	_focus_formation_member(idx)
+
+
+func _build_formation_section() -> void:
+	if _session == null or not _session.can_execute_formation():
+		var reason_lbl := Label.new()
+		reason_lbl.text = _session.get_formation_disabled_reason() if _session != null else "パーティデータが初期化されていません。"
+		reason_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.65))
+		_apply_wrap_label(reason_lbl)
+		_content_box.add_child(reason_lbl)
+		return
+
+	if _formation_first_idx >= _session.party.size() or (_formation_first_idx >= 0 and _session.is_party_member_formation_locked(_formation_first_idx)):
+		_formation_first_idx = -1
+
+	var guide_lbl := Label.new()
+	if _formation_first_idx >= 0:
+		var sel_m := _session.party[_formation_first_idx]
+		guide_lbl.text = "選択中: [%d] %s — 入れ替える2人目のメンバーを選択してください（キャンセル / 右クリック / 選択解除で解除）。" % [
+			_formation_first_idx + 1,
+			sel_m.get_display_name() if sel_m != null else "",
+		]
+		guide_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.56))
+	else:
+		guide_lbl.text = "入れ替える1人目のメンバーを選択してください（決定 / クリック / タップで選択、キャンセル / 右クリックで戻る）。"
+		guide_lbl.add_theme_color_override("font_color", Color(0.78, 0.88, 0.98))
+	_apply_wrap_label(guide_lbl)
+	_content_box.add_child(guide_lbl)
+
+	var enabled_buttons: Array[Button] = []
+	for i in range(_session.party.size()):
+		var m := _session.party[i]
+		if m == null:
+			continue
+		var is_locked := _session.is_party_member_formation_locked(i)
+		var is_selected_first := (i == _formation_first_idx)
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		WindowSkinHelper.apply_window_style(card, 8.0, 6.0, 8.0, 6.0)
+		_content_box.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var face_tex: Texture2D = FaceGraphicHelper.resolve_ally_face_texture(m.get_source_data(), false, _session.face_graphic_db)
+		if face_tex != null:
+			var face_frame := PanelContainer.new()
+			face_frame.custom_minimum_size = Vector2(56, 56)
+			face_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			face_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var fst := StyleBoxFlat.new()
+			fst.bg_color = Color(0.06, 0.08, 0.14, 0.85)
+			fst.border_color = Color(1.0, 0.86, 0.38, 0.95) if is_selected_first else Color(0.32, 0.48, 0.78, 0.75)
+			fst.set_border_width_all(2 if is_selected_first else 1)
+			fst.set_corner_radius_all(4)
+			face_frame.add_theme_stylebox_override("panel", fst)
+			row.add_child(face_frame)
+			var frect := FaceGraphicHelper.create_fitted_face_rect(face_tex, Vector2(52, 52))
+			frect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			frect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			frect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			face_frame.add_child(frect)
+
+		var order_tag := "%d番目（先頭）" % (i + 1) if i == 0 else "%d番目" % (i + 1)
+		var row_lbl_str := "後列" if m.is_back_row() else "前列"
+		var status_suffix := ""
+		if is_locked:
+			status_suffix = "  【固定・並び替え不可】"
+		elif is_selected_first:
+			status_suffix = "  【移動元・選択中】"
+
+		var btn := Button.new()
+		btn.name = "FormationMemberButton_%d" % i
+		btn.text = "[%s / %s] %s   Lv.%d   HP %d/%d   MP %d/%d%s" % [
+			order_tag,
+			row_lbl_str,
+			m.get_display_name(),
+			m.get_level(),
+			m.get_current_hp(),
+			m.get_max_hp(),
+			m.get_current_mp(),
+			m.get_max_mp(),
+			status_suffix,
+		]
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0, 56)
+		btn.disabled = is_locked
+		btn.focus_mode = Control.FOCUS_NONE if is_locked else Control.FOCUS_ALL
+		btn.set_meta(&"system_se_kind", "none")
+		_apply_wrap_button(btn)
+		WindowSkinHelper.apply_runtime_button_style(btn, is_selected_first, is_locked, 12.0, 8.0, 12.0, 8.0)
+
+		var idx_copy := i
+		var card_ref := card
+		var is_first_row := (i == 0)
+		btn.focus_entered.connect(func() -> void:
+			_formation_focus_idx = idx_copy
+			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, card_ref, card_ref, 4, 4, is_first_row)
+		)
+		btn.pressed.connect(func() -> void:
+			_on_formation_member_pressed(idx_copy)
+		)
+		btn.gui_input.connect(func(ev: InputEvent) -> void:
+			if not btn.disabled:
+				return
+			var is_primary_press := false
+			if ev is InputEventMouseButton:
+				var mb := ev as InputEventMouseButton
+				is_primary_press = mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
+			elif ev is InputEventScreenTouch:
+				is_primary_press = (ev as InputEventScreenTouch).pressed
+			if is_primary_press:
+				_on_formation_member_pressed(idx_copy)
+		)
+		row.add_child(btn)
+		_formation_member_buttons.append(btn)
+		if not is_locked:
+			enabled_buttons.append(btn)
+
+	# 下部操作ボタン行（タッチ・マウスでも確実に選択解除・戻るが可能）
+	var action_row := HBoxContainer.new()
+	action_row.add_theme_constant_override("separation", 10)
+	_content_box.add_child(action_row)
+
+	_formation_cancel_btn = Button.new()
+	_formation_cancel_btn.name = "FormationCancelSelectButton"
+	_formation_cancel_btn.text = "選択解除"
+	_formation_cancel_btn.custom_minimum_size = Vector2(140, 40)
+	_formation_cancel_btn.disabled = (_formation_first_idx < 0)
+	_formation_cancel_btn.focus_mode = Control.FOCUS_NONE if _formation_cancel_btn.disabled else Control.FOCUS_ALL
+	_formation_cancel_btn.set_meta(&"system_se_kind", "none")
+	WindowSkinHelper.apply_runtime_button_style(_formation_cancel_btn, false, _formation_cancel_btn.disabled, 10.0, 6.0, 10.0, 6.0)
+	_formation_cancel_btn.pressed.connect(_cancel_formation_selection)
+	action_row.add_child(_formation_cancel_btn)
+
+	_formation_back_btn = Button.new()
+	_formation_back_btn.name = "FormationBackButton"
+	_formation_back_btn.text = "コマンドへ戻る"
+	_formation_back_btn.custom_minimum_size = Vector2(160, 40)
+	_formation_back_btn.set_meta(&"system_se_kind", "none")
+	WindowSkinHelper.apply_runtime_button_style(_formation_back_btn, false, false, 10.0, 6.0, 10.0, 6.0)
+	_formation_back_btn.pressed.connect(func() -> void:
+		_formation_first_idx = -1
+		AudioManager.play_system_cancel()
+		_focus_sidebar_section_button(Section.FORMATION)
+	)
+	action_row.add_child(_formation_back_btn)
+
+	# フォーカス遷移設定（上下ループせず安全移動、未選択時のみ左キーでサイドバーへ戻る）
+	var sidebar_form_btn: Button = _cmd_buttons.get(Section.FORMATION, null) as Button
+	if sidebar_form_btn != null:
+		var right_target: Button = enabled_buttons[0] if not enabled_buttons.is_empty() else _formation_back_btn
+		if right_target != null:
+			sidebar_form_btn.focus_neighbor_right = sidebar_form_btn.get_path_to(right_target)
+	var bottom_focus_btn: Button = _formation_cancel_btn if not _formation_cancel_btn.disabled else _formation_back_btn
+	for k in range(enabled_buttons.size()):
+		var b := enabled_buttons[k]
+		b.focus_neighbor_top = b.get_path_to(enabled_buttons[k - 1]) if k > 0 else b.get_path_to(b)
+		b.focus_neighbor_bottom = b.get_path_to(enabled_buttons[k + 1]) if k + 1 < enabled_buttons.size() else b.get_path_to(bottom_focus_btn)
+		if _formation_first_idx < 0 and sidebar_form_btn != null and not sidebar_form_btn.disabled:
+			b.focus_neighbor_left = b.get_path_to(sidebar_form_btn)
+		else:
+			b.focus_neighbor_left = b.get_path_to(b)
+		b.focus_neighbor_right = b.get_path_to(b)
+
+	var last_member_btn: Button = enabled_buttons[enabled_buttons.size() - 1] if not enabled_buttons.is_empty() else null
+	if not _formation_cancel_btn.disabled:
+		_formation_cancel_btn.focus_neighbor_top = _formation_cancel_btn.get_path_to(last_member_btn) if last_member_btn != null else _formation_cancel_btn.get_path_to(_formation_cancel_btn)
+		_formation_cancel_btn.focus_neighbor_bottom = _formation_cancel_btn.get_path_to(_formation_cancel_btn)
+		_formation_cancel_btn.focus_neighbor_right = _formation_cancel_btn.get_path_to(_formation_back_btn)
+		_formation_cancel_btn.focus_neighbor_left = _formation_cancel_btn.get_path_to(_formation_cancel_btn)
+	_formation_back_btn.focus_neighbor_top = _formation_back_btn.get_path_to(last_member_btn) if last_member_btn != null else _formation_back_btn.get_path_to(_formation_back_btn)
+	_formation_back_btn.focus_neighbor_bottom = _formation_back_btn.get_path_to(_formation_back_btn)
+	if not _formation_cancel_btn.disabled:
+		_formation_back_btn.focus_neighbor_left = _formation_back_btn.get_path_to(_formation_cancel_btn)
+	elif sidebar_form_btn != null and not sidebar_form_btn.disabled:
+		_formation_back_btn.focus_neighbor_left = _formation_back_btn.get_path_to(sidebar_form_btn)
+	else:
+		_formation_back_btn.focus_neighbor_left = _formation_back_btn.get_path_to(_formation_back_btn)
+	_formation_back_btn.focus_neighbor_right = _formation_back_btn.get_path_to(_formation_back_btn)
 
 
 func _build_skill_section() -> void:

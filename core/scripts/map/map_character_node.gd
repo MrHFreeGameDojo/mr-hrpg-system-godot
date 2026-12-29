@@ -12,6 +12,7 @@ const TILE_SIZE := 32
 const STEP_SEQUENCE: Array[int] = [1, 2, 1, 0]
 
 @export var is_player: bool = false
+@export var is_follower: bool = false
 @export var event_data: MapEventData = null
 @export var through: bool = false
 @export var move_speed_tiles: float = 4.5
@@ -33,6 +34,9 @@ var hit_expand_left: int = 0
 var hit_expand_right: int = 0
 var hit_expand_up: int = 0
 var hit_expand_down: int = 0
+var opacity_value: int = 255
+var _move_speed_override: int = -1
+var _move_frequency_override: int = -1
 
 var charachip_path: String:
 	get:
@@ -79,6 +83,25 @@ func _update_sprite_position() -> void:
 		_sprite.position = _base_sprite_pos + _get_visual_offset_px()
 
 
+## エフェクト再生用の頭上・中央・足元アンカー座標をキャンバス座標で返す（半歩ずらし・実スプライト高さ対応）。
+func get_animation_anchor_canvas_pos(anchor_pos: int) -> Vector2:
+	var vis_off := _get_visual_offset_px()
+	var center_x := float(TILE_SIZE) * 0.5 + vis_off.x
+	var feet_y := float(TILE_SIZE) + vis_off.y
+	var sprite_h := float(TILE_SIZE)
+	if _sprite != null and _sprite.texture != null:
+		var vframes := maxi(1, _sprite.vframes)
+		sprite_h = float(_sprite.texture.get_height()) / float(vframes)
+	var head_y := feet_y - sprite_h
+	var local_pos := Vector2(center_x, feet_y - sprite_h * 0.5)
+	match anchor_pos:
+		AnimationPartData.ANIM_ANCHOR_HEAD:
+			local_pos.y = head_y
+		AnimationPartData.ANIM_ANCHOR_FEET:
+			local_pos.y = feet_y
+	return get_global_transform_with_canvas() * local_pos
+
+
 func setup_character(
 		start_pos: Vector2i,
 		chip_path: String,
@@ -97,6 +120,10 @@ func setup_character(
 	hit_expand_right = 0
 	hit_expand_up = 0
 	hit_expand_down = 0
+	opacity_value = 255
+	modulate.a = 1.0
+	_move_speed_override = -1
+	_move_frequency_override = -1
 	grid_pos = start_pos
 	target_grid_pos = start_pos
 	is_moving = false
@@ -192,6 +219,8 @@ func apply_event_page(
 		is_active_on_map = false
 		visible = false
 		through = true
+		_move_speed_override = -1
+		_move_frequency_override = -1
 		hit_expand_left = 0
 		hit_expand_right = 0
 		hit_expand_up = 0
@@ -201,6 +230,9 @@ func apply_event_page(
 	is_active_on_map = true
 	visible = true
 	through = page.through
+	_move_speed_override = -1
+	_move_frequency_override = -1
+	move_speed_tiles = MapEventPageData.move_speed_to_tiles_per_sec(page.move_speed)
 	offset_half_left = page.offset_half_left
 	offset_half_up = page.offset_half_up
 	hit_expand_left = maxi(0, page.hit_expand_left)
@@ -252,6 +284,37 @@ func get_effective_move_type() -> int:
 	return MapEventData.MoveType.FIXED
 
 
+func get_effective_move_speed() -> int:
+	if _move_speed_override >= 1:
+		return clampi(_move_speed_override, 1, 5)
+	if active_page != null:
+		return clampi(active_page.move_speed, 1, 5)
+	return 3
+
+
+func get_effective_move_frequency() -> int:
+	if _move_frequency_override >= 1:
+		return clampi(_move_frequency_override, 1, 5)
+	if active_page != null:
+		return clampi(active_page.move_frequency, 1, 5)
+	return 3
+
+
+func set_move_speed_level(level: int) -> void:
+	var lv := clampi(level, 1, 5)
+	_move_speed_override = lv
+	move_speed_tiles = MapEventPageData.move_speed_to_tiles_per_sec(lv)
+
+
+func set_move_frequency_level(level: int) -> void:
+	_move_frequency_override = clampi(level, 1, 5)
+
+
+func set_opacity_value(val: int) -> void:
+	opacity_value = clampi(val, 0, 255)
+	modulate.a = float(opacity_value) / 255.0
+
+
 func _pos_in_expanded_area(base_pos: Vector2i, test_pos: Vector2i) -> bool:
 	return (
 		test_pos.x >= base_pos.x - hit_expand_left
@@ -271,7 +334,7 @@ func get_hit_rect_tiles() -> Rect2i:
 
 
 func occupies_pos(pos: Vector2i) -> bool:
-	if not is_active_on_map:
+	if not is_active_on_map or is_follower:
 		return false
 	if is_player:
 		return pos == grid_pos or (is_moving and pos == target_grid_pos)
@@ -282,8 +345,31 @@ func occupies_pos(pos: Vector2i) -> bool:
 	return false
 
 
-func start_step_to(next_pos: Vector2i, move_dir: int) -> void:
-	direction = clampi(move_dir, 0, SHEET_ROWS - 1)
+## 途中補間をキャンセルし、指定グリッド座標・向きへ即座に配置する（場所移動直後の集合・再配置用）
+func snap_to_grid_pos(pos: Vector2i, dir: int) -> void:
+	grid_pos = pos
+	target_grid_pos = pos
+	is_moving = false
+	_move_progress = 0.0
+	direction = clampi(dir, 0, SHEET_ROWS - 1)
+	position = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
+	reset_to_idle_frame()
+
+
+## 進行中の1マス移動を到達点へ確定完了させる（連続移動時のフレーム順序ズレ防止用）
+func complete_current_step_immediately() -> void:
+	if not is_moving:
+		return
+	grid_pos = target_grid_pos
+	position = _move_to_px
+	is_moving = false
+	_move_progress = 0.0
+	_apply_sprite_frame()
+
+
+func start_step_to(next_pos: Vector2i, move_dir: int, keep_direction: bool = false) -> void:
+	if not keep_direction:
+		direction = clampi(move_dir, 0, SHEET_ROWS - 1)
 	target_grid_pos = next_pos
 	_move_from_px = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
 	_move_to_px = Vector2(next_pos.x * TILE_SIZE, next_pos.y * TILE_SIZE)
@@ -347,3 +433,45 @@ static func vec_to_dir(v: Vector2i) -> int:
 	if abs(v.y) >= abs(v.x):
 		return MapEventData.Direction.DOWN if v.y >= 0 else MapEventData.Direction.UP
 	return MapEventData.Direction.RIGHT if v.x >= 0 else MapEventData.Direction.LEFT
+
+
+## 反時計回りに90度回転した向きを返す（下→右→上→左→下）
+static func turn_left_90(dir: int) -> int:
+	match clampi(dir, 0, SHEET_ROWS - 1):
+		MapEventData.Direction.DOWN:
+			return MapEventData.Direction.RIGHT
+		MapEventData.Direction.RIGHT:
+			return MapEventData.Direction.UP
+		MapEventData.Direction.UP:
+			return MapEventData.Direction.LEFT
+		MapEventData.Direction.LEFT:
+			return MapEventData.Direction.DOWN
+	return MapEventData.Direction.DOWN
+
+
+## 時計回りに90度回転した向きを返す（下→左→上→右→下）
+static func turn_right_90(dir: int) -> int:
+	match clampi(dir, 0, SHEET_ROWS - 1):
+		MapEventData.Direction.DOWN:
+			return MapEventData.Direction.LEFT
+		MapEventData.Direction.LEFT:
+			return MapEventData.Direction.UP
+		MapEventData.Direction.UP:
+			return MapEventData.Direction.RIGHT
+		MapEventData.Direction.RIGHT:
+			return MapEventData.Direction.DOWN
+	return MapEventData.Direction.DOWN
+
+
+## 180度反転した向きを返す（下⇔上、左⇔右）
+static func turn_180(dir: int) -> int:
+	match clampi(dir, 0, SHEET_ROWS - 1):
+		MapEventData.Direction.DOWN:
+			return MapEventData.Direction.UP
+		MapEventData.Direction.UP:
+			return MapEventData.Direction.DOWN
+		MapEventData.Direction.LEFT:
+			return MapEventData.Direction.RIGHT
+		MapEventData.Direction.RIGHT:
+			return MapEventData.Direction.LEFT
+	return MapEventData.Direction.DOWN

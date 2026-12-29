@@ -6,6 +6,8 @@ class_name MapEventCommand
 
 const TYPE_SHOW_TEXT := "show_text"
 const TYPE_SHOW_CHOICES := "show_choices"
+const TYPE_INPUT_NUMBER := "input_number"
+const TYPE_SELECT_ITEM := "select_item"
 const TYPE_SCROLL_TEXT := "scroll_text"
 const TYPE_BATTLE := "battle"
 const TYPE_SHOP := "shop"
@@ -40,7 +42,14 @@ const TYPE_SET_STRING_VAR := "set_string_var"
 const TYPE_SET_SELF_FLAG := "set_self_flag"
 const TYPE_SET_SELF_INT_VAR := "set_self_int_var"
 const TYPE_CONDITIONAL_BRANCH := "conditional_branch"
+const TYPE_LOOP := "loop"
+const TYPE_BREAK_LOOP := "break_loop"
+const TYPE_EXIT_EVENT := "exit_event"
+const TYPE_LABEL := "label"
+const TYPE_JUMP_TO_LABEL := "jump_to_label"
 const TYPE_TRANSFER_PLAYER := "transfer_player"
+const TYPE_SET_VEHICLE_LOCATION := "set_vehicle_location"
+const TYPE_VEHICLE_BOARDING := "vehicle_boarding"
 const TYPE_STAFF_ROLL := "staff_roll"
 const TYPE_GAME_OVER := "game_over"
 const TYPE_PLAY_BGM := "play_bgm"
@@ -69,6 +78,7 @@ const TYPE_NG_PLUS_RESET := "ng_plus_reset"
 const TYPE_NG_PLUS_ITEM_CARRYOVER := "ng_plus_item_carryover"
 const TYPE_COMMENT := "comment"
 const TYPE_CHANGE_FORMATION_ACCESS := "change_formation_access"
+const TYPE_CHANGE_ACTOR_FORMATION_LOCK := "change_actor_formation_lock"
 const TYPE_CHANGE_MAP_NAME_DISPLAY := "change_map_name_display"
 const TYPE_CHANGE_TRANSPARENCY := "change_transparency"
 const TYPE_CHANGE_FOLLOWERS := "change_followers"
@@ -96,6 +106,131 @@ const TYPE_BATTLE_ABORT := "battle_abort"
 const TYPE_BATTLE_ENEMY_APPEAR := "battle_enemy_appear"
 const TYPE_BATTLE_ENEMY_TRANSFORM := "battle_enemy_transform"
 const TYPE_BATTLE_FORCE_ACTION := "battle_force_action"
+const TYPE_CHANGE_TILESET := "change_tileset"
+const TYPE_GET_LOCATION_INFO := "get_location_info"
+const TYPE_CHANGE_WINDOW_SKIN := "change_window_skin"
+const TYPE_CHANGE_ACTOR_GRAPHIC := "change_actor_graphic"
+const TYPE_CHANGE_VEHICLE_GRAPHIC := "change_vehicle_graphic"
+const TYPE_SET_EVENT_LOCATION := "set_event_location"
+const TYPE_SET_MOVE_ROUTE := "set_move_route"
+const TYPE_GATHER_FOLLOWERS := "gather_followers"
+const TYPE_SCROLL_MAP := "scroll_map"
+const TYPE_CHANGE_PANORAMA := "change_panorama"
+const TYPE_CHANGE_FOG := "change_fog"
+const TYPE_SET_WEATHER := "set_weather"
+const TYPE_FADEOUT_SCREEN := "fadeout_screen"
+const TYPE_FADEIN_SCREEN := "fadein_screen"
+const TYPE_TINT_SCREEN := "tint_screen"
+const TYPE_FLASH_SCREEN := "flash_screen"
+const TYPE_SHAKE_SCREEN := "shake_screen"
+const TYPE_SHOW_PICTURE := "show_picture"
+const TYPE_MOVE_PICTURE := "move_picture"
+const TYPE_ROTATE_PICTURE := "rotate_picture"
+const TYPE_TINT_PICTURE := "tint_picture"
+const TYPE_ERASE_PICTURE := "erase_picture"
+const TYPE_SHOW_ANIMATION := "show_animation"
+const TYPE_BATTLE_SHOW_ANIMATION := "battle_show_animation"
+
+const MAP_ANIM_POINT_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "player", "label": "プレイヤー" },
+	{ "id": "this_event", "label": "このイベント" },
+	{ "id": "event_id", "label": "イベントID指定" },
+	{ "id": "screen_center", "label": "画面中央" },
+	{ "id": "direct", "label": "直接座標指定 (X, Y)" },
+	{ "id": "variable", "label": "変数で座標指定" },
+	{ "id": "same_as_start", "label": "始点と同じ" },
+	{ "id": "same_as_mid", "label": "中間点と同じ" },
+]
+
+const BATTLE_ANIM_POINT_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "battler", "label": "バトラー指定" },
+	{ "id": "screen_center", "label": "画面中央" },
+	{ "id": "direct", "label": "直接座標指定 (X, Y)" },
+	{ "id": "variable", "label": "変数で座標指定" },
+	{ "id": "same_as_start", "label": "始点と同じ" },
+	{ "id": "same_as_mid", "label": "中間点と同じ" },
+]
+
+const ANIM_ANCHOR_POS_OPTIONS: Array[Dictionary] = [
+	{ "id": AnimationPartData.ANIM_ANCHOR_CENTER, "label": "中央" },
+	{ "id": AnimationPartData.ANIM_ANCHOR_HEAD, "label": "頭上" },
+	{ "id": AnimationPartData.ANIM_ANCHOR_FEET, "label": "足元" },
+]
+
+const EVENT_LOCATION_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "direct", "label": "直接指定" },
+	{ "id": "variable", "label": "変数で指定" },
+	{ "id": "swap", "label": "他のイベントと交換" },
+]
+
+const MOVE_ROUTE_TARGET_PLAYER := "player"
+const MOVE_ROUTE_TARGET_THIS_EVENT := "this_event"
+const MOVE_ROUTE_TARGET_EVENT_ID := "event_id"
+
+const MOVE_ROUTE_TARGET_OPTIONS: Array[Dictionary] = [
+	{ "id": MOVE_ROUTE_TARGET_PLAYER, "label": "プレイヤー" },
+	{ "id": MOVE_ROUTE_TARGET_THIS_EVENT, "label": "このイベント" },
+	{ "id": MOVE_ROUTE_TARGET_EVENT_ID, "label": "イベントIDを参照" },
+]
+
+const MOVE_ROUTE_ACTION_LIST: Array[Dictionary] = [
+	{ "code": "move_down", "label": "下へ移動" },
+	{ "code": "move_left", "label": "左へ移動" },
+	{ "code": "move_right", "label": "右へ移動" },
+	{ "code": "move_up", "label": "上へ移動" },
+	{ "code": "move_random", "label": "ランダムに移動" },
+	{ "code": "move_toward_player", "label": "プレイヤーに近づく" },
+	{ "code": "move_away_from_player", "label": "プレイヤーから遠ざかる" },
+	{ "code": "move_forward", "label": "一歩前進" },
+	{ "code": "move_backward", "label": "一歩後退" },
+	{ "code": "turn_down", "label": "下を向く" },
+	{ "code": "turn_left", "label": "左を向く" },
+	{ "code": "turn_right", "label": "右を向く" },
+	{ "code": "turn_up", "label": "上を向く" },
+	{ "code": "turn_90_left", "label": "左に90度回転" },
+	{ "code": "turn_90_right", "label": "右に90度回転" },
+	{ "code": "turn_180", "label": "180度回転" },
+	{ "code": "turn_90_random", "label": "左か右に90度回転" },
+	{ "code": "turn_random", "label": "ランダムに方向転換" },
+	{ "code": "turn_toward_player", "label": "プレイヤーの方を向く" },
+	{ "code": "turn_away_from_player", "label": "プレイヤーの逆を向く" },
+	{ "code": "self_flag_on", "label": "セルフフラグON (1〜5)" },
+	{ "code": "self_flag_off", "label": "セルフフラグOFF (1〜5)" },
+	{ "code": "change_speed", "label": "移動速度の変更" },
+	{ "code": "change_frequency", "label": "移動頻度の変更" },
+	{ "code": "change_opacity", "label": "不透明度の変更" },
+	{ "code": "play_se", "label": "SEの再生" },
+]
+
+const SCROLL_DIRECTION_OPTIONS: Array[Dictionary] = [
+	{ "id": 0, "label": "下" },
+	{ "id": 1, "label": "左" },
+	{ "id": 2, "label": "右" },
+	{ "id": 3, "label": "上" },
+]
+
+const ACTOR_GRAPHIC_SLOT_OPTIONS: Array[Dictionary] = [
+	{ "id": "walk_graphic_path", "label": "歩行画像 (graphics/charachip)" },
+	{ "id": "map_face_id", "label": "マップ顔画像 (顔画像DB)" },
+	{ "id": "battle_face_id", "label": "戦闘顔画像 (顔画像DB)" },
+	{ "id": "status_portrait_path", "label": "立ち絵・ステータス (graphics/charapic)" },
+	{ "id": "cutin_graphic_path", "label": "立ち絵・カットイン (graphics/charapic)" },
+]
+
+const LOCATION_INFO_TYPE_OPTIONS: Array[Dictionary] = [
+	{ "id": "terrain_tag", "label": "地形タグ" },
+	{ "id": "background_tag", "label": "背景タグ" },
+	{ "id": "event_id", "label": "イベントID" },
+	{ "id": "layer1_tile_id", "label": "レイヤー1 タイルID" },
+	{ "id": "layer2_tile_id", "label": "レイヤー2 タイルID" },
+	{ "id": "layer3_tile_id", "label": "レイヤー3 タイルID" },
+	{ "id": "region", "label": "リージョン" },
+]
+
+const LOCATION_COORD_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "direct", "label": "直接指定" },
+	{ "id": "variable", "label": "変数で指定" },
+]
 
 const TRANSFORM_HP_MP_MODE_OPTIONS: Array[Dictionary] = [
 	{ "id": "0", "label": "現在値そのまま引き継ぐ" },
@@ -188,9 +323,22 @@ const ESCAPE_PERMISSION_OPTIONS: Array[Dictionary] = [
 	{ "id": 2, "label": "許可" },
 ]
 
+const VEHICLE_TYPE_OPTIONS: Array[Dictionary] = [
+	{ "id": "ship", "label": "海上船" },
+	{ "id": "airship", "label": "飛行船" },
+]
+
+const VEHICLE_LOCATION_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "direct", "label": "直接設定" },
+	{ "id": "variable", "label": "変数設定" },
+	{ "id": "remove", "label": "配置を削除" },
+]
+
 const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_SHOW_TEXT, "label": "文章の表示" },
 	{ "type": TYPE_SHOW_CHOICES, "label": "選択肢" },
+	{ "type": TYPE_INPUT_NUMBER, "label": "数値入力の処理" },
+	{ "type": TYPE_SELECT_ITEM, "label": "アイテム選択の処理" },
 	{ "type": TYPE_SCROLL_TEXT, "label": "文章のスクロール表示" },
 	{ "type": TYPE_SET_FLAG, "label": "フラグの操作 (ON/OFF)" },
 	{ "type": TYPE_SET_INT_VAR, "label": "通常変数の操作 (整数)" },
@@ -198,8 +346,16 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_SET_STRING_VAR, "label": "文字列変数の操作" },
 	{ "type": TYPE_SET_SELF_FLAG, "label": "セルフフラグの操作 (1〜5)" },
 	{ "type": TYPE_SET_SELF_INT_VAR, "label": "セルフ通常変数の操作 (1〜5)" },
+	{ "type": TYPE_CONTROL_TIMER, "label": "タイマーの操作" },
 	{ "type": TYPE_CONDITIONAL_BRANCH, "label": "条件分岐" },
+	{ "type": TYPE_LOOP, "label": "ループ" },
+	{ "type": TYPE_BREAK_LOOP, "label": "ループの中断" },
+	{ "type": TYPE_EXIT_EVENT, "label": "イベント処理の中断" },
 	{ "type": TYPE_CALL_COMMON_EVENT, "label": "コモンイベント" },
+	{ "type": TYPE_LABEL, "label": "ラベル" },
+	{ "type": TYPE_JUMP_TO_LABEL, "label": "ラベルジャンプ" },
+	{ "type": TYPE_COMMENT, "label": "コメント文" },
+	{ "type": TYPE_CHANGE_GOLD, "label": "所持金の増減" },
 	{ "type": TYPE_CHANGE_ITEM, "label": "アイテムの増減" },
 	{ "type": TYPE_CHANGE_EQUIPMENT, "label": "装備の増減" },
 	{ "type": TYPE_GRANT_FORGED_EQUIP, "label": "錬成装備入手" },
@@ -215,21 +371,53 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_FULL_RECOVER, "label": "全回復 (HP/MP/TP/状態異常)" },
 	{ "type": TYPE_CHANGE_EXP, "label": "経験値の増減" },
 	{ "type": TYPE_CHANGE_LEVEL, "label": "レベルの増減" },
+	{ "type": TYPE_CHANGE_STAT, "label": "能力値の増減" },
 	{ "type": TYPE_CHANGE_SKILL, "label": "スキルの増減" },
+	{ "type": TYPE_CHANGE_EQUIP, "label": "装備の変更" },
+	{ "type": TYPE_CHANGE_NAME, "label": "名前の変更" },
 	{ "type": TYPE_SET_JOB_UNLOCK_FLAG, "label": "職業転職許可フラグ操作" },
 	{ "type": TYPE_CHANGE_JOB, "label": "職業の変更" },
 	{ "type": TYPE_CHANGE_JOB_LEVEL, "label": "職業レベルの操作" },
 	{ "type": TYPE_LOCK_JOB_TAG, "label": "職業タグのロック" },
+	{ "type": TYPE_CHANGE_TITLE, "label": "肩書きの変更" },
 	{ "type": TYPE_TRANSFER_PLAYER, "label": "場所移動" },
+	{ "type": TYPE_SET_VEHICLE_LOCATION, "label": "乗り物の位置設定" },
+	{ "type": TYPE_SET_EVENT_LOCATION, "label": "イベントの位置設定" },
+	{ "type": TYPE_SCROLL_MAP, "label": "マップのスクロール" },
+	{ "type": TYPE_SET_MOVE_ROUTE, "label": "移動ルートの設定" },
+	{ "type": TYPE_VEHICLE_BOARDING, "label": "乗り物の乗降" },
+	{ "type": TYPE_CHANGE_TRANSPARENCY, "label": "透明状態の変更" },
+	{ "type": TYPE_CHANGE_FOLLOWERS, "label": "隊列歩行の変更" },
+	{ "type": TYPE_GATHER_FOLLOWERS, "label": "隊列メンバーの集合" },
+	{ "type": TYPE_SHOW_ANIMATION, "label": "アニメーションの表示" },
+	{ "type": TYPE_ERASE_EVENT, "label": "イベントの一時消去" },
+	{ "type": TYPE_FADEOUT_SCREEN, "label": "画面のフェードアウト" },
+	{ "type": TYPE_FADEIN_SCREEN, "label": "画面のフェードイン" },
+	{ "type": TYPE_TINT_SCREEN, "label": "画面の色変更" },
+	{ "type": TYPE_FLASH_SCREEN, "label": "画面のフラッシュ" },
+	{ "type": TYPE_SHAKE_SCREEN, "label": "画面のシェイク" },
+	{ "type": TYPE_WAIT, "label": "ウェイト" },
+	{ "type": TYPE_SHOW_PICTURE, "label": "ピクチャの表示" },
+	{ "type": TYPE_MOVE_PICTURE, "label": "ピクチャの移動" },
+	{ "type": TYPE_ROTATE_PICTURE, "label": "ピクチャの回転" },
+	{ "type": TYPE_TINT_PICTURE, "label": "ピクチャの色変更" },
+	{ "type": TYPE_ERASE_PICTURE, "label": "ピクチャの消去" },
+	{ "type": TYPE_SET_WEATHER, "label": "天候の設定" },
 	{ "type": TYPE_PLAY_BGM, "label": "BGMの再生" },
+	{ "type": TYPE_FADEOUT_BGM, "label": "BGMのフェードアウト" },
+	{ "type": TYPE_SAVE_BGM, "label": "BGMの保存" },
+	{ "type": TYPE_REPLAY_BGM, "label": "BGMの再開" },
 	{ "type": TYPE_PLAY_BGS, "label": "BGSの再生" },
+	{ "type": TYPE_FADEOUT_BGS, "label": "BGSのフェードアウト" },
 	{ "type": TYPE_PLAY_ME, "label": "MEの再生" },
 	{ "type": TYPE_PLAY_SE, "label": "SEの再生" },
+	{ "type": TYPE_STOP_SE, "label": "SEの停止" },
 	{ "type": TYPE_BATTLE, "label": "バトルの実行" },
 	{ "type": TYPE_SHOP, "label": "ショップの実行" },
 	{ "type": TYPE_NAME_INPUT, "label": "名前入力の実行" },
 	{ "type": TYPE_SELECT_DIFFICULTY, "label": "難易度選択の実行" },
 	{ "type": TYPE_OPEN_MENU, "label": "メニューの呼び出し" },
+	{ "type": TYPE_OPEN_SAVE, "label": "セーブ画面の呼び出し" },
 	{ "type": TYPE_EXECUTE_TELEPORT, "label": "テレポートの実行" },
 	{ "type": TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA, "label": "エネミー図鑑の実行" },
 	{ "type": TYPE_EXECUTE_ITEM_ENCYCLOPEDIA, "label": "アイテム図鑑の実行" },
@@ -251,36 +439,28 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_SET_ESCAPE_LOCATION, "label": "エスケープ位置の設定" },
 	{ "type": TYPE_CHANGE_ENCOUNTER_ACCESS, "label": "エンカウントの許可" },
 	{ "type": TYPE_CHANGE_DIFFICULTY, "label": "難易度の変更" },
-	{ "type": TYPE_CHANGE_BATTLE_BACKGROUND, "label": "戦闘背景の変更" },
-	{ "type": TYPE_COMMENT, "label": "コメント文" },
 	{ "type": TYPE_CHANGE_FORMATION_ACCESS, "label": "並び替えの許可" },
+	{ "type": TYPE_CHANGE_ACTOR_FORMATION_LOCK, "label": "味方の並び替えの個別禁止" },
+	{ "type": TYPE_CHANGE_WINDOW_SKIN, "label": "ウィンドウ画像の変更" },
+	{ "type": TYPE_CHANGE_ACTOR_GRAPHIC, "label": "味方の画像変更" },
+	{ "type": TYPE_CHANGE_VEHICLE_GRAPHIC, "label": "乗り物の画像変更" },
 	{ "type": TYPE_CHANGE_MAP_NAME_DISPLAY, "label": "マップ名表示の変更" },
-	{ "type": TYPE_CHANGE_TRANSPARENCY, "label": "透明状態の変更" },
-	{ "type": TYPE_CHANGE_FOLLOWERS, "label": "隊列歩行の変更" },
-	{ "type": TYPE_ERASE_EVENT, "label": "イベントの一時消去" },
-	{ "type": TYPE_OPEN_SAVE, "label": "セーブ画面の呼び出し" },
-	{ "type": TYPE_CHANGE_GOLD, "label": "所持金の増減" },
-	{ "type": TYPE_CHANGE_NAME, "label": "名前の変更" },
-	{ "type": TYPE_CHANGE_TITLE, "label": "肩書きの変更" },
-	{ "type": TYPE_CHANGE_STAT, "label": "能力値の増減" },
-	{ "type": TYPE_CHANGE_EQUIP, "label": "装備の変更" },
-	{ "type": TYPE_WAIT, "label": "ウェイト" },
-	{ "type": TYPE_STOP_SE, "label": "SEの停止" },
-	{ "type": TYPE_FADEOUT_BGM, "label": "BGMのフェードアウト" },
-	{ "type": TYPE_FADEOUT_BGS, "label": "BGSのフェードアウト" },
-	{ "type": TYPE_SAVE_BGM, "label": "BGMの保存" },
-	{ "type": TYPE_REPLAY_BGM, "label": "BGMの再開" },
-	{ "type": TYPE_CONTROL_TIMER, "label": "タイマーの操作" },
+	{ "type": TYPE_CHANGE_TILESET, "label": "タイルセットの変更" },
+	{ "type": TYPE_CHANGE_BATTLE_BACKGROUND, "label": "戦闘背景の変更" },
+	{ "type": TYPE_CHANGE_PANORAMA, "label": "遠景の変更" },
+	{ "type": TYPE_CHANGE_FOG, "label": "フォグの変更" },
+	{ "type": TYPE_GET_LOCATION_INFO, "label": "指定位置の情報取得" },
 	{ "type": TYPE_BATTLE_CHANGE_HP, "label": "バトラーのHP増減" },
 	{ "type": TYPE_BATTLE_CHANGE_MP, "label": "バトラーのMP増減" },
 	{ "type": TYPE_BATTLE_CHANGE_TP, "label": "バトラーのTP増減" },
 	{ "type": TYPE_BATTLE_CHANGE_STATUS, "label": "バトラーの状態異常の操作" },
 	{ "type": TYPE_BATTLE_CHANGE_FIELD, "label": "戦闘フィールドの操作" },
 	{ "type": TYPE_BATTLE_FULL_RECOVER, "label": "バトラーの全回復" },
-	{ "type": TYPE_BATTLE_ABORT, "label": "バトルの中断" },
 	{ "type": TYPE_BATTLE_ENEMY_APPEAR, "label": "バトラーの出現" },
 	{ "type": TYPE_BATTLE_ENEMY_TRANSFORM, "label": "バトラーの変身" },
+	{ "type": TYPE_BATTLE_SHOW_ANIMATION, "label": "バトル時のアニメーション表示" },
 	{ "type": TYPE_BATTLE_FORCE_ACTION, "label": "戦闘行動の強制" },
+	{ "type": TYPE_BATTLE_ABORT, "label": "バトルの中断" },
 ]
 
 const SELF_SLOT_OPTIONS: Array[Dictionary] = [
@@ -374,6 +554,24 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"target_y": 7,
 				"direction": -1,   # -1:そのまま, 0:下, 1:左, 2:右, 3:上
 				"fade_type": 0,    # 0:黒フェード, 1:白フェード, 2:クロスフェード, 3:瞬間
+			}
+		TYPE_SET_VEHICLE_LOCATION:
+			return {
+				"type": TYPE_SET_VEHICLE_LOCATION,
+				"vehicle_type": "ship", # "ship" | "airship"
+				"mode": "direct",       # "direct" | "variable" | "remove"
+				"map_id_int": 1,        # 直接設定: マップID (1始まりの整数)
+				"map_id": "",           # 補助: マップID文字列
+				"target_x": 0,          # 直接設定: X座標 (整数)
+				"target_y": 0,          # 直接設定: Y座標 (整数)
+				"map_id_var_key": "1",  # 変数設定: マップID (通常変数)
+				"x_var_key": "1",       # 変数設定: X座標 (通常変数)
+				"y_var_key": "1",       # 変数設定: Y座標 (通常変数)
+			}
+		TYPE_VEHICLE_BOARDING:
+			return {
+				"type": TYPE_VEHICLE_BOARDING,
+				"vehicle_type": "ship", # "ship" | "airship"
 			}
 		TYPE_STAFF_ROLL:
 			return {
@@ -514,6 +712,12 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"type": TYPE_CHANGE_FORMATION_ACCESS,
 				"enabled": true, # true=許可（デフォルト） / false=禁止
 			}
+		TYPE_CHANGE_ACTOR_FORMATION_LOCK:
+			return {
+				"type": TYPE_CHANGE_ACTOR_FORMATION_LOCK,
+				"actor_id": "",
+				"locked": true, # true=ON（並び替え禁止） / false=OFF（並び替え可）
+			}
 		TYPE_CHANGE_MAP_NAME_DISPLAY:
 			return {
 				"type": TYPE_CHANGE_MAP_NAME_DISPLAY,
@@ -527,7 +731,7 @@ static func create_default(cmd_type: String) -> Dictionary:
 		TYPE_CHANGE_FOLLOWERS:
 			return {
 				"type": TYPE_CHANGE_FOLLOWERS,
-				"enabled": true, # true=隊列歩行ON（デフォルト） / false=OFF
+				"enabled": true, # true=隊列歩行ON（表示） / false=OFF（非表示、ゲーム開始時はOFF）
 			}
 		TYPE_ERASE_EVENT:
 			return {
@@ -984,6 +1188,259 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"then_commands": [],
 				"else_commands": [],
 			}
+		TYPE_LOOP:
+			return {
+				"type": TYPE_LOOP,
+				"commands": [],
+			}
+		TYPE_INPUT_NUMBER:
+			return {
+				"type": TYPE_INPUT_NUMBER,
+				"var_key": "1",
+				"digits": 4,
+				"prompt": "",
+				"allow_cancel": true,
+			}
+		TYPE_SELECT_ITEM:
+			return {
+				"type": TYPE_SELECT_ITEM,
+				"var_key": "1",
+				"prompt": "",
+				"allow_cancel": true,
+			}
+		TYPE_BREAK_LOOP:
+			return {
+				"type": TYPE_BREAK_LOOP,
+			}
+		TYPE_EXIT_EVENT:
+			return {
+				"type": TYPE_EXIT_EVENT,
+			}
+		TYPE_LABEL:
+			return {
+				"type": TYPE_LABEL,
+				"label_name": "",
+			}
+		TYPE_JUMP_TO_LABEL:
+			return {
+				"type": TYPE_JUMP_TO_LABEL,
+				"label_name": "",
+			}
+		TYPE_CHANGE_TILESET:
+			return {
+				"type": TYPE_CHANGE_TILESET,
+				"tileset_id": "",
+			}
+		TYPE_GET_LOCATION_INFO:
+			return {
+				"type": TYPE_GET_LOCATION_INFO,
+				"var_key": "1",
+				"info_type": "terrain_tag",
+				"coord_mode": "direct",
+				"target_x": 0,
+				"target_y": 0,
+				"x_var_key": "1",
+				"y_var_key": "1",
+			}
+		TYPE_CHANGE_WINDOW_SKIN:
+			return {
+				"type": TYPE_CHANGE_WINDOW_SKIN,
+				"window_skin_path": "", # 空 = システムDB既定へ戻す
+			}
+		TYPE_CHANGE_ACTOR_GRAPHIC:
+			return {
+				"type": TYPE_CHANGE_ACTOR_GRAPHIC,
+				"actor_id": "",
+				"slot_key": "walk_graphic_path",
+				"graphic_value": "",
+			}
+		TYPE_CHANGE_VEHICLE_GRAPHIC:
+			return {
+				"type": TYPE_CHANGE_VEHICLE_GRAPHIC,
+				"vehicle_type": "ship", # "ship" | "airship"
+				"graphic_path": "",
+			}
+		TYPE_SET_EVENT_LOCATION:
+			return {
+				"type": TYPE_SET_EVENT_LOCATION,
+				"target_event_id": "", # 空 = このイベント自身
+				"mode": "direct",      # "direct" | "variable" | "swap"
+				"target_x": 0,
+				"target_y": 0,
+				"x_var_key": "1",
+				"y_var_key": "1",
+				"swap_event_id": "",
+				"direction": -1,       # -1:そのまま, 0:下, 1:左, 2:右, 3:上
+			}
+		TYPE_SET_MOVE_ROUTE:
+			return {
+				"type": TYPE_SET_MOVE_ROUTE,
+				"target_type": MOVE_ROUTE_TARGET_THIS_EVENT, # "player" | "this_event" | "event_id"
+				"target_event_id": "",                       # target_type == "event_id" 時に参照
+				"route": [],                                 # Array[Dictionary] (各ステップ)
+				"repeat": false,                             # 動作を繰り返す (wait_for_completion と排他)
+				"skippable": false,                          # 移動できない場合は飛ばす
+				"wait_for_completion": true,                 # 移動が完了するまでウェイト (repeat と排他)
+			}
+		TYPE_GATHER_FOLLOWERS:
+			return {
+				"type": TYPE_GATHER_FOLLOWERS,
+			}
+		TYPE_SCROLL_MAP:
+			return {
+				"type": TYPE_SCROLL_MAP,
+				"direction": 0,        # 0:下, 1:左, 2:右, 3:上
+				"distance": 4,         # タイル数
+				"speed": 3,            # 1〜5段階（3=通常）
+				"wait_for_completion": true,
+			}
+		TYPE_CHANGE_PANORAMA:
+			return {
+				"type": TYPE_CHANGE_PANORAMA,
+				"layer_index": 1,      # 1〜5
+				"image_path": "",      # graphics/panorama 内（空で消去）
+				"scroll_x": 0.0,
+				"scroll_y": 0.0,
+			}
+		TYPE_CHANGE_FOG:
+			return {
+				"type": TYPE_CHANGE_FOG,
+				"layer_index": 1,      # 1〜5
+				"image_path": "",      # graphics/fog 内（空で消去）
+				"scroll_x": 0.0,
+				"scroll_y": 0.0,
+				"blend_mode": MapBackdropHelper.BLEND_NORMAL, # 0:通常, 1:加算, 2:減算
+			}
+		TYPE_SET_WEATHER:
+			return {
+				"type": TYPE_SET_WEATHER,
+				"weather_type": MapWeatherLayer.WEATHER_NONE, # 0:晴れ, 1:雨, 2:雪
+				"power": 5,            # 0〜9
+				"duration_frames": 60, # 補間フレーム数（0で即時変更）
+				"wait_for_completion": false,
+			}
+		TYPE_FADEOUT_SCREEN:
+			return {
+				"type": TYPE_FADEOUT_SCREEN,
+				"duration_frames": 30, # 60FPS基準フレーム数（0で即時）
+				"color_r": 0,          # 0〜255
+				"color_g": 0,
+				"color_b": 0,
+				"wait_for_completion": true,
+			}
+		TYPE_FADEIN_SCREEN:
+			return {
+				"type": TYPE_FADEIN_SCREEN,
+				"duration_frames": 30, # 60FPS基準フレーム数（0で即時）
+				"wait_for_completion": true,
+			}
+		TYPE_TINT_SCREEN:
+			return {
+				"type": TYPE_TINT_SCREEN,
+				"red": 0,              # -255〜255
+				"green": 0,            # -255〜255
+				"blue": 0,             # -255〜255
+				"gray": 0,             # 0〜255（グレースケール強度）
+				"duration_frames": 60,
+				"wait_for_completion": true,
+			}
+		TYPE_FLASH_SCREEN:
+			return {
+				"type": TYPE_FLASH_SCREEN,
+				"red": 255,            # 0〜255
+				"green": 255,
+				"blue": 255,
+				"strength": 170,       # 0〜255
+				"duration_frames": 30,
+				"wait_for_completion": true,
+			}
+		TYPE_SHAKE_SCREEN:
+			return {
+				"type": TYPE_SHAKE_SCREEN,
+				"power": 5,            # 1〜9
+				"speed": 5,            # 1〜9
+				"duration_frames": 60,
+				"wait_for_completion": true,
+			}
+		TYPE_SHOW_PICTURE:
+			return {
+				"type": TYPE_SHOW_PICTURE,
+				"picture_id": 1,       # 1〜100
+				"image_path": "",      # graphics/picture 内のパス
+				"origin": PictureManager.ORIGIN_TOP_LEFT, # 0〜8（9点原点）
+				"coord_mode": "direct", # "direct" | "variable"
+				"x": 0.0,
+				"y": 0.0,
+				"x_var_key": "1",
+				"y_var_key": "1",
+				"scale_x": 100.0,      # 拡大率X (%)
+				"scale_y": 100.0,      # 拡大率Y (%)
+				"opacity": 255,        # 0〜255
+				"blend_mode": PictureManager.BLEND_NORMAL, # 0:通常, 1:加算, 2:減算
+				"duration_frames": 0,  # 0で即時表示、1以上で不透明度0→目標へ補間
+				"easing_type": PictureManager.EASING_LINEAR, # 0:一定速度, 1:EaseIn, 2:EaseOut, 3:EaseInOut
+				"wait_for_completion": false,
+			}
+		TYPE_MOVE_PICTURE:
+			return {
+				"type": TYPE_MOVE_PICTURE,
+				"picture_id": 1,       # 1〜100
+				"origin": PictureManager.ORIGIN_TOP_LEFT, # 0〜8（9点原点）
+				"coord_mode": "direct", # "direct" | "variable"
+				"x": 0.0,
+				"y": 0.0,
+				"x_var_key": "1",
+				"y_var_key": "1",
+				"scale_x": 100.0,
+				"scale_y": 100.0,
+				"opacity": 255,
+				"blend_mode": PictureManager.BLEND_NORMAL,
+				"duration_frames": 60,
+				"easing_type": PictureManager.EASING_LINEAR,
+				"wait_for_completion": true,
+			}
+		TYPE_ROTATE_PICTURE:
+			return {
+				"type": TYPE_ROTATE_PICTURE,
+				"picture_id": 1,       # 1〜100
+				"speed": 0.0,          # 度/フレーム（60FPS基準、正:時計回り / 負:反時計回り / 0:停止）
+			}
+		TYPE_TINT_PICTURE:
+			return {
+				"type": TYPE_TINT_PICTURE,
+				"picture_id": 1,       # 1〜100
+				"red": 0,              # -255〜255
+				"green": 0,            # -255〜255
+				"blue": 0,             # -255〜255
+				"gray": 0,             # 0〜255
+				"duration_frames": 60,
+				"wait_for_completion": true,
+			}
+		TYPE_ERASE_PICTURE:
+			return {
+				"type": TYPE_ERASE_PICTURE,
+				"picture_id": 1,       # 1〜100
+			}
+		TYPE_SHOW_ANIMATION:
+			return {
+				"type": TYPE_SHOW_ANIMATION,
+				"animation_set_id": "",
+				"start_point": create_default_animation_point("start", false),
+				"mid_enabled": false,
+				"mid_point": create_default_animation_point("mid", false),
+				"end_point": create_default_animation_point("end", false),
+				"wait_for_completion": true,
+			}
+		TYPE_BATTLE_SHOW_ANIMATION:
+			return {
+				"type": TYPE_BATTLE_SHOW_ANIMATION,
+				"animation_set_id": "",
+				"start_point": create_default_animation_point("start", true),
+				"mid_enabled": false,
+				"mid_point": create_default_animation_point("mid", true),
+				"end_point": create_default_animation_point("end", true),
+				"wait_for_completion": true,
+			}
 	return { "type": TYPE_SHOW_TEXT, "speaker": "", "text": "" }
 
 
@@ -1427,6 +1884,12 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			return "◆コメント: %s" % (cbody if not cbody.is_empty() else "（空）")
 		TYPE_CHANGE_FORMATION_ACCESS:
 			return "◆並び替えの許可: %s" % ("許可" if bool(cmd.get("enabled", true)) else "禁止")
+		TYPE_CHANGE_ACTOR_FORMATION_LOCK:
+			var lock_actor_lbl := _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			return "◆味方の並び替えの個別禁止: %s → %s" % [
+				lock_actor_lbl,
+				"ON（並び替え禁止）" if bool(cmd.get("locked", true)) else "OFF（並び替え可）",
+			]
 		TYPE_CHANGE_MAP_NAME_DISPLAY:
 			return "◆マップ名表示の変更: %s" % ("ON（表示）" if bool(cmd.get("enabled", true)) else "OFF（非表示）")
 		TYPE_CHANGE_TRANSPARENCY:
@@ -1579,6 +2042,288 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 				var tprefix := "味方" if tteam == "ally" else ("敵" if tteam == "enemy" else "自動対象")
 				tgt_lbl = "%s%d" % [tprefix, clampi(int(cmd.get("target_index", 1)), 1, 10)]
 			return "◆戦闘行動の強制: %s%d → [%s] (対象:%s)" % [a_team_lbl, a_idx, sk_lbl, tgt_lbl]
+		TYPE_SET_VEHICLE_LOCATION:
+			var vtype := MapRuntimeSession.vehicle_key_to_type(str(cmd.get("vehicle_type", "ship")))
+			var vname := MapRuntimeSession.get_vehicle_display_name(vtype)
+			var mode := str(cmd.get("mode", "direct")).strip_edges()
+			if mode == "remove":
+				return "◆乗り物の位置設定: [%s] 配置を削除" % vname
+			if mode == "variable":
+				var m_var := _format_db_key(str(cmd.get("map_id_var_key", "1")), int_db)
+				var x_var := _format_db_key(str(cmd.get("x_var_key", "1")), int_db)
+				var y_var := _format_db_key(str(cmd.get("y_var_key", "1")), int_db)
+				return "◆乗り物の位置設定: [%s] 変数(Map:%s, X:%s, Y:%s)" % [vname, m_var, x_var, y_var]
+			var mid_int := int(cmd.get("map_id_int", 1))
+			var tx := int(cmd.get("target_x", 0))
+			var ty := int(cmd.get("target_y", 0))
+			return "◆乗り物の位置設定: [%s] 直接(MapID:%d, X:%d, Y:%d)" % [vname, mid_int, tx, ty]
+		TYPE_VEHICLE_BOARDING:
+			var vtype := MapRuntimeSession.vehicle_key_to_type(str(cmd.get("vehicle_type", "ship")))
+			return "◆乗り物の乗降: [%s]" % MapRuntimeSession.get_vehicle_display_name(vtype)
+		TYPE_LOOP:
+			var loop_cmds: Array = cmd.get("commands", []) if typeof(cmd.get("commands", [])) == TYPE_ARRAY else []
+			return "◆ループ (処理:%d件)" % loop_cmds.size()
+		TYPE_BREAK_LOOP:
+			return "◆ループの中断"
+		TYPE_EXIT_EVENT:
+			return "◆イベント処理の中断"
+		TYPE_LABEL:
+			var lbl_name := str(cmd.get("label_name", "")).strip_edges()
+			return "◆ラベル: %s" % (lbl_name if not lbl_name.is_empty() else "(未設定)")
+		TYPE_JUMP_TO_LABEL:
+			var jmp_name := str(cmd.get("label_name", "")).strip_edges()
+			return "◆ラベルジャンプ: → %s" % (jmp_name if not jmp_name.is_empty() else "(未設定)")
+		TYPE_INPUT_NUMBER:
+			var ni_var := _format_db_key(str(cmd.get("var_key", "1")), int_db)
+			var ni_digits := clamp_number_input_digits(int(cmd.get("digits", 4)))
+			return "◆数値入力の処理: IntVar[%s] (%d桁)" % [ni_var, ni_digits]
+		TYPE_SELECT_ITEM:
+			var si_var := _format_db_key(str(cmd.get("var_key", "1")), str_db)
+			return "◆アイテム選択の処理: StrVar[%s]" % si_var
+		TYPE_CHANGE_TILESET:
+			var ts_id := str(cmd.get("tileset_id", "")).strip_edges()
+			var ts_label := ts_id if not ts_id.is_empty() else "(未設定)"
+			var ts_db: TilesetDatabase = db_context.get("tileset_db", null) as TilesetDatabase
+			if ts_db != null and not ts_id.is_empty():
+				var found_ts := ts_db.find_by_id(ts_id)
+				if found_ts != null:
+					ts_label = "%s (%s)" % [found_ts.tileset_name, found_ts.tileset_id]
+			return "◆タイルセットの変更: %s" % ts_label
+		TYPE_GET_LOCATION_INFO:
+			var li_var := _format_db_key(str(cmd.get("var_key", "1")), int_db)
+			var info_type := str(cmd.get("info_type", "terrain_tag"))
+			var info_label := info_type
+			for opt: Dictionary in LOCATION_INFO_TYPE_OPTIONS:
+				if str(opt.get("id", "")) == info_type:
+					info_label = str(opt.get("label", info_type))
+					break
+			var coord_mode := str(cmd.get("coord_mode", "direct"))
+			var coord_text := ""
+			if coord_mode == "variable":
+				var x_var := _format_db_key(str(cmd.get("x_var_key", "1")), int_db)
+				var y_var := _format_db_key(str(cmd.get("y_var_key", "1")), int_db)
+				coord_text = "変数(%s, %s)" % [x_var, y_var]
+			else:
+				coord_text = "(%d, %d)" % [int(cmd.get("target_x", 0)), int(cmd.get("target_y", 0))]
+			return "◆指定位置の情報取得: IntVar[%s] = %s @ %s" % [li_var, info_label, coord_text]
+		TYPE_CHANGE_WINDOW_SKIN:
+			var ws_path := str(cmd.get("window_skin_path", "")).strip_edges()
+			var ws_label := WindowSkinHelper.format_window_skin_display_name(ws_path) if not ws_path.is_empty() else "(システムDB既定に戻す)"
+			return "◆ウィンドウ画像の変更: %s" % ws_label
+		TYPE_CHANGE_ACTOR_GRAPHIC:
+			var ag_aid := str(cmd.get("actor_id", "")).strip_edges()
+			var ag_actor := "先頭メンバー" if ag_aid.is_empty() else ag_aid
+			var ag_battler_db: BattlerDatabase = db_context.get("battler_db", null) as BattlerDatabase
+			if ag_battler_db != null and not ag_aid.is_empty():
+				var ag_b := ag_battler_db.get_battler_by_id(ag_aid)
+				if ag_b != null:
+					ag_actor = ag_b.display_name
+			var ag_slot := str(cmd.get("slot_key", "walk_graphic_path"))
+			var ag_slot_lbl := ag_slot
+			for opt: Dictionary in ACTOR_GRAPHIC_SLOT_OPTIONS:
+				if str(opt.get("id", "")) == ag_slot:
+					ag_slot_lbl = str(opt.get("label", ag_slot))
+					break
+			var ag_val := str(cmd.get("graphic_value", "")).strip_edges()
+			var ag_val_lbl := "(解除/空)" if ag_val.is_empty() else ag_val.get_file()
+			return "◆味方の画像変更: [%s] %s → %s" % [ag_actor, ag_slot_lbl, ag_val_lbl]
+		TYPE_CHANGE_VEHICLE_GRAPHIC:
+			var vg_type := MapRuntimeSession.vehicle_key_to_type(str(cmd.get("vehicle_type", "ship")))
+			var vg_name := MapRuntimeSession.get_vehicle_display_name(vg_type)
+			var vg_path := str(cmd.get("graphic_path", "")).strip_edges()
+			var vg_lbl := "(システムDB既定に戻す)" if vg_path.is_empty() else vg_path.get_file()
+			return "◆乗り物の画像変更: [%s] → %s" % [vg_name, vg_lbl]
+		TYPE_SET_EVENT_LOCATION:
+			var sel_tid := str(cmd.get("target_event_id", "")).strip_edges()
+			var sel_tname := "このイベント" if sel_tid.is_empty() else sel_tid
+			var sel_mode := str(cmd.get("mode", "direct"))
+			var sel_dir := int(cmd.get("direction", -1))
+			var sel_dir_lbl := "そのまま"
+			match sel_dir:
+				0: sel_dir_lbl = "下"
+				1: sel_dir_lbl = "左"
+				2: sel_dir_lbl = "右"
+				3: sel_dir_lbl = "上"
+			if sel_mode == "swap":
+				var sw_id := str(cmd.get("swap_event_id", "")).strip_edges()
+				return "◆イベントの位置設定: [%s] ⇔ [%s] (向き:%s)" % [sel_tname, sw_id if not sw_id.is_empty() else "(未選択)", sel_dir_lbl]
+			if sel_mode == "variable":
+				var sx := _format_db_key(str(cmd.get("x_var_key", "1")), int_db)
+				var sy := _format_db_key(str(cmd.get("y_var_key", "1")), int_db)
+				return "◆イベントの位置設定: [%s] → 変数(%s, %s) (向き:%s)" % [sel_tname, sx, sy, sel_dir_lbl]
+			return "◆イベントの位置設定: [%s] → (%d, %d) (向き:%s)" % [sel_tname, int(cmd.get("target_x", 0)), int(cmd.get("target_y", 0)), sel_dir_lbl]
+		TYPE_SET_MOVE_ROUTE:
+			var mr_norm := normalize_move_route_command(cmd)
+			var mr_target_type := str(mr_norm.get("target_type", MOVE_ROUTE_TARGET_THIS_EVENT))
+			var mr_target_lbl := "このイベント"
+			if mr_target_type == MOVE_ROUTE_TARGET_PLAYER:
+				mr_target_lbl = "プレイヤー"
+			elif mr_target_type == MOVE_ROUTE_TARGET_EVENT_ID:
+				var mr_eid := str(mr_norm.get("target_event_id", "")).strip_edges()
+				mr_target_lbl = "イベント:%s" % (mr_eid if not mr_eid.is_empty() else "(未指定)")
+			var mr_route: Array = mr_norm.get("route", [])
+			var mr_flags: Array[String] = []
+			if bool(mr_norm.get("repeat", false)):
+				mr_flags.append("繰返")
+			if bool(mr_norm.get("skippable", false)):
+				mr_flags.append("飛ばす")
+			if bool(mr_norm.get("wait_for_completion", false)):
+				mr_flags.append("完了待ち")
+			var flag_txt := (" [" + "/".join(mr_flags) + "]") if not mr_flags.is_empty() else ""
+			var preview_txt := ""
+			if not mr_route.is_empty():
+				preview_txt = " (%s%s)" % [
+					format_move_route_step_summary(mr_route[0] as Dictionary, db_context),
+					" …" if mr_route.size() > 1 else "",
+				]
+			return "◆移動ルートの設定: [%s] %d件%s%s" % [mr_target_lbl, mr_route.size(), preview_txt, flag_txt]
+		TYPE_GATHER_FOLLOWERS:
+			return "◆隊列メンバーの集合"
+		TYPE_SCROLL_MAP:
+			var sd := int(cmd.get("direction", 0))
+			var sd_lbl := "下"
+			match sd:
+				1: sd_lbl = "左"
+				2: sd_lbl = "右"
+				3: sd_lbl = "上"
+			var dist := maxi(0, int(cmd.get("distance", 4)))
+			var spd := clampi(int(cmd.get("speed", 3)), 1, 5)
+			var wt := "完了待ち" if bool(cmd.get("wait_for_completion", true)) else "即時続行"
+			return "◆マップのスクロール: %s %dマス (速度:%d, %s)" % [sd_lbl, dist, spd, wt]
+		TYPE_CHANGE_PANORAMA:
+			var p_layer := clampi(int(cmd.get("layer_index", 1)), 1, MapBackdropHelper.LAYER_COUNT)
+			var p_path := str(cmd.get("image_path", "")).strip_edges()
+			var p_disp := "(消去)" if p_path.is_empty() else p_path.get_file().get_basename()
+			return "◆遠景の変更: レイヤー%d [%s] (X:%s, Y:%s)" % [p_layer, p_disp, str(float(cmd.get("scroll_x", 0.0))), str(float(cmd.get("scroll_y", 0.0)))]
+		TYPE_CHANGE_FOG:
+			var f_layer := clampi(int(cmd.get("layer_index", 1)), 1, MapBackdropHelper.LAYER_COUNT)
+			var f_path := str(cmd.get("image_path", "")).strip_edges()
+			var f_disp := "(消去)" if f_path.is_empty() else f_path.get_file().get_basename()
+			var f_blend := MapBackdropHelper.get_blend_mode_label(int(cmd.get("blend_mode", MapBackdropHelper.BLEND_NORMAL)))
+			return "◆フォグの変更: レイヤー%d [%s] (X:%s, Y:%s, 合成:%s)" % [f_layer, f_disp, str(float(cmd.get("scroll_x", 0.0))), str(float(cmd.get("scroll_y", 0.0))), f_blend]
+		TYPE_SET_WEATHER:
+			var w_type := clampi(int(cmd.get("weather_type", MapWeatherLayer.WEATHER_NONE)), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW)
+			var w_lbl := MapWeatherLayer.get_weather_label(w_type)
+			var w_pow := clampi(int(cmd.get("power", 5)), MapWeatherLayer.POWER_MIN, MapWeatherLayer.POWER_MAX)
+			var w_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+			var w_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", false)) else "ウェイトOFF"
+			if w_type == MapWeatherLayer.WEATHER_NONE:
+				return "◆天候の設定: %s (%dフレーム, %s)" % [w_lbl, w_dur, w_wait]
+			return "◆天候の設定: %s (強さ:%d, %dフレーム, %s)" % [w_lbl, w_pow, w_dur, w_wait]
+		TYPE_FADEOUT_SCREEN:
+			var fo_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+			var fo_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆画面のフェードアウト: RGB(%d,%d,%d) (%dフレーム, %s)" % [
+				clampi(int(cmd.get("color_r", 0)), 0, 255),
+				clampi(int(cmd.get("color_g", 0)), 0, 255),
+				clampi(int(cmd.get("color_b", 0)), 0, 255),
+				fo_dur,
+				fo_wait,
+			]
+		TYPE_FADEIN_SCREEN:
+			var fi_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+			var fi_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆画面のフェードイン: (%dフレーム, %s)" % [fi_dur, fi_wait]
+		TYPE_TINT_SCREEN:
+			var ts_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+			var ts_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆画面の色変更: (%d, %d, %d, 灰:%d) (%dフレーム, %s)" % [
+				clampi(int(cmd.get("red", 0)), -255, 255),
+				clampi(int(cmd.get("green", 0)), -255, 255),
+				clampi(int(cmd.get("blue", 0)), -255, 255),
+				clampi(int(cmd.get("gray", 0)), 0, 255),
+				ts_dur,
+				ts_wait,
+			]
+		TYPE_FLASH_SCREEN:
+			var fl_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+			var fl_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆画面のフラッシュ: (%d, %d, %d, 強さ:%d) (%dフレーム, %s)" % [
+				clampi(int(cmd.get("red", 255)), 0, 255),
+				clampi(int(cmd.get("green", 255)), 0, 255),
+				clampi(int(cmd.get("blue", 255)), 0, 255),
+				clampi(int(cmd.get("strength", 170)), 0, 255),
+				fl_dur,
+				fl_wait,
+			]
+		TYPE_SHAKE_SCREEN:
+			var sh_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+			var sh_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆画面のシェイク: 強さ%d 速さ%d (%dフレーム, %s)" % [
+				clampi(int(cmd.get("power", 5)), 1, 9),
+				clampi(int(cmd.get("speed", 5)), 1, 9),
+				sh_dur,
+				sh_wait,
+			]
+		TYPE_SHOW_PICTURE:
+			var sp_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+			var sp_img := str(cmd.get("image_path", "")).strip_edges()
+			var sp_img_disp := "(未設定)" if sp_img.is_empty() else sp_img.get_file().get_basename()
+			var sp_ori := PictureManager.get_origin_label(int(cmd.get("origin", PictureManager.ORIGIN_TOP_LEFT)))
+			var sp_pos := "(IntVar[%s], IntVar[%s])" % [_format_db_key(str(cmd.get("x_var_key", "1")), int_db), _format_db_key(str(cmd.get("y_var_key", "1")), int_db)] if str(cmd.get("coord_mode", "direct")) == "variable" else "(%s, %s)" % [str(int(round(float(cmd.get("x", 0.0))))), str(int(round(float(cmd.get("y", 0.0)))))]
+			var sp_blend := PictureManager.get_blend_mode_label(int(cmd.get("blend_mode", PictureManager.BLEND_NORMAL)))
+			var sp_dur := maxi(0, int(cmd.get("duration_frames", 0)))
+			var sp_ease := PictureManager.get_easing_label(int(cmd.get("easing_type", PictureManager.EASING_LINEAR)))
+			var sp_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", false)) else "ウェイトOFF"
+			var sp_tail := " [%dフレーム/%s, %s]" % [sp_dur, sp_ease, sp_wait] if sp_dur > 0 else ""
+			return "◆ピクチャの表示: #%d [%s] %s%s 拡大(%d%%,%d%%) 不透明%d %s%s" % [
+				sp_id, sp_img_disp, sp_ori, sp_pos,
+				int(round(float(cmd.get("scale_x", 100.0)))),
+				int(round(float(cmd.get("scale_y", 100.0)))),
+				clampi(int(cmd.get("opacity", 255)), 0, 255),
+				sp_blend, sp_tail,
+			]
+		TYPE_MOVE_PICTURE:
+			var mp_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+			var mp_ori := PictureManager.get_origin_label(int(cmd.get("origin", PictureManager.ORIGIN_TOP_LEFT)))
+			var mp_pos := "(IntVar[%s], IntVar[%s])" % [_format_db_key(str(cmd.get("x_var_key", "1")), int_db), _format_db_key(str(cmd.get("y_var_key", "1")), int_db)] if str(cmd.get("coord_mode", "direct")) == "variable" else "(%s, %s)" % [str(int(round(float(cmd.get("x", 0.0))))), str(int(round(float(cmd.get("y", 0.0)))))]
+			var mp_blend := PictureManager.get_blend_mode_label(int(cmd.get("blend_mode", PictureManager.BLEND_NORMAL)))
+			var mp_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+			var mp_ease := PictureManager.get_easing_label(int(cmd.get("easing_type", PictureManager.EASING_LINEAR)))
+			var mp_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆ピクチャの移動: #%d %s%s 拡大(%d%%,%d%%) 不透明%d %s (%dフレーム/%s, %s)" % [
+				mp_id, mp_ori, mp_pos,
+				int(round(float(cmd.get("scale_x", 100.0)))),
+				int(round(float(cmd.get("scale_y", 100.0)))),
+				clampi(int(cmd.get("opacity", 255)), 0, 255),
+				mp_blend, mp_dur, mp_ease, mp_wait,
+			]
+		TYPE_ROTATE_PICTURE:
+			var rp_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+			var rp_spd := float(cmd.get("speed", 0.0))
+			return "◆ピクチャの回転: #%d 速度 %s" % [rp_id, "停止 (0)" if is_zero_approx(rp_spd) else str(rp_spd)]
+		TYPE_TINT_PICTURE:
+			var tp_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+			var tp_dur := maxi(0, int(cmd.get("duration_frames", 60)))
+			var tp_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆ピクチャの色変更: #%d (%d, %d, %d, 灰:%d) (%dフレーム, %s)" % [
+				tp_id,
+				clampi(int(cmd.get("red", 0)), -255, 255),
+				clampi(int(cmd.get("green", 0)), -255, 255),
+				clampi(int(cmd.get("blue", 0)), -255, 255),
+				clampi(int(cmd.get("gray", 0)), 0, 255),
+				tp_dur, tp_wait,
+			]
+		TYPE_ERASE_PICTURE:
+			var ep_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+			return "◆ピクチャの消去: #%d" % ep_id
+		TYPE_SHOW_ANIMATION, TYPE_BATTLE_SHOW_ANIMATION:
+			var is_b := (t == TYPE_BATTLE_SHOW_ANIMATION)
+			var anim_db: Object = db_context.get("animation_set_db", null)
+			var anim_id := str(cmd.get("animation_set_id", "")).strip_edges()
+			var anim_lbl := "(未選択)" if anim_id.is_empty() else _format_animation_set_label(anim_id, anim_db)
+			var sp := normalize_animation_point(cmd.get("start_point", {}), "start", is_b)
+			var mp_on := bool(cmd.get("mid_enabled", false))
+			var mp := normalize_animation_point(cmd.get("mid_point", {}), "mid", is_b)
+			var ep := normalize_animation_point(cmd.get("end_point", {}), "end", is_b)
+			if not mp_on and str(ep.get("mode", "")) == "same_as_mid":
+				ep["mode"] = "same_as_start"
+			var s_txt := format_animation_point_summary(sp, is_b, db_context)
+			var e_txt := format_animation_point_summary(ep, is_b, db_context)
+			var path_txt := "%s → %s → %s" % [s_txt, format_animation_point_summary(mp, is_b, db_context), e_txt] if mp_on else "%s → %s" % [s_txt, e_txt]
+			var w_txt := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			var head := "◆バトル時のアニメーション表示" if is_b else "◆アニメーションの表示"
+			return "%s: [%s] %s (%s)" % [head, anim_lbl, path_txt, w_txt]
 	return "◆不明コマンド(%s)" % t
 
 
@@ -1870,6 +2615,7 @@ static func is_state_command_type(cmd_type: String) -> bool:
 		TYPE_GRANT_FORGED_EQUIP,
 		TYPE_NG_PLUS_ITEM_CARRYOVER,
 		TYPE_CHANGE_FORMATION_ACCESS,
+		TYPE_CHANGE_ACTOR_FORMATION_LOCK,
 		TYPE_CHANGE_MAP_NAME_DISPLAY,
 		TYPE_CHANGE_TRANSPARENCY,
 		TYPE_CHANGE_FOLLOWERS,
@@ -1879,6 +2625,10 @@ static func is_state_command_type(cmd_type: String) -> bool:
 		TYPE_CHANGE_STAT,
 		TYPE_CHANGE_EQUIP,
 		TYPE_CONTROL_TIMER,
+		TYPE_SET_VEHICLE_LOCATION,
+		TYPE_CHANGE_WINDOW_SKIN,
+		TYPE_CHANGE_ACTOR_GRAPHIC,
+		TYPE_CHANGE_VEHICLE_GRAPHIC,
 	]
 
 
@@ -2191,6 +2941,12 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 		TYPE_CHANGE_FORMATION_ACCESS:
 			session.set_system_restriction("formation", not bool(cmd.get("enabled", true)))
 
+		TYPE_CHANGE_ACTOR_FORMATION_LOCK:
+			session.set_actor_formation_locked(
+				str(cmd.get("actor_id", "")),
+				bool(cmd.get("locked", true))
+			)
+
 		TYPE_CHANGE_MAP_NAME_DISPLAY:
 			session.set_map_name_display_enabled(bool(cmd.get("enabled", true)))
 
@@ -2262,6 +3018,55 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 					clampi(int(cmd.get("minutes", 0)), 0, 99),
 					clampi(int(cmd.get("seconds", 0)), 0, 59)
 				)
+
+		TYPE_SET_VEHICLE_LOCATION:
+			var vtype := MapRuntimeSession.vehicle_key_to_type(str(cmd.get("vehicle_type", "ship")))
+			if vtype == MapRuntimeSession.VEHICLE_NONE:
+				return
+			var mode := str(cmd.get("mode", "direct")).strip_edges()
+			if mode == "remove":
+				session.clear_vehicle_location(vtype)
+				return
+			var target_map_id := ""
+			var target_x := 0
+			var target_y := 0
+			if mode == "variable":
+				var m_num := session.get_int_var(str(cmd.get("map_id_var_key", "1")))
+				target_map_id = DatabaseStorage.resolve_map_id_from_numeric_id(m_num)
+				target_x = session.get_int_var(str(cmd.get("x_var_key", "1")))
+				target_y = session.get_int_var(str(cmd.get("y_var_key", "1")))
+			else:
+				var m_num := int(cmd.get("map_id_int", 0))
+				target_map_id = DatabaseStorage.resolve_map_id_from_numeric_id(m_num)
+				if target_map_id.is_empty():
+					target_map_id = str(cmd.get("map_id", "")).strip_edges()
+				target_x = int(cmd.get("target_x", 0))
+				target_y = int(cmd.get("target_y", 0))
+			if target_map_id.is_empty():
+				return
+			var mdata := DatabaseStorage.load_map_by_id(target_map_id, false)
+			if mdata != null:
+				target_x = clampi(target_x, 0, maxi(0, mdata.width - 1))
+				target_y = clampi(target_y, 0, maxi(0, mdata.height - 1))
+			else:
+				target_x = maxi(0, target_x)
+				target_y = maxi(0, target_y)
+			session.set_vehicle_location(vtype, target_map_id, target_x, target_y)
+
+		TYPE_CHANGE_WINDOW_SKIN:
+			session.set_window_skin_path_override(str(cmd.get("window_skin_path", "")))
+
+		TYPE_CHANGE_ACTOR_GRAPHIC:
+			session.set_actor_graphic(
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("slot_key", "walk_graphic_path")),
+				str(cmd.get("graphic_value", ""))
+			)
+
+		TYPE_CHANGE_VEHICLE_GRAPHIC:
+			var vg_vtype := MapRuntimeSession.vehicle_key_to_type(str(cmd.get("vehicle_type", "ship")))
+			if vg_vtype != MapRuntimeSession.VEHICLE_NONE:
+				session.set_vehicle_walk_graphic_path(vg_vtype, str(cmd.get("graphic_path", "")))
 
 
 static func is_self_scoped_condition(cmd: Dictionary) -> bool:
@@ -2389,3 +3194,466 @@ static func _compare_string(lhs: String, op: String, rhs: String) -> bool:
 		"ends_with":
 			return lhs.ends_with(rhs)
 	return false
+
+
+## ネスト構造を持つコマンドの子コマンド配列一覧を { "commands": Array, "is_loop": bool } 形式で返す。
+static func get_child_command_entries(cmd: Dictionary) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var t := str(cmd.get("type", ""))
+	match t:
+		TYPE_LOOP:
+			var loop_cmds = cmd.get("commands", [])
+			if typeof(loop_cmds) == TYPE_ARRAY:
+				result.append({ "commands": loop_cmds, "is_loop": true })
+		TYPE_CONDITIONAL_BRANCH:
+			var then_cmds = cmd.get("then_commands", [])
+			if typeof(then_cmds) == TYPE_ARRAY:
+				result.append({ "commands": then_cmds, "is_loop": false })
+			var else_cmds = cmd.get("else_commands", [])
+			if typeof(else_cmds) == TYPE_ARRAY:
+				result.append({ "commands": else_cmds, "is_loop": false })
+		TYPE_SHOW_CHOICES:
+			var raw_choices = cmd.get("choices", [])
+			if typeof(raw_choices) == TYPE_ARRAY:
+				for ch in raw_choices:
+					if typeof(ch) == TYPE_DICTIONARY:
+						var ch_cmds = (ch as Dictionary).get("commands", [])
+						if typeof(ch_cmds) == TYPE_ARRAY:
+							result.append({ "commands": ch_cmds, "is_loop": false })
+			var cancel_cmds = cmd.get("cancel_commands", [])
+			if typeof(cancel_cmds) == TYPE_ARRAY:
+				result.append({ "commands": cancel_cmds, "is_loop": false })
+		TYPE_BATTLE:
+			for key: String in ["win_commands", "escape_commands", "lose_commands"]:
+				var b_cmds = cmd.get(key, [])
+				if typeof(b_cmds) == TYPE_ARRAY:
+					result.append({ "commands": b_cmds, "is_loop": false })
+		TYPE_STAFF_ROLL:
+			var post_cmds = cmd.get("post_commands", [])
+			if typeof(post_cmds) == TYPE_ARRAY:
+				result.append({ "commands": post_cmds, "is_loop": false })
+	return result
+
+
+## イベント全体（ネスト配下を含む）から定義済みのラベル名一覧を出現順・重複なしで収集する。
+static func collect_label_names(commands: Array) -> PackedStringArray:
+	var names := PackedStringArray()
+	var seen: Dictionary = {}
+	_collect_label_names_recursive(commands, names, seen)
+	return names
+
+
+static func _collect_label_names_recursive(commands: Array, out_names: PackedStringArray, seen: Dictionary) -> void:
+	for raw_cmd in commands:
+		if typeof(raw_cmd) != TYPE_DICTIONARY:
+			continue
+		var cmd: Dictionary = raw_cmd
+		if str(cmd.get("type", "")) == TYPE_LABEL:
+			var lbl := str(cmd.get("label_name", "")).strip_edges()
+			if not lbl.is_empty() and not seen.has(lbl):
+				seen[lbl] = true
+				out_names.push_back(lbl)
+		for entry: Dictionary in get_child_command_entries(cmd):
+			_collect_label_names_recursive(entry["commands"], out_names, seen)
+
+
+const NUMBER_INPUT_MIN_DIGITS := 1
+const NUMBER_INPUT_MAX_DIGITS := 12
+
+
+## 数値入力の桁数を 1〜12 の範囲にクランプする。
+static func clamp_number_input_digits(digits: int) -> int:
+	return clampi(digits, NUMBER_INPUT_MIN_DIGITS, NUMBER_INPUT_MAX_DIGITS)
+
+
+## 数値入力の値を指定桁数（0 〜 10^digits - 1）および通常変数範囲にクランプする。
+static func clamp_number_input_value(value: int, digits: int) -> int:
+	var d := clamp_number_input_digits(digits)
+	var max_val := 0
+	for _i in range(d):
+		max_val = max_val * 10 + 9
+	return MapRuntimeSession.clamp_int_var(clampi(value, 0, max_val))
+
+
+## 現在の所持アイテム（個数 > 0）を選択肢配列 { "id": String, "label": String, "count": int } 形式で収集する。
+static func collect_selectable_items(session: MapRuntimeSession) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if session == null:
+		return result
+	var skill_db: SkillDatabase = session.skill_db
+	var added: Dictionary = {}
+	var non_item_skill_ids: Dictionary = {}
+	if skill_db != null:
+		for sk: SkillData in skill_db.skills:
+			if sk == null:
+				continue
+			var item_id := sk.skill_id.strip_edges()
+			if item_id.is_empty():
+				continue
+			if sk.action_type != BattleAction.ACTION_TYPE_ITEM:
+				non_item_skill_ids[item_id] = true
+				continue
+			if added.has(item_id):
+				continue
+			var cnt := session.get_item_count(item_id)
+			if cnt <= 0:
+				continue
+			var disp := sk.display_name if not sk.display_name.strip_edges().is_empty() else item_id
+			added[item_id] = true
+			result.append({
+				"id": item_id,
+				"label": "%s ×%d" % [disp, cnt],
+				"count": cnt,
+			})
+	# SkillDatabase 未登録でも inventory_items に残っているアイテムがあればIDで補完（非アイテムスキルは除外）
+	for raw_key in session.inventory_items.keys():
+		var item_id := str(raw_key).strip_edges()
+		if item_id.is_empty() or added.has(item_id) or non_item_skill_ids.has(item_id):
+			continue
+		var cnt := int(session.inventory_items.get(raw_key, 0))
+		if cnt <= 0:
+			continue
+		added[item_id] = true
+		result.append({
+			"id": item_id,
+			"label": "%s ×%d" % [item_id, cnt],
+			"count": cnt,
+		})
+	return result
+
+
+## ルートコマンド配列配下から指定ラベル名に一致する最初のラベルへの実行パスを返す。
+## 各要素は { "commands": Array, "index": int, "is_loop": bool }。見つからない場合は空配列。
+static func find_label_path(commands: Array, target_label: String) -> Array[Dictionary]:
+	var clean_target := target_label.strip_edges()
+	if clean_target.is_empty():
+		return []
+	return _find_label_path_recursive(commands, clean_target, false)
+
+
+static func _find_label_path_recursive(commands: Array, clean_target: String, is_loop: bool) -> Array[Dictionary]:
+	for i in range(commands.size()):
+		var raw_cmd = commands[i]
+		if typeof(raw_cmd) != TYPE_DICTIONARY:
+			continue
+		var cmd: Dictionary = raw_cmd
+		if str(cmd.get("type", "")) == TYPE_LABEL and str(cmd.get("label_name", "")).strip_edges() == clean_target:
+			var found: Array[Dictionary] = [
+				{
+					"commands": commands,
+					"index": i,
+					"is_loop": is_loop,
+				}
+			]
+			return found
+		for entry: Dictionary in get_child_command_entries(cmd):
+			var sub_path := _find_label_path_recursive(entry["commands"], clean_target, bool(entry["is_loop"]))
+			if not sub_path.is_empty():
+				var full_path: Array[Dictionary] = [
+					{
+						"commands": commands,
+						"index": i,
+						"is_loop": is_loop,
+					}
+				]
+				full_path.append_array(sub_path)
+				return full_path
+	return []
+
+
+## 指定位置の情報取得コマンドで取得する値を解決する（UI不要・単体テスト共用）
+static func resolve_location_info_value(
+	info_type: String,
+	pos: Vector2i,
+	map_data: MapData,
+	tileset: MapTilesetData,
+	event_id_override: int = -1
+) -> int:
+	if map_data == null or not map_data.is_in_bounds(pos):
+		match info_type:
+			"layer1_tile_id", "layer2_tile_id", "layer3_tile_id":
+				return MapData.EMPTY_TILE
+			_:
+				return 0
+	match info_type:
+		"terrain_tag":
+			return map_data.get_terrain_tag_at(pos, tileset)
+		"background_tag":
+			return map_data.get_background_tag_at(pos, tileset)
+		"event_id":
+			return event_id_override if event_id_override >= 0 else map_data.get_event_numeric_id_at(pos)
+		"layer1_tile_id":
+			return map_data.get_tile(1, pos)
+		"layer2_tile_id":
+			return map_data.get_tile(2, pos)
+		"layer3_tile_id":
+			return map_data.get_tile(3, pos)
+		"region":
+			return map_data.get_region(pos)
+	return 0
+
+
+## 移動ルートの1ステップ分のデフォルト辞書を生成する（全26種対応）
+static func create_default_move_route_step(code: String) -> Dictionary:
+	var c := code.strip_edges()
+	match c:
+		"self_flag_on", "self_flag_off":
+			return { "code": c, "slot": 1 }
+		"change_speed":
+			return { "code": c, "speed": 3 }
+		"change_frequency":
+			return { "code": c, "frequency": 3 }
+		"change_opacity":
+			return { "code": c, "opacity": 255 }
+		"play_se":
+			return { "code": c, "audio_id": "" }
+		_:
+			for entry: Dictionary in MOVE_ROUTE_ACTION_LIST:
+				if str(entry.get("code", "")) == c:
+					return { "code": c }
+			return { "code": "move_down" }
+
+
+## 移動ルートコマンド辞書を正規化する（「動作を繰り返す」と「完了までウェイト」の排他も強制適用）
+static func normalize_move_route_command(cmd: Dictionary) -> Dictionary:
+	var target_type := str(cmd.get("target_type", MOVE_ROUTE_TARGET_THIS_EVENT)).strip_edges()
+	if not (target_type in [MOVE_ROUTE_TARGET_PLAYER, MOVE_ROUTE_TARGET_THIS_EVENT, MOVE_ROUTE_TARGET_EVENT_ID]):
+		target_type = MOVE_ROUTE_TARGET_THIS_EVENT
+	var target_event_id := str(cmd.get("target_event_id", "")).strip_edges()
+	var repeat := bool(cmd.get("repeat", false))
+	var skippable := bool(cmd.get("skippable", false))
+	var wait_for_completion := bool(cmd.get("wait_for_completion", true))
+	# 排他制御: 「動作を繰り返す」と「移動が完了するまでウェイト」は同時に ON できない
+	if repeat:
+		wait_for_completion = false
+	var raw_route: Array = cmd.get("route", []) if (cmd.get("route", []) is Array) else []
+	var norm_route: Array = []
+	for item in raw_route:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = item
+		var code := str(d.get("code", "")).strip_edges()
+		if code.is_empty():
+			continue
+		var step := create_default_move_route_step(code)
+		if str(step.get("code", "")) != code:
+			continue
+		match code:
+			"self_flag_on", "self_flag_off":
+				step["slot"] = clampi(int(d.get("slot", 1)), 1, 5)
+			"change_speed":
+				step["speed"] = clampi(int(d.get("speed", 3)), 1, 5)
+			"change_frequency":
+				step["frequency"] = clampi(int(d.get("frequency", 3)), 1, 5)
+			"change_opacity":
+				step["opacity"] = clampi(int(d.get("opacity", 255)), 0, 255)
+			"play_se":
+				step["audio_id"] = str(d.get("audio_id", "")).strip_edges()
+		norm_route.append(step)
+	return {
+		"type": TYPE_SET_MOVE_ROUTE,
+		"target_type": target_type,
+		"target_event_id": target_event_id,
+		"route": norm_route,
+		"repeat": repeat,
+		"skippable": skippable,
+		"wait_for_completion": wait_for_completion,
+	}
+
+
+## 移動ルート内の1ステップの要約ラベルを返す
+static func format_move_route_step_summary(step: Dictionary, db_context: Dictionary = {}) -> String:
+	var code := str(step.get("code", "")).strip_edges()
+	match code:
+		"self_flag_on":
+			return "セルフフラグON [%d]" % clampi(int(step.get("slot", 1)), 1, 5)
+		"self_flag_off":
+			return "セルフフラグOFF [%d]" % clampi(int(step.get("slot", 1)), 1, 5)
+		"change_speed":
+			var spd := clampi(int(step.get("speed", 3)), 1, 5)
+			var spd_lbl := str(spd)
+			for opt: Dictionary in MapEventPageData.MOVE_SPEED_OPTIONS:
+				if int(opt.get("id", 0)) == spd:
+					spd_lbl = str(opt.get("label", spd_lbl))
+					break
+			return "移動速度の変更 (%s)" % spd_lbl
+		"change_frequency":
+			var freq := clampi(int(step.get("frequency", 3)), 1, 5)
+			var freq_lbl := str(freq)
+			for opt: Dictionary in MapEventPageData.MOVE_FREQUENCY_OPTIONS:
+				if int(opt.get("id", 0)) == freq:
+					freq_lbl = str(opt.get("label", freq_lbl))
+					break
+			return "移動頻度の変更 (%s)" % freq_lbl
+		"change_opacity":
+			return "不透明度の変更 (%d)" % clampi(int(step.get("opacity", 255)), 0, 255)
+		"play_se":
+			var aid := str(step.get("audio_id", "")).strip_edges()
+			var se_db: Object = db_context.get("se_db", null)
+			var se_lbl := "(未選択)" if aid.is_empty() else _format_db_key(aid, se_db)
+			return "SEの再生 (%s)" % se_lbl
+	for entry: Dictionary in MOVE_ROUTE_ACTION_LIST:
+		if str(entry.get("code", "")) == code:
+			return str(entry.get("label", code))
+	return code
+
+
+## アニメーション表示コマンドの点（始点・中間点・終点）のデフォルト辞書を生成する。
+static func create_default_animation_point(point_role: String, is_battle: bool) -> Dictionary:
+	var default_mode := "screen_center"
+	if point_role == "mid":
+		default_mode = "same_as_start"
+	elif point_role == "end":
+		default_mode = "same_as_start"
+	elif is_battle:
+		default_mode = "battler"
+	else:
+		default_mode = "this_event"
+	return {
+		"mode": default_mode,
+		"event_id": "",
+		"battler_team": "enemy",
+		"battler_index": 1,
+		"anchor_pos": AnimationPartData.ANIM_ANCHOR_CENTER,
+		"x": 0.0,
+		"y": 0.0,
+		"x_var_key": "1",
+		"y_var_key": "1",
+	}
+
+
+## アニメーション表示コマンドの点辞書を安全に正規化する。
+static func normalize_animation_point(raw_point: Variant, point_role: String, is_battle: bool) -> Dictionary:
+	var base := create_default_animation_point(point_role, is_battle)
+	if typeof(raw_point) != TYPE_DICTIONARY:
+		return base
+	var d: Dictionary = raw_point
+	var valid_modes := PackedStringArray()
+	var opts := BATTLE_ANIM_POINT_MODE_OPTIONS if is_battle else MAP_ANIM_POINT_MODE_OPTIONS
+	for opt: Dictionary in opts:
+		var mid := str(opt.get("id", ""))
+		if point_role == "start" and (mid == "same_as_start" or mid == "same_as_mid"):
+			continue
+		if point_role == "mid" and mid == "same_as_mid":
+			continue
+		valid_modes.push_back(mid)
+	var mode := str(d.get("mode", base["mode"])).strip_edges()
+	if not valid_modes.has(mode):
+		mode = str(base["mode"])
+	var team := str(d.get("battler_team", "enemy")).strip_edges()
+	if team != "ally" and team != "enemy":
+		team = "enemy"
+	var anchor := int(d.get("anchor_pos", AnimationPartData.ANIM_ANCHOR_CENTER))
+	if anchor < AnimationPartData.ANIM_ANCHOR_CENTER or anchor > AnimationPartData.ANIM_ANCHOR_FEET:
+		anchor = AnimationPartData.ANIM_ANCHOR_CENTER
+	return {
+		"mode": mode,
+		"event_id": str(d.get("event_id", "")).strip_edges(),
+		"battler_team": team,
+		"battler_index": clampi(int(d.get("battler_index", 1)), 1, 10),
+		"anchor_pos": anchor,
+		"x": float(d.get("x", 0.0)),
+		"y": float(d.get("y", 0.0)),
+		"x_var_key": str(d.get("x_var_key", "1")).strip_edges() if not str(d.get("x_var_key", "1")).strip_edges().is_empty() else "1",
+		"y_var_key": str(d.get("y_var_key", "1")).strip_edges() if not str(d.get("y_var_key", "1")).strip_edges().is_empty() else "1",
+	}
+
+
+## モード選択肢を役割（start/mid/end）でフィルタして返す。
+static func get_animation_point_mode_options(point_role: String, is_battle: bool) -> Array[Dictionary]:
+	var src := BATTLE_ANIM_POINT_MODE_OPTIONS if is_battle else MAP_ANIM_POINT_MODE_OPTIONS
+	var out: Array[Dictionary] = []
+	for opt: Dictionary in src:
+		var mid := str(opt.get("id", ""))
+		if point_role == "start" and (mid == "same_as_start" or mid == "same_as_mid"):
+			continue
+		if point_role == "mid" and mid == "same_as_mid":
+			continue
+		out.append(opt)
+	return out
+
+
+static func _format_animation_set_label(set_id: String, anim_db: Object) -> String:
+	if anim_db != null and anim_db.has_method("get_set_by_id"):
+		var s: AnimationSetData = anim_db.call("get_set_by_id", set_id) as AnimationSetData
+		if s != null:
+			var disp := s.display_name.strip_edges()
+			return disp if not disp.is_empty() else set_id
+	return set_id
+
+
+static func _get_anchor_label(anchor_pos: int) -> String:
+	for opt: Dictionary in ANIM_ANCHOR_POS_OPTIONS:
+		if int(opt.get("id", -1)) == anchor_pos:
+			return str(opt.get("label", "中央"))
+	return "中央"
+
+
+## アニメーション点の要約文字列を生成する（マップ・バトル共通）。
+static func format_animation_point_summary(pt: Dictionary, is_battle: bool, db_context: Dictionary = {}) -> String:
+	var mode := str(pt.get("mode", "screen_center"))
+	var int_db: Object = db_context.get("int_var_name_db", null)
+	var anchor_lbl := _get_anchor_label(int(pt.get("anchor_pos", AnimationPartData.ANIM_ANCHOR_CENTER)))
+	match mode:
+		"player":
+			return "プレイヤー(%s)" % anchor_lbl
+		"this_event":
+			return "このイベント(%s)" % anchor_lbl
+		"event_id":
+			var eid := str(pt.get("event_id", "")).strip_edges()
+			return "イベント[%s](%s)" % [eid if not eid.is_empty() else "未指定", anchor_lbl]
+		"battler":
+			var team_lbl := "味方" if str(pt.get("battler_team", "enemy")) == "ally" else "敵"
+			return "%s#%d(%s)" % [team_lbl, clampi(int(pt.get("battler_index", 1)), 1, 10), anchor_lbl]
+		"screen_center":
+			return "画面中央"
+		"direct":
+			return "(%d, %d)" % [int(round(float(pt.get("x", 0.0)))), int(round(float(pt.get("y", 0.0))))]
+		"variable":
+			return "(IntVar[%s], IntVar[%s])" % [
+				_format_db_key(str(pt.get("x_var_key", "1")), int_db),
+				_format_db_key(str(pt.get("y_var_key", "1")), int_db),
+			]
+		"same_as_start":
+			return "始点と同じ"
+		"same_as_mid":
+			return "中間点と同じ"
+	return "画面中央" if is_battle else "このイベント"
+
+
+## マップ・バトル共通でアニメーション点の座標を解決する。
+## resolver(pt: Dictionary, anchor_pos: int) -> Variant (Vector2 を返せば採用、null なら画面中央へフォールバック)
+static func resolve_animation_point_position(
+		pt: Dictionary,
+		is_battle: bool,
+		session: MapRuntimeSession,
+		resolver: Callable,
+		screen_center: Vector2,
+		start_pos: Vector2,
+		mid_pos: Vector2 = Vector2.ZERO,
+		has_mid: bool = false) -> Vector2:
+	var mode := str(pt.get("mode", "screen_center"))
+	var anchor_pos := int(pt.get("anchor_pos", AnimationPartData.ANIM_ANCHOR_CENTER))
+	match mode:
+		"same_as_start":
+			return start_pos
+		"same_as_mid":
+			return mid_pos if has_mid else start_pos
+		"screen_center":
+			return screen_center
+		"direct":
+			return Vector2(float(pt.get("x", 0.0)), float(pt.get("y", 0.0)))
+		"variable":
+			if session != null:
+				return Vector2(
+					float(session.get_int_var(str(pt.get("x_var_key", "1")))),
+					float(session.get_int_var(str(pt.get("y_var_key", "1"))))
+				)
+			return screen_center
+		"player", "this_event", "event_id", "battler":
+			if resolver.is_valid():
+				var resolved: Variant = resolver.call(pt, anchor_pos)
+				if resolved is Vector2:
+					return resolved as Vector2
+			return screen_center
+	return screen_center if is_battle else start_pos

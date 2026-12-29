@@ -1,12 +1,14 @@
 extends Node2D
 class_name MapEditorOverlayNode
 
-## マップエディター用のグリッド線・通行記号・プレイヤー開始位置・イベント枠を描画するオーバーレイノード。
+## マップエディター用のグリッド線・通行記号・リージョン・プレイヤー開始位置・乗り物初期位置・イベント枠を描画するオーバーレイノード。
 
 var map_data: MapData = null
 var tileset_data: MapTilesetData = null
+var system_db: GameSystemDatabase = null
 var show_grid: bool = true
 var show_passability_overlay: bool = false
+var show_region_overlay: bool = false
 var selected_event_index: int = -1
 var selected_page_index: int = 0
 var hover_tile: Vector2i = Vector2i(-1, -1)
@@ -16,6 +18,16 @@ var rect_preview_end: Vector2i = Vector2i.ZERO
 var rect_preview_erase: bool = false
 
 
+## リージョン番号 (1〜255) に対応する視認しやすい半透明カラーを返す。
+static func get_region_color(region_id: int, alpha: float = 0.42) -> Color:
+	if region_id <= 0:
+		return Color(0.0, 0.0, 0.0, 0.0)
+	var hue := fmod(float(region_id - 1) * 0.38196601125, 1.0)
+	var sat := 0.72 if ((region_id / 8) % 2 == 0) else 0.88
+	var val := 0.92 if ((region_id / 16) % 2 == 0) else 0.76
+	return Color.from_hsv(hue, sat, val, alpha)
+
+
 func _draw() -> void:
 	if map_data == null:
 		return
@@ -23,6 +35,25 @@ func _draw() -> void:
 	var w := map_data.width
 	var h := map_data.height
 	var font := ThemeDB.fallback_font
+
+	# リージョン半透明色分け＋番号表示
+	if show_region_overlay:
+		for y in range(h):
+			for x in range(w):
+				var rid := map_data.get_region(Vector2i(x, y))
+				if rid <= 0:
+					continue
+				var r_rect := Rect2(x * ts, y * ts, ts, ts)
+				var fill_c := get_region_color(rid, 0.42)
+				var edge_c := Color(fill_c.r, fill_c.g, fill_c.b, 0.92)
+				draw_rect(r_rect, fill_c, true)
+				draw_rect(Rect2(r_rect.position + Vector2(0.5, 0.5), r_rect.size - Vector2(1.0, 1.0)), edge_c, false, 1.0)
+				if font != null:
+					var num_txt := str(rid)
+					var fsize := 11 if num_txt.length() <= 2 else 9
+					var text_pos := Vector2(x * ts + 2, y * ts + ts * 0.65)
+					draw_string(font, text_pos + Vector2(1, 1), num_txt, HORIZONTAL_ALIGNMENT_CENTER, ts - 4, fsize, Color(0.0, 0.0, 0.0, 0.9))
+					draw_string(font, text_pos, num_txt, HORIZONTAL_ALIGNMENT_CENTER, ts - 4, fsize, Color(1.0, 1.0, 1.0, 0.98))
 
 	# マップ外枠
 	draw_rect(Rect2(0, 0, w * ts, h * ts), Color(0.75, 0.85, 1.0, 0.7), false, 1.5)
@@ -38,15 +69,22 @@ func _draw() -> void:
 		for y in range(h):
 			for x in range(w):
 				var pos := Vector2i(x, y)
-				var passable := map_data.is_tile_passable(pos, tileset_data)
+				var eff := map_data.get_effective_passability(pos, tileset_data)
 				var has_over := false
 				for l in [1, 2, 3]:
 					var tid := map_data.get_tile(l, pos)
 					if (tid >= 0 or MapTilesetData.is_autotile_id(tid)) and tileset_data.get_passability(tid) == MapTilesetData.Passability.OVER:
 						has_over = true
 						break
-				var sym := "☆" if (passable and has_over) else ("○" if passable else "✕")
-				var col := Color(1.0, 0.92, 0.35) if (passable and has_over) else (Color(0.45, 0.95, 0.55) if passable else Color(1.0, 0.42, 0.42))
+				var sym := "✕"
+				var col := Color(1.0, 0.42, 0.42)
+				if eff >= 0:
+					if eff == MapTilesetData.Passability.ALLOW and has_over:
+						sym = "☆"
+						col = Color(1.0, 0.92, 0.35)
+					else:
+						sym = MapTilesetData.get_passability_symbol(eff)
+						col = TilesetPaletteControl._pass_color(eff)
 				draw_string(font, Vector2(x * ts + 8, y * ts + 22), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 				if map_data.is_counter_tile_at(pos, tileset_data):
 					draw_string(font, Vector2(x * ts + ts - 12, y * ts + 11), "◆", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.35, 0.9, 1.0))
@@ -55,7 +93,26 @@ func _draw() -> void:
 	var p_rect := Rect2(map_data.player_start_pos.x * ts + 2, map_data.player_start_pos.y * ts + 2, ts - 4, ts - 4)
 	draw_rect(p_rect, Color(0.25, 0.8, 1.0, 0.95), false, 2.0)
 	if font != null:
-		draw_string(font, p_rect.position + Vector2(2, 12), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.25, 0.9, 1.0))
+		draw_string(font, p_rect.position + Vector2(2, 12), "P", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.25, 0.8, 1.0))
+
+	# 乗り物初期位置マーカー（システム設定がこのマップと一致する場合）
+	if system_db != null:
+		var cur_mid := map_data.map_id.strip_edges()
+		if not cur_mid.is_empty():
+			if system_db.ship_start_map_id.strip_edges() == cur_mid and system_db.ship_start_pos_x >= 0 and system_db.ship_start_pos_y >= 0:
+				var sx := clampi(int(system_db.ship_start_pos_x), 0, maxi(0, w - 1))
+				var sy := clampi(int(system_db.ship_start_pos_y), 0, maxi(0, h - 1))
+				var s_rect := Rect2(sx * ts + 2, sy * ts + 2, ts - 4, ts - 4)
+				draw_rect(s_rect, Color(0.25, 0.85, 1.0, 0.9), false, 1.8)
+				if font != null:
+					draw_string(font, s_rect.position + Vector2(2, 12), "船", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.35, 0.92, 1.0))
+			if system_db.airship_start_map_id.strip_edges() == cur_mid and system_db.airship_start_pos_x >= 0 and system_db.airship_start_pos_y >= 0:
+				var ax := clampi(int(system_db.airship_start_pos_x), 0, maxi(0, w - 1))
+				var ay := clampi(int(system_db.airship_start_pos_y), 0, maxi(0, h - 1))
+				var a_rect := Rect2(ax * ts + 2, ay * ts + 2, ts - 4, ts - 4)
+				draw_rect(a_rect, Color(0.95, 0.85, 0.3, 0.9), false, 1.8)
+				if font != null:
+					draw_string(font, a_rect.position + Vector2(2, 12), "飛", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.92, 0.35))
 
 	# イベントマーカー（接触判定拡張範囲も可視化）
 	for i in range(map_data.events.size()):

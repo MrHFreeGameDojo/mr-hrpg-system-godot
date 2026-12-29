@@ -12,6 +12,7 @@ enum EditMode {
 	LAYER3 = 3,
 	PASSABILITY = 4,
 	ENTITIES = 5,
+	REGION = 6,
 }
 
 enum DrawTool {
@@ -33,6 +34,7 @@ enum DrawTool {
 @onready var mode_entity_btn: Button = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/ModeGrid/EntityBtn
 
 @onready var tile_tools_box: VBoxContainer = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox
+@onready var tileset_source_box: VBoxContainer = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox
 @onready var tileset_image_opt: OptionButton = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetImageOpt
 @onready var tileset_browse_btn: Button = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetHeaderRow/TilesetBrowseBtn
 @onready var tileset_path_edit: LineEdit = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/TilesetSourceBox/TilesetPathRow/TilesetPathEdit
@@ -69,6 +71,8 @@ enum DrawTool {
 @onready var ev_chip_opt: OptionButton = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/EvChipOpt
 @onready var ev_dir_opt: OptionButton = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/EvDirOpt
 @onready var ev_move_opt: OptionButton = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/EvMoveOpt
+var _ev_move_speed_opt: OptionButton = null
+var _ev_move_freq_opt: OptionButton = null
 @onready var ev_through_check: CheckBox = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/EvThroughCheck
 @onready var ev_msg_edit: TextEdit = $MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/EntityToolsScroll/EntityVBox/EvMsgEdit
 
@@ -91,12 +95,28 @@ enum DrawTool {
 var _map_data: MapData = null
 var _tileset_db: TilesetDatabase = null
 var _tileset_data: MapTilesetData = null
+var _system_db: GameSystemDatabase = null
 var _map_entries: Array[Dictionary] = []
 var _current_map_id: String = ""
 var _edit_mode: int = EditMode.LAYER1
 var _draw_tool: int = DrawTool.PENCIL
 var _selected_tile_id: int = 3
+var _selected_region_id: int = 1
 var _is_eraser: bool = false
+
+# リージョン編集・通行拡張 UI
+var _mode_region_btn: Button = null
+var _region_overlay_check: CheckBox = null
+var _pass_quick_row2: HBoxContainer = null
+var _region_panel_box: VBoxContainer = null
+var _region_id_spin: SpinBox = null
+var _region_color_swatch: ColorRect = null
+var _region_quick_buttons: Dictionary = {}
+var _encounter_region_dialog: AcceptDialog = null
+var _encounter_region_entry_idx: int = -1
+var _encounter_region_checks: Dictionary = {}
+var _encounter_region_custom_spin: SpinBox = null
+var _encounter_region_selected_set: Dictionary = {}
 var _is_dirty: bool = false
 var _is_rebuilding_ui: bool = false
 var _selected_event_idx: int = -1
@@ -150,6 +170,11 @@ var _battle_bg_db: BattleBackgroundDatabase = null
 var _map_bgm_dialog: AcceptDialog = null
 var _map_bgm_opt: OptionButton = null
 var _map_bgm_opt_ids: PackedStringArray = PackedStringArray()
+# マップ 遠景・フォグ設定 UI
+var _map_backdrop_btn: Button = null
+var _map_backdrop_dialog: AcceptDialog = null
+var _map_backdrop_tab: TabContainer = null
+var _backdrop_rows: Dictionary = {} # "panorama" | "fog" -> Array[Dictionary]
 
 # イベントページ・拡張設定 UI
 var _ev_page_opt: OptionButton = null
@@ -207,6 +232,7 @@ func _ready() -> void:
 
 	eraser_btn.toggled.connect(func(pressed: bool) -> void:
 		_is_eraser = pressed
+		_sync_region_palette_selection()
 		_update_pass_hint()
 	)
 	dim_other_check.toggled.connect(func(_pressed: bool) -> void:
@@ -241,12 +267,14 @@ func _ready() -> void:
 	)
 
 	_setup_map_list_panel()
+	_setup_region_and_pass_controls()
 	_setup_tileset_controls()
 	_setup_entity_controls()
 	_setup_canvas_toolbar()
 	_setup_auxiliary_dialogs()
 	_setup_unsaved_confirm_dialog()
 	map_view.show_editor_special_tiles = true
+	map_view.is_editor_preview = true
 	viewport_container.gui_input.connect(_on_viewport_gui_input)
 
 	_load_data()
@@ -357,6 +385,7 @@ func _setup_auxiliary_dialogs() -> void:
 	_setup_encounter_dialog()
 	_setup_map_bgm_dialog()
 	_setup_map_battle_bg_dialog()
+	_setup_map_backdrop_dialog()
 	_setup_event_condition_dialog()
 
 
@@ -427,6 +456,8 @@ func _setup_entity_controls() -> void:
 	ev_move_opt.clear()
 	ev_move_opt.add_item("固定", MapEventData.MoveType.FIXED)
 	ev_move_opt.add_item("ランダム移動", MapEventData.MoveType.RANDOM)
+
+	_setup_move_speed_and_frequency_ui()
 
 	event_list.item_selected.connect(func(idx: int) -> void:
 		_selected_event_idx = idx
@@ -530,6 +561,12 @@ func _setup_canvas_toolbar() -> void:
 		_map_battle_bg_btn.tooltip_text = "マップ全体の戦闘背景および背景タグ(1〜99)ごとの戦闘背景を設定します。"
 		_map_battle_bg_btn.pressed.connect(_open_map_battle_bg_dialog)
 		toolbar.add_child(_map_battle_bg_btn)
+
+		_map_backdrop_btn = Button.new()
+		_map_backdrop_btn.text = "遠景/フォグ: 0/0"
+		_map_backdrop_btn.tooltip_text = "遠景（背面1〜5）・フォグ（前面1〜5）の画像・スクロール速度・合成方法・エディタ表示を設定します。"
+		_map_backdrop_btn.pressed.connect(_open_map_backdrop_dialog)
+		toolbar.add_child(_map_backdrop_btn)
 	map_tileset_opt.item_selected.connect(func(idx: int) -> void:
 		if _is_rebuilding_ui or _map_data == null or _tileset_db == null:
 			return
@@ -565,10 +602,21 @@ func _setup_canvas_toolbar() -> void:
 		editor_overlay.show_passability_overlay = pressed
 		editor_overlay.queue_redraw()
 	)
+	var tb2 := pass_overlay_check.get_parent() as Container
+	if tb2 != null:
+		_region_overlay_check = CheckBox.new()
+		_region_overlay_check.text = "リージョン表示"
+		_region_overlay_check.tooltip_text = "設定済みのリージョン番号を半透明カラーで重ね表示します（リージョン編集時は常時表示）"
+		_region_overlay_check.toggled.connect(func(_pressed: bool) -> void:
+			_sync_region_overlay_visibility()
+		)
+		tb2.add_child(_region_overlay_check)
+		tb2.move_child(_region_overlay_check, pass_overlay_check.get_index() + 1)
 
 
 func _load_data(target_map_id: String = "") -> void:
 	_tileset_db = DatabaseStorage.load_tileset_database().duplicate_database()
+	_system_db = DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
 	_enemy_troop_db = DatabaseStorage.load_database(DatabaseStorage.ENEMY_TROOP_DB_FILE) as EnemyTroopDatabase
 	_bgm_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGM)
 	_map_entries = DatabaseStorage.list_map_entries()
@@ -606,15 +654,19 @@ func _load_data(target_map_id: String = "") -> void:
 	_update_encounter_button_label()
 	_update_map_bgm_button_label()
 	_update_map_battle_bg_button_label()
+	_update_map_backdrop_button_label()
 	_rebuild_map_tileset_selector()
 	_rebuild_tileset_options()
 	_rebuild_charachip_options()
 
 	tileset_palette.setup(_tileset_data)
 	map_view.load_map(_map_data, _tileset_data, true)
+	map_view.sync_editor_vehicle_previews(_system_db)
 	editor_overlay.map_data = _map_data
 	editor_overlay.tileset_data = _tileset_data
+	editor_overlay.system_db = _system_db
 	editor_overlay.selected_page_index = _selected_page_idx
+	_sync_region_overlay_visibility()
 	editor_overlay.queue_redraw()
 	_refresh_event_list(true)
 	_apply_zoom()
@@ -830,29 +882,200 @@ func _save_all() -> bool:
 	return false
 
 
+func _setup_region_and_pass_controls() -> void:
+	# 1. モード切替バーに「リージョン」ボタンを追加＆通行ボタン名更新
+	if mode_pass_btn != null:
+		mode_pass_btn.text = "通行設定"
+	var mode_grid := mode_entity_btn.get_parent() as Container
+	if mode_grid != null:
+		_mode_region_btn = Button.new()
+		_mode_region_btn.text = "リージョン"
+		_mode_region_btn.toggle_mode = true
+		_mode_region_btn.tooltip_text = "マップのリージョン（1レイヤー・番号1〜255）を設定します"
+		_mode_region_btn.pressed.connect(func() -> void: _set_edit_mode(EditMode.REGION))
+		mode_grid.add_child(_mode_region_btn)
+		mode_grid.move_child(_mode_region_btn, mode_layer3_btn.get_index() + 1)
+
+	# 2. 通行クイックボタン2行目（水 / 高山 / 森）
+	_pass_quick_row2 = HBoxContainer.new()
+	_pass_quick_row2.visible = false
+	_pass_quick_row2.add_theme_constant_override("separation", 4)
+	var btn_water := Button.new()
+	btn_water.text = "水"
+	btn_water.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_water.tooltip_text = "水: 海上船・飛行船通行可 / 徒歩不可 / 着陸不可"
+	btn_water.pressed.connect(func() -> void: _apply_pass_to_selected_tile(MapTilesetData.Passability.WATER))
+	_pass_quick_row2.add_child(btn_water)
+
+	var btn_mountain := Button.new()
+	btn_mountain.text = "高山"
+	btn_mountain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_mountain.tooltip_text = "高山: 徒歩・海上船・飛行船すべて通行不可・着陸不可"
+	btn_mountain.pressed.connect(func() -> void: _apply_pass_to_selected_tile(MapTilesetData.Passability.MOUNTAIN))
+	_pass_quick_row2.add_child(btn_mountain)
+
+	var btn_forest := Button.new()
+	btn_forest.text = "森"
+	btn_forest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_forest.tooltip_text = "森: 徒歩・飛行船通行可 / 海上船不可 / 海上船降船可 / 飛行船着陸不可"
+	btn_forest.pressed.connect(func() -> void: _apply_pass_to_selected_tile(MapTilesetData.Passability.FOREST))
+	_pass_quick_row2.add_child(btn_forest)
+
+	tile_tools_box.add_child(_pass_quick_row2)
+	tile_tools_box.move_child(_pass_quick_row2, pass_quick_row.get_index() + 1)
+
+	# 3. リージョン編集パネル（TileToolsBox 内に配置し、リージョンモード時のみ表示）
+	_region_panel_box = VBoxContainer.new()
+	_region_panel_box.visible = false
+	_region_panel_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_region_panel_box.add_theme_constant_override("separation", 6)
+	tile_tools_box.add_child(_region_panel_box)
+
+	var r_row := HBoxContainer.new()
+	r_row.add_theme_constant_override("separation", 6)
+	_region_panel_box.add_child(r_row)
+
+	var r_lbl := Label.new()
+	r_lbl.text = "リージョン番号:"
+	r_row.add_child(r_lbl)
+
+	_region_color_swatch = ColorRect.new()
+	_region_color_swatch.custom_minimum_size = Vector2(24, 24)
+	_region_color_swatch.color = MapEditorOverlayNode.get_region_color(_selected_region_id, 0.85)
+	r_row.add_child(_region_color_swatch)
+
+	_region_id_spin = SpinBox.new()
+	_region_id_spin.min_value = MapData.REGION_MIN
+	_region_id_spin.max_value = MapData.REGION_MAX
+	_region_id_spin.step = 1
+	_region_id_spin.value = _selected_region_id
+	_region_id_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_region_id_spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding_ui:
+			return
+		_select_region_id(int(v), true)
+	)
+	r_row.add_child(_region_id_spin)
+
+	var r_note := Label.new()
+	r_note.text = "よく使うリージョン (1〜32) — クリックで選択:"
+	r_note.add_theme_font_size_override("font_size", 11)
+	r_note.modulate = Color(0.78, 0.88, 0.98)
+	_region_panel_box.add_child(r_note)
+
+	var r_scroll := ScrollContainer.new()
+	r_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	r_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_region_panel_box.add_child(r_scroll)
+
+	var r_grid := GridContainer.new()
+	r_grid.columns = 4
+	r_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r_grid.add_theme_constant_override("h_separation", 4)
+	r_grid.add_theme_constant_override("v_separation", 4)
+	r_scroll.add_child(r_grid)
+
+	_region_quick_buttons.clear()
+	for rid in range(1, 33):
+		var btn := Button.new()
+		btn.text = str(rid)
+		btn.toggle_mode = true
+		btn.custom_minimum_size = Vector2(0, 30)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var rc := MapEditorOverlayNode.get_region_color(rid, 0.72)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = rc
+		sb.border_color = Color(1.0, 1.0, 1.0, 0.45)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(3)
+		var sb_pressed := StyleBoxFlat.new()
+		sb_pressed.bg_color = Color(rc.r, rc.g, rc.b, 0.95)
+		sb_pressed.border_color = Color(1.0, 0.95, 0.25, 1.0)
+		sb_pressed.set_border_width_all(2)
+		sb_pressed.set_corner_radius_all(3)
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", sb_pressed)
+		btn.add_theme_stylebox_override("pressed", sb_pressed)
+		var cap_rid := rid
+		btn.pressed.connect(func() -> void:
+			_select_region_id(cap_rid, true)
+		)
+		r_grid.add_child(btn)
+		_region_quick_buttons[rid] = btn
+
+	_sync_region_palette_selection()
+
+
+func _select_region_id(rid: int, disable_eraser: bool = true) -> void:
+	_selected_region_id = clampi(rid, MapData.REGION_MIN, MapData.REGION_MAX)
+	if disable_eraser:
+		_is_eraser = false
+		if eraser_btn != null:
+			eraser_btn.set_pressed_no_signal(false)
+	_sync_region_palette_selection()
+	_update_pass_hint()
+
+
+func _sync_region_palette_selection() -> void:
+	if _region_id_spin != null:
+		var prev := _is_rebuilding_ui
+		_is_rebuilding_ui = true
+		_region_id_spin.value = _selected_region_id
+		_is_rebuilding_ui = prev
+	if _region_color_swatch != null:
+		_region_color_swatch.color = MapEditorOverlayNode.get_region_color(_selected_region_id, 0.88)
+	for k in _region_quick_buttons.keys():
+		var b := _region_quick_buttons[k] as Button
+		if b != null:
+			b.set_pressed_no_signal(int(k) == _selected_region_id and not _is_eraser)
+
+
+func _sync_region_overlay_visibility() -> void:
+	if editor_overlay == null:
+		return
+	var check_on := (_region_overlay_check != null and _region_overlay_check.button_pressed)
+	editor_overlay.show_region_overlay = (_edit_mode == EditMode.REGION) or check_on
+	editor_overlay.queue_redraw()
+
+
 func _set_edit_mode(mode: int) -> void:
 	_edit_mode = mode
 	mode_layer1_btn.button_pressed = (mode == EditMode.LAYER1)
 	mode_layer2_btn.button_pressed = (mode == EditMode.LAYER2)
 	mode_layer3_btn.button_pressed = (mode == EditMode.LAYER3)
+	if _mode_region_btn != null:
+		_mode_region_btn.button_pressed = (mode == EditMode.REGION)
 	mode_pass_btn.button_pressed = (mode == EditMode.PASSABILITY)
 	mode_entity_btn.button_pressed = (mode == EditMode.ENTITIES)
 
-	var is_tile_mode := (mode != EditMode.ENTITIES)
-	tile_tools_box.visible = is_tile_mode
-	entity_tools_box.visible = not is_tile_mode
-
+	var is_tile_or_region := (mode != EditMode.ENTITIES)
 	var is_pass_mode := (mode == EditMode.PASSABILITY)
+	var is_region_mode := (mode == EditMode.REGION)
+	var is_layer_mode := (mode == EditMode.LAYER1 or mode == EditMode.LAYER2 or mode == EditMode.LAYER3)
+
+	tile_tools_box.visible = is_tile_or_region
+	entity_tools_box.visible = not is_tile_or_region
+
+	if tileset_source_box != null:
+		tileset_source_box.visible = not is_region_mode
 	tileset_palette.passability_edit_mode = is_pass_mode
 	tileset_palette.queue_redraw()
-	draw_tool_row.visible = not is_pass_mode
+	palette_scroll.visible = not is_region_mode
+	if _region_panel_box != null:
+		_region_panel_box.visible = is_region_mode
+
+	draw_tool_row.visible = is_layer_mode or is_region_mode
 	pass_quick_row.visible = is_pass_mode
+	if _pass_quick_row2 != null:
+		_pass_quick_row2.visible = is_pass_mode
 	counter_quick_row.visible = is_pass_mode
-	eraser_btn.visible = not is_pass_mode
-	dim_other_check.visible = not is_pass_mode
+	eraser_btn.visible = is_layer_mode or is_region_mode
+	dim_other_check.visible = is_layer_mode
 
 	_cancel_active_draw_stroke()
 	_apply_layer_dimming()
+	_sync_region_overlay_visibility()
+	_sync_region_palette_selection()
 	_update_pass_hint()
 
 
@@ -912,12 +1135,21 @@ func _update_pass_hint() -> void:
 		counter_toggle_btn.disabled = not can_cnt
 		counter_toggle_btn.set_pressed_no_signal(is_cnt)
 
+	if _edit_mode == EditMode.REGION:
+		var tool_name := _get_draw_tool_name()
+		if _is_eraser:
+			var action_hint := "左ドラッグで範囲消去" if _draw_tool == DrawTool.RECT else ("左クリックで一括消去" if _draw_tool == DrawTool.FILL else "左ドラッグで消去")
+			pass_hint_label.text = "リージョン | %s: 消しゴム中 (0)\n（%s / 右クリックでスポイト）" % [tool_name, action_hint]
+		else:
+			pass_hint_label.text = "リージョン | %s | 番号: %d\n（左で塗る / 右クリックでスポイト）" % [tool_name, _selected_region_id]
+		return
+
 	if _edit_mode == EditMode.PASSABILITY:
 		var label_str := MapTilesetData.get_passability_label(_tileset_data.get_passability(_selected_tile_id)) if _tileset_data != null else ""
 		if not MapTilesetData.can_edit_passability(_selected_tile_id):
 			pass_hint_label.text = "%s\n（全タイルセット共通固定: %s）" % [tile_title, label_str]
 		else:
-			var click_desc := "左クリックで◆切替 / 右クリックでも切替" if tileset_palette.counter_edit_mode else "左クリックで○→✕→☆ / 右クリックで◆切替"
+			var click_desc := "左クリックで◆切替 / 右クリックでも切替" if tileset_palette.counter_edit_mode else "左クリックで○→✕→☆→水→山→森 / 右クリックで◆切替"
 			var cnt_str := " | ◆カウンター" if is_cnt else ""
 			pass_hint_label.text = "%s\n%s: %s%s" % [click_desc, tile_title, label_str, cnt_str]
 	elif _is_eraser:
@@ -977,6 +1209,10 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 				_cancel_active_draw_stroke()
 				var pick_pos := _viewport_pos_to_tile(event.position)
 				_eyedropper_at(pick_pos)
+			elif event.pressed and _edit_mode == EditMode.REGION:
+				_cancel_active_draw_stroke()
+				var pick_pos := _viewport_pos_to_tile(event.position)
+				_eyedropper_region_at(pick_pos)
 			return
 
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -984,11 +1220,14 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 				var tile_pos := _viewport_pos_to_tile(event.position)
 				if _edit_mode == EditMode.ENTITIES:
 					_handle_entity_canvas_click(tile_pos)
-				elif _edit_mode == EditMode.LAYER1 or _edit_mode == EditMode.LAYER2 or _edit_mode == EditMode.LAYER3:
+				elif _edit_mode == EditMode.LAYER1 or _edit_mode == EditMode.LAYER2 or _edit_mode == EditMode.LAYER3 or _edit_mode == EditMode.REGION:
 					_paint_erase = _is_eraser
 					if _draw_tool == DrawTool.PENCIL:
 						_is_painting = true
-						_paint_tile_at(tile_pos)
+						if _edit_mode == EditMode.REGION:
+							_paint_region_at(tile_pos)
+						else:
+							_paint_tile_at(tile_pos)
 					elif _draw_tool == DrawTool.RECT:
 						if _map_data.is_in_bounds(tile_pos):
 							_is_rect_dragging = true
@@ -1000,13 +1239,19 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 							editor_overlay.rect_preview_erase = _paint_erase
 							editor_overlay.queue_redraw()
 					elif _draw_tool == DrawTool.FILL:
-						_flood_fill_at(tile_pos)
+						if _edit_mode == EditMode.REGION:
+							_flood_fill_region_at(tile_pos)
+						else:
+							_flood_fill_at(tile_pos)
 			else:
 				_is_painting = false
 				if _is_rect_dragging:
 					_is_rect_dragging = false
 					editor_overlay.rect_preview_active = false
-					_paint_rect(_rect_start_pos, _rect_end_pos)
+					if _edit_mode == EditMode.REGION:
+						_paint_region_rect(_rect_start_pos, _rect_end_pos)
+					else:
+						_paint_rect(_rect_start_pos, _rect_end_pos)
 
 	elif event is InputEventMouseMotion:
 		if _is_panning:
@@ -1020,9 +1265,12 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 			editor_overlay.hover_tile = hover_pos
 			editor_overlay.queue_redraw()
 
-		if _edit_mode == EditMode.LAYER1 or _edit_mode == EditMode.LAYER2 or _edit_mode == EditMode.LAYER3:
+		if _edit_mode == EditMode.LAYER1 or _edit_mode == EditMode.LAYER2 or _edit_mode == EditMode.LAYER3 or _edit_mode == EditMode.REGION:
 			if _is_painting and _draw_tool == DrawTool.PENCIL:
-				_paint_tile_at(hover_pos)
+				if _edit_mode == EditMode.REGION:
+					_paint_region_at(hover_pos)
+				else:
+					_paint_tile_at(hover_pos)
 			elif _is_rect_dragging and _draw_tool == DrawTool.RECT:
 				var clamped := Vector2i(
 					clampi(hover_pos.x, 0, _map_data.width - 1),
@@ -1112,6 +1360,80 @@ func _eyedropper_at(pos: Vector2i) -> void:
 		pos.y,
 		MapTilesetData.get_tile_display_label(picked_tid),
 	])
+
+
+func _paint_region_at(pos: Vector2i) -> void:
+	if _map_data == null or not _map_data.is_in_bounds(pos):
+		return
+	var target_rid := MapData.REGION_EMPTY if _paint_erase else _selected_region_id
+	if _map_data.get_region(pos) == target_rid:
+		return
+	_map_data.set_region(pos, target_rid)
+	editor_overlay.queue_redraw()
+	_mark_dirty()
+
+
+func _paint_region_rect(start_pos: Vector2i, end_pos: Vector2i) -> void:
+	if _map_data == null or _map_data.width <= 0 or _map_data.height <= 0:
+		editor_overlay.queue_redraw()
+		return
+	var min_x := clampi(mini(start_pos.x, end_pos.x), 0, _map_data.width - 1)
+	var max_x := clampi(maxi(start_pos.x, end_pos.x), 0, _map_data.width - 1)
+	var min_y := clampi(mini(start_pos.y, end_pos.y), 0, _map_data.height - 1)
+	var max_y := clampi(maxi(start_pos.y, end_pos.y), 0, _map_data.height - 1)
+	var target_rid := MapData.REGION_EMPTY if _paint_erase else _selected_region_id
+	var changed := false
+	for y in range(min_y, max_y + 1):
+		for x in range(min_x, max_x + 1):
+			var pos := Vector2i(x, y)
+			if _map_data.get_region(pos) != target_rid:
+				_map_data.set_region(pos, target_rid)
+				changed = true
+	if changed:
+		_mark_dirty()
+	editor_overlay.queue_redraw()
+
+
+func _flood_fill_region_at(start_pos: Vector2i) -> void:
+	if _map_data == null or not _map_data.is_in_bounds(start_pos):
+		return
+	var target_rid := MapData.REGION_EMPTY if _paint_erase else _selected_region_id
+	var source_rid := _map_data.get_region(start_pos)
+	if source_rid == target_rid:
+		return
+
+	var queue: Array[Vector2i] = [start_pos]
+	_map_data.set_region(start_pos, target_rid)
+	var head := 0
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while head < queue.size():
+		var cur := queue[head]
+		head += 1
+		for d: Vector2i in dirs:
+			var nxt := cur + d
+			if not _map_data.is_in_bounds(nxt):
+				continue
+			if _map_data.get_region(nxt) == source_rid:
+				_map_data.set_region(nxt, target_rid)
+				queue.append(nxt)
+
+	editor_overlay.queue_redraw()
+	_mark_dirty()
+
+
+func _eyedropper_region_at(pos: Vector2i) -> void:
+	if _map_data == null or not _map_data.is_in_bounds(pos):
+		return
+	var picked_rid := _map_data.get_region(pos)
+	if picked_rid <= MapData.REGION_EMPTY:
+		_is_eraser = true
+		eraser_btn.set_pressed_no_signal(true)
+		_sync_region_palette_selection()
+		_update_pass_hint()
+		_update_status("スポイト: リージョン (%d, %d) は未設定(0)のため消しゴムに切り替えました" % [pos.x, pos.y])
+	else:
+		_select_region_id(picked_rid, true)
+		_update_status("スポイト: リージョン (%d, %d) から番号 %d をコピーしました" % [pos.x, pos.y, picked_rid])
 
 
 func _handle_entity_canvas_click(pos: Vector2i) -> void:
@@ -1206,6 +1528,10 @@ func _refresh_event_detail() -> void:
 	ev_chip_opt.disabled = not has_ev
 	ev_dir_opt.disabled = not has_ev
 	ev_move_opt.disabled = not has_ev
+	if _ev_move_speed_opt != null:
+		_ev_move_speed_opt.disabled = not has_ev
+	if _ev_move_freq_opt != null:
+		_ev_move_freq_opt.disabled = not has_ev
 	ev_through_check.disabled = not has_ev
 	ev_msg_edit.editable = has_ev
 	if _ev_edit_commands_btn != null:
@@ -1270,6 +1596,10 @@ func _refresh_event_detail() -> void:
 		ev_chip_opt.select(chip_sel)
 		ev_dir_opt.select(clampi(page.direction, 0, 3))
 		ev_move_opt.select(clampi(page.move_type, 0, 1))
+		if _ev_move_speed_opt != null:
+			_ev_move_speed_opt.select(clampi(page.move_speed, 1, 5) - 1)
+		if _ev_move_freq_opt != null:
+			_ev_move_freq_opt.select(clampi(page.move_frequency, 1, 5) - 1)
 		ev_through_check.button_pressed = page.through
 		ev_msg_edit.text = page.message
 
@@ -1568,7 +1898,7 @@ func _setup_encounter_dialog() -> void:
 	steps_row.add_child(_encounter_steps_spin)
 
 	var note := Label.new()
-	note.text = "※基準歩数分を歩いたタイミングで確定エンカウントが発生します（エンカウント減少率に応じて必要歩数が増加し、100%以上で発生なし）。\n※出現敵グループは「出現重み（優先度）」に応じた重み付きランダム抽選で選ばれます。"
+	note.text = "※基準歩数分を歩いたタイミングで確定エンカウントが発生します（エンカウント減少率に応じて必要歩数が増加し、100%以上で発生なし）。\n※出現敵グループは「出現重み（優先度）」に応じた重み付きランダム抽選で選ばれます。\n※出現リージョンを1つ以上指定すると該当リージョン上でのみ出現候補になり、未設定の場合はマップ全体で出現候補になります。"
 	note.modulate = Color(0.75, 0.88, 0.98)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(note)
@@ -1591,7 +1921,7 @@ func _setup_encounter_dialog() -> void:
 		var first_id := ""
 		if _enemy_troop_db != null and not _enemy_troop_db.troops.is_empty() and _enemy_troop_db.troops[0] != null:
 			first_id = _enemy_troop_db.troops[0].troop_id
-		_map_data.encounter_entries.append({ "troop_id": first_id, "weight": 10 })
+		_map_data.encounter_entries.append({ "troop_id": first_id, "weight": 10, "region_ids": [] })
 		_mark_dirty()
 		_rebuild_encounter_list()
 		_update_encounter_button_label()
@@ -1645,9 +1975,16 @@ func _rebuild_encounter_list() -> void:
 		var entry = _map_data.encounter_entries[i]
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
+		var row_i := i
+		var card := PanelContainer.new()
+		_encounter_list_box.add_child(card)
+		var card_vb := VBoxContainer.new()
+		card_vb.add_theme_constant_override("separation", 4)
+		card.add_child(card_vb)
+
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
-		_encounter_list_box.add_child(row)
+		card_vb.add_child(row)
 
 		var opt := OptionButton.new()
 		opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1667,7 +2004,6 @@ func _rebuild_encounter_list() -> void:
 			opt.select(sel)
 			if cur_tid.is_empty():
 				entry["troop_id"] = str(opt.get_item_metadata(sel))
-		var row_i := i
 		opt.item_selected.connect(func(idx: int) -> void:
 			_map_data.encounter_entries[row_i]["troop_id"] = str(opt.get_item_metadata(idx))
 			_mark_dirty()
@@ -1700,6 +2036,205 @@ func _rebuild_encounter_list() -> void:
 			_update_encounter_button_label()
 		)
 		row.add_child(del_btn)
+
+		# 2段目: 出現リージョン複数指定（未設定=マップ全体）
+		var reg_row := HBoxContainer.new()
+		reg_row.add_theme_constant_override("separation", 6)
+		card_vb.add_child(reg_row)
+
+		var r_lbl := Label.new()
+		r_lbl.text = "出現リージョン:"
+		r_lbl.add_theme_font_size_override("font_size", 12)
+		reg_row.add_child(r_lbl)
+
+		var cur_regions := MapData.normalize_encounter_region_ids(entry.get("region_ids", []))
+		var reg_edit := LineEdit.new()
+		reg_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		reg_edit.placeholder_text = "未設定（マップ全体で出現） 例: 1, 2, 5"
+		reg_edit.text = _format_region_id_list(cur_regions)
+		var commit_regions := func(raw_txt: String) -> void:
+			if _map_data == null or not is_instance_valid(reg_edit):
+				return
+			if row_i < 0 or row_i >= _map_data.encounter_entries.size():
+				return
+			if _map_data.encounter_entries[row_i] != entry:
+				return
+			var parsed := _parse_region_id_list(raw_txt)
+			_map_data.encounter_entries[row_i]["region_ids"] = parsed
+			reg_edit.text = _format_region_id_list(parsed)
+			_mark_dirty()
+		reg_edit.text_submitted.connect(commit_regions)
+		reg_edit.focus_exited.connect(func() -> void:
+			if is_instance_valid(reg_edit):
+				commit_regions.call(reg_edit.text)
+		)
+		reg_row.add_child(reg_edit)
+
+		var pick_reg_btn := Button.new()
+		pick_reg_btn.text = "複数選択..."
+		pick_reg_btn.pressed.connect(func() -> void:
+			_open_encounter_region_picker(row_i)
+		)
+		reg_row.add_child(pick_reg_btn)
+
+		var clear_reg_btn := Button.new()
+		clear_reg_btn.text = "全域"
+		clear_reg_btn.tooltip_text = "リージョン指定を解除してマップ全体で出現するようにします"
+		clear_reg_btn.pressed.connect(func() -> void:
+			_map_data.encounter_entries[row_i]["region_ids"] = []
+			_mark_dirty()
+			_rebuild_encounter_list()
+		)
+		reg_row.add_child(clear_reg_btn)
+
+
+static func _format_region_id_list(regions: Array[int]) -> String:
+	if regions.is_empty():
+		return ""
+	var parts := PackedStringArray()
+	for r: int in regions:
+		parts.push_back(str(r))
+	return ", ".join(parts)
+
+
+static func _parse_region_id_list(raw_text: String) -> Array[int]:
+	var tokens := raw_text.replace("、", ",").replace(" ", ",").split(",", false)
+	var raw_arr: Array = []
+	for tok: String in tokens:
+		var s := tok.strip_edges()
+		if s.is_valid_int():
+			raw_arr.append(int(s))
+	return MapData.normalize_encounter_region_ids(raw_arr)
+
+
+func _open_encounter_region_picker(entry_idx: int) -> void:
+	if _map_data == null or entry_idx < 0 or entry_idx >= _map_data.encounter_entries.size():
+		return
+	var entry = _map_data.encounter_entries[entry_idx]
+	if typeof(entry) != TYPE_DICTIONARY:
+		return
+	_encounter_region_entry_idx = entry_idx
+	_encounter_region_selected_set.clear()
+	for r: int in MapData.normalize_encounter_region_ids(entry.get("region_ids", [])):
+		_encounter_region_selected_set[r] = true
+
+	if _encounter_region_dialog != null:
+		_encounter_region_dialog.queue_free()
+		_encounter_region_dialog = null
+
+	_encounter_region_dialog = AcceptDialog.new()
+	_encounter_region_dialog.title = "出現リージョンの複数選択（未選択=マップ全体）"
+	_encounter_region_dialog.ok_button_text = "適用"
+	_encounter_region_dialog.add_cancel_button("キャンセル")
+	_encounter_region_dialog.min_size = Vector2(500, 420)
+	_encounter_region_dialog.confirmed.connect(func() -> void:
+		if _map_data == null or _encounter_region_entry_idx < 0 or _encounter_region_entry_idx >= _map_data.encounter_entries.size():
+			return
+		var chosen: Array = []
+		for k in _encounter_region_selected_set.keys():
+			if bool(_encounter_region_selected_set[k]):
+				chosen.append(int(k))
+		_map_data.encounter_entries[_encounter_region_entry_idx]["region_ids"] = MapData.normalize_encounter_region_ids(chosen)
+		_mark_dirty()
+		_rebuild_encounter_list()
+	)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_encounter_region_dialog.add_child(vb)
+
+	# 現在のマップで使用されているリージョンを収集
+	var used_regions: Dictionary = {}
+	for y in range(_map_data.height):
+		for x in range(_map_data.width):
+			var rid := _map_data.get_region(Vector2i(x, y))
+			if rid >= MapData.REGION_MIN:
+				used_regions[rid] = true
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 6)
+	vb.add_child(top_row)
+
+	var add_lbl := Label.new()
+	add_lbl.text = "番号指定追加 (1〜255):"
+	top_row.add_child(add_lbl)
+
+	_encounter_region_custom_spin = SpinBox.new()
+	_encounter_region_custom_spin.min_value = MapData.REGION_MIN
+	_encounter_region_custom_spin.max_value = MapData.REGION_MAX
+	_encounter_region_custom_spin.step = 1
+	_encounter_region_custom_spin.value = 1
+	top_row.add_child(_encounter_region_custom_spin)
+
+	var add_num_btn := Button.new()
+	add_num_btn.text = "チェック追加"
+	top_row.add_child(add_num_btn)
+
+	var clear_all_btn := Button.new()
+	clear_all_btn.text = "すべて解除 (全域)"
+	top_row.add_child(clear_all_btn)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scroll)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
+	scroll.add_child(grid)
+
+	var rebuild_checks := func() -> void:
+		for ch in grid.get_children():
+			ch.queue_free()
+		_encounter_region_checks.clear()
+		var display_set: Dictionary = {}
+		for rid in range(1, 33):
+			display_set[rid] = true
+		for k in used_regions.keys():
+			display_set[int(k)] = true
+		for k in _encounter_region_selected_set.keys():
+			if bool(_encounter_region_selected_set[k]):
+				display_set[int(k)] = true
+		var ids: Array[int] = []
+		for k in display_set.keys():
+			ids.append(int(k))
+		ids.sort()
+		for rid: int in ids:
+			var cb := CheckBox.new()
+			var used_mark := " ★" if used_regions.has(rid) else ""
+			cb.text = "%d%s" % [rid, used_mark]
+			cb.button_pressed = bool(_encounter_region_selected_set.get(rid, false))
+			cb.add_theme_color_override("font_color", MapEditorOverlayNode.get_region_color(rid, 1.0).lightened(0.35))
+			var cap_r := rid
+			cb.toggled.connect(func(p: bool) -> void:
+				_encounter_region_selected_set[cap_r] = p
+			)
+			grid.add_child(cb)
+			_encounter_region_checks[rid] = cb
+
+	add_num_btn.pressed.connect(func() -> void:
+		var r := clampi(int(_encounter_region_custom_spin.value), MapData.REGION_MIN, MapData.REGION_MAX)
+		_encounter_region_selected_set[r] = true
+		rebuild_checks.call()
+	)
+	clear_all_btn.pressed.connect(func() -> void:
+		_encounter_region_selected_set.clear()
+		rebuild_checks.call()
+	)
+
+	var hint_l := Label.new()
+	hint_l.text = "※ ★ は現在のマップに配置されているリージョン番号です。チェックが0件の場合はマップ全体が出現対象になります。"
+	hint_l.add_theme_font_size_override("font_size", 11)
+	hint_l.modulate = Color(0.75, 0.86, 0.96)
+	hint_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(hint_l)
+
+	rebuild_checks.call()
+	add_child(_encounter_region_dialog)
+	_encounter_region_dialog.popup_centered()
 
 
 func _update_encounter_button_label() -> void:
@@ -2023,6 +2558,223 @@ func _update_map_battle_bg_button_label() -> void:
 		_map_battle_bg_btn.text = "戦闘背景: %s (+タグ%d)" % [def_disp, tag_cnt]
 	else:
 		_map_battle_bg_btn.text = "戦闘背景: %s" % def_disp
+
+
+# ============================================================================
+# 遠景・フォグ（各5レイヤー）設定ダイアログ
+# ============================================================================
+
+func _setup_map_backdrop_dialog() -> void:
+	_map_backdrop_dialog = AcceptDialog.new()
+	_map_backdrop_dialog.title = "遠景・フォグ設定（各5レイヤー）"
+	_map_backdrop_dialog.ok_button_text = "閉じる"
+	_map_backdrop_dialog.min_size = Vector2(920, 520)
+	_map_backdrop_dialog.confirmed.connect(_update_map_backdrop_button_label)
+	_map_backdrop_dialog.canceled.connect(_update_map_backdrop_button_label)
+	add_child(_map_backdrop_dialog)
+
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	_map_backdrop_dialog.add_child(root)
+
+	var desc := Label.new()
+	desc.text = "遠景はマップタイルの背面（1が最奥、5が手前）、フォグはキャラクターの手前（1が奥、5が最前面）に描画されます。\n「エディタ表示」はマップエディタ上のプレビューのみ切り替え、ゲーム本編では画像が設定されていれば常時表示されます。"
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.modulate = Color(0.82, 0.88, 0.96)
+	root.add_child(desc)
+
+	_map_backdrop_tab = TabContainer.new()
+	_map_backdrop_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_backdrop_tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_map_backdrop_tab)
+
+	_backdrop_rows[MapBackdropHelper.KIND_PANORAMA] = _build_backdrop_tab_page(
+		MapBackdropHelper.KIND_PANORAMA,
+		"遠景 (graphics/panorama)",
+		false
+	)
+	_backdrop_rows[MapBackdropHelper.KIND_FOG] = _build_backdrop_tab_page(
+		MapBackdropHelper.KIND_FOG,
+		"フォグ (graphics/fog)",
+		true
+	)
+
+
+func _build_backdrop_tab_page(kind: String, tab_title: String, is_fog: bool) -> Array:
+	var scroll := ScrollContainer.new()
+	scroll.name = tab_title
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_backdrop_tab.add_child(scroll)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 8)
+	scroll.add_child(vbox)
+
+	var rows: Array = []
+	for i in range(MapBackdropHelper.LAYER_COUNT):
+		var layer_num := i + 1
+		var panel := PanelContainer.new()
+		vbox.add_child(panel)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		panel.add_child(row)
+
+		var title_lbl := Label.new()
+		title_lbl.text = "レイヤー %d" % layer_num
+		title_lbl.custom_minimum_size = Vector2(72, 0)
+		row.add_child(title_lbl)
+
+		var img_opt := OptionButton.new()
+		img_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		img_opt.custom_minimum_size = Vector2(220, 0)
+		row.add_child(img_opt)
+
+		var sx_lbl := Label.new()
+		sx_lbl.text = "X速度:"
+		row.add_child(sx_lbl)
+		var sx_spin := SpinBox.new()
+		sx_spin.min_value = -50.0
+		sx_spin.max_value = 50.0
+		sx_spin.step = 0.5
+		sx_spin.custom_minimum_size = Vector2(82, 0)
+		row.add_child(sx_spin)
+
+		var sy_lbl := Label.new()
+		sy_lbl.text = "Y速度:"
+		row.add_child(sy_lbl)
+		var sy_spin := SpinBox.new()
+		sy_spin.min_value = -50.0
+		sy_spin.max_value = 50.0
+		sy_spin.step = 0.5
+		sy_spin.custom_minimum_size = Vector2(82, 0)
+		row.add_child(sy_spin)
+
+		var blend_opt: OptionButton = null
+		if is_fog:
+			var bl_lbl := Label.new()
+			bl_lbl.text = "合成:"
+			row.add_child(bl_lbl)
+			blend_opt = OptionButton.new()
+			blend_opt.custom_minimum_size = Vector2(80, 0)
+			for bopt: Dictionary in MapBackdropHelper.BLEND_MODE_OPTIONS:
+				blend_opt.add_item(str(bopt["label"]), int(bopt["id"]))
+			row.add_child(blend_opt)
+
+		var vis_check := CheckBox.new()
+		vis_check.text = "エディタ表示"
+		vis_check.button_pressed = true
+		row.add_child(vis_check)
+
+		var row_info := {
+			"layer_num": layer_num,
+			"img_opt": img_opt,
+			"img_paths": PackedStringArray(),
+			"sx_spin": sx_spin,
+			"sy_spin": sy_spin,
+			"blend_opt": blend_opt,
+			"vis_check": vis_check,
+		}
+		rows.append(row_info)
+
+		var apply_cb := func() -> void:
+			if _is_rebuilding_ui or _map_data == null:
+				return
+			var paths: PackedStringArray = row_info["img_paths"]
+			var sel_i := img_opt.selected
+			var chosen_path := paths[sel_i] if (sel_i >= 0 and sel_i < paths.size()) else ""
+			var cfg := {
+				"image_path": chosen_path,
+				"scroll_x": sx_spin.value,
+				"scroll_y": sy_spin.value,
+				"editor_visible": vis_check.button_pressed,
+			}
+			if is_fog and blend_opt != null:
+				cfg["blend_mode"] = blend_opt.get_selected_id()
+				_map_data.set_fog_layer(layer_num, cfg)
+				map_view.apply_fog_layer(layer_num, cfg)
+			else:
+				_map_data.set_panorama_layer(layer_num, cfg)
+				map_view.apply_panorama_layer(layer_num, cfg)
+			_update_map_backdrop_button_label()
+			_mark_dirty()
+
+		img_opt.item_selected.connect(func(_idx: int) -> void: apply_cb.call())
+		sx_spin.value_changed.connect(func(_v: float) -> void: apply_cb.call())
+		sy_spin.value_changed.connect(func(_v: float) -> void: apply_cb.call())
+		vis_check.toggled.connect(func(_p: bool) -> void: apply_cb.call())
+		if blend_opt != null:
+			blend_opt.item_selected.connect(func(_idx: int) -> void: apply_cb.call())
+
+	return rows
+
+
+func _open_map_backdrop_dialog() -> void:
+	if _map_data == null or _map_backdrop_dialog == null:
+		return
+	_map_data.ensure_backdrop_layers()
+	_refresh_backdrop_dialog_values(MapBackdropHelper.KIND_PANORAMA, false)
+	_refresh_backdrop_dialog_values(MapBackdropHelper.KIND_FOG, true)
+	_map_backdrop_dialog.popup_centered_ratio(0.76)
+
+
+func _refresh_backdrop_dialog_values(kind: String, is_fog: bool) -> void:
+	var rows: Array = _backdrop_rows.get(kind, [])
+	var available := MapBackdropHelper.list_fog_paths() if is_fog else MapBackdropHelper.list_panorama_paths()
+	var prev_rebuild := _is_rebuilding_ui
+	_is_rebuilding_ui = true
+	for r_var in rows:
+		var r := r_var as Dictionary
+		var layer_num := int(r["layer_num"])
+		var cfg := _map_data.get_fog_layer(layer_num) if is_fog else _map_data.get_panorama_layer(layer_num)
+		var cur_path := str(cfg.get("image_path", "")).strip_edges()
+
+		var img_opt := r["img_opt"] as OptionButton
+		img_opt.clear()
+		var paths := PackedStringArray([""])
+		img_opt.add_item("(なし)", 0)
+		var sel_idx := 0
+		for p: String in available:
+			var idx := paths.size()
+			paths.push_back(p)
+			img_opt.add_item(MapBackdropHelper.format_asset_display_name(p, kind), idx)
+			if p == cur_path:
+				sel_idx = idx
+		if not cur_path.is_empty() and sel_idx == 0:
+			var extra_idx := paths.size()
+			paths.push_back(cur_path)
+			img_opt.add_item(MapBackdropHelper.format_asset_display_name(cur_path, kind), extra_idx)
+			sel_idx = extra_idx
+		r["img_paths"] = paths
+		img_opt.select(sel_idx)
+
+		(r["sx_spin"] as SpinBox).value = float(cfg.get("scroll_x", 0.0))
+		(r["sy_spin"] as SpinBox).value = float(cfg.get("scroll_y", 0.0))
+		(r["vis_check"] as CheckBox).button_pressed = bool(cfg.get("editor_visible", true))
+		if is_fog:
+			var blend_opt := r["blend_opt"] as OptionButton
+			var bm := clampi(int(cfg.get("blend_mode", MapBackdropHelper.BLEND_NORMAL)), MapBackdropHelper.BLEND_NORMAL, MapBackdropHelper.BLEND_SUB)
+			for bi in range(blend_opt.item_count):
+				if blend_opt.get_item_id(bi) == bm:
+					blend_opt.select(bi)
+					break
+	_is_rebuilding_ui = prev_rebuild
+
+
+func _update_map_backdrop_button_label() -> void:
+	if _map_backdrop_btn == null or _map_data == null:
+		return
+	_map_data.ensure_backdrop_layers()
+	var p_cnt := 0
+	var f_cnt := 0
+	for i in range(1, MapBackdropHelper.LAYER_COUNT + 1):
+		if not str(_map_data.get_panorama_layer(i).get("image_path", "")).strip_edges().is_empty():
+			p_cnt += 1
+		if not str(_map_data.get_fog_layer(i).get("image_path", "")).strip_edges().is_empty():
+			f_cnt += 1
+	_map_backdrop_btn.text = "遠景/フォグ: %d/%d" % [p_cnt, f_cnt]
 
 
 # ============================================================================
@@ -2877,3 +3629,56 @@ func _rebuild_event_condition_list() -> void:
 			_refresh_event_detail()
 		)
 		hb.add_child(del_btn)
+
+
+func _setup_move_speed_and_frequency_ui() -> void:
+	if ev_move_opt == null or _ev_move_speed_opt != null:
+		return
+	var parent_box := ev_move_opt.get_parent()
+	if parent_box == null:
+		return
+	var insert_idx := ev_move_opt.get_index() + 1
+
+	var spd_lbl := Label.new()
+	spd_lbl.text = "移動速度 (1:最遅 〜 3:通常 〜 5:最速)"
+	parent_box.add_child(spd_lbl)
+	parent_box.move_child(spd_lbl, insert_idx)
+	insert_idx += 1
+
+	_ev_move_speed_opt = OptionButton.new()
+	for opt: Dictionary in MapEventPageData.MOVE_SPEED_OPTIONS:
+		_ev_move_speed_opt.add_item(str(opt["label"]), int(opt["id"]))
+	_ev_move_speed_opt.select(2)
+	_ev_move_speed_opt.item_selected.connect(func(idx: int) -> void:
+		var ev := _get_selected_event()
+		var page := _get_selected_page()
+		if _is_rebuilding_ui or ev == null or page == null:
+			return
+		page.move_speed = clampi(_ev_move_speed_opt.get_item_id(idx), 1, 5)
+		_rebuild_map_characters_preview()
+		_mark_dirty()
+	)
+	parent_box.add_child(_ev_move_speed_opt)
+	parent_box.move_child(_ev_move_speed_opt, insert_idx)
+	insert_idx += 1
+
+	var freq_lbl := Label.new()
+	freq_lbl.text = "移動頻度 (1:最長 〜 3:通常 〜 5:毎回)"
+	parent_box.add_child(freq_lbl)
+	parent_box.move_child(freq_lbl, insert_idx)
+	insert_idx += 1
+
+	_ev_move_freq_opt = OptionButton.new()
+	for opt: Dictionary in MapEventPageData.MOVE_FREQUENCY_OPTIONS:
+		_ev_move_freq_opt.add_item(str(opt["label"]), int(opt["id"]))
+	_ev_move_freq_opt.select(2)
+	_ev_move_freq_opt.item_selected.connect(func(idx: int) -> void:
+		var ev := _get_selected_event()
+		var page := _get_selected_page()
+		if _is_rebuilding_ui or ev == null or page == null:
+			return
+		page.move_frequency = clampi(_ev_move_freq_opt.get_item_id(idx), 1, 5)
+		_mark_dirty()
+	)
+	parent_box.add_child(_ev_move_freq_opt)
+	parent_box.move_child(_ev_move_freq_opt, insert_idx)

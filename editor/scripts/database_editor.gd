@@ -5943,6 +5943,7 @@ func _rebuild_system_detail() -> void:
 	_add_int_field(party_grid, "パーティメンバー最大数 (1〜10人)", _system_db, "max_party_members", 1, 10)
 	_add_int_field(party_grid, "最大所持数（アイテム・装備の既定上限）", _system_db, "max_possession_count", 1, 999999)
 	_add_bool_field(party_grid, "メニュー時テレポートコマンド表示（ONでメニューに表示）", _system_db, "show_menu_teleport_command")
+	_add_bool_field(party_grid, "メニュー時並び替えコマンド表示（ONでメニューに表示）", _system_db, "show_menu_formation_command")
 	_build_system_encyclopedia_section()
 	_build_system_name_input_section()
 	_build_system_job_section()
@@ -6033,6 +6034,7 @@ func _rebuild_system_detail() -> void:
 
 	_build_system_party_formation_section()
 	_build_system_initial_position_section()
+	_build_system_vehicle_settings_section()
 
 	if _system_back_row_profile_editor != null and _system_db != null:
 		if _system_db.back_row_stat_changes == null:
@@ -6792,6 +6794,321 @@ func _build_system_initial_position_section() -> void:
 		_rebuild_system_detail()
 	)
 	pos_btn_row.add_child(reset_pos_btn)
+
+
+func _build_system_vehicle_settings_section() -> void:
+	if _system_detail_box == null or _system_db == null:
+		return
+	var vehicle_grid := _create_section_grid(_system_detail_box, "乗り物設定（海上船・飛行船の歩行画像と初期位置）", 1)
+	_build_single_system_vehicle_block(
+		vehicle_grid,
+		"海上船",
+		"ship_walk_graphic_path",
+		"ship_start_map_id",
+		"ship_start_pos_x",
+		"ship_start_pos_y"
+	)
+	vehicle_grid.add_child(HSeparator.new())
+	_build_single_system_vehicle_block(
+		vehicle_grid,
+		"飛行船",
+		"airship_walk_graphic_path",
+		"airship_start_map_id",
+		"airship_start_pos_x",
+		"airship_start_pos_y"
+	)
+
+
+func _build_single_system_vehicle_block(
+		parent: Container,
+		vehicle_label: String,
+		chip_prop: String,
+		map_prop: String,
+		x_prop: String,
+		y_prop: String) -> void:
+	if parent == null or _system_db == null:
+		return
+	var block := VBoxContainer.new()
+	block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	block.add_theme_constant_override("separation", 6)
+	parent.add_child(block)
+
+	var hdr := Label.new()
+	hdr.text = "■ %s設定" % vehicle_label
+	hdr.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+	block.add_child(hdr)
+
+	# 1. 歩行画像 (graphics/charachip)
+	var chip_lbl := Label.new()
+	chip_lbl.text = "%sの歩行画像（graphics/charachip）:" % vehicle_label
+	block.add_child(chip_lbl)
+
+	var chip_hbox := HBoxContainer.new()
+	chip_hbox.add_theme_constant_override("separation", 8)
+	block.add_child(chip_hbox)
+
+	var current_path := str(_system_db.get(chip_prop)).strip_edges()
+	var paths := MapViewNode.list_charachip_paths()
+	if not current_path.is_empty() and not paths.has(current_path):
+		paths.push_back(current_path)
+
+	var chip_opt := OptionButton.new()
+	_configure_wrapping_option_button(chip_opt, true)
+	chip_opt.add_item("（未設定）", 0)
+	var sel_chip_idx := 0
+	for i in range(paths.size()):
+		var p: String = paths[i]
+		chip_opt.add_item(MapViewNode.format_asset_display_name(p), i + 1)
+		chip_opt.set_item_metadata(i + 1, p)
+		if p == current_path:
+			sel_chip_idx = i + 1
+	chip_opt.select(sel_chip_idx)
+
+	var chip_le := LineEdit.new()
+	chip_le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chip_le.placeholder_text = "res://...（直接入力可）"
+	chip_le.text = current_path
+
+	var prev_box := CharachipPickerDialog.create_preview_box(Vector2(48, 48))
+	var preview_panel: PanelContainer = prev_box["panel"]
+	var preview_tex: TextureRect = prev_box["texture_rect"]
+	var preview_empty: Label = prev_box["empty_label"]
+	var update_preview := func(cpath: String) -> void:
+		if not is_instance_valid(preview_tex) or not is_instance_valid(preview_empty):
+			return
+		var trimmed := cpath.strip_edges()
+		if trimmed.is_empty():
+			preview_tex.texture = null
+			preview_tex.visible = false
+			preview_empty.text = "未設定"
+			preview_empty.visible = true
+			return
+		var frame_tex := CharachipPickerDialog.create_charachip_frame_texture(trimmed, MapEventData.Direction.DOWN, 1)
+		if frame_tex != null:
+			preview_tex.texture = frame_tex
+			preview_tex.visible = true
+			preview_empty.visible = false
+		else:
+			preview_tex.texture = null
+			preview_tex.visible = false
+			preview_empty.text = "読込不可"
+			preview_empty.visible = true
+
+	var open_chip_picker := func() -> void:
+		var picker := _ensure_charachip_picker_dialog()
+		var latest_paths := MapViewNode.list_charachip_paths()
+		var cur_p := str(_system_db.get(chip_prop)).strip_edges()
+		if not cur_p.is_empty() and not latest_paths.has(cur_p):
+			latest_paths.push_back(cur_p)
+		picker.open_picker(
+			latest_paths,
+			cur_p,
+			true,
+			MapEventData.Direction.DOWN,
+			"%sの歩行画像 キャラチップ選択" % vehicle_label,
+			func(picked_path: String) -> void:
+				if _system_db == null:
+					return
+				_system_db.set(chip_prop, picked_path)
+				if is_instance_valid(chip_le):
+					chip_le.text = picked_path
+				if is_instance_valid(chip_opt):
+					var matched := 0
+					if not picked_path.is_empty():
+						for idx_i in range(1, chip_opt.item_count):
+							if str(chip_opt.get_item_metadata(idx_i)) == picked_path:
+								matched = idx_i
+								break
+						if matched == 0:
+							matched = chip_opt.item_count
+							chip_opt.add_item(MapViewNode.format_asset_display_name(picked_path), matched)
+							chip_opt.set_item_metadata(matched, picked_path)
+					chip_opt.select(matched)
+				update_preview.call(picked_path)
+				_mark_dirty()
+		)
+
+	CharachipPickerDialog.attach_preview_click(preview_panel, open_chip_picker)
+	chip_hbox.add_child(preview_panel)
+
+	var chip_inputs := VBoxContainer.new()
+	chip_inputs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chip_inputs.add_theme_constant_override("separation", 4)
+	chip_hbox.add_child(chip_inputs)
+
+	var chip_opt_row := HBoxContainer.new()
+	chip_opt_row.add_theme_constant_override("separation", 6)
+	chip_inputs.add_child(chip_opt_row)
+	chip_opt_row.add_child(chip_opt)
+
+	var chip_pick_btn := Button.new()
+	chip_pick_btn.text = "選択..."
+	chip_pick_btn.pressed.connect(open_chip_picker)
+	chip_opt_row.add_child(chip_pick_btn)
+
+	chip_inputs.add_child(chip_le)
+	update_preview.call(current_path)
+
+	chip_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		var picked := "" if idx == 0 else str(chip_opt.get_item_metadata(idx))
+		_system_db.set(chip_prop, picked)
+		chip_le.text = picked
+		update_preview.call(picked)
+		_mark_dirty()
+	)
+	chip_le.text_changed.connect(func(txt: String) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		var trimmed := txt.strip_edges()
+		_system_db.set(chip_prop, trimmed)
+		update_preview.call(trimmed)
+		_mark_dirty()
+	)
+
+	# 2. 初期位置（マッププレビューを見ながら指定可／配置なしも選択可）
+	var map_entries := DatabaseStorage.list_map_entries()
+	var cur_mid := str(_system_db.get(map_prop)).strip_edges()
+	var cur_x := int(_system_db.get(x_prop))
+	var cur_y := int(_system_db.get(y_prop))
+	var is_placed := (not cur_mid.is_empty() and cur_x >= 0 and cur_y >= 0)
+
+	var summary_lbl := Label.new()
+	if not is_placed:
+		summary_lbl.text = "%sの初期位置: 配置なし" % vehicle_label
+	else:
+		var m_title := cur_mid
+		for me: Dictionary in map_entries:
+			if str(me.get("map_id", "")) == cur_mid:
+				m_title = "%s [%s]" % [str(me.get("map_name", cur_mid)), cur_mid]
+				break
+		summary_lbl.text = "%sの初期位置: %s / 座標 (%d, %d)" % [vehicle_label, m_title, cur_x, cur_y]
+	summary_lbl.modulate = Color(0.86, 0.94, 1.0)
+	block.add_child(summary_lbl)
+
+	var pos_row := HBoxContainer.new()
+	pos_row.add_theme_constant_override("separation", 8)
+	block.add_child(pos_row)
+
+	var m_lbl := Label.new()
+	m_lbl.text = "初期マップ:"
+	pos_row.add_child(m_lbl)
+
+	var map_opt := OptionButton.new()
+	_configure_wrapping_option_button(map_opt, true)
+	map_opt.add_item("（配置なし）", 0)
+	var sel_m_idx := 0
+	for i in range(map_entries.size()):
+		var me: Dictionary = map_entries[i]
+		var mid := str(me.get("map_id", ""))
+		var mname := str(me.get("map_name", mid))
+		map_opt.add_item("%d: %s [%s]" % [i + 1, mname, mid], i + 1)
+		if is_placed and mid == cur_mid:
+			sel_m_idx = i + 1
+	map_opt.select(sel_m_idx)
+	map_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		if idx <= 0:
+			_system_db.set(map_prop, "")
+			_system_db.set(x_prop, -1)
+			_system_db.set(y_prop, -1)
+		else:
+			var chosen_id := str(map_entries[idx - 1].get("map_id", ""))
+			_system_db.set(map_prop, chosen_id)
+			if int(_system_db.get(x_prop)) < 0 or int(_system_db.get(y_prop)) < 0:
+				_system_db.set(x_prop, 0)
+				_system_db.set(y_prop, 0)
+		_mark_dirty()
+		call_deferred("_rebuild_system_detail")
+	)
+	pos_row.add_child(map_opt)
+
+	var xl := Label.new()
+	xl.text = "X:"
+	pos_row.add_child(xl)
+	var x_spin := SpinBox.new()
+	x_spin.min_value = 0
+	x_spin.max_value = 999
+	x_spin.value = maxi(0, cur_x)
+	x_spin.editable = is_placed
+	x_spin.value_changed.connect(func(val: float) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		_system_db.set(x_prop, int(val))
+		if int(_system_db.get(y_prop)) < 0:
+			_system_db.set(y_prop, 0)
+		_mark_dirty()
+	)
+	pos_row.add_child(x_spin)
+
+	var yl := Label.new()
+	yl.text = "Y:"
+	pos_row.add_child(yl)
+	var y_spin := SpinBox.new()
+	y_spin.min_value = 0
+	y_spin.max_value = 999
+	y_spin.value = maxi(0, cur_y)
+	y_spin.editable = is_placed
+	y_spin.value_changed.connect(func(val: float) -> void:
+		if _is_rebuilding or _system_db == null:
+			return
+		_system_db.set(y_prop, int(val))
+		if int(_system_db.get(x_prop)) < 0:
+			_system_db.set(x_prop, 0)
+		_mark_dirty()
+	)
+	pos_row.add_child(y_spin)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 8)
+	block.add_child(btn_row)
+
+	var pick_btn := Button.new()
+	pick_btn.text = "マップを見ながら指定..."
+	pick_btn.custom_minimum_size = Vector2(210, 34)
+	pick_btn.pressed.connect(func() -> void:
+		if _system_pos_picker == null or _system_db == null:
+			return
+		var init_mid := str(_system_db.get(map_prop)).strip_edges()
+		if init_mid.is_empty():
+			init_mid = DatabaseStorage.get_default_start_map_id()
+		var init_pos := Vector2i(maxi(0, int(_system_db.get(x_prop))), maxi(0, int(_system_db.get(y_prop))))
+		_system_pos_picker.open_picker(
+			init_mid,
+			init_pos,
+			func(picked_map_id: String, picked_pos: Vector2i) -> void:
+				if _system_db == null:
+					return
+				_system_db.set(map_prop, picked_map_id)
+				_system_db.set(x_prop, picked_pos.x)
+				_system_db.set(y_prop, picked_pos.y)
+				_mark_dirty()
+				_rebuild_system_detail(),
+			{
+				"dialog_title": "%sの初期位置をマップから指定" % vehicle_label,
+				"map_label": "初期マップ:",
+				"allow_same_map_option": false,
+				"tileset_db": _tileset_db,
+			}
+		)
+	)
+	btn_row.add_child(pick_btn)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "配置なしにする"
+	clear_btn.disabled = not is_placed
+	clear_btn.pressed.connect(func() -> void:
+		if _system_db == null:
+			return
+		_system_db.set(map_prop, "")
+		_system_db.set(x_prop, -1)
+		_system_db.set(y_prop, -1)
+		_mark_dirty()
+		_rebuild_system_detail()
+	)
+	btn_row.add_child(clear_btn)
 
 
 # ============================================================================

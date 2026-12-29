@@ -186,6 +186,40 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_start_pos_y"), &GameSystemDatabase::get_start_pos_y);
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "start_pos_y"), "set_start_pos_y", "get_start_pos_y");
 
+	ADD_GROUP("Vehicles", "");
+
+	ClassDB::bind_method(D_METHOD("set_ship_walk_graphic_path", "path"), &GameSystemDatabase::set_ship_walk_graphic_path);
+	ClassDB::bind_method(D_METHOD("get_ship_walk_graphic_path"), &GameSystemDatabase::get_ship_walk_graphic_path);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "ship_walk_graphic_path"), "set_ship_walk_graphic_path", "get_ship_walk_graphic_path");
+
+	ClassDB::bind_method(D_METHOD("set_ship_start_map_id", "id"), &GameSystemDatabase::set_ship_start_map_id);
+	ClassDB::bind_method(D_METHOD("get_ship_start_map_id"), &GameSystemDatabase::get_ship_start_map_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "ship_start_map_id"), "set_ship_start_map_id", "get_ship_start_map_id");
+
+	ClassDB::bind_method(D_METHOD("set_ship_start_pos_x", "x"), &GameSystemDatabase::set_ship_start_pos_x);
+	ClassDB::bind_method(D_METHOD("get_ship_start_pos_x"), &GameSystemDatabase::get_ship_start_pos_x);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "ship_start_pos_x"), "set_ship_start_pos_x", "get_ship_start_pos_x");
+
+	ClassDB::bind_method(D_METHOD("set_ship_start_pos_y", "y"), &GameSystemDatabase::set_ship_start_pos_y);
+	ClassDB::bind_method(D_METHOD("get_ship_start_pos_y"), &GameSystemDatabase::get_ship_start_pos_y);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "ship_start_pos_y"), "set_ship_start_pos_y", "get_ship_start_pos_y");
+
+	ClassDB::bind_method(D_METHOD("set_airship_walk_graphic_path", "path"), &GameSystemDatabase::set_airship_walk_graphic_path);
+	ClassDB::bind_method(D_METHOD("get_airship_walk_graphic_path"), &GameSystemDatabase::get_airship_walk_graphic_path);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "airship_walk_graphic_path"), "set_airship_walk_graphic_path", "get_airship_walk_graphic_path");
+
+	ClassDB::bind_method(D_METHOD("set_airship_start_map_id", "id"), &GameSystemDatabase::set_airship_start_map_id);
+	ClassDB::bind_method(D_METHOD("get_airship_start_map_id"), &GameSystemDatabase::get_airship_start_map_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "airship_start_map_id"), "set_airship_start_map_id", "get_airship_start_map_id");
+
+	ClassDB::bind_method(D_METHOD("set_airship_start_pos_x", "x"), &GameSystemDatabase::set_airship_start_pos_x);
+	ClassDB::bind_method(D_METHOD("get_airship_start_pos_x"), &GameSystemDatabase::get_airship_start_pos_x);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "airship_start_pos_x"), "set_airship_start_pos_x", "get_airship_start_pos_x");
+
+	ClassDB::bind_method(D_METHOD("set_airship_start_pos_y", "y"), &GameSystemDatabase::set_airship_start_pos_y);
+	ClassDB::bind_method(D_METHOD("get_airship_start_pos_y"), &GameSystemDatabase::get_airship_start_pos_y);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "airship_start_pos_y"), "set_airship_start_pos_y", "get_airship_start_pos_y");
+
 	ADD_GROUP("Audio", "");
 
 	ClassDB::bind_method(D_METHOD("set_title_bgm_id", "id"), &GameSystemDatabase::set_title_bgm_id);
@@ -401,6 +435,10 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_show_menu_teleport_command", "enabled"), &GameSystemDatabase::set_show_menu_teleport_command);
 	ClassDB::bind_method(D_METHOD("get_show_menu_teleport_command"), &GameSystemDatabase::get_show_menu_teleport_command);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_menu_teleport_command"), "set_show_menu_teleport_command", "get_show_menu_teleport_command");
+
+	ClassDB::bind_method(D_METHOD("set_show_menu_formation_command", "enabled"), &GameSystemDatabase::set_show_menu_formation_command);
+	ClassDB::bind_method(D_METHOD("get_show_menu_formation_command"), &GameSystemDatabase::get_show_menu_formation_command);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "show_menu_formation_command"), "set_show_menu_formation_command", "get_show_menu_formation_command");
 
 	ClassDB::bind_method(D_METHOD("set_encyclopedia_show_completion_rate", "enabled"), &GameSystemDatabase::set_encyclopedia_show_completion_rate);
 	ClassDB::bind_method(D_METHOD("get_encyclopedia_show_completion_rate"), &GameSystemDatabase::get_encyclopedia_show_completion_rate);
@@ -862,6 +900,24 @@ godot::String GameSystemDatabase::get_credits_staff_roll_id() const {
 	return credits_staff_roll_id;
 }
 
+void GameSystemDatabase::set_ship_walk_graphic_path(const godot::String &p_path) { ship_walk_graphic_path = p_path.strip_edges(); }
+godot::String GameSystemDatabase::get_ship_walk_graphic_path() const { return ship_walk_graphic_path; }
+void GameSystemDatabase::set_ship_start_map_id(const godot::String &p_id) { ship_start_map_id = p_id.strip_edges(); }
+godot::String GameSystemDatabase::get_ship_start_map_id() const { return ship_start_map_id; }
+void GameSystemDatabase::set_ship_start_pos_x(int32_t p_x) { ship_start_pos_x = p_x; }
+int32_t GameSystemDatabase::get_ship_start_pos_x() const { return ship_start_pos_x; }
+void GameSystemDatabase::set_ship_start_pos_y(int32_t p_y) { ship_start_pos_y = p_y; }
+int32_t GameSystemDatabase::get_ship_start_pos_y() const { return ship_start_pos_y; }
+
+void GameSystemDatabase::set_airship_walk_graphic_path(const godot::String &p_path) { airship_walk_graphic_path = p_path.strip_edges(); }
+godot::String GameSystemDatabase::get_airship_walk_graphic_path() const { return airship_walk_graphic_path; }
+void GameSystemDatabase::set_airship_start_map_id(const godot::String &p_id) { airship_start_map_id = p_id.strip_edges(); }
+godot::String GameSystemDatabase::get_airship_start_map_id() const { return airship_start_map_id; }
+void GameSystemDatabase::set_airship_start_pos_x(int32_t p_x) { airship_start_pos_x = p_x; }
+int32_t GameSystemDatabase::get_airship_start_pos_x() const { return airship_start_pos_x; }
+void GameSystemDatabase::set_airship_start_pos_y(int32_t p_y) { airship_start_pos_y = p_y; }
+int32_t GameSystemDatabase::get_airship_start_pos_y() const { return airship_start_pos_y; }
+
 void GameSystemDatabase::set_gameover_image_path(const godot::String &p_path) { gameover_image_path = p_path.strip_edges(); }
 godot::String GameSystemDatabase::get_gameover_image_path() const { return gameover_image_path; }
 void GameSystemDatabase::set_save_file_count(int32_t p_count) { save_file_count = std::clamp(p_count, 4, 100); }
@@ -999,6 +1055,8 @@ void GameSystemDatabase::set_use_item_slots(bool p_v) { use_item_slots = p_v; }
 bool GameSystemDatabase::get_use_item_slots() const { return use_item_slots; }
 void GameSystemDatabase::set_show_menu_teleport_command(bool p_v) { show_menu_teleport_command = p_v; }
 bool GameSystemDatabase::get_show_menu_teleport_command() const { return show_menu_teleport_command; }
+void GameSystemDatabase::set_show_menu_formation_command(bool p_v) { show_menu_formation_command = p_v; }
+bool GameSystemDatabase::get_show_menu_formation_command() const { return show_menu_formation_command; }
 void GameSystemDatabase::set_encyclopedia_show_completion_rate(bool p_v) { encyclopedia_show_completion_rate = p_v; }
 bool GameSystemDatabase::get_encyclopedia_show_completion_rate() const { return encyclopedia_show_completion_rate; }
 void GameSystemDatabase::set_encyclopedia_register_on_enemy_defeat(bool p_v) { encyclopedia_register_on_enemy_defeat = p_v; }

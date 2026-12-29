@@ -28,6 +28,48 @@ const CONDITION_TYPES: Array[Dictionary] = [
 	{ "id": "party", "label": "パーティ加入条件" },
 ]
 
+const MOVE_SPEED_OPTIONS: Array[Dictionary] = [
+	{ "id": 1, "label": "1: 最遅" },
+	{ "id": 2, "label": "2: 遅い" },
+	{ "id": 3, "label": "3: 通常" },
+	{ "id": 4, "label": "4: 速い" },
+	{ "id": 5, "label": "5: 最速" },
+]
+
+const MOVE_FREQUENCY_OPTIONS: Array[Dictionary] = [
+	{ "id": 1, "label": "1: 最低（間隔最長）" },
+	{ "id": 2, "label": "2: 低い" },
+	{ "id": 3, "label": "3: 通常" },
+	{ "id": 4, "label": "4: 高い" },
+	{ "id": 5, "label": "5: 最高（毎回移動）" },
+]
+
+static func move_speed_to_tiles_per_sec(level: int) -> float:
+	match clampi(level, 1, 5):
+		1:
+			return 1.5
+		2:
+			return 2.75
+		4:
+			return 7.0
+		5:
+			return 11.0
+		_:
+			return 4.5
+
+static func move_frequency_to_wait_sec(level: int) -> float:
+	match clampi(level, 1, 5):
+		1:
+			return 2.5
+		2:
+			return 1.6
+		4:
+			return 0.45
+		5:
+			return 0.0
+		_:
+			return 0.95
+
 ## 出現条件（複数設定可・すべて満たした場合にページ出現）
 @export var conditions: Array = []
 
@@ -44,6 +86,8 @@ const CONDITION_TYPES: Array[Dictionary] = [
 
 ## 移動・すり抜け・起動条件
 @export var move_type: int = 0 # MapEventData.MoveType.FIXED
+@export var move_speed: int = 3 # 1:最遅 .. 3:通常 .. 5:最速
+@export var move_frequency: int = 3 # 1:最長間隔 .. 3:通常 .. 5:毎回移動
 @export var through: bool = false
 @export var trigger: int = Trigger.ACTION_BUTTON
 
@@ -68,6 +112,8 @@ func duplicate_page() -> MapEventPageData:
 	copy.offset_half_left = offset_half_left
 	copy.offset_half_up = offset_half_up
 	copy.move_type = move_type
+	copy.move_speed = clampi(move_speed, 1, 5)
+	copy.move_frequency = clampi(move_frequency, 1, 5)
 	copy.through = through
 	copy.trigger = trigger
 	copy.hit_expand_left = hit_expand_left

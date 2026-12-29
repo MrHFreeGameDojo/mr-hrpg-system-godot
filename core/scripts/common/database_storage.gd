@@ -1522,6 +1522,28 @@ static func list_map_entries(game_id: String = "") -> Array[Dictionary]:
 	return result
 
 
+## 文字列 map_id から1始まりの整数マップIDを返す（未登録時は 0）
+static func get_map_numeric_id(map_id: String, game_id: String = "") -> int:
+	var clean_id := sanitize_map_id(map_id) if not map_id.strip_edges().is_empty() else ""
+	if clean_id.is_empty():
+		return 0
+	var entries := list_map_entries(game_id)
+	for i in range(entries.size()):
+		if str(entries[i].get("map_id", "")) == clean_id:
+			return i + 1
+	return 0
+
+
+## 1始まりの整数マップIDから文字列 map_id を解決する（範囲外は空文字）
+static func resolve_map_id_from_numeric_id(numeric_id: int, game_id: String = "") -> String:
+	if numeric_id <= 0:
+		return ""
+	var entries := list_map_entries(game_id)
+	if numeric_id <= entries.size():
+		return str(entries[numeric_id - 1].get("map_id", ""))
+	return ""
+
+
 static func get_default_start_map_id(game_id: String = "") -> String:
 	var gid := _resolve_game_id(game_id)
 	var idx := _read_map_index_dict(gid)

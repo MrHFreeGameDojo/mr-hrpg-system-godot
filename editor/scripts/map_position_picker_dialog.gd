@@ -41,15 +41,22 @@ class PickerOverlayNode extends Node2D:
 			for y in range(h):
 				for x in range(w):
 					var pos := Vector2i(x, y)
-					var passable := map_data.is_tile_passable(pos, tileset_data)
+					var eff := map_data.get_effective_passability(pos, tileset_data)
 					var has_over := false
 					for l in [1, 2, 3]:
 						var tid := map_data.get_tile(l, pos)
 						if (tid >= 0 or MapTilesetData.is_autotile_id(tid)) and tileset_data.get_passability(tid) == MapTilesetData.Passability.OVER:
 							has_over = true
 							break
-					var sym := "☆" if (passable and has_over) else ("○" if passable else "✕")
-					var col := Color(1.0, 0.92, 0.35) if (passable and has_over) else (Color(0.45, 0.95, 0.55) if passable else Color(1.0, 0.42, 0.42))
+					var sym := "✕"
+					var col := Color(1.0, 0.42, 0.42)
+					if eff >= 0:
+						if eff == MapTilesetData.Passability.ALLOW and has_over:
+							sym = "☆"
+							col = Color(1.0, 0.92, 0.35)
+						else:
+							sym = MapTilesetData.get_passability_symbol(eff)
+							col = TilesetPaletteControl._pass_color(eff)
 					draw_string(font, Vector2(x * ts + 8, y * ts + 22), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 
 		# プレイヤー初期位置（参考表示）

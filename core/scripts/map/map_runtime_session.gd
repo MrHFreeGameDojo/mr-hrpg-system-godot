@@ -49,6 +49,10 @@ const ESCAPE_PERMISSION_DENY := 0
 const ESCAPE_PERMISSION_ALLOW_NO_TELEPORT := 1
 const ESCAPE_PERMISSION_ALLOW := 2
 
+const VEHICLE_NONE := MapTilesetData.VehicleType.NONE
+const VEHICLE_SHIP := MapTilesetData.VehicleType.SHIP
+const VEHICLE_AIRSHIP := MapTilesetData.VehicleType.AIRSHIP
+
 var party: Array[BattlerState] = []
 var reserve_actors: Dictionary = {}        # battler_id (String) -> BattlerState（離脱時の状態退避用）
 var actor_display_name_overrides: Dictionary = {} # battler_id (String) -> 変更後表示名（未加入キャラ含む）
@@ -69,10 +73,13 @@ var save_disabled: bool = false
 var menu_disabled: bool = false
 var encounter_disabled: bool = false
 var formation_disabled: bool = false
+## 味方ごとの並び替え個別禁止フラグ（イベントコマンド「味方の並び替えの個別禁止」で切替・セーブ対象）
+## battler_id (String) -> bool (true=並び替え禁止 / false=並び替え可)
+var actor_formation_locks: Dictionary = {}
 ## マップ表示関連フラグ（イベントコマンドで切替・セーブ対象）
 var map_name_display_enabled: bool = true
 var player_transparent: bool = false
-var followers_enabled: bool = true
+var followers_enabled: bool = false
 ## イベントコマンド「タイマーの操作」用状態（分0〜99・秒0〜59、セーブ対象）
 var timer_active: bool = false
 var timer_seconds: float = 0.0
@@ -82,6 +89,10 @@ var escape_location_id: String = ""
 var escape_permission: int = ESCAPE_PERMISSION_DENY
 var teleport_allowed: bool = true
 var _test_play_override: Variant = null
+
+## 乗り物状態（海上船・飛行船の現在位置／配置の有無、現在乗船中の乗り物、セーブ対象）
+var current_vehicle: int = VEHICLE_NONE
+var vehicles: Dictionary = {}
 
 ## 図鑑登録データ（セーブ対象）
 var registered_enemy_ids: Array[String] = []
@@ -106,6 +117,45 @@ var current_difficulty_id: String = ""
 
 ## イベントコマンド「戦闘背景の変更」による戦闘背景上書きID（""=上書きなし、"__none__"=なし、セーブ対象）
 var current_battle_background_override_id: String = ""
+
+## イベントコマンド「タイルセットの変更」による現在マップのタイルセットID上書き（""=未変更・セーブ対象外）
+var current_tileset_id_override: String = ""
+
+## イベントコマンドによる現在マップの遠景・フォグ上書き（レイヤー番号文字列 "1".."5" -> 設定Dictionary、セーブ対象）
+var current_panorama_overrides: Dictionary = {}
+var current_fog_overrides: Dictionary = {}
+
+## イベントコマンド「天候の設定」用状態（マップ遷移時も維持・セーブ対象）
+var weather_state: Dictionary = {
+	"weather_type": MapWeatherLayer.WEATHER_NONE,
+	"target_type": MapWeatherLayer.WEATHER_NONE,
+	"target_power": 0,
+	"current_strength": 0.0,
+	"remaining_frames": 0,
+}
+
+## 画面の色変更・フェード状態（セーブ対象）
+var screen_tone_state: Dictionary = {
+	"red": 0.0,
+	"green": 0.0,
+	"blue": 0.0,
+	"gray": 0.0,
+}
+var screen_faded_out: bool = false
+var screen_fade_color: Dictionary = {
+	"r": 0,
+	"g": 0,
+	"b": 0,
+}
+
+## ピクチャ表示状態（1〜100番・セーブ対象）
+var picture_states: Dictionary = {}
+
+## イベントコマンドによる画像差し替えオーバーライド（セーブ対象）
+var window_skin_path_override: String = ""
+var actor_graphic_overrides: Dictionary = {} # actor_id (String) -> { slot_key: path_or_id }
+var _actor_original_graphics: Dictionary = {} # actor_id (String) -> { slot_key: original_path_or_id }
+var vehicle_graphic_overrides: Dictionary = {} # "ship" | "airship" -> charachip_path
 
 ## セッション中のオーディオ設定（「戦闘BGMの変更」等コマンドで変更、セーブ対象）
 var current_battle_bgm_id: String = ""
@@ -172,6 +222,7 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	play_time_seconds = 0.0
 	has_run_game_start_event = false
 	current_map_id = resolve_initial_start_map_id()
+	clear_tileset_id_override()
 	encounter_step_counter = 0
 	encounter_rate_modifier_value = 0.0
 	encounter_rate_modifier_steps_remaining = 0
@@ -179,14 +230,16 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	menu_disabled = false
 	encounter_disabled = false
 	formation_disabled = false
+	actor_formation_locks.clear()
 	map_name_display_enabled = true
 	player_transparent = false
-	followers_enabled = true
+	followers_enabled = false
 	timer_active = false
 	timer_seconds = 0.0
 	escape_location_id = ""
 	escape_permission = ESCAPE_PERMISSION_DENY
 	teleport_allowed = true
+	reset_vehicles_from_system_db()
 	registered_enemy_ids.clear()
 	registered_item_entries.clear()
 	job_unlock_flags.clear()
@@ -197,6 +250,29 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	enemy_level_cap = 0
 	current_difficulty_id = ""
 	current_battle_background_override_id = ""
+	current_tileset_id_override = ""
+	clear_backdrop_overrides()
+	weather_state = {
+		"weather_type": MapWeatherLayer.WEATHER_NONE,
+		"target_type": MapWeatherLayer.WEATHER_NONE,
+		"target_power": 0,
+		"current_strength": 0.0,
+		"remaining_frames": 0,
+	}
+	screen_tone_state = {
+		"red": 0.0,
+		"green": 0.0,
+		"blue": 0.0,
+		"gray": 0.0,
+	}
+	screen_faded_out = false
+	screen_fade_color = { "r": 0, "g": 0, "b": 0 }
+	picture_states.clear()
+	window_skin_path_override = ""
+	WindowSkinHelper.set_runtime_window_skin_override("")
+	restore_actor_original_graphics()
+	actor_graphic_overrides.clear()
+	vehicle_graphic_overrides.clear()
 	current_battle_bgm_id = system_db.battle_bgm_id if system_db != null else ""
 	current_victory_me_id = system_db.victory_me_id if system_db != null else ""
 	current_victory_bgm_id = system_db.victory_bgm_id if system_db != null else ""
@@ -239,6 +315,335 @@ func get_initial_player_start_pos(map_data: MapData) -> Vector2i:
 				clampi(system_db.start_pos_y, 0, maxi(0, map_data.height - 1))
 			)
 	return map_data.player_start_pos
+
+
+static func vehicle_type_to_key(vehicle_type: int) -> String:
+	match vehicle_type:
+		VEHICLE_SHIP:
+			return "ship"
+		VEHICLE_AIRSHIP:
+			return "airship"
+		_:
+			return ""
+
+
+static func vehicle_key_to_type(vehicle_key: String) -> int:
+	match vehicle_key.strip_edges().to_lower():
+		"ship":
+			return VEHICLE_SHIP
+		"airship":
+			return VEHICLE_AIRSHIP
+		_:
+			return VEHICLE_NONE
+
+
+static func get_vehicle_display_name(vehicle_type: int) -> String:
+	match vehicle_type:
+		VEHICLE_SHIP:
+			return "海上船"
+		VEHICLE_AIRSHIP:
+			return "飛行船"
+		_:
+			return "徒歩"
+
+
+func reset_vehicles_from_system_db() -> void:
+	current_vehicle = VEHICLE_NONE
+	var ship_map := system_db.ship_start_map_id.strip_edges() if system_db != null else ""
+	var ship_x := int(system_db.ship_start_pos_x) if system_db != null else -1
+	var ship_y := int(system_db.ship_start_pos_y) if system_db != null else -1
+	var ship_placed := (not ship_map.is_empty() and ship_x >= 0 and ship_y >= 0)
+
+	var air_map := system_db.airship_start_map_id.strip_edges() if system_db != null else ""
+	var air_x := int(system_db.airship_start_pos_x) if system_db != null else -1
+	var air_y := int(system_db.airship_start_pos_y) if system_db != null else -1
+	var air_placed := (not air_map.is_empty() and air_x >= 0 and air_y >= 0)
+
+	vehicles = {
+		"ship": {
+			"placed": ship_placed,
+			"map_id": ship_map if ship_placed else "",
+			"x": ship_x if ship_placed else -1,
+			"y": ship_y if ship_placed else -1,
+			"dir": MapEventData.Direction.DOWN,
+		},
+		"airship": {
+			"placed": air_placed,
+			"map_id": air_map if air_placed else "",
+			"x": air_x if air_placed else -1,
+			"y": air_y if air_placed else -1,
+			"dir": MapEventData.Direction.DOWN,
+		},
+	}
+
+
+func get_vehicle_state(vehicle_type: int) -> Dictionary:
+	var key := vehicle_type_to_key(vehicle_type)
+	if key.is_empty():
+		return { "placed": false, "map_id": "", "x": -1, "y": -1, "dir": MapEventData.Direction.DOWN }
+	if not vehicles.has(key) or typeof(vehicles[key]) != TYPE_DICTIONARY:
+		vehicles[key] = { "placed": false, "map_id": "", "x": -1, "y": -1, "dir": MapEventData.Direction.DOWN }
+	return vehicles[key] as Dictionary
+
+
+func is_vehicle_placed_on_map(vehicle_type: int, map_id: String) -> bool:
+	var st := get_vehicle_state(vehicle_type)
+	if not bool(st.get("placed", false)):
+		return false
+	var v_mid := str(st.get("map_id", "")).strip_edges()
+	var t_mid := map_id.strip_edges()
+	return (not v_mid.is_empty()) and v_mid == t_mid and int(st.get("x", -1)) >= 0 and int(st.get("y", -1)) >= 0
+
+
+func get_vehicle_pos(vehicle_type: int) -> Vector2i:
+	var st := get_vehicle_state(vehicle_type)
+	return Vector2i(int(st.get("x", -1)), int(st.get("y", -1)))
+
+
+func get_vehicle_walk_graphic_path(vehicle_type: int) -> String:
+	var vkey := vehicle_type_to_key(vehicle_type)
+	if not vkey.is_empty() and vehicle_graphic_overrides.has(vkey):
+		var ov := str(vehicle_graphic_overrides[vkey]).strip_edges()
+		if not ov.is_empty():
+			return ov
+	if system_db == null:
+		return ""
+	match vehicle_type:
+		VEHICLE_SHIP:
+			return system_db.ship_walk_graphic_path.strip_edges()
+		VEHICLE_AIRSHIP:
+			return system_db.airship_walk_graphic_path.strip_edges()
+		_:
+			return ""
+
+
+func set_vehicle_walk_graphic_path(vehicle_type: int, graphic_path: String) -> void:
+	var vkey := vehicle_type_to_key(vehicle_type)
+	if vkey.is_empty():
+		return
+	var clean_path := graphic_path.strip_edges()
+	if clean_path.is_empty():
+		vehicle_graphic_overrides.erase(vkey)
+	else:
+		vehicle_graphic_overrides[vkey] = clean_path
+
+
+func set_window_skin_path_override(skin_path: String) -> void:
+	window_skin_path_override = skin_path.strip_edges()
+	WindowSkinHelper.set_runtime_window_skin_override(window_skin_path_override)
+
+
+func get_active_window_skin_path() -> String:
+	if not window_skin_path_override.strip_edges().is_empty():
+		return window_skin_path_override.strip_edges()
+	return WindowSkinHelper.resolve_active_window_skin_path()
+
+
+func set_actor_graphic(actor_id: String, slot_key: String, value: String) -> bool:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		var leader := find_party_member("")
+		if leader != null and leader.get_source_data() != null and leader.get_source_data().is_ally:
+			aid = leader.get_source_data().battler_id
+	if aid.is_empty():
+		return false
+	if slot_key not in ["walk_graphic_path", "map_face_id", "battle_face_id", "status_portrait_path", "cutin_graphic_path"]:
+		return false
+	_capture_actor_original_graphic(aid, slot_key)
+	var clean_val := value.strip_edges()
+	var entry: Dictionary = {}
+	if actor_graphic_overrides.has(aid) and typeof(actor_graphic_overrides[aid]) == TYPE_DICTIONARY:
+		entry = (actor_graphic_overrides[aid] as Dictionary).duplicate()
+	entry[slot_key] = clean_val
+	actor_graphic_overrides[aid] = entry
+	_apply_actor_graphic_override_to_data(aid, slot_key, clean_val)
+	return true
+
+
+func get_actor_graphic(actor_id: String, slot_key: String) -> String:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return ""
+	if actor_graphic_overrides.has(aid) and typeof(actor_graphic_overrides[aid]) == TYPE_DICTIONARY:
+		var entry := actor_graphic_overrides[aid] as Dictionary
+		if entry.has(slot_key):
+			return str(entry[slot_key]).strip_edges()
+	if battler_db != null:
+		var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+		if b_data != null:
+			return str(b_data.get(slot_key)).strip_edges()
+	return ""
+
+
+func _apply_actor_graphic_override_to_data(aid: String, slot_key: String, clean_val: String) -> void:
+	_capture_actor_original_graphic(aid, slot_key)
+	for m: BattlerState in party:
+		if m != null and m.get_source_data() != null and m.get_source_data().battler_id == aid:
+			m.get_source_data().set(slot_key, clean_val)
+	if reserve_actors.has(aid) and reserve_actors[aid] is BattlerState:
+		var rs := reserve_actors[aid] as BattlerState
+		if rs.get_source_data() != null:
+			rs.get_source_data().set(slot_key, clean_val)
+	if battler_db != null:
+		var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+		if b_data != null and b_data.is_ally:
+			b_data.set(slot_key, clean_val)
+
+
+func _capture_actor_original_graphic(aid: String, slot_key: String) -> void:
+	var orig_entry: Dictionary = {}
+	if _actor_original_graphics.has(aid) and typeof(_actor_original_graphics[aid]) == TYPE_DICTIONARY:
+		orig_entry = _actor_original_graphics[aid] as Dictionary
+	if orig_entry.has(slot_key):
+		return
+	var orig_val := ""
+	var found := false
+	if battler_db != null:
+		var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+		if b_data != null:
+			orig_val = str(b_data.get(slot_key))
+			found = true
+	if not found:
+		for m: BattlerState in party:
+			if m != null and m.get_source_data() != null and m.get_source_data().battler_id == aid:
+				orig_val = str(m.get_source_data().get(slot_key))
+				found = true
+				break
+	if found:
+		orig_entry[slot_key] = orig_val
+		_actor_original_graphics[aid] = orig_entry
+
+
+func restore_actor_original_graphics(target_actor_id: String = "") -> void:
+	var keys_to_restore: Array = []
+	if target_actor_id.strip_edges().is_empty():
+		keys_to_restore = _actor_original_graphics.keys()
+	elif _actor_original_graphics.has(target_actor_id.strip_edges()):
+		keys_to_restore = [target_actor_id.strip_edges()]
+	for raw_aid in keys_to_restore:
+		var aid := str(raw_aid)
+		if typeof(_actor_original_graphics[raw_aid]) != TYPE_DICTIONARY:
+			continue
+		var orig_entry := _actor_original_graphics[raw_aid] as Dictionary
+		for raw_slot in orig_entry.keys():
+			var slot_key := str(raw_slot)
+			var orig_val := str(orig_entry[raw_slot])
+			for m: BattlerState in party:
+				if m != null and m.get_source_data() != null and m.get_source_data().battler_id == aid:
+					m.get_source_data().set(slot_key, orig_val)
+			if reserve_actors.has(aid) and reserve_actors[aid] is BattlerState:
+				var rs := reserve_actors[aid] as BattlerState
+				if rs.get_source_data() != null:
+					rs.get_source_data().set(slot_key, orig_val)
+			if battler_db != null:
+				var b_data: BattlerData = battler_db.get_battler_by_id(aid)
+				if b_data != null and b_data.is_ally:
+					b_data.set(slot_key, orig_val)
+		if target_actor_id.strip_edges().is_empty():
+			_actor_original_graphics.erase(raw_aid)
+		else:
+			_actor_original_graphics.erase(target_actor_id.strip_edges())
+
+
+func _reapply_all_actor_graphic_overrides() -> void:
+	for raw_aid in actor_graphic_overrides.keys():
+		var aid := str(raw_aid).strip_edges()
+		if aid.is_empty() or typeof(actor_graphic_overrides[raw_aid]) != TYPE_DICTIONARY:
+			continue
+		var entry := actor_graphic_overrides[raw_aid] as Dictionary
+		for raw_slot in entry.keys():
+			var slot_key := str(raw_slot).strip_edges()
+			if slot_key in ["walk_graphic_path", "map_face_id", "battle_face_id", "status_portrait_path", "cutin_graphic_path"]:
+				_apply_actor_graphic_override_to_data(aid, slot_key, str(entry[raw_slot]).strip_edges())
+
+
+func set_vehicle_location(vehicle_type: int, map_id: String, x: int, y: int, dir: int = -1) -> void:
+	var key := vehicle_type_to_key(vehicle_type)
+	if key.is_empty():
+		return
+	var clean_mid := map_id.strip_edges()
+	if clean_mid.is_empty() or x < 0 or y < 0:
+		clear_vehicle_location(vehicle_type)
+		return
+	var prev := get_vehicle_state(vehicle_type)
+	var next_dir := clampi(dir, 0, 3) if dir >= 0 else clampi(int(prev.get("dir", MapEventData.Direction.DOWN)), 0, 3)
+	vehicles[key] = {
+		"placed": true,
+		"map_id": clean_mid,
+		"x": maxi(0, x),
+		"y": maxi(0, y),
+		"dir": next_dir,
+	}
+
+
+func clear_vehicle_location(vehicle_type: int) -> void:
+	var key := vehicle_type_to_key(vehicle_type)
+	if key.is_empty():
+		return
+	vehicles[key] = {
+		"placed": false,
+		"map_id": "",
+		"x": -1,
+		"y": -1,
+		"dir": MapEventData.Direction.DOWN,
+	}
+	if current_vehicle == vehicle_type:
+		current_vehicle = VEHICLE_NONE
+
+
+func sync_boarded_vehicle_position(map_id: String, pos: Vector2i, dir: int) -> void:
+	if current_vehicle == VEHICLE_NONE:
+		return
+	set_vehicle_location(current_vehicle, map_id, pos.x, pos.y, dir)
+
+
+func _serialize_vehicles_for_save() -> Dictionary:
+	var out: Dictionary = {}
+	for vtype: int in [VEHICLE_SHIP, VEHICLE_AIRSHIP]:
+		var key := vehicle_type_to_key(vtype)
+		var st := get_vehicle_state(vtype)
+		out[key] = {
+			"placed": bool(st.get("placed", false)),
+			"map_id": str(st.get("map_id", "")),
+			"x": int(st.get("x", -1)),
+			"y": int(st.get("y", -1)),
+			"dir": clampi(int(st.get("dir", MapEventData.Direction.DOWN)), 0, 3),
+		}
+	return out
+
+
+func _restore_vehicles_from_save(summary: Dictionary) -> void:
+	reset_vehicles_from_system_db()
+	if summary.has("current_vehicle"):
+		current_vehicle = clampi(int(summary.get("current_vehicle", VEHICLE_NONE)), VEHICLE_NONE, VEHICLE_AIRSHIP)
+	var saved_v = summary.get("vehicles", null)
+	if typeof(saved_v) == TYPE_DICTIONARY:
+		for vtype: int in [VEHICLE_SHIP, VEHICLE_AIRSHIP]:
+			var key := vehicle_type_to_key(vtype)
+			if not saved_v.has(key) or typeof(saved_v[key]) != TYPE_DICTIONARY:
+				continue
+			var d: Dictionary = saved_v[key]
+			var placed := bool(d.get("placed", false))
+			var mid := str(d.get("map_id", "")).strip_edges()
+			var vx := int(d.get("x", -1))
+			var vy := int(d.get("y", -1))
+			var vdir := clampi(int(d.get("dir", MapEventData.Direction.DOWN)), 0, 3)
+			if placed and not mid.is_empty() and vx >= 0 and vy >= 0:
+				vehicles[key] = {
+					"placed": true,
+					"map_id": mid,
+					"x": vx,
+					"y": vy,
+					"dir": vdir,
+				}
+			else:
+				vehicles[key] = {
+					"placed": false,
+					"map_id": "",
+					"x": -1,
+					"y": -1,
+					"dir": MapEventData.Direction.DOWN,
+				}
 
 
 func _sync_member_contexts(state: BattlerState) -> void:
@@ -778,6 +1183,18 @@ func set_battle_background_override_id(bg_id: String) -> void:
 	current_battle_background_override_id = bg_id.strip_edges()
 
 
+func set_tileset_id_override(tileset_id: String) -> void:
+	current_tileset_id_override = tileset_id.strip_edges()
+
+
+func clear_tileset_id_override() -> void:
+	current_tileset_id_override = ""
+
+
+func get_tileset_id_override() -> String:
+	return current_tileset_id_override.strip_edges()
+
+
 func get_selectable_difficulties() -> Array[BattleDifficultyData]:
 	var result: Array[BattleDifficultyData] = []
 	if battle_difficulty_db == null:
@@ -837,13 +1254,125 @@ func sync_party_formations() -> void:
 func get_leader_walk_graphic_path() -> String:
 	if not party.is_empty() and party[0] != null:
 		var src: BattlerData = party[0].get_source_data()
-		if src != null and not src.walk_graphic_path.strip_edges().is_empty():
-			return src.walk_graphic_path.strip_edges()
+		if src != null:
+			var ov := get_actor_graphic(src.battler_id, "walk_graphic_path")
+			if not ov.is_empty():
+				return ov
+			if not src.walk_graphic_path.strip_edges().is_empty():
+				return src.walk_graphic_path.strip_edges()
 	if battler_db != null:
 		for b: BattlerData in battler_db.battlers:
-			if b != null and b.is_ally and not b.walk_graphic_path.strip_edges().is_empty():
-				return b.walk_graphic_path.strip_edges()
+			if b != null and b.is_ally:
+				var ov2 := get_actor_graphic(b.battler_id, "walk_graphic_path")
+				if not ov2.is_empty():
+					return ov2
+				if not b.walk_graphic_path.strip_edges().is_empty():
+					return b.walk_graphic_path.strip_edges()
 	return ""
+
+
+## 指定パーティインデックスのメンバーの歩行画像パスを返す（未設定時は空文字）
+func get_member_walk_graphic_path(member_idx: int) -> String:
+	if member_idx < 0 or member_idx >= party.size():
+		return ""
+	var m: BattlerState = party[member_idx]
+	if m == null:
+		return ""
+	var src: BattlerData = m.get_source_data()
+	if src == null:
+		return ""
+	return get_actor_graphic(src.battler_id, "walk_graphic_path")
+
+
+## パーティ全員分の歩行画像パスを隊列順で返す
+func get_party_walk_graphic_paths() -> PackedStringArray:
+	var out := PackedStringArray()
+	for i in range(party.size()):
+		if i == 0:
+			out.push_back(get_leader_walk_graphic_path())
+		else:
+			out.push_back(get_member_walk_graphic_path(i))
+	return out
+
+
+## システムDBでメニューの「並び替え」コマンドが表示有効になっているか返す
+func is_formation_menu_shown() -> bool:
+	if system_db != null:
+		return bool(system_db.show_menu_formation_command)
+	return true
+
+
+## 現在の状態でメニューからの並び替えが実行可能か返す（禁止フラグ・2人以上条件）
+func can_execute_formation() -> bool:
+	return (not formation_disabled) and party.size() >= 2
+
+
+## 並び替えが実行できない理由メッセージを返す（実行可能な場合は空文字）
+func get_formation_disabled_reason() -> String:
+	if formation_disabled:
+		return "現在は並び替えが禁止されています。"
+	if party.size() < 2:
+		return "パーティメンバーが2人以上いないため並び替えできません。"
+	return ""
+
+
+## 味方ごとの並び替え個別禁止フラグを設定する（true=禁止 / false=許可）
+func set_actor_formation_locked(actor_id: String, locked: bool) -> void:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return
+	if locked:
+		actor_formation_locks[aid] = true
+	else:
+		actor_formation_locks.erase(aid)
+
+
+## 指定味方IDが並び替え個別禁止になっているか返す
+func is_actor_formation_locked(actor_id: String) -> bool:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return false
+	return bool(actor_formation_locks.get(aid, false))
+
+
+## 指定パーティインデックスのメンバーが並び替え個別禁止になっているか返す
+func is_party_member_formation_locked(member_idx: int) -> bool:
+	if member_idx < 0 or member_idx >= party.size():
+		return false
+	var m: BattlerState = party[member_idx]
+	if m == null or m.get_source_data() == null:
+		return false
+	return is_actor_formation_locked(m.get_source_data().battler_id)
+
+
+## パーティメンバー2名の順番を入れ替える（全体禁止・人数制限・個別禁止を検証し、隊列情報も同期）
+func swap_party_members(index_a: int, index_b: int) -> Dictionary:
+	if formation_disabled:
+		return { "ok": false, "reason": "formation_disabled", "message": "現在は並び替えが禁止されています。" }
+	if party.size() < 2:
+		return { "ok": false, "reason": "party_too_small", "message": "パーティメンバーが2人以上いないため並び替えできません。" }
+	if index_a < 0 or index_a >= party.size() or index_b < 0 or index_b >= party.size():
+		return { "ok": false, "reason": "out_of_range", "message": "指定されたメンバー番号が範囲外です。" }
+	if index_a == index_b:
+		return { "ok": false, "reason": "same_member", "message": "同じメンバーが選択されました。" }
+	if is_party_member_formation_locked(index_a):
+		var name_a := party[index_a].get_display_name() if party[index_a] != null else ""
+		return { "ok": false, "reason": "actor_locked", "message": "%s は並び替えが禁止されています。" % name_a }
+	if is_party_member_formation_locked(index_b):
+		var name_b := party[index_b].get_display_name() if party[index_b] != null else ""
+		return { "ok": false, "reason": "actor_locked", "message": "%s は並び替えが禁止されています。" % name_b }
+
+	var before_a := party[index_a].get_display_name() if party[index_a] != null else ""
+	var before_b := party[index_b].get_display_name() if party[index_b] != null else ""
+	var tmp: BattlerState = party[index_a]
+	party[index_a] = party[index_b]
+	party[index_b] = tmp
+	sync_party_formations()
+	return {
+		"ok": true,
+		"reason": "swapped",
+		"message": "%s と %s の順番を入れ替えました。" % [before_a, before_b],
+	}
 
 
 ## システム禁止フラグの設定 ("save" | "menu" | "encounter" | "formation")
@@ -2701,6 +3230,7 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"menu_disabled": menu_disabled,
 		"encounter_disabled": encounter_disabled,
 		"formation_disabled": formation_disabled,
+		"actor_formation_locks": actor_formation_locks.duplicate(true),
 		"map_name_display_enabled": map_name_display_enabled,
 		"player_transparent": player_transparent,
 		"followers_enabled": followers_enabled,
@@ -2709,6 +3239,8 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"escape_location_id": escape_location_id,
 		"escape_permission": escape_permission,
 		"teleport_allowed": teleport_allowed,
+		"current_vehicle": current_vehicle,
+		"vehicles": _serialize_vehicles_for_save(),
 		"registered_enemy_ids": registered_enemy_ids.duplicate(),
 		"registered_item_entries": registered_item_entries.duplicate(),
 		"job_unlock_flags": job_unlock_flags.duplicate(true),
@@ -2722,6 +3254,9 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"enemy_level_cap": enemy_level_cap,
 		"current_difficulty_id": current_difficulty_id,
 		"current_battle_background_override_id": current_battle_background_override_id,
+		"window_skin_path_override": window_skin_path_override,
+		"actor_graphic_overrides": actor_graphic_overrides.duplicate(true),
+		"vehicle_graphic_overrides": vehicle_graphic_overrides.duplicate(true),
 		"current_battle_bgm_id": current_battle_bgm_id,
 		"current_victory_me_id": current_victory_me_id,
 		"current_victory_bgm_id": current_victory_bgm_id,
@@ -2740,6 +3275,15 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"self_flags": self_flags.duplicate(true),
 		"self_int_vars": self_int_vars.duplicate(true),
 	}
+	if not current_tileset_id_override.strip_edges().is_empty():
+		payload["current_tileset_id_override"] = current_tileset_id_override.strip_edges()
+	payload["current_panorama_overrides"] = current_panorama_overrides.duplicate(true)
+	payload["current_fog_overrides"] = current_fog_overrides.duplicate(true)
+	payload["weather_state"] = weather_state.duplicate(true)
+	payload["screen_tone_state"] = screen_tone_state.duplicate(true)
+	payload["screen_faded_out"] = screen_faded_out
+	payload["screen_fade_color"] = screen_fade_color.duplicate(true)
+	payload["picture_states"] = picture_states.duplicate(true)
 
 	var path := get_save_slot_path(slot_idx)
 	var f := FileAccess.open(path, FileAccess.WRITE)
@@ -2771,14 +3315,22 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	menu_disabled = bool(summary.get("menu_disabled", false))
 	encounter_disabled = bool(summary.get("encounter_disabled", false))
 	formation_disabled = bool(summary.get("formation_disabled", false))
+	actor_formation_locks.clear()
+	var saved_form_locks = summary.get("actor_formation_locks", {})
+	if typeof(saved_form_locks) == TYPE_DICTIONARY:
+		for lk in saved_form_locks.keys():
+			var laid := str(lk).strip_edges()
+			if not laid.is_empty() and bool(saved_form_locks[lk]):
+				actor_formation_locks[laid] = true
 	map_name_display_enabled = bool(summary.get("map_name_display_enabled", true))
 	player_transparent = bool(summary.get("player_transparent", false))
-	followers_enabled = bool(summary.get("followers_enabled", true))
+	followers_enabled = bool(summary.get("followers_enabled", false))
 	timer_active = bool(summary.get("timer_active", false))
 	timer_seconds = clampf(float(summary.get("timer_seconds", 0.0)), 0.0, float(99 * 60 + 59))
 	escape_location_id = str(summary.get("escape_location_id", "")).strip_edges()
 	escape_permission = clampi(int(summary.get("escape_permission", ESCAPE_PERMISSION_DENY)), ESCAPE_PERMISSION_DENY, ESCAPE_PERMISSION_ALLOW)
 	teleport_allowed = bool(summary.get("teleport_allowed", true))
+	_restore_vehicles_from_save(summary)
 	registered_enemy_ids.clear()
 	var saved_reg_e = summary.get("registered_enemy_ids", [])
 	if typeof(saved_reg_e) == TYPE_ARRAY:
@@ -2806,6 +3358,60 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	enemy_level_cap = clampi(int(summary.get("enemy_level_cap", 0)), 0, 999)
 	current_difficulty_id = str(summary.get("current_difficulty_id", "")).strip_edges()
 	current_battle_background_override_id = str(summary.get("current_battle_background_override_id", "")).strip_edges()
+	current_tileset_id_override = str(summary.get("current_tileset_id_override", "")).strip_edges()
+	current_panorama_overrides.clear()
+	var saved_panos = summary.get("current_panorama_overrides", {})
+	if typeof(saved_panos) == TYPE_DICTIONARY:
+		for k in saved_panos.keys():
+			var lnum := clampi(int(str(k)), 1, MapBackdropHelper.LAYER_COUNT)
+			current_panorama_overrides[str(lnum)] = MapBackdropHelper.normalize_layer_entry(saved_panos[k], false)
+	current_fog_overrides.clear()
+	var saved_fogs = summary.get("current_fog_overrides", {})
+	if typeof(saved_fogs) == TYPE_DICTIONARY:
+		for k in saved_fogs.keys():
+			var lnum := clampi(int(str(k)), 1, MapBackdropHelper.LAYER_COUNT)
+			current_fog_overrides[str(lnum)] = MapBackdropHelper.normalize_layer_entry(saved_fogs[k], true)
+	var saved_weather = summary.get("weather_state", {})
+	if typeof(saved_weather) == TYPE_DICTIONARY:
+		weather_state = {
+			"weather_type": clampi(int(saved_weather.get("weather_type", MapWeatherLayer.WEATHER_NONE)), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW),
+			"target_type": clampi(int(saved_weather.get("target_type", MapWeatherLayer.WEATHER_NONE)), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW),
+			"target_power": clampi(int(saved_weather.get("target_power", 0)), MapWeatherLayer.POWER_MIN, MapWeatherLayer.POWER_MAX),
+			"current_strength": clampf(float(saved_weather.get("current_strength", 0.0)), 0.0, float(MapWeatherLayer.POWER_MAX)),
+			"remaining_frames": maxi(0, int(saved_weather.get("remaining_frames", 0))),
+		}
+	else:
+		weather_state = {
+			"weather_type": MapWeatherLayer.WEATHER_NONE,
+			"target_type": MapWeatherLayer.WEATHER_NONE,
+			"target_power": 0,
+			"current_strength": 0.0,
+			"remaining_frames": 0,
+		}
+	var saved_tone = summary.get("screen_tone_state", {})
+	if typeof(saved_tone) == TYPE_DICTIONARY:
+		screen_tone_state = {
+			"red": clampf(float(saved_tone.get("red", 0.0)), -255.0, 255.0),
+			"green": clampf(float(saved_tone.get("green", 0.0)), -255.0, 255.0),
+			"blue": clampf(float(saved_tone.get("blue", 0.0)), -255.0, 255.0),
+			"gray": clampf(float(saved_tone.get("gray", 0.0)), 0.0, 255.0),
+		}
+	else:
+		screen_tone_state = { "red": 0.0, "green": 0.0, "blue": 0.0, "gray": 0.0 }
+	screen_faded_out = bool(summary.get("screen_faded_out", false))
+	var saved_fcol = summary.get("screen_fade_color", {})
+	if typeof(saved_fcol) == TYPE_DICTIONARY:
+		screen_fade_color = {
+			"r": clampi(int(saved_fcol.get("r", 0)), 0, 255),
+			"g": clampi(int(saved_fcol.get("g", 0)), 0, 255),
+			"b": clampi(int(saved_fcol.get("b", 0)), 0, 255),
+		}
+	else:
+		screen_fade_color = { "r": 0, "g": 0, "b": 0 }
+	picture_states.clear()
+	var saved_pics = summary.get("picture_states", {})
+	if typeof(saved_pics) == TYPE_DICTIONARY:
+		picture_states = (saved_pics as Dictionary).duplicate(true)
 	current_battle_bgm_id = str(summary.get("current_battle_bgm_id", system_db.battle_bgm_id if system_db != null else "")) if summary.has("current_battle_bgm_id") else (system_db.battle_bgm_id if system_db != null else "")
 	current_victory_me_id = str(summary.get("current_victory_me_id", system_db.victory_me_id if system_db != null else "")) if summary.has("current_victory_me_id") else (system_db.victory_me_id if system_db != null else "")
 	current_victory_bgm_id = str(summary.get("current_victory_bgm_id", system_db.victory_bgm_id if system_db != null else "")) if summary.has("current_victory_bgm_id") else (system_db.victory_bgm_id if system_db != null else "")
@@ -2900,6 +3506,25 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 			var ov_tid := str(k).strip_edges()
 			if not ov_tid.is_empty():
 				actor_title_name_overrides[ov_tid] = str(saved_title_overrides[k])
+	window_skin_path_override = str(summary.get("window_skin_path_override", "")).strip_edges()
+	WindowSkinHelper.set_runtime_window_skin_override(window_skin_path_override)
+	restore_actor_original_graphics()
+	actor_graphic_overrides.clear()
+	var saved_actor_graphics = summary.get("actor_graphic_overrides", {})
+	if typeof(saved_actor_graphics) == TYPE_DICTIONARY:
+		for k in saved_actor_graphics.keys():
+			var g_aid := str(k).strip_edges()
+			if not g_aid.is_empty() and typeof(saved_actor_graphics[k]) == TYPE_DICTIONARY:
+				actor_graphic_overrides[g_aid] = (saved_actor_graphics[k] as Dictionary).duplicate(true)
+	vehicle_graphic_overrides.clear()
+	var saved_vehicle_graphics = summary.get("vehicle_graphic_overrides", {})
+	if typeof(saved_vehicle_graphics) == TYPE_DICTIONARY:
+		for k in saved_vehicle_graphics.keys():
+			var vk := str(k).strip_edges()
+			var vp := str(saved_vehicle_graphics[k]).strip_edges()
+			if not vk.is_empty() and not vp.is_empty():
+				vehicle_graphic_overrides[vk] = vp
+	_reapply_all_actor_graphic_overrides()
 
 	_next_actor_instance_id = 1
 	if battler_db != null and summary.has("party"):
@@ -4226,6 +4851,8 @@ func _process_actor_for_ng_plus(member: BattlerState, kept_forged_ids: Dictionar
 	if src.reset_on_new_game_plus:
 		actor_display_name_overrides.erase(src.battler_id)
 		actor_title_name_overrides.erase(src.battler_id)
+		restore_actor_original_graphics(src.battler_id)
+		actor_graphic_overrides.erase(src.battler_id)
 		var fresh := BattlerState.new()
 		fresh.initialize_from_data(src, _next_actor_instance_id, BattleManager.BATTLE_TEAM_PLAYER)
 		_next_actor_instance_id += 1
@@ -4346,6 +4973,7 @@ func execute_new_game_plus_reset() -> Dictionary:
 	# 9. 進行状態・ゲーム開始フラグ初期化（※図鑑 registered_enemy_ids / registered_item_entries は絶対に維持）
 	has_run_game_start_event = false
 	current_map_id = resolve_initial_start_map_id()
+	clear_tileset_id_override()
 	encounter_step_counter = 0
 	encounter_rate_modifier_value = 0.0
 	encounter_rate_modifier_steps_remaining = 0
@@ -4353,14 +4981,16 @@ func execute_new_game_plus_reset() -> Dictionary:
 	menu_disabled = false
 	encounter_disabled = false
 	formation_disabled = false
+	actor_formation_locks.clear()
 	map_name_display_enabled = true
 	player_transparent = false
-	followers_enabled = true
+	followers_enabled = false
 	timer_active = false
 	timer_seconds = 0.0
 	escape_location_id = ""
 	escape_permission = ESCAPE_PERMISSION_DENY
 	teleport_allowed = true
+	reset_vehicles_from_system_db()
 
 	return {
 		"ok": true,
@@ -4423,3 +5053,93 @@ func execute_new_game_plus_item_carryover() -> Dictionary:
 		"added_forged": added_forged,
 		"skipped_forged": skipped_forged,
 	}
+
+
+# ============================================================================
+# 遠景・フォグ（5レイヤー）および天候のランタイム状態管理
+# ============================================================================
+
+func clear_backdrop_overrides() -> void:
+	current_panorama_overrides.clear()
+	current_fog_overrides.clear()
+
+
+func set_panorama_override(layer_index: int, config: Dictionary) -> void:
+	var lnum := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT)
+	current_panorama_overrides[str(lnum)] = MapBackdropHelper.normalize_layer_entry(config, false)
+
+
+func has_panorama_override(layer_index: int) -> bool:
+	var lnum := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT)
+	return current_panorama_overrides.has(str(lnum))
+
+
+func get_panorama_override(layer_index: int) -> Dictionary:
+	var lnum := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT)
+	var k := str(lnum)
+	if not current_panorama_overrides.has(k):
+		return MapBackdropHelper.create_default_layer_entry(false)
+	return MapBackdropHelper.normalize_layer_entry(current_panorama_overrides[k], false)
+
+
+func set_fog_override(layer_index: int, config: Dictionary) -> void:
+	var lnum := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT)
+	current_fog_overrides[str(lnum)] = MapBackdropHelper.normalize_layer_entry(config, true)
+
+
+func has_fog_override(layer_index: int) -> bool:
+	var lnum := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT)
+	return current_fog_overrides.has(str(lnum))
+
+
+func get_fog_override(layer_index: int) -> Dictionary:
+	var lnum := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT)
+	var k := str(lnum)
+	if not current_fog_overrides.has(k):
+		return MapBackdropHelper.create_default_layer_entry(true)
+	return MapBackdropHelper.normalize_layer_entry(current_fog_overrides[k], true)
+
+
+func set_weather_state(state: Dictionary) -> void:
+	weather_state = {
+		"weather_type": clampi(int(state.get("weather_type", MapWeatherLayer.WEATHER_NONE)), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW),
+		"target_type": clampi(int(state.get("target_type", state.get("weather_type", MapWeatherLayer.WEATHER_NONE))), MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW),
+		"target_power": clampi(int(state.get("target_power", 0)), MapWeatherLayer.POWER_MIN, MapWeatherLayer.POWER_MAX),
+		"current_strength": clampf(float(state.get("current_strength", 0.0)), 0.0, float(MapWeatherLayer.POWER_MAX)),
+		"remaining_frames": maxi(0, int(state.get("remaining_frames", 0))),
+	}
+
+
+func get_weather_state() -> Dictionary:
+	return weather_state.duplicate(true)
+
+
+func set_screen_tone_state(tone: Dictionary) -> void:
+	screen_tone_state = {
+		"red": clampf(float(tone.get("red", 0.0)), -255.0, 255.0),
+		"green": clampf(float(tone.get("green", 0.0)), -255.0, 255.0),
+		"blue": clampf(float(tone.get("blue", 0.0)), -255.0, 255.0),
+		"gray": clampf(float(tone.get("gray", 0.0)), 0.0, 255.0),
+	}
+
+
+func get_screen_tone_state() -> Dictionary:
+	return screen_tone_state.duplicate(true)
+
+
+func set_screen_faded_out(faded: bool, color_r: int = -1, color_g: int = -1, color_b: int = -1) -> void:
+	screen_faded_out = faded
+	if color_r >= 0 and color_g >= 0 and color_b >= 0:
+		screen_fade_color = {
+			"r": clampi(color_r, 0, 255),
+			"g": clampi(color_g, 0, 255),
+			"b": clampi(color_b, 0, 255),
+		}
+
+
+func set_picture_states(states: Dictionary) -> void:
+	picture_states = states.duplicate(true)
+
+
+func get_picture_states() -> Dictionary:
+	return picture_states.duplicate(true)

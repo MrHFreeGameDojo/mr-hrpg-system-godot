@@ -76,11 +76,38 @@ static var _bundle_cache: Dictionary = {}
 static var _cached_stylebox_script: Script = null
 static var _cached_pause_sign_script: Script = null
 static var _cached_scroll_arrows_script: Script = null
+static var runtime_window_skin_override: String = ""
 
 
 static func clear_cache() -> void:
 	_texture_cache.clear()
 	_bundle_cache.clear()
+
+
+static func set_runtime_window_skin_override(skin_path: String) -> void:
+	runtime_window_skin_override = skin_path.strip_edges()
+
+
+## 指定ノード配下の WindowSkinStyleBox 使用コントロールを再描画する。
+static func refresh_window_skins_in_tree(root_node: Node) -> void:
+	if root_node == null:
+		return
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is Control:
+			var ctrl := cur as Control
+			var has_skin_sb := false
+			for slot_name: String in ["panel", "normal", "hover", "pressed", "focus", "disabled"]:
+				if ctrl.has_theme_stylebox_override(slot_name):
+					var sb := ctrl.get_theme_stylebox(slot_name)
+					if sb is WindowSkinStyleBox:
+						has_skin_sb = true
+						break
+			if has_skin_sb:
+				ctrl.queue_redraw()
+		for child: Node in cur.get_children():
+			stack.append(child)
 
 
 static func _has_image_extension(fname: String) -> bool:
@@ -207,6 +234,9 @@ static func resolve_active_window_skin_path(override_path: String = "") -> Strin
 	var trimmed := override_path.strip_edges()
 	if not trimmed.is_empty():
 		return trimmed
+	var runtime_ov := runtime_window_skin_override.strip_edges()
+	if not runtime_ov.is_empty():
+		return runtime_ov
 	var sys_db := DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
 	if sys_db != null:
 		var db_path := sys_db.window_skin_path.strip_edges()

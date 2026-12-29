@@ -4,6 +4,9 @@ class_name MapData
 ## 3レイヤー（レイヤー1, 2, 3）とプレイヤー開始位置・イベント群を保持するマップリソース。
 
 const EMPTY_TILE := -1
+const REGION_EMPTY := 0
+const REGION_MIN := 1
+const REGION_MAX := 255
 
 @export var map_id: String = "prototype_map"
 @export var map_name: String = "プロトタイプマップ"
@@ -13,12 +16,14 @@ const EMPTY_TILE := -1
 @export var layer1: PackedInt32Array = PackedInt32Array()
 @export var layer2: PackedInt32Array = PackedInt32Array()
 @export var layer3: PackedInt32Array = PackedInt32Array()
+## リージョン設定レイヤー（1レイヤーのみ。0=未設定, 1〜255=リージョン番号）
+@export var region_layer: PackedInt32Array = PackedInt32Array()
 @export var player_start_pos: Vector2i = Vector2i(4, 7)
 @export var player_charachip_path: String = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Blocka.png"
 @export var events: Array[MapEventData] = []
 ## エンカウント基準歩数（0以下でエンカウント無効。1以上で設定歩数到達時に確定エンカウント）
 @export var encounter_steps: int = 0
-## 出現敵グループリスト: Array[{ "troop_id": String, "weight": int }]
+## 出現敵グループリスト: Array[{ "troop_id": String, "weight": int, "region_ids": Array[int] }]
 @export var encounter_entries: Array = []
 ## マップ進入時に再生するBGM ID（"" = 変更しない、AudioManager.NONE_AUDIO_ID = BGMを停止）
 @export var bgm_id: String = ""
@@ -26,6 +31,33 @@ const EMPTY_TILE := -1
 @export var default_battle_background_id: String = ""
 ## 背景タグごとの戦闘背景設定（"1".."99" -> 戦闘背景ID）
 @export var background_tag_battlebacks: Dictionary = {}
+## 遠景レイヤー設定（1〜5 / 各要素: image_path, scroll_x, scroll_y, editor_visible）
+@export var panorama_layers: Array = []
+## フォグレイヤー設定（1〜5 / 各要素: image_path, scroll_x, scroll_y, blend_mode, editor_visible）
+@export var fog_layers: Array = []
+
+
+## エンカウント設定の出現リージョン指定配列を正規化する（重複排除・範囲クランプ・昇順ソート）
+static func normalize_encounter_region_ids(raw_regions: Variant) -> Array[int]:
+	var seen: Dictionary = {}
+	var out: Array[int] = []
+	if typeof(raw_regions) == TYPE_ARRAY or typeof(raw_regions) == TYPE_PACKED_INT32_ARRAY:
+		for item in raw_regions:
+			var r := int(item)
+			if r >= REGION_MIN and r <= REGION_MAX and not seen.has(r):
+				seen[r] = true
+				out.append(r)
+	out.sort()
+	return out
+
+
+## エンカウントエントリが指定リージョン上で出現候補になるかを判定する。
+## region_ids が未設定（空）ならマップ全体で候補、1つ以上ある場合は該当リージョン上のみ候補。
+static func is_encounter_entry_allowed_in_region(entry: Dictionary, region_id: int) -> bool:
+	var regions := normalize_encounter_region_ids(entry.get("region_ids", []))
+	if regions.is_empty():
+		return true
+	return region_id >= REGION_MIN and regions.has(region_id)
 
 
 func has_encounters() -> bool:
@@ -40,8 +72,24 @@ func has_encounters() -> bool:
 	return false
 
 
-## 出現敵グループリストから出現重み（エンカウント優先度）に応じた重み付きランダム抽選を行う
-func roll_encounter_troop_id() -> String:
+func has_encounters_for_region(region_id: int) -> bool:
+	if encounter_steps <= 0 or encounter_entries.is_empty():
+		return false
+	for entry in encounter_entries:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var tid := str(entry.get("troop_id", "")).strip_edges()
+		var w := int(entry.get("weight", 1))
+		if tid.is_empty() or w <= 0:
+			continue
+		if is_encounter_entry_allowed_in_region(entry, region_id):
+			return true
+	return false
+
+
+## 出現敵グループリストから出現重み（エンカウント優先度）に応じた重み付きランダム抽選を行う。
+## region_id >= 0 の場合はリージョン指定によるフィルタリングを適用する（< 0 は全件対象）。
+func roll_encounter_troop_id(region_id: int = -1) -> String:
 	var candidates: Array[Dictionary] = []
 	var total_weight := 0
 	for entry in encounter_entries:
@@ -49,9 +97,12 @@ func roll_encounter_troop_id() -> String:
 			continue
 		var tid := str(entry.get("troop_id", "")).strip_edges()
 		var w := int(entry.get("weight", 1))
-		if not tid.is_empty() and w > 0:
-			candidates.append({ "troop_id": tid, "weight": w })
-			total_weight += w
+		if tid.is_empty() or w <= 0:
+			continue
+		if region_id >= 0 and not is_encounter_entry_allowed_in_region(entry, region_id):
+			continue
+		candidates.append({ "troop_id": tid, "weight": w })
+		total_weight += w
 	if candidates.is_empty() or total_weight <= 0:
 		return ""
 	var r := randi() % total_weight
@@ -67,17 +118,48 @@ func ensure_layer_sizes() -> void:
 	width = maxi(1, width)
 	height = maxi(1, height)
 	var total := width * height
-	layer1 = _resize_layer_array(layer1, total)
-	layer2 = _resize_layer_array(layer2, total)
-	layer3 = _resize_layer_array(layer3, total)
+	layer1 = _resize_layer_array(layer1, total, EMPTY_TILE)
+	layer2 = _resize_layer_array(layer2, total, EMPTY_TILE)
+	layer3 = _resize_layer_array(layer3, total, EMPTY_TILE)
+	region_layer = _resize_layer_array(region_layer, total, REGION_EMPTY)
+	ensure_backdrop_layers()
 
 
-func _resize_layer_array(arr: PackedInt32Array, total: int) -> PackedInt32Array:
+func ensure_backdrop_layers() -> void:
+	panorama_layers = MapBackdropHelper.normalize_layers_array(panorama_layers, false)
+	fog_layers = MapBackdropHelper.normalize_layers_array(fog_layers, true)
+
+
+func get_panorama_layer(layer_index: int) -> Dictionary:
+	ensure_backdrop_layers()
+	var idx := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT) - 1
+	return (panorama_layers[idx] as Dictionary).duplicate(true)
+
+
+func set_panorama_layer(layer_index: int, config: Dictionary) -> void:
+	ensure_backdrop_layers()
+	var idx := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT) - 1
+	panorama_layers[idx] = MapBackdropHelper.normalize_layer_entry(config, false)
+
+
+func get_fog_layer(layer_index: int) -> Dictionary:
+	ensure_backdrop_layers()
+	var idx := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT) - 1
+	return (fog_layers[idx] as Dictionary).duplicate(true)
+
+
+func set_fog_layer(layer_index: int, config: Dictionary) -> void:
+	ensure_backdrop_layers()
+	var idx := clampi(layer_index, 1, MapBackdropHelper.LAYER_COUNT) - 1
+	fog_layers[idx] = MapBackdropHelper.normalize_layer_entry(config, true)
+
+
+func _resize_layer_array(arr: PackedInt32Array, total: int, fill_val: int = EMPTY_TILE) -> PackedInt32Array:
 	var out := arr
 	var old_size := out.size()
 	out.resize(total)
 	for i in range(old_size, total):
-		out[i] = EMPTY_TILE
+		out[i] = fill_val
 	return out
 
 
@@ -88,9 +170,10 @@ func resize_map(new_width: int, new_height: int) -> void:
 	if new_width == width and new_height == height:
 		return
 
-	layer1 = _copy_resized_grid(layer1, width, height, new_width, new_height)
-	layer2 = _copy_resized_grid(layer2, width, height, new_width, new_height)
-	layer3 = _copy_resized_grid(layer3, width, height, new_width, new_height)
+	layer1 = _copy_resized_grid(layer1, width, height, new_width, new_height, EMPTY_TILE)
+	layer2 = _copy_resized_grid(layer2, width, height, new_width, new_height, EMPTY_TILE)
+	layer3 = _copy_resized_grid(layer3, width, height, new_width, new_height, EMPTY_TILE)
+	region_layer = _copy_resized_grid(region_layer, width, height, new_width, new_height, REGION_EMPTY)
 	width = new_width
 	height = new_height
 	player_start_pos = Vector2i(
@@ -99,16 +182,33 @@ func resize_map(new_width: int, new_height: int) -> void:
 	)
 
 
-func _copy_resized_grid(src: PackedInt32Array, old_w: int, old_h: int, new_w: int, new_h: int) -> PackedInt32Array:
+func _copy_resized_grid(src: PackedInt32Array, old_w: int, old_h: int, new_w: int, new_h: int, fill_val: int = EMPTY_TILE) -> PackedInt32Array:
 	var dst := PackedInt32Array()
 	dst.resize(new_w * new_h)
-	dst.fill(EMPTY_TILE)
+	dst.fill(fill_val)
 	var copy_w := mini(old_w, new_w)
 	var copy_h := mini(old_h, new_h)
 	for y in range(copy_h):
 		for x in range(copy_w):
 			dst[y * new_w + x] = src[y * old_w + x]
 	return dst
+
+
+func get_region(pos: Vector2i) -> int:
+	if not is_in_bounds(pos):
+		return REGION_EMPTY
+	var idx := pos.y * width + pos.x
+	if idx < 0 or idx >= region_layer.size():
+		return REGION_EMPTY
+	return clampi(region_layer[idx], REGION_EMPTY, REGION_MAX)
+
+
+func set_region(pos: Vector2i, region_id: int) -> void:
+	if not is_in_bounds(pos):
+		return
+	ensure_layer_sizes()
+	var idx := pos.y * width + pos.x
+	region_layer[idx] = clampi(region_id, REGION_EMPTY, REGION_MAX)
 
 
 func is_in_bounds(pos: Vector2i) -> bool:
@@ -150,38 +250,59 @@ func _get_layer_array(layer_index: int) -> PackedInt32Array:
 	return PackedInt32Array()
 
 
-## 指定マスがタイルセット設定に基づき通行可能かを判定する。
+## 指定マスの有効な通行フラグ (MapTilesetData.Passability) を解決する。
 ## レイヤー3 -> 2 -> 1 の順に走査し、
 ##   -1 (EMPTY_TILE) や未定義負ID (-4..-7) はスキップする。
-##   -2 (全タイルセット共通 透明通行不可) は即座に通行不可 (false)。
-##   -3 (全タイルセット共通 透明通行可能) は即座に通行可能 (true)。
+##   -2 (全タイルセット共通 透明通行不可) は BLOCK。
+##   -3 (全タイルセット共通 透明通行可能) は ALLOW。
 ##   ☆ (OVER) タイルはその下のレイヤーへ判定を委ねる。
-## 最初に見つかった非☆タイルが ○ (ALLOW) なら通行可、✕ (BLOCK) なら通行不可。
-## 全レイヤーが空 (-1) の場合は通行不可、全て ☆ タイルのみが置かれている場合は通行可。
-func is_tile_passable(pos: Vector2i, tileset: MapTilesetData) -> bool:
+##   最初に見つかった非☆タイルの通行フラグ (○/✕/水/高山/森) を返す。
+##   全レイヤーが空 (-1) の場合は -1（空マス＝通行不可・着陸不可）、全て ☆ タイルのみなら OVER を返す。
+func get_effective_passability(pos: Vector2i, tileset: MapTilesetData) -> int:
 	if not is_in_bounds(pos):
-		return false
+		return -1
 
-	var has_any_tile := false
+	var has_over_tile := false
 	for layer_idx in [3, 2, 1]:
 		var tid := get_tile(layer_idx, pos)
 		if tid == EMPTY_TILE:
 			continue
 		if tid == MapTilesetData.TRANSPARENT_BLOCK_TILE_ID:
-			return false
+			return MapTilesetData.Passability.BLOCK
 		if tid == MapTilesetData.TRANSPARENT_ALLOW_TILE_ID:
-			return true
+			return MapTilesetData.Passability.ALLOW
 		if tid < 0 and not MapTilesetData.is_autotile_id(tid):
 			continue
-		has_any_tile = true
 		if tileset == null:
-			return true
+			return MapTilesetData.Passability.ALLOW
 		var p := tileset.get_passability(tid)
 		if p == MapTilesetData.Passability.OVER:
+			has_over_tile = true
 			continue
-		return p == MapTilesetData.Passability.ALLOW
+		return p
 
-	return has_any_tile
+	return MapTilesetData.Passability.OVER if has_over_tile else -1
+
+
+## 指定マスが移動手段（徒歩 / 海上船 / 飛行船）で通行可能かを判定する。
+func is_tile_passable_for_vehicle(pos: Vector2i, tileset: MapTilesetData, vehicle_type: int) -> bool:
+	var eff := get_effective_passability(pos, tileset)
+	if eff < 0:
+		return false
+	return MapTilesetData.is_passability_walkable_for_vehicle(eff, vehicle_type)
+
+
+## 指定マスが指定乗り物（海上船 / 飛行船）から降船（着陸）可能かを判定する。
+func is_tile_landable_for_vehicle(pos: Vector2i, tileset: MapTilesetData, vehicle_type: int) -> bool:
+	var eff := get_effective_passability(pos, tileset)
+	if eff < 0:
+		return false
+	return MapTilesetData.is_passability_landable_from_vehicle(eff, vehicle_type)
+
+
+## 指定マスが徒歩で通行可能かを判定する（既存API互換）。
+func is_tile_passable(pos: Vector2i, tileset: MapTilesetData) -> bool:
+	return is_tile_passable_for_vehicle(pos, tileset, MapTilesetData.VehicleType.NONE)
 
 
 ## 指定マスが「カウンター属性を持つ通行不可タイル」かどうかを判定する。
@@ -225,6 +346,36 @@ func get_background_tag_at(pos: Vector2i, tileset: MapTilesetData) -> int:
 			var tag := tileset.get_background_tag(tid)
 			if tag >= 1:
 				return tag
+	return 0
+
+
+## 指定イベントID文字列を数値化する（整数文字列または末尾数値、なければ fallback_index）。
+static func parse_event_numeric_id(raw_event_id: String, fallback_index: int = 0) -> int:
+	var clean := raw_event_id.strip_edges()
+	if clean.is_valid_int():
+		return clean.to_int()
+	var digits := ""
+	var i := clean.length() - 1
+	while i >= 0:
+		var ch := clean[i]
+		if ch >= "0" and ch <= "9":
+			digits = ch + digits
+			i -= 1
+		else:
+			break
+	if not digits.is_empty():
+		return digits.to_int()
+	return fallback_index
+
+
+## 指定位置にあるイベントIDを数値として返す（見つからない場合は 0）。
+func get_event_numeric_id_at(pos: Vector2i) -> int:
+	if not is_in_bounds(pos):
+		return 0
+	for i in range(events.size()):
+		var ev: MapEventData = events[i]
+		if ev != null and ev.grid_pos == pos:
+			return MapData.parse_event_numeric_id(ev.event_id, i + 1)
 	return 0
 
 

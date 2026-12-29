@@ -145,6 +145,7 @@ var _scan_page_lbl: Label = null
 var _scan_close_btn: Button = null
 var _cached_se_db: AudioDatabase = null
 var _battle_event_runner: MapEventRunner = null
+var _battle_picture_manager: PictureManager = null
 var _battle_msg_panel: PanelContainer = null
 var _battle_msg_speaker_lbl: Label = null
 var _battle_msg_body_lbl: Label = null
@@ -570,6 +571,8 @@ func _finish_event_battle_overlay() -> void:
 	visible = false
 	if controller != null and controller.battle_manager != null:
 		controller.battle_manager.reset_battle()
+	if _battle_picture_manager != null:
+		_battle_picture_manager.clear_all_pictures()
 	event_battle_finished.emit(outcome)
 
 
@@ -4101,11 +4104,37 @@ func _close_scan_overlay() -> void:
 func _setup_battle_common_event_overlay() -> void:
 	if _battle_event_runner != null:
 		return
+	_battle_picture_manager = PictureManager.new()
+	_battle_picture_manager.name = "BattlePictureManager"
+	_battle_picture_manager.z_index = 94
+	add_child(_battle_picture_manager)
+
 	_battle_event_runner = MapEventRunner.new()
 	_battle_event_runner.name = "BattleCommonEventRunner"
 	_battle_event_runner.z_index = 95
 	_battle_event_runner.message_requested.connect(_on_battle_common_message_requested)
 	_battle_event_runner.message_hidden.connect(_on_battle_common_message_hidden)
+	_battle_picture_manager.picture_wait_finished.connect(_battle_event_runner.notify_picture_effect_finished)
+	_battle_event_runner.show_picture_requested.connect(func(cfg: Dictionary) -> void:
+		if _battle_picture_manager != null:
+			_battle_picture_manager.show_picture(cfg)
+	)
+	_battle_event_runner.move_picture_requested.connect(func(cfg: Dictionary) -> void:
+		if _battle_picture_manager != null:
+			_battle_picture_manager.move_picture(cfg)
+	)
+	_battle_event_runner.rotate_picture_requested.connect(func(cfg: Dictionary) -> void:
+		if _battle_picture_manager != null:
+			_battle_picture_manager.rotate_picture(cfg)
+	)
+	_battle_event_runner.tint_picture_requested.connect(func(cfg: Dictionary) -> void:
+		if _battle_picture_manager != null:
+			_battle_picture_manager.tint_picture(cfg)
+	)
+	_battle_event_runner.erase_picture_requested.connect(func(cfg: Dictionary) -> void:
+		if _battle_picture_manager != null:
+			_battle_picture_manager.erase_picture(int(cfg.get("picture_id", 1)))
+	)
 	add_child(_battle_event_runner)
 
 	_battle_msg_panel = PanelContainer.new()
