@@ -41,6 +41,20 @@ void SkillData::_bind_methods() {
 
 	BIND_INT_RANGE(price, "0,999999999,1");
 	BIND_INT_RANGE(sell_price, "-1,999999999,1");
+	BIND_INT_RANGE(price_var_1, "0,999999999,1");
+	BIND_INT_RANGE(price_var_2, "0,999999999,1");
+	BIND_INT_RANGE(price_var_3, "0,999999999,1");
+	BIND_INT_RANGE(price_item_1, "0,999999999,1");
+	BIND_INT_RANGE(price_item_2, "0,999999999,1");
+	BIND_INT_RANGE(price_item_3, "0,999999999,1");
+	BIND_INT_RANGE(sell_price_var_1, "-1,999999999,1");
+	BIND_INT_RANGE(sell_price_var_2, "-1,999999999,1");
+	BIND_INT_RANGE(sell_price_var_3, "-1,999999999,1");
+	BIND_INT_RANGE(sell_price_item_1, "-1,999999999,1");
+	BIND_INT_RANGE(sell_price_item_2, "-1,999999999,1");
+	BIND_INT_RANGE(sell_price_item_3, "-1,999999999,1");
+	ClassDB::bind_method(D_METHOD("get_price_for_currency", "currency_type"), &SkillData::get_price_for_currency);
+	ClassDB::bind_method(D_METHOD("get_sell_price_for_currency", "currency_type"), &SkillData::get_sell_price_for_currency);
 	BIND_INT_RANGE(max_possession_count, "0,999999,1");
 	ClassDB::bind_method(D_METHOD("set_max_possession_tag", "tag"), &SkillData::set_max_possession_tag);
 	ClassDB::bind_method(D_METHOD("get_max_possession_tag"), &SkillData::get_max_possession_tag);
@@ -609,6 +623,76 @@ void SkillData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t SkillData::get_price() const { return price; }
 void SkillData::set_sell_price(int32_t p_sell_price) { sell_price = std::max(-1, p_sell_price); }
 int32_t SkillData::get_sell_price() const { return sell_price; }
+void SkillData::set_price_var_1(int32_t p_price) { price_var_1 = std::max(0, p_price); }
+int32_t SkillData::get_price_var_1() const { return price_var_1; }
+void SkillData::set_price_var_2(int32_t p_price) { price_var_2 = std::max(0, p_price); }
+int32_t SkillData::get_price_var_2() const { return price_var_2; }
+void SkillData::set_price_var_3(int32_t p_price) { price_var_3 = std::max(0, p_price); }
+int32_t SkillData::get_price_var_3() const { return price_var_3; }
+void SkillData::set_price_item_1(int32_t p_price) { price_item_1 = std::max(0, p_price); }
+int32_t SkillData::get_price_item_1() const { return price_item_1; }
+void SkillData::set_price_item_2(int32_t p_price) { price_item_2 = std::max(0, p_price); }
+int32_t SkillData::get_price_item_2() const { return price_item_2; }
+void SkillData::set_price_item_3(int32_t p_price) { price_item_3 = std::max(0, p_price); }
+int32_t SkillData::get_price_item_3() const { return price_item_3; }
+void SkillData::set_sell_price_var_1(int32_t p_price) { sell_price_var_1 = std::max(-1, p_price); }
+int32_t SkillData::get_sell_price_var_1() const { return sell_price_var_1; }
+void SkillData::set_sell_price_var_2(int32_t p_price) { sell_price_var_2 = std::max(-1, p_price); }
+int32_t SkillData::get_sell_price_var_2() const { return sell_price_var_2; }
+void SkillData::set_sell_price_var_3(int32_t p_price) { sell_price_var_3 = std::max(-1, p_price); }
+int32_t SkillData::get_sell_price_var_3() const { return sell_price_var_3; }
+void SkillData::set_sell_price_item_1(int32_t p_price) { sell_price_item_1 = std::max(-1, p_price); }
+int32_t SkillData::get_sell_price_item_1() const { return sell_price_item_1; }
+void SkillData::set_sell_price_item_2(int32_t p_price) { sell_price_item_2 = std::max(-1, p_price); }
+int32_t SkillData::get_sell_price_item_2() const { return sell_price_item_2; }
+void SkillData::set_sell_price_item_3(int32_t p_price) { sell_price_item_3 = std::max(-1, p_price); }
+int32_t SkillData::get_sell_price_item_3() const { return sell_price_item_3; }
+
+int32_t SkillData::get_price_for_currency(const godot::String &p_currency_type) const {
+	const godot::String c = p_currency_type.strip_edges().to_lower();
+	if (c == "var_1") {
+		return price_var_1;
+	}
+	if (c == "var_2") {
+		return price_var_2;
+	}
+	if (c == "var_3") {
+		return price_var_3;
+	}
+	if (c == "item_1") {
+		return price_item_1;
+	}
+	if (c == "item_2") {
+		return price_item_2;
+	}
+	if (c == "item_3") {
+		return price_item_3;
+	}
+	return price;
+}
+
+int32_t SkillData::get_sell_price_for_currency(const godot::String &p_currency_type) const {
+	const godot::String c = p_currency_type.strip_edges().to_lower();
+	if (c == "var_1") {
+		return sell_price_var_1;
+	}
+	if (c == "var_2") {
+		return sell_price_var_2;
+	}
+	if (c == "var_3") {
+		return sell_price_var_3;
+	}
+	if (c == "item_1") {
+		return sell_price_item_1;
+	}
+	if (c == "item_2") {
+		return sell_price_item_2;
+	}
+	if (c == "item_3") {
+		return sell_price_item_3;
+	}
+	return sell_price;
+}
 void SkillData::set_max_possession_count(int32_t p_count) { max_possession_count = std::min(999999, p_count); }
 int32_t SkillData::get_max_possession_count() const { return max_possession_count; }
 void SkillData::set_max_possession_tag(const godot::String &p_tag) { max_possession_tag = p_tag.strip_edges(); }

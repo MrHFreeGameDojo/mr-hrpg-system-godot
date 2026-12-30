@@ -46,6 +46,27 @@ commands = [{
 "target_x": 1,
 "target_y": 13,
 "type": "transfer_player"
+}, {
+"base_mode": "dark",
+"event_id": "",
+"mode": "init",
+"radius_tiles": 4,
+"target_type": "player",
+"type": "map_light"
+}, {
+"base_mode": "black",
+"event_id": "",
+"mode": "base",
+"radius_tiles": 4,
+"target_type": "player",
+"type": "map_light"
+}, {
+"base_mode": "dark",
+"event_id": "",
+"mode": "add",
+"radius_tiles": 4,
+"target_type": "player",
+"type": "map_light"
 }]
 
 [sub_resource type="Resource" id="Resource_boplv"]
@@ -62,6 +83,27 @@ commands = [{
 "target_x": 1,
 "target_y": 13,
 "type": "transfer_player"
+}, {
+"base_mode": "dark",
+"event_id": "",
+"mode": "init",
+"radius_tiles": 4,
+"target_type": "player",
+"type": "map_light"
+}, {
+"base_mode": "black",
+"event_id": "",
+"mode": "base",
+"radius_tiles": 4,
+"target_type": "player",
+"type": "map_light"
+}, {
+"base_mode": "dark",
+"event_id": "",
+"mode": "add",
+"radius_tiles": 4,
+"target_type": "player",
+"type": "map_light"
 }]
 pages = Array[ExtResource("2_ashea")]([SubResource("Resource_3u6kp")])
 
@@ -84,3 +126,60 @@ encounter_entries = [{
 "weight": 4
 }]
 bgm_id = "bgm_field001"
+panorama_layers = [{
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}]
+fog_layers = [{
+"blend_mode": 0,
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"blend_mode": 0,
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"blend_mode": 0,
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"blend_mode": 0,
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}, {
+"blend_mode": 0,
+"editor_visible": true,
+"image_path": "",
+"scroll_x": 0.0,
+"scroll_y": 0.0
+}]

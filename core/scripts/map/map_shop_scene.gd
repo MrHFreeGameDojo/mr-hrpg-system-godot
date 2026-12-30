@@ -27,7 +27,11 @@ const SHOP_LIST_ROWS_PER_PAGE := 9
 
 var _session: MapRuntimeSession = null
 var _shop_name: String = "ショップ"
+var _currency_type: String = "gold"
 var _purchase_only: bool = false
+var _sell_only: bool = false
+var _buy_price_multiplier: float = 1.0
+var _sell_price_multiplier: float = 1.0
 var _goods_entries: Array[Dictionary] = [] # { kind, id, price }
 
 var _current_tab: int = ShopTab.BUY
@@ -79,11 +83,24 @@ func open_shop(session: MapRuntimeSession, config: Dictionary = {}) -> void:
 	_shop_name = str(config.get("shop_name", "ショップ")).strip_edges()
 	if _shop_name.is_empty():
 		_shop_name = "ショップ"
-	_purchase_only = bool(config.get("purchase_only", false))
+	_currency_type = str(config.get("currency_type", "gold")).strip_edges().to_lower()
+	if _currency_type.is_empty():
+		_currency_type = "gold"
+	_sell_only = bool(config.get("sell_only", false))
+	_purchase_only = bool(config.get("purchase_only", false)) and not _sell_only
+	if config.has("buy_price_multiplier"):
+		_buy_price_multiplier = maxf(0.0, float(config.get("buy_price_multiplier", 1.0)))
+	else:
+		_buy_price_multiplier = MapEventCommand.resolve_rate_multiplier(config, "buy_price_rate_mode", "buy_price_rate_percent", "buy_price_rate_var_key", _session, 100.0)
+	if config.has("sell_price_multiplier"):
+		_sell_price_multiplier = maxf(0.0, float(config.get("sell_price_multiplier", 1.0)))
+	else:
+		_sell_price_multiplier = MapEventCommand.resolve_rate_multiplier(config, "sell_price_rate_mode", "sell_price_rate_percent", "sell_price_rate_var_key", _session, 100.0)
 	_goods_entries = _resolve_goods_entries(config.get("goods", []))
-	_current_tab = ShopTab.BUY
+	_current_tab = ShopTab.SELL if _sell_only else ShopTab.BUY
 	_focus_phase = ShopFocusPhase.COMMAND
-	_selected_index = 0 if not _goods_entries.is_empty() else -1
+	var init_entries := _get_current_entries()
+	_selected_index = 0 if not init_entries.is_empty() else -1
 	_quantity = 1
 	_last_input_was_pointer = false
 	_last_focused_ctrl = null
@@ -91,9 +108,13 @@ func open_shop(session: MapRuntimeSession, config: Dictionary = {}) -> void:
 		_list_view.set_icon_set_database(_session.icon_set_db if _session != null else null)
 		_list_view.reset_navigation()
 	visible = true
-	_set_feedback("いらっしゃいませ！コマンドを選んでください（キャンセルキーで店を出ます）。", false)
+	var cur_info := _session.resolve_shop_currency_info(_currency_type) if _session != null else { "valid": true, "label": "所持金" }
+	if not bool(cur_info.get("valid", true)):
+		_set_feedback("使用通貨（%s）がシステムDBで未設定のため取引できません。" % str(cur_info.get("label", "")), true)
+	else:
+		_set_feedback("いらっしゃいませ！コマンドを選んでください（キャンセルキーで店を出ます）。", false)
 	_refresh_all(true)
-	_focus_command_phase(_buy_tab_btn, true)
+	_focus_command_phase(_sell_tab_btn if _sell_only else _buy_tab_btn, true)
 
 
 func close_shop() -> void:
@@ -267,7 +288,12 @@ func _focus_command_phase(target_btn: Button = null, suppress_cursor: bool = fal
 	_focus_phase = ShopFocusPhase.COMMAND
 	var btn := target_btn
 	if btn == null or btn.disabled or not btn.visible:
-		btn = _buy_tab_btn
+		if not _sell_only and _buy_tab_btn != null and not _buy_tab_btn.disabled:
+			btn = _buy_tab_btn
+		elif not _purchase_only and _sell_tab_btn != null and not _sell_tab_btn.disabled:
+			btn = _sell_tab_btn
+		else:
+			btn = _close_btn
 	_update_command_focus_neighbors()
 	_apply_phase_focus_modes()
 	if btn != null and is_instance_valid(btn) and not btn.disabled:
@@ -324,7 +350,14 @@ func _focus_detail_phase(suppress_cursor: bool = false) -> void:
 func _update_command_focus_neighbors() -> void:
 	if _buy_tab_btn == null or _sell_tab_btn == null or _close_btn == null:
 		return
-	var cmds: Array[Button] = [_buy_tab_btn]
+	var cmds: Array[Button] = []
+	if not _sell_only and not _buy_tab_btn.disabled:
+		cmds.append(_buy_tab_btn)
+	else:
+		_buy_tab_btn.focus_neighbor_left = NodePath()
+		_buy_tab_btn.focus_neighbor_right = NodePath()
+		_buy_tab_btn.focus_neighbor_top = NodePath()
+		_buy_tab_btn.focus_neighbor_bottom = NodePath()
 	if not _purchase_only and not _sell_tab_btn.disabled:
 		cmds.append(_sell_tab_btn)
 	else:
@@ -378,6 +411,10 @@ func _update_detail_focus_neighbors() -> void:
 			_detail_exec_btn.focus_neighbor_right = NodePath()
 
 
+func _apply_price_multiplier(base_price: int, mult: float) -> int:
+	return maxi(0, int(round(float(maxi(0, base_price)) * maxf(0.0, mult))))
+
+
 func _resolve_goods_entries(raw_goods: Variant) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if _session == null:
@@ -392,33 +429,33 @@ func _resolve_goods_entries(raw_goods: Variant) -> Array[Dictionary]:
 			if gid.is_empty():
 				continue
 			var use_custom := bool(entry.get("use_custom_price", false))
-			var unit_price := 0
+			var base_price := 0
 			if kind == "equipment":
 				var eq := _session.get_equipment_data(gid)
 				if eq == null:
 					continue
-				unit_price = maxi(0, int(entry.get("price", eq.price))) if use_custom else _session.get_default_equipment_price(gid)
+				base_price = maxi(0, int(entry.get("price", eq.price))) if use_custom else _session.get_default_equipment_price_for_currency(gid, _currency_type)
 			else:
 				kind = "item"
 				var item := _session.get_item_data(gid)
 				if item == null:
 					continue
-				unit_price = maxi(0, int(entry.get("price", item.price))) if use_custom else _session.get_default_item_price(gid)
+				base_price = maxi(0, int(entry.get("price", item.price))) if use_custom else _session.get_default_item_price_for_currency(gid, _currency_type)
 			result.append({
 				"kind": kind,
 				"id": gid,
-				"price": unit_price,
+				"price": _apply_price_multiplier(base_price, _buy_price_multiplier),
 			})
 		return result
 
-	# 商品リスト未指定時は DB の全アイテム・全装備を標準価格で自動陳列
+	# 商品リスト未指定時は DB の全アイテム・全装備を標準価格 × 購入価格倍率で自動陳列
 	if _session.skill_db != null:
 		for sk: SkillData in _session.skill_db.skills:
 			if sk != null and sk.action_type == BattleAction.ACTION_TYPE_ITEM and not sk.skill_id.is_empty():
 				result.append({
 					"kind": "item",
 					"id": sk.skill_id,
-					"price": _session.get_default_item_price(sk.skill_id),
+					"price": _apply_price_multiplier(_session.get_default_item_price_for_currency(sk.skill_id, _currency_type), _buy_price_multiplier),
 				})
 	if _session.equipment_db != null:
 		for eq: EquipmentData in _session.equipment_db.equipments:
@@ -426,7 +463,7 @@ func _resolve_goods_entries(raw_goods: Variant) -> Array[Dictionary]:
 				result.append({
 					"kind": "equipment",
 					"id": eq.equipment_id,
-					"price": _session.get_default_equipment_price(eq.equipment_id),
+					"price": _apply_price_multiplier(_session.get_default_equipment_price_for_currency(eq.equipment_id, _currency_type), _buy_price_multiplier),
 				})
 	return result
 
@@ -477,13 +514,16 @@ func _build_ui() -> void:
 	_buy_tab_btn.custom_minimum_size = Vector2(110, 38)
 	_buy_tab_btn.focus_mode = Control.FOCUS_ALL
 	_bind_shop_button_se(_buy_tab_btn, func() -> void:
-		if _focus_phase == ShopFocusPhase.COMMAND and _current_tab != ShopTab.BUY:
+		if not _sell_only and _focus_phase == ShopFocusPhase.COMMAND and _current_tab != ShopTab.BUY:
 			_current_tab = ShopTab.BUY
 			_selected_index = 0
 			_quantity = 1
 			_refresh_all(true)
 	)
 	_buy_tab_btn.pressed.connect(func() -> void:
+		if _sell_only:
+			_play_shop_se(AudioManager.SYSTEM_SE_KIND_BUZZER)
+			return
 		_play_shop_se(AudioManager.SYSTEM_SE_KIND_OK)
 		_current_tab = ShopTab.BUY
 		_selected_index = 0
@@ -646,7 +686,7 @@ func _collect_sell_entries() -> Array[Dictionary]:
 		var cnt := _session.get_item_count(iid)
 		if cnt <= 0:
 			continue
-		var sell_price := _session.get_effective_item_sell_price(iid)
+		var sell_price := _apply_price_multiplier(_session.get_effective_item_sell_price_for_currency(iid, _currency_type), _sell_price_multiplier)
 		entries.append({
 			"kind": "item",
 			"id": iid,
@@ -660,7 +700,7 @@ func _collect_sell_entries() -> Array[Dictionary]:
 		var cnt := _session.get_equipment_count(eid)
 		if cnt <= 0:
 			continue
-		var sell_price := _session.get_effective_equipment_sell_price(eid)
+		var sell_price := _apply_price_multiplier(_session.get_effective_equipment_sell_price_for_currency(eid, _currency_type), _sell_price_multiplier)
 		entries.append({
 			"kind": "equipment",
 			"id": eid,
@@ -703,8 +743,10 @@ func _build_paged_list_entries(raw_entries: Array[Dictionary]) -> Array[Dictiona
 				icon_set_id = item.icon_set_id
 				icon_pattern_index = item.icon_pattern_index
 
-		var is_unusable := (_current_tab == ShopTab.BUY and (_session.gold < unit_price or addable <= 0))
-		var cur_unit := _session.get_currency_unit() if _session != null else "G"
+		var cur_bal := _session.get_shop_currency_balance(_currency_type) if _session != null else 0
+		var is_unusable := (_current_tab == ShopTab.BUY and (cur_bal < unit_price or addable <= 0))
+		var cur_info := _session.resolve_shop_currency_info(_currency_type) if _session != null else { "unit": "G" }
+		var cur_unit := str(cur_info.get("unit", "G"))
 		out.append({
 			"kind": kind,
 			"id": gid,
@@ -741,9 +783,16 @@ func _on_list_entry_activated(global_idx: int, entry: Dictionary) -> void:
 func _refresh_all(reset_nav: bool = false) -> void:
 	if _session == null:
 		return
-	_title_label.text = _shop_name + ("（購入専用）" if _purchase_only else "")
-	_gold_label.text = "所持金: %d %s" % [_session.gold, _session.get_currency_unit()]
-	WindowSkinHelper.apply_runtime_button_style(_buy_tab_btn, _current_tab == ShopTab.BUY, false, 10.0, 4.0, 10.0, 4.0)
+	var mode_suffix := ""
+	if _sell_only:
+		mode_suffix = "（売却専用）"
+	elif _purchase_only:
+		mode_suffix = "（購入専用）"
+	_title_label.text = _shop_name + mode_suffix
+	var cur_info := _session.resolve_shop_currency_info(_currency_type)
+	_gold_label.text = "%s: %d %s" % [str(cur_info.get("label", "所持金")), _session.get_shop_currency_balance(_currency_type), str(cur_info.get("unit", "G"))]
+	_buy_tab_btn.disabled = _sell_only
+	WindowSkinHelper.apply_runtime_button_style(_buy_tab_btn, _current_tab == ShopTab.BUY, _sell_only, 10.0, 4.0, 10.0, 4.0)
 	_sell_tab_btn.disabled = _purchase_only
 	WindowSkinHelper.apply_runtime_button_style(_sell_tab_btn, _current_tab == ShopTab.SELL, _purchase_only, 10.0, 4.0, 10.0, 4.0)
 	_update_command_focus_neighbors()
@@ -789,20 +838,23 @@ func _clear_detail() -> void:
 
 
 func _update_detail_quantity_ui() -> void:
-	var cur_unit := _session.get_currency_unit() if _session != null else "G"
+	var cur_info := _session.resolve_shop_currency_info(_currency_type) if _session != null else { "unit": "G", "valid": true }
+	var cur_unit := str(cur_info.get("unit", "G"))
+	var cur_bal := _session.get_shop_currency_balance(_currency_type) if _session != null else 0
+	var cur_valid := bool(cur_info.get("valid", true))
 	if _detail_qty_label != null and is_instance_valid(_detail_qty_label):
 		_detail_qty_label.text = "個数: %d   |   合計: %d %s" % [_quantity, _detail_unit_price * _quantity, cur_unit]
 	for b: Button in _detail_qty_buttons:
 		if b != null and is_instance_valid(b):
-			b.disabled = (_detail_max_qty <= 0)
+			b.disabled = (not cur_valid or _detail_max_qty <= 0)
 			WindowSkinHelper.apply_runtime_button_style(b, false, b.disabled, 6.0, 4.0, 6.0, 4.0)
 	if _detail_exec_btn != null and is_instance_valid(_detail_exec_btn):
 		if _current_tab == ShopTab.BUY:
 			_detail_exec_btn.text = "購入する（%d %s）" % [_detail_unit_price * _quantity, cur_unit]
-			_detail_exec_btn.disabled = (_detail_room <= 0 or _quantity > _detail_room or _session.gold < _detail_unit_price * _quantity)
+			_detail_exec_btn.disabled = (not cur_valid or _detail_room <= 0 or _quantity > _detail_room or cur_bal < _detail_unit_price * _quantity)
 		else:
 			_detail_exec_btn.text = "売却する（+%d %s）" % [_detail_unit_price * _quantity, cur_unit]
-			_detail_exec_btn.disabled = (_detail_owned <= 0 or _quantity > _detail_owned)
+			_detail_exec_btn.disabled = (not cur_valid or _detail_owned <= 0 or _quantity > _detail_owned)
 		WindowSkinHelper.apply_runtime_button_style(_detail_exec_btn, false, _detail_exec_btn.disabled, 10.0, 6.0, 10.0, 6.0)
 	_update_detail_focus_neighbors()
 	_apply_phase_focus_modes()
@@ -838,8 +890,11 @@ func _rebuild_detail(entry: Dictionary) -> void:
 			dname = item_data.display_name
 			desc = item_data.description
 
+	var cur_info := _session.resolve_shop_currency_info(_currency_type)
+	var cur_unit := str(cur_info.get("unit", "G"))
+	var cur_bal := _session.get_shop_currency_balance(_currency_type)
 	var title := Label.new()
-	title.text = "%s   （単価: %d %s / 所持数: %d/%d）" % [dname, unit_price, _session.get_currency_unit(), owned, max_own]
+	title.text = "%s   （単価: %d %s / 所持数: %d/%d）" % [dname, unit_price, cur_unit, owned, max_own]
 	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", Color(1.0, 0.94, 0.70))
 	_detail_box.add_child(title)
@@ -865,7 +920,7 @@ func _rebuild_detail(entry: Dictionary) -> void:
 	var room := _session.get_equipment_addable_count(gid) if kind == "equipment" else _session.get_item_addable_count(gid)
 	if _current_tab == ShopTab.BUY:
 		if unit_price > 0:
-			max_qty = mini(99, mini(room, int(_session.gold / unit_price)))
+			max_qty = mini(99, mini(room, maxi(0, int(cur_bal / unit_price))))
 		else:
 			max_qty = mini(99, room)
 	else:
@@ -966,9 +1021,9 @@ func _execute_transaction(kind: String, gid: String, unit_price: int) -> void:
 		return
 	var res: Dictionary
 	if _current_tab == ShopTab.BUY:
-		res = _session.buy_goods(kind, gid, unit_price, _quantity)
+		res = _session.buy_goods_with_currency(kind, gid, unit_price, _quantity, _currency_type)
 	else:
-		res = _session.sell_goods(kind, gid, unit_price, _quantity)
+		res = _session.sell_goods_with_currency(kind, gid, unit_price, _quantity, _currency_type)
 	var ok := bool(res.get("ok", false))
 	_play_shop_se(AudioManager.SYSTEM_SE_KIND_SHOP if ok else AudioManager.SYSTEM_SE_KIND_BUZZER)
 	_set_feedback(str(res.get("message", "")), not ok)

@@ -87,6 +87,11 @@ private:
 	double battle_gold_rate_modifier = 0.0;
 	double battle_drop_rate_modifier = 0.0;
 
+	// イベントコマンド「バトルの実行」から指定される報酬倍率（乗算、基準値 1.0 = 100%）
+	double event_exp_rate_multiplier = 1.0;
+	double event_gold_rate_multiplier = 1.0;
+	double event_drop_rate_multiplier = 1.0;
+
 	// 戦闘中に盗む・アイテム変化で仮獲得したアイテム・装備（勝利時のみ確定、逃走・敗北時は破棄）
 	godot::Dictionary pending_loot_items;
 	godot::Dictionary pending_loot_equipments;
@@ -126,10 +131,21 @@ private:
 	// イベントコマンド「戦闘行動の強制」用の割り込みキュー＆ラストターゲット履歴
 	struct ForcedActionEntry {
 		int32_t actor_id = -1;
+		int32_t action_kind = EnemyActionPattern::ENEMY_ACTION_ATTACK;
 		godot::String skill_id;
 		int32_t target_mode = 0; // 0: last_target, 1: random, 2: index
 		int32_t target_team = -1; // -1: 自動, 0: 味方, 1: 敵
 		int32_t target_index_1based = 1;
+		// 敵専用：仲間を呼ぶパラメータ（EnemyActionPattern と同一仕様）
+		godot::String summon_battler_id;
+		double summon_exp_reduction_rate = 0.0;
+		double summon_gold_reduction_rate = 0.0;
+		bool summon_disable_drop = false;
+		bool summon_disable_steal = false;
+		bool summon_disable_item_morph = false;
+		// 敵専用：変身パラメータ（EnemyActionPattern と同一仕様）
+		godot::String transform_battler_id;
+		int32_t transform_hp_mp_mode = EnemyActionPattern::TRANSFORM_KEEP_VALUE;
 	};
 	std::deque<ForcedActionEntry> forced_action_queue;
 	bool is_executing_forced_action = false;
@@ -432,6 +448,10 @@ public:
 	double get_battle_exp_rate_modifier() const;
 	double get_battle_gold_rate_modifier() const;
 	double get_battle_drop_rate_modifier() const;
+	void set_event_reward_rate_multipliers(double p_exp_mult, double p_gold_mult, double p_drop_mult);
+	double get_event_exp_rate_multiplier() const;
+	double get_event_gold_rate_multiplier() const;
+	double get_event_drop_rate_multiplier() const;
 	godot::Dictionary get_pending_loot_items() const;
 	godot::Dictionary get_pending_loot_equipments() const;
 	godot::Array get_reserved_skills() const;
@@ -538,6 +558,10 @@ public:
 			int32_t p_target_mode = 0,
 			int32_t p_target_index_1based = 1,
 			int32_t p_target_team = -1);
+	bool enqueue_forced_action_ex(
+			int32_t p_actor_team,
+			int32_t p_actor_index_1based,
+			const godot::Dictionary &p_action_params);
 	bool process_forced_action_if_ready();
 	int32_t get_forced_action_queue_size() const;
 	void clear_forced_action_queue();

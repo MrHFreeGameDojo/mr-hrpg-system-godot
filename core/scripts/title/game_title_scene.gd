@@ -201,7 +201,7 @@ func _play_title_bgm() -> void:
 func _count_existing_saves(session: MapRuntimeSession) -> int:
 	if session == null:
 		return 0
-	var count := 0
+	var count := 1 if session.has_auto_save() else 0
 	for slot_idx in range(1, session.get_save_slot_count() + 1):
 		if bool(session.get_slot_summary(slot_idx).get("exists", false)):
 			count += 1
@@ -911,6 +911,79 @@ func _rebuild_load_slot_list(mode: int = _load_menu_mode, fallback_focus: Button
 	var first_enabled_card: Control = null
 	var first_enabled_slot: int = 0
 	var nav_buttons: Array[Button] = []
+
+	# ロード画面ではオートセーブ用スロットを先頭に追加（通常スロット番号には影響させない）
+	if mode == LoadMenuMode.LOAD_SLOTS:
+		var auto_summary := session.get_slot_summary(MapRuntimeSession.AUTO_SAVE_SLOT_ID)
+		var auto_exists := bool(auto_summary.get("exists", false))
+		var auto_card := PanelContainer.new()
+		auto_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		WindowSkinHelper.apply_window_style(auto_card, 10.0, 8.0, 10.0, 8.0)
+		_load_slots_box.add_child(auto_card)
+
+		var auto_pad := MarginContainer.new()
+		auto_pad.add_theme_constant_override("margin_left", 12)
+		auto_pad.add_theme_constant_override("margin_top", 8)
+		auto_pad.add_theme_constant_override("margin_right", 12)
+		auto_pad.add_theme_constant_override("margin_bottom", 8)
+		auto_card.add_child(auto_pad)
+
+		var auto_row := HBoxContainer.new()
+		auto_row.add_theme_constant_override("separation", 10)
+		auto_pad.add_child(auto_row)
+
+		var auto_vb := VBoxContainer.new()
+		auto_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		auto_row.add_child(auto_vb)
+
+		var auto_head := Label.new()
+		auto_head.text = "オートセーブ%s" % [("  —  " + str(auto_summary.get("saved_at", ""))) if auto_exists else "  —  （未作成）"]
+		auto_head.add_theme_color_override("font_color", Color(0.72, 0.94, 1.0) if auto_exists else Color(0.68, 0.74, 0.82))
+		auto_vb.add_child(auto_head)
+
+		if auto_exists:
+			var auto_party_parts := PackedStringArray()
+			for p_entry in auto_summary.get("party", []):
+				if typeof(p_entry) == TYPE_DICTIONARY:
+					auto_party_parts.push_back("%s Lv.%d" % [str(p_entry.get("display_name", "")), int(p_entry.get("level", 1))])
+			var auto_info := Label.new()
+			auto_info.text = "場所: %s | 所持金: %d %s | 時間: %s\n%s" % [
+				str(auto_summary.get("map_name", "")),
+				int(auto_summary.get("gold", 0)),
+				session.get_currency_unit(),
+				MapRuntimeSession.format_play_time(float(auto_summary.get("play_time_seconds", 0))),
+				" / ".join(auto_party_parts),
+			]
+			auto_info.add_theme_font_size_override("font_size", 12)
+			auto_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			auto_vb.add_child(auto_info)
+
+		var auto_btn := Button.new()
+		auto_btn.name = "SlotActionButton_Auto"
+		auto_btn.custom_minimum_size = Vector2(124, 38)
+		auto_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		auto_btn.text = "ロード"
+		auto_btn.set_meta(&"system_se_kind", "none")
+		auto_btn.disabled = not auto_exists
+		auto_btn.pressed.connect(func() -> void:
+			if not auto_exists:
+				AudioManager.play_system_buzzer()
+				return
+			AudioManager.play_system_load()
+			_execute_load_slot(MapRuntimeSession.AUTO_SAVE_SLOT_ID)
+		)
+		WindowSkinHelper.apply_runtime_button_style(auto_btn, false, auto_btn.disabled, 10.0, 6.0, 10.0, 6.0)
+		var auto_card_ref := auto_card
+		auto_btn.focus_entered.connect(func() -> void:
+			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_load_slots_scroll, auto_card_ref, auto_card_ref, 4, 4, true)
+		)
+		auto_row.add_child(auto_btn)
+		nav_buttons.append(auto_btn)
+		if first_enabled_btn == null and not auto_btn.disabled:
+			first_enabled_btn = auto_btn
+			first_enabled_card = auto_card_ref
+			first_enabled_slot = MapRuntimeSession.AUTO_SAVE_SLOT_ID
+
 	for slot_idx in range(1, session.get_save_slot_count() + 1):
 		var summary := session.get_slot_summary(slot_idx)
 		var exists := bool(summary.get("exists", false))

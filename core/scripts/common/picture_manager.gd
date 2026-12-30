@@ -9,6 +9,14 @@ signal pictures_changed()
 
 const MIN_PICTURE_ID := 1
 const MAX_PICTURE_ID := 100
+const MIN_MASK_LAYER := 1
+const MAX_MASK_LAYER := 5
+const MASK_BLEND_ADD_VISIBLE := 0
+const MASK_BLEND_ADD_HIDDEN := 1
+const MASK_BLEND_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": MASK_BLEND_ADD_VISIBLE, "label": "表示範囲追加" },
+	{ "id": MASK_BLEND_ADD_HIDDEN, "label": "非表示範囲追加" },
+]
 const IMAGE_EXTENSIONS: PackedStringArray = [".png", ".webp", ".jpg", ".jpeg"]
 
 const ORIGIN_TOP_LEFT := 0
@@ -57,6 +65,8 @@ const EASING_OPTIONS: Array[Dictionary] = [
 
 const _PICTURE_TONE_SHADER_BODY := """
 uniform vec4 tone = vec4(0.0, 0.0, 0.0, 0.0);
+uniform bool mask_enabled = false;
+uniform sampler2D mask_tex : filter_linear;
 
 void fragment() {
 	// Godot 4 の canvas_item では COLOR に texture(TEXTURE, UV) * modulate が既に含まれる
@@ -65,7 +75,8 @@ void fragment() {
 	float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
 	vec3 rgb = mix(tex.rgb, vec3(lum), gray_amt);
 	rgb += tone.rgb / 255.0;
-	COLOR = vec4(clamp(rgb, 0.0, 1.0), tex.a);
+	float mask_alpha = mask_enabled ? texture(mask_tex, SCREEN_UV).r : 1.0;
+	COLOR = vec4(clamp(rgb, 0.0, 1.0), tex.a * mask_alpha);
 }
 """
 
@@ -75,6 +86,9 @@ static var _tex_cache: Dictionary = {}      # path -> Texture2D
 var _picture_root: Node2D = null
 var _pictures: Dictionary = {}              # picture_id(int) -> Dictionary
 var _sprites: Dictionary = {}               # picture_id(int) -> Sprite2D
+var _mask_layer_ops: Dictionary = {}        # layer(int 1..5) -> Array[{ image_path, blend_mode }]
+var _mask_layer_textures: Dictionary = {}   # layer(int 1..5) -> ImageTexture
+var _mask_canvas_size: Vector2i = Vector2i(1280, 720)
 var _wait_seq: int = 0
 
 
@@ -123,6 +137,18 @@ static func clamp_blend_mode(blend_mode: int) -> int:
 
 static func clamp_easing(easing_type: int) -> int:
 	return clampi(easing_type, EASING_LINEAR, EASING_EASE_IN_OUT)
+
+
+static func clamp_mask_layer(layer_id: int) -> int:
+	return clampi(layer_id, MIN_MASK_LAYER, MAX_MASK_LAYER)
+
+
+static func clamp_mask_blend_mode(blend_mode: int) -> int:
+	return clampi(blend_mode, MASK_BLEND_ADD_VISIBLE, MASK_BLEND_ADD_HIDDEN)
+
+
+static func get_mask_blend_label(blend_mode: int) -> String:
+	return "非表示範囲追加" if clamp_mask_blend_mode(blend_mode) == MASK_BLEND_ADD_HIDDEN else "表示範囲追加"
 
 
 static func get_origin_factor(origin: int) -> Vector2:
@@ -303,6 +329,112 @@ static func load_picture_texture(path_or_name: String, game_id: String = "") -> 
 	return tex
 
 
+static func list_mask_paths(game_id: String = "") -> PackedStringArray:
+	var gid := game_id if not game_id.is_empty() else DatabaseStorage.get_active_game_id()
+	var user_root := DatabaseStorage.get_user_game_dir(gid)
+	var res_root := DatabaseStorage.get_res_game_dir(gid)
+	var lower_rel := DatabaseStorage.MASK_REL_DIR
+	var camel_rel := "Graphics/Mask/"
+	var dirs: Array[String] = [
+		user_root + lower_rel,
+		user_root + camel_rel,
+		res_root + lower_rel,
+		res_root + camel_rel,
+		"res://resources/rtp/standard/" + lower_rel,
+		"res://resources/rtp/standard/" + camel_rel,
+		"res://resources/rtp/system/" + lower_rel,
+		"res://resources/rtp/system/" + camel_rel,
+		"res://resources/rtp/notprodact/" + lower_rel,
+		"res://resources/rtp/notprodact/" + camel_rel,
+	]
+	var out := PackedStringArray()
+	var seen := {}
+	for d: String in dirs:
+		for p: String in _list_image_assets(d):
+			var key := p.to_lower() if OS.get_name() == "Windows" else p
+			if not seen.has(key):
+				seen[key] = true
+				out.push_back(p)
+	if VirtualGameDataLoader.is_active():
+		for fname: String in VirtualGameDataLoader.list_files_in_dir(lower_rel):
+			if _is_supported_image_name(fname):
+				var vp := lower_rel + fname
+				var key := vp.to_lower() if OS.get_name() == "Windows" else vp
+				if not seen.has(key):
+					seen[key] = true
+					out.push_back(vp)
+	return out
+
+
+static func resolve_mask_path(path_or_name: String, game_id: String = "") -> String:
+	var clean := path_or_name.strip_edges().replace("\\", "/")
+	if clean.is_empty():
+		return ""
+	if clean.begins_with("res://") or clean.begins_with("user://") or FileAccess.file_exists(clean):
+		return clean
+	if VirtualGameDataLoader.is_active():
+		var direct_v := clean if clean.begins_with(DatabaseStorage.MASK_REL_DIR) else (DatabaseStorage.MASK_REL_DIR + clean)
+		if VirtualGameDataLoader.has_file(direct_v):
+			return direct_v
+	var all_paths := list_mask_paths(game_id)
+	var target_lower := clean.to_lower()
+	for p: String in all_paths:
+		var file_name := p.get_file().to_lower()
+		var base_name := file_name.get_basename()
+		if file_name == target_lower or base_name == target_lower:
+			return p
+	return clean
+
+
+static func format_mask_display_name(asset_path: String, game_id: String = "") -> String:
+	var clean := asset_path.strip_edges()
+	if clean.is_empty():
+		return "(未設定)"
+	var base := clean.get_file().get_basename()
+	var gid := game_id if not game_id.is_empty() else DatabaseStorage.get_active_game_id()
+	if clean.begins_with(DatabaseStorage.get_user_game_dir(gid)):
+		return "[%s/mask] %s" % [gid, base]
+	if clean.begins_with(DatabaseStorage.get_res_game_dir(gid)):
+		return "[%s(res)/mask] %s" % [gid, base]
+	var lower := clean.to_lower()
+	if lower.contains("/rtp/standard/"):
+		return "[rtp/standard/mask] %s" % base
+	if lower.contains("/rtp/system/"):
+		return "[rtp/system/mask] %s" % base
+	if lower.contains("/rtp/notprodact/"):
+		return "[rtp/notprodact/mask] %s" % base
+	return "[mask] %s" % base
+
+
+static func load_mask_texture(path_or_name: String, game_id: String = "") -> Texture2D:
+	var resolved := resolve_mask_path(path_or_name, game_id)
+	if resolved.is_empty():
+		return null
+	if _tex_cache.has(resolved):
+		return _tex_cache[resolved] as Texture2D
+
+	var tex: Texture2D = null
+	if ResourceLoader.exists(resolved):
+		var res := ResourceLoader.load(resolved)
+		if res is Texture2D:
+			tex = res as Texture2D
+	elif FileAccess.file_exists(resolved):
+		var img := Image.load_from_file(resolved)
+		if img != null and not img.is_empty():
+			tex = ImageTexture.create_from_image(img)
+	elif VirtualGameDataLoader.is_active() and VirtualGameDataLoader.has_file(resolved):
+		var bytes := VirtualGameDataLoader.read_bytes(resolved)
+		if not bytes.is_empty():
+			var img := Image.new()
+			var err := _load_image_from_buffer_by_ext(img, bytes, resolved)
+			if err == OK and not img.is_empty():
+				tex = ImageTexture.create_from_image(img)
+
+	if tex != null:
+		_tex_cache[resolved] = tex
+	return tex
+
+
 static func _load_image_from_buffer_by_ext(img: Image, bytes: PackedByteArray, path: String) -> Error:
 	var lower := path.to_lower()
 	if lower.ends_with(".webp"):
@@ -402,6 +534,7 @@ func show_picture(config: Dictionary) -> String:
 		"angle": 0.0,
 		"rotation_speed": 0.0,
 		"tone": { "red": 0.0, "green": 0.0, "blue": 0.0, "gray": 0.0 },
+		"mask_layer": 0,
 		"move_active": false,
 		"move_start_x": x,
 		"move_start_y": y,
@@ -585,6 +718,208 @@ func clear_all_pictures() -> void:
 		pictures_changed.emit()
 
 
+## 指定ピクチャにマスクレイヤー（1〜5、0で解除）を有効化する。
+func set_picture_mask(picture_id: int, mask_layer: int) -> void:
+	var pid := clamp_picture_id(picture_id)
+	if not _pictures.has(pid):
+		return
+	var state := _pictures[pid] as Dictionary
+	var layer := 0 if mask_layer <= 0 else clamp_mask_layer(mask_layer)
+	state["mask_layer"] = layer
+	_sync_sprite(pid, state, false)
+	pictures_changed.emit()
+
+
+## 指定マスクレイヤー（1〜5）にマスク画像を追加適用する（表示範囲追加／非表示範囲追加）。
+func show_mask(layer_id: int, image_path: String, blend_mode: int) -> void:
+	var layer := clamp_mask_layer(layer_id)
+	var clean_path := image_path.strip_edges()
+	if clean_path.is_empty():
+		return
+	var mode := clamp_mask_blend_mode(blend_mode)
+	var ops: Array = _mask_layer_ops.get(layer, [])
+	ops.append({
+		"image_path": clean_path,
+		"blend_mode": mode,
+	})
+	_mask_layer_ops[layer] = ops
+	_rebuild_mask_layer_texture(layer)
+	_resync_pictures_using_mask_layer(layer)
+	pictures_changed.emit()
+
+
+## 指定マスクレイヤー（1〜5）のマスクをすべて消去する。
+func clear_mask(layer_id: int) -> void:
+	var layer := clamp_mask_layer(layer_id)
+	_mask_layer_ops.erase(layer)
+	_mask_layer_textures.erase(layer)
+	_resync_pictures_using_mask_layer(layer)
+	pictures_changed.emit()
+
+
+## 全マスクレイヤーの操作数を返す（テスト・状態確認用）。
+func get_mask_layer_ops(layer_id: int) -> Array:
+	var layer := clamp_mask_layer(layer_id)
+	if not _mask_layer_ops.has(layer):
+		return []
+	return (_mask_layer_ops[layer] as Array).duplicate(true)
+
+
+## 指定マスクレイヤーの合成テクスチャを返す（未設定時は null）。
+func get_mask_layer_texture(layer_id: int) -> ImageTexture:
+	var layer := clamp_mask_layer(layer_id)
+	return _mask_layer_textures.get(layer, null) as ImageTexture
+
+
+## マスクレイヤー状態をセーブ用辞書（key: String(layer)）として返す。
+func export_mask_states() -> Dictionary:
+	var out: Dictionary = {}
+	for raw_layer in _mask_layer_ops.keys():
+		var layer := clamp_mask_layer(int(raw_layer))
+		var ops := _mask_layer_ops[raw_layer] as Array
+		if ops.is_empty():
+			continue
+		var list_copy: Array = []
+		for entry in ops:
+			if typeof(entry) == TYPE_DICTIONARY:
+				var d := entry as Dictionary
+				list_copy.append({
+					"image_path": str(d.get("image_path", "")).strip_edges(),
+					"blend_mode": clamp_mask_blend_mode(int(d.get("blend_mode", MASK_BLEND_ADD_VISIBLE))),
+				})
+		if not list_copy.is_empty():
+			out[str(layer)] = list_copy
+	return out
+
+
+## セーブデータ等からマスクレイヤー状態を復元する。
+func import_mask_states(saved: Variant) -> void:
+	_mask_layer_ops.clear()
+	_mask_layer_textures.clear()
+	if typeof(saved) == TYPE_DICTIONARY:
+		var d := saved as Dictionary
+		for raw_k in d.keys():
+			var layer := clamp_mask_layer(int(str(raw_k)))
+			var raw_list = d[raw_k]
+			if typeof(raw_list) != TYPE_ARRAY:
+				continue
+			var ops: Array = []
+			for entry in raw_list:
+				if typeof(entry) != TYPE_DICTIONARY:
+					continue
+				var ed := entry as Dictionary
+				var p := str(ed.get("image_path", "")).strip_edges()
+				if p.is_empty():
+					continue
+				ops.append({
+					"image_path": p,
+					"blend_mode": clamp_mask_blend_mode(int(ed.get("blend_mode", MASK_BLEND_ADD_VISIBLE))),
+				})
+			if not ops.is_empty():
+				_mask_layer_ops[layer] = ops
+				_rebuild_mask_layer_texture(layer)
+	for layer_idx in range(MIN_MASK_LAYER, MAX_MASK_LAYER + 1):
+		_resync_pictures_using_mask_layer(layer_idx)
+	pictures_changed.emit()
+
+
+func _resolve_mask_canvas_size() -> Vector2i:
+	if is_inside_tree():
+		var vp := get_viewport()
+		if vp != null:
+			var vr := vp.get_visible_rect().size
+			if vr.x >= 16.0 and vr.y >= 16.0:
+				_mask_canvas_size = Vector2i(int(round(vr.x)), int(round(vr.y)))
+	return _mask_canvas_size
+
+
+func _rebuild_mask_layer_texture(layer: int) -> void:
+	var ops: Array = _mask_layer_ops.get(layer, [])
+	if ops.is_empty():
+		_mask_layer_textures.erase(layer)
+		return
+	var loaded_entries: Array[Dictionary] = []
+	var first_img_size := Vector2i.ZERO
+	for entry in ops:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var d := entry as Dictionary
+		var tex := load_mask_texture(str(d.get("image_path", "")))
+		if tex == null:
+			continue
+		var img := tex.get_image()
+		if img == null or img.is_empty():
+			continue
+		if img.is_compressed():
+			img.decompress()
+		var work := img.duplicate() as Image
+		work.convert(Image.FORMAT_RGBA8)
+		if first_img_size == Vector2i.ZERO:
+			first_img_size = Vector2i(work.get_width(), work.get_height())
+		loaded_entries.append({
+			"image": work,
+			"blend_mode": clamp_mask_blend_mode(int(d.get("blend_mode", MASK_BLEND_ADD_VISIBLE))),
+		})
+	if loaded_entries.is_empty():
+		_mask_layer_textures.erase(layer)
+		return
+
+	var base_size := _resolve_mask_canvas_size()
+	# 計算負荷を抑えつつ滑らかに補間するため、最大幅512px基準に合わせる（比率維持）
+	var target_w := mini(base_size.x, 512)
+	var aspect := float(base_size.y) / float(maxi(1, base_size.x))
+	var target_h := maxi(1, int(round(float(target_w) * aspect)))
+	if first_img_size.x > 0 and first_img_size.y > 0 and not is_inside_tree():
+		target_w = mini(first_img_size.x, 512)
+		target_h = mini(first_img_size.y, 512)
+
+	var first_mode := int(loaded_entries[0]["blend_mode"])
+	var init_val := 0.0 if first_mode == MASK_BLEND_ADD_VISIBLE else 1.0
+	var accum := PackedFloat32Array()
+	accum.resize(target_w * target_h)
+	accum.fill(init_val)
+
+	for le: Dictionary in loaded_entries:
+		var src := le["image"] as Image
+		var mode := int(le["blend_mode"])
+		if src.get_width() != target_w or src.get_height() != target_h:
+			src.resize(target_w, target_h, Image.INTERPOLATE_BILINEAR)
+		var data := src.get_data()
+		var pixel_count := target_w * target_h
+		for i in range(pixel_count):
+			var off := i * 4
+			var r := float(data[off]) / 255.0
+			var g := float(data[off + 1]) / 255.0
+			var b := float(data[off + 2]) / 255.0
+			var a := float(data[off + 3]) / 255.0
+			var lum := (r * 0.299 + g * 0.587 + b * 0.114) * a
+			if mode == MASK_BLEND_ADD_VISIBLE:
+				accum[i] = clampf(accum[i] + lum, 0.0, 1.0)
+			else:
+				accum[i] = clampf(accum[i] - lum, 0.0, 1.0)
+
+	var out_img := Image.create(target_w, target_h, false, Image.FORMAT_RGBA8)
+	var out_bytes := PackedByteArray()
+	out_bytes.resize(target_w * target_h * 4)
+	for i in range(target_w * target_h):
+		var v := clampi(int(round(accum[i] * 255.0)), 0, 255)
+		var off := i * 4
+		out_bytes[off] = v
+		out_bytes[off + 1] = v
+		out_bytes[off + 2] = v
+		out_bytes[off + 3] = 255
+	out_img.set_data(target_w, target_h, false, Image.FORMAT_RGBA8, out_bytes)
+	_mask_layer_textures[layer] = ImageTexture.create_from_image(out_img)
+
+
+func _resync_pictures_using_mask_layer(layer: int) -> void:
+	for raw_pid in _pictures.keys():
+		var pid := int(raw_pid)
+		var st := _pictures[pid] as Dictionary
+		if int(st.get("mask_layer", 0)) == layer:
+			_sync_sprite(pid, st, false)
+
+
 func _erase_picture_internal(pid: int) -> bool:
 	var existed := false
 	if _pictures.has(pid):
@@ -728,6 +1063,7 @@ func export_states() -> Dictionary:
 			"angle": float(st.get("angle", 0.0)),
 			"rotation_speed": float(st.get("rotation_speed", 0.0)),
 			"tone": final_tone,
+			"mask_layer": 0 if int(st.get("mask_layer", 0)) <= 0 else clamp_mask_layer(int(st.get("mask_layer", 0))),
 		}
 	return out
 
@@ -767,6 +1103,7 @@ func import_states(saved: Variant) -> void:
 			"angle": float(entry.get("angle", 0.0)),
 			"rotation_speed": clampf(float(entry.get("rotation_speed", 0.0)), -360.0, 360.0),
 			"tone": tone,
+			"mask_layer": 0 if int(entry.get("mask_layer", 0)) <= 0 else clamp_mask_layer(int(entry.get("mask_layer", 0))),
 			"move_active": false,
 			"move_start_x": x,
 			"move_start_y": y,
@@ -846,12 +1183,15 @@ func _sync_sprite(pid: int, state: Dictionary, reload_texture: bool) -> void:
 	sp.modulate = Color(1.0, 1.0, 1.0, alpha)
 	sp.visible = (sp.texture != null and alpha > 0.001)
 
-	_apply_sprite_material(sp, int(state.get("blend_mode", BLEND_NORMAL)), normalize_tone(state.get("tone", {})))
+	var mask_layer := 0 if int(state.get("mask_layer", 0)) <= 0 else clamp_mask_layer(int(state.get("mask_layer", 0)))
+	_apply_sprite_material(sp, int(state.get("blend_mode", BLEND_NORMAL)), normalize_tone(state.get("tone", {})), mask_layer)
 
 
-func _apply_sprite_material(sp: Sprite2D, blend_mode: int, tone: Dictionary) -> void:
+func _apply_sprite_material(sp: Sprite2D, blend_mode: int, tone: Dictionary, mask_layer: int = 0) -> void:
 	var mode := clamp_blend_mode(blend_mode)
-	if is_default_tone(tone):
+	var mask_tex: ImageTexture = _mask_layer_textures.get(mask_layer, null) as ImageTexture if mask_layer > 0 else null
+	var use_mask := (mask_tex != null)
+	if is_default_tone(tone) and not use_mask:
 		if mode == BLEND_NORMAL:
 			sp.material = null
 		else:
@@ -874,3 +1214,6 @@ func _apply_sprite_material(sp: Sprite2D, blend_mode: int, tone: Dictionary) -> 
 		float(tone.get("blue", 0.0)),
 		float(tone.get("gray", 0.0))
 	))
+	smat.set_shader_parameter("mask_enabled", use_mask)
+	if use_mask:
+		smat.set_shader_parameter("mask_tex", mask_tex)

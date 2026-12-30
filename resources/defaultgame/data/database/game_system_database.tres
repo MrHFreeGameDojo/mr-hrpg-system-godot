@@ -20,14 +20,25 @@ game_start_event_commands = [{
 "seconds": 0,
 "type": "control_timer"
 }, {
+"action": "show",
+"duration_frames": 30,
+"type": "recollection_effect",
+"wait_for_completion": true
+}, {
 "allow_cancel": false,
 "prompt": "戦闘難易度を選択してください",
 "type": "select_difficulty"
+}, {
+"action": "show",
+"duration_frames": 30,
+"type": "letterbox_effect",
+"wait_for_completion": true
 }, {
 "color_b": 0,
 "color_g": 0,
 "color_r": 0,
 "duration_frames": 30,
+"transition_type": 3,
 "type": "fadeout_screen",
 "wait_for_completion": true
 }, {
@@ -50,6 +61,10 @@ game_start_event_commands = [{
 "operation": "add",
 "type": "change_party"
 }, {
+"actor_id": "hero_warrior2",
+"locked": true,
+"type": "change_actor_equip_lock"
+}, {
 "actor_id": "hero_mage",
 "initialize": true,
 "operation": "add",
@@ -67,6 +82,12 @@ game_start_event_commands = [{
 }, {
 "enabled": true,
 "type": "change_followers"
+}, {
+"amount": 500,
+"operand_type": "const",
+"operation": "add",
+"type": "change_gold",
+"var_key": "1"
 }, {
 "actor_id": "hero_warrior",
 "allow_cancel": false,
@@ -97,6 +118,7 @@ game_start_event_commands = [{
 "y_var_key": "1"
 }, {
 "duration_frames": 30,
+"transition_type": 4,
 "type": "fadein_screen",
 "wait_for_completion": true
 }, {
@@ -232,6 +254,30 @@ game_start_event_commands = [{
 "type": "show_text",
 "window_style": 0
 }, {
+"action": "hide",
+"duration_frames": 30,
+"type": "recollection_effect",
+"wait_for_completion": true
+}, {
+"allow_deposit": true,
+"allow_withdraw": true,
+"bank_name": "銀行",
+"deposit_unit": 1,
+"type": "bank"
+}, {
+"allow_deposit": true,
+"allow_equipments": true,
+"allow_forged_equipments": true,
+"allow_items": true,
+"allow_withdraw": true,
+"storage_name": "アイテム倉庫",
+"type": "item_storage"
+}, {
+"action": "hide",
+"duration_frames": 30,
+"type": "letterbox_effect",
+"wait_for_completion": true
+}, {
 "minutes": 1,
 "operation": "stop",
 "seconds": 0,
@@ -301,3 +347,4 @@ job_system_mode = 4
 job_point_max_allocated_jobs = 3
 job_point_tag_filters = PackedStringArray("melee", "magic", "trait")
 back_row_stat_changes = SubResource("StatModifierProfile_aamnd")
+battle_start_transition_type = 6

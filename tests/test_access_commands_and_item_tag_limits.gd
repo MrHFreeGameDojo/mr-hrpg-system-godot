@@ -98,19 +98,23 @@ func _test_access_permission_commands() -> void:
 			found_restrict = true
 	_assert_true(not found_restrict, "COMMAND_TYPE_LIST から system_restrict が完全削除されている")
 
-	# イベントコマンド一覧の並び順（全126件）の完全一致検証
+	# イベントコマンド一覧の並び順（全149件）の完全一致検証
 	var expected_cmd_order: Array[String] = [
 		MapEventCommand.TYPE_SHOW_TEXT,
 		MapEventCommand.TYPE_SHOW_CHOICES,
 		MapEventCommand.TYPE_INPUT_NUMBER,
 		MapEventCommand.TYPE_SELECT_ITEM,
 		MapEventCommand.TYPE_SCROLL_TEXT,
+		MapEventCommand.TYPE_QUICK_NOTICE,
 		MapEventCommand.TYPE_SET_FLAG,
 		MapEventCommand.TYPE_SET_INT_VAR,
 		MapEventCommand.TYPE_SET_FLOAT_VAR,
 		MapEventCommand.TYPE_SET_STRING_VAR,
 		MapEventCommand.TYPE_SET_SELF_FLAG,
 		MapEventCommand.TYPE_SET_SELF_INT_VAR,
+		MapEventCommand.TYPE_SET_INT_VAR_PLUS,
+		MapEventCommand.TYPE_SET_FLOAT_VAR_PLUS,
+		MapEventCommand.TYPE_SET_STRING_VAR_PLUS,
 		MapEventCommand.TYPE_CONTROL_TIMER,
 		MapEventCommand.TYPE_CONDITIONAL_BRANCH,
 		MapEventCommand.TYPE_LOOP,
@@ -122,8 +126,11 @@ func _test_access_permission_commands() -> void:
 		MapEventCommand.TYPE_COMMENT,
 		MapEventCommand.TYPE_CHANGE_GOLD,
 		MapEventCommand.TYPE_CHANGE_ITEM,
+		MapEventCommand.TYPE_GRANT_RANDOM_ITEM,
 		MapEventCommand.TYPE_CHANGE_EQUIPMENT,
 		MapEventCommand.TYPE_GRANT_FORGED_EQUIP,
+		MapEventCommand.TYPE_STASH_INVENTORY,
+		MapEventCommand.TYPE_RESTORE_INVENTORY,
 		MapEventCommand.TYPE_REGISTER_ENEMY_ENCYCLOPEDIA,
 		MapEventCommand.TYPE_REGISTER_ITEM_ENCYCLOPEDIA,
 		MapEventCommand.TYPE_CHANGE_PARTY,
@@ -137,9 +144,13 @@ func _test_access_permission_commands() -> void:
 		MapEventCommand.TYPE_CHANGE_EXP,
 		MapEventCommand.TYPE_CHANGE_LEVEL,
 		MapEventCommand.TYPE_CHANGE_STAT,
+		MapEventCommand.TYPE_CHANGE_MASTERY,
 		MapEventCommand.TYPE_CHANGE_SKILL,
+		MapEventCommand.TYPE_SET_SKILL_SLOT,
+		MapEventCommand.TYPE_CHANGE_ACTOR_EQUIP_LOCK,
 		MapEventCommand.TYPE_CHANGE_EQUIP,
 		MapEventCommand.TYPE_CHANGE_NAME,
+		MapEventCommand.TYPE_CHANGE_ACTOR_FORMATION_LOCK,
 		MapEventCommand.TYPE_SET_JOB_UNLOCK_FLAG,
 		MapEventCommand.TYPE_CHANGE_JOB,
 		MapEventCommand.TYPE_CHANGE_JOB_LEVEL,
@@ -155,6 +166,7 @@ func _test_access_permission_commands() -> void:
 		MapEventCommand.TYPE_CHANGE_FOLLOWERS,
 		MapEventCommand.TYPE_GATHER_FOLLOWERS,
 		MapEventCommand.TYPE_SHOW_ANIMATION,
+		MapEventCommand.TYPE_MAP_LIGHT,
 		MapEventCommand.TYPE_ERASE_EVENT,
 		MapEventCommand.TYPE_FADEOUT_SCREEN,
 		MapEventCommand.TYPE_FADEIN_SCREEN,
@@ -166,9 +178,15 @@ func _test_access_permission_commands() -> void:
 		MapEventCommand.TYPE_MOVE_PICTURE,
 		MapEventCommand.TYPE_ROTATE_PICTURE,
 		MapEventCommand.TYPE_TINT_PICTURE,
+		MapEventCommand.TYPE_ENABLE_PICTURE_MASK,
 		MapEventCommand.TYPE_ERASE_PICTURE,
+		MapEventCommand.TYPE_SHOW_MASK,
+		MapEventCommand.TYPE_CLEAR_MASK,
 		MapEventCommand.TYPE_SET_WEATHER,
+		MapEventCommand.TYPE_RECOLLECTION_EFFECT,
+		MapEventCommand.TYPE_LETTERBOX_EFFECT,
 		MapEventCommand.TYPE_PLAY_BGM,
+		MapEventCommand.TYPE_PLAY_MAP_BGM,
 		MapEventCommand.TYPE_FADEOUT_BGM,
 		MapEventCommand.TYPE_SAVE_BGM,
 		MapEventCommand.TYPE_REPLAY_BGM,
@@ -183,9 +201,13 @@ func _test_access_permission_commands() -> void:
 		MapEventCommand.TYPE_SELECT_DIFFICULTY,
 		MapEventCommand.TYPE_OPEN_MENU,
 		MapEventCommand.TYPE_OPEN_SAVE,
+		MapEventCommand.TYPE_EXECUTE_PARTY_FORMATION,
+		MapEventCommand.TYPE_OPEN_JOB_SCREEN,
 		MapEventCommand.TYPE_EXECUTE_TELEPORT,
 		MapEventCommand.TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA,
 		MapEventCommand.TYPE_EXECUTE_ITEM_ENCYCLOPEDIA,
+		MapEventCommand.TYPE_BANK,
+		MapEventCommand.TYPE_ITEM_STORAGE,
 		MapEventCommand.TYPE_FORGED_RECYCLE,
 		MapEventCommand.TYPE_FORGED_REFORGE,
 		MapEventCommand.TYPE_FORGED_SALVAGE,
@@ -194,6 +216,8 @@ func _test_access_permission_commands() -> void:
 		MapEventCommand.TYPE_NG_PLUS_ITEM_CARRYOVER,
 		MapEventCommand.TYPE_GAME_OVER,
 		MapEventCommand.TYPE_RETURN_TO_TITLE,
+		MapEventCommand.TYPE_AUTO_SAVE,
+		MapEventCommand.TYPE_OPERATE_SAVE_DATA,
 		MapEventCommand.TYPE_CHANGE_BATTLE_BGM,
 		MapEventCommand.TYPE_CHANGE_VICTORY_ME,
 		MapEventCommand.TYPE_CHANGE_VICTORY_BGM,
@@ -205,7 +229,6 @@ func _test_access_permission_commands() -> void:
 		MapEventCommand.TYPE_CHANGE_ENCOUNTER_ACCESS,
 		MapEventCommand.TYPE_CHANGE_DIFFICULTY,
 		MapEventCommand.TYPE_CHANGE_FORMATION_ACCESS,
-		MapEventCommand.TYPE_CHANGE_ACTOR_FORMATION_LOCK,
 		MapEventCommand.TYPE_CHANGE_WINDOW_SKIN,
 		MapEventCommand.TYPE_CHANGE_ACTOR_GRAPHIC,
 		MapEventCommand.TYPE_CHANGE_VEHICLE_GRAPHIC,
@@ -230,8 +253,8 @@ func _test_access_permission_commands() -> void:
 	var actual_cmd_order: Array[String] = []
 	for item: Dictionary in MapEventCommand.COMMAND_TYPE_LIST:
 		actual_cmd_order.append(str(item.get("type", "")))
-	_assert_eq_int(actual_cmd_order.size(), 126, "COMMAND_TYPE_LIST の総数は126件")
-	_assert_true(actual_cmd_order == expected_cmd_order, "COMMAND_TYPE_LIST の並び順が指定126件と完全一致")
+	_assert_eq_int(actual_cmd_order.size(), 149, "COMMAND_TYPE_LIST の総数は149件")
+	_assert_true(actual_cmd_order == expected_cmd_order, "COMMAND_TYPE_LIST の並び順が指定149件と完全一致")
 
 	# イベントのメモ（message）はコマンド空時でもゲーム中にメッセージ表示されないこと
 	var runner := MapEventRunner.new()

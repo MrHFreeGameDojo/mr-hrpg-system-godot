@@ -299,6 +299,7 @@ commands = [{
 "cancel_type": 6,
 "choices": [{
 "commands": [{
+"battle_transition_type": 18,
 "can_escape": true,
 "continue_on_lose": true,
 "enemy_ids": ["enemy_goblin"],
@@ -323,6 +324,7 @@ commands = [{
 "label": "練習バトル（逃走可 / 敗北時イベント続行）"
 }, {
 "commands": [{
+"battle_transition_type": 19,
 "can_escape": false,
 "continue_on_lose": false,
 "enemy_ids": ["enemy_goblin", "enemy_orc"],
@@ -427,6 +429,7 @@ commands = [{
 "cancel_type": 6,
 "choices": [{
 "commands": [{
+"battle_transition_type": 18,
 "can_escape": true,
 "continue_on_lose": true,
 "enemy_ids": ["enemy_goblin"],
@@ -451,6 +454,7 @@ commands = [{
 "label": "練習バトル（逃走可 / 敗北時イベント続行）"
 }, {
 "commands": [{
+"battle_transition_type": 19,
 "can_escape": false,
 "continue_on_lose": false,
 "enemy_ids": ["enemy_goblin", "enemy_orc"],
@@ -683,6 +687,7 @@ pages = Array[ExtResource("2_2joac")]([SubResource("Resource_c2ja6")])
 script = ExtResource("2_2joac")
 charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Blocka.png"
 commands = [{
+"battle_transition_type": 20,
 "can_escape": true,
 "continue_on_lose": true,
 "enemy_ids": ["enemy_goblin"],
@@ -704,6 +709,7 @@ event_name = "サンドバッグ君"
 grid_pos = Vector2i(11, 4)
 charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Blocka.png"
 commands = [{
+"battle_transition_type": 20,
 "can_escape": true,
 "continue_on_lose": true,
 "enemy_ids": ["enemy_goblin"],

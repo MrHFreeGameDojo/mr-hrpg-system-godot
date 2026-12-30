@@ -145,6 +145,12 @@ void BattleManager::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_battle_exp_rate_modifier"), &BattleManager::get_battle_exp_rate_modifier);
 	ClassDB::bind_method(D_METHOD("get_battle_gold_rate_modifier"), &BattleManager::get_battle_gold_rate_modifier);
 	ClassDB::bind_method(D_METHOD("get_battle_drop_rate_modifier"), &BattleManager::get_battle_drop_rate_modifier);
+	ClassDB::bind_method(
+			D_METHOD("set_event_reward_rate_multipliers", "exp_mult", "gold_mult", "drop_mult"),
+			&BattleManager::set_event_reward_rate_multipliers);
+	ClassDB::bind_method(D_METHOD("get_event_exp_rate_multiplier"), &BattleManager::get_event_exp_rate_multiplier);
+	ClassDB::bind_method(D_METHOD("get_event_gold_rate_multiplier"), &BattleManager::get_event_gold_rate_multiplier);
+	ClassDB::bind_method(D_METHOD("get_event_drop_rate_multiplier"), &BattleManager::get_event_drop_rate_multiplier);
 	ClassDB::bind_method(D_METHOD("get_pending_loot_items"), &BattleManager::get_pending_loot_items);
 	ClassDB::bind_method(D_METHOD("get_pending_loot_equipments"), &BattleManager::get_pending_loot_equipments);
 	ClassDB::bind_method(D_METHOD("get_reserved_skills"), &BattleManager::get_reserved_skills);
@@ -301,6 +307,9 @@ void BattleManager::_bind_methods() {
 			DEFVAL(0),
 			DEFVAL(1),
 			DEFVAL(-1));
+	ClassDB::bind_method(
+			D_METHOD("enqueue_forced_action_ex", "actor_team", "actor_index_1based", "action_params"),
+			&BattleManager::enqueue_forced_action_ex);
 	ClassDB::bind_method(D_METHOD("process_forced_action_if_ready"), &BattleManager::process_forced_action_if_ready);
 	ClassDB::bind_method(D_METHOD("get_forced_action_queue_size"), &BattleManager::get_forced_action_queue_size);
 	ClassDB::bind_method(D_METHOD("clear_forced_action_queue"), &BattleManager::clear_forced_action_queue);
@@ -1505,7 +1514,7 @@ void BattleManager::roll_victory_drops(
 	r_loot_items = pending_loot_items.duplicate(true);
 	r_loot_equipments = pending_loot_equipments.duplicate(true);
 
-	const double drop_mult = std::max(0.0, 1.0 + battle_drop_rate_modifier);
+	const double drop_mult = std::max(0.0, 1.0 + battle_drop_rate_modifier) * std::max(0.0, event_drop_rate_multiplier);
 	int32_t party_bonus_count = 0;
 	for (const auto &b : battlers) {
 		if (b.is_valid() && b->get_team() == BATTLE_TEAM_PLAYER && b->is_alive()) {
@@ -4325,8 +4334,10 @@ void BattleManager::finalize_victory() {
 
 	const double total_exp_rate = exp_bonus_rate + battle_exp_rate_modifier;
 	const double total_gold_rate = gold_bonus_rate + battle_gold_rate_modifier;
-	const int32_t total_exp = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * std::max(0.0, 1.0 + total_exp_rate))));
-	const int32_t reward_gold_scaled = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * std::max(0.0, 1.0 + total_gold_rate))));
+	const double exp_event_mult = std::max(0.0, event_exp_rate_multiplier);
+	const double gold_event_mult = std::max(0.0, event_gold_rate_multiplier);
+	const int32_t total_exp = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_exp) * std::max(0.0, 1.0 + total_exp_rate) * exp_event_mult)));
+	const int32_t reward_gold_scaled = std::max(0, static_cast<int32_t>(std::lround(static_cast<double>(base_gold) * std::max(0.0, 1.0 + total_gold_rate) * gold_event_mult)));
 	const int32_t total_gold = reward_gold_scaled + std::max(0, recovered_gold);
 
 	godot::Dictionary loot_items = accumulated_loot_items.duplicate(true);
@@ -4373,6 +4384,9 @@ void BattleManager::finalize_victory() {
 		summary["recovered_gold"] = recovered_gold;
 		summary["total_gold"] = total_gold;
 		summary["battle_drop_rate_modifier"] = battle_drop_rate_modifier;
+		summary["event_exp_rate_multiplier"] = event_exp_rate_multiplier;
+		summary["event_gold_rate_multiplier"] = event_gold_rate_multiplier;
+		summary["event_drop_rate_multiplier"] = event_drop_rate_multiplier;
 		summary["loot_items"] = loot_items;
 		summary["loot_equipments"] = loot_equipments;
 		summary["loot_display_entries"] = loot_display_entries;
@@ -5494,6 +5508,24 @@ double BattleManager::get_battle_drop_rate_modifier() const {
 	return battle_drop_rate_modifier;
 }
 
+void BattleManager::set_event_reward_rate_multipliers(double p_exp_mult, double p_gold_mult, double p_drop_mult) {
+	event_exp_rate_multiplier = std::max(0.0, std::isfinite(p_exp_mult) ? p_exp_mult : 1.0);
+	event_gold_rate_multiplier = std::max(0.0, std::isfinite(p_gold_mult) ? p_gold_mult : 1.0);
+	event_drop_rate_multiplier = std::max(0.0, std::isfinite(p_drop_mult) ? p_drop_mult : 1.0);
+}
+
+double BattleManager::get_event_exp_rate_multiplier() const {
+	return event_exp_rate_multiplier;
+}
+
+double BattleManager::get_event_gold_rate_multiplier() const {
+	return event_gold_rate_multiplier;
+}
+
+double BattleManager::get_event_drop_rate_multiplier() const {
+	return event_drop_rate_multiplier;
+}
+
 godot::Dictionary BattleManager::get_pending_loot_items() const {
 	return pending_loot_items;
 }
@@ -6083,6 +6115,9 @@ void BattleManager::start_battle(
 	battle_exp_rate_modifier = 0.0;
 	battle_gold_rate_modifier = 0.0;
 	battle_drop_rate_modifier = 0.0;
+	event_exp_rate_multiplier = 1.0;
+	event_gold_rate_multiplier = 1.0;
+	event_drop_rate_multiplier = 1.0;
 	pending_loot_items.clear();
 	pending_loot_equipments.clear();
 	summon_count_by_tag.clear();
@@ -6206,6 +6241,9 @@ void BattleManager::start_battle_with_party_states(
 	battle_exp_rate_modifier = 0.0;
 	battle_gold_rate_modifier = 0.0;
 	battle_drop_rate_modifier = 0.0;
+	event_exp_rate_multiplier = 1.0;
+	event_gold_rate_multiplier = 1.0;
+	event_drop_rate_multiplier = 1.0;
 	pending_loot_items.clear();
 	pending_loot_equipments.clear();
 	summon_count_by_tag.clear();
@@ -6328,6 +6366,9 @@ void BattleManager::reset_battle() {
 	battle_exp_rate_modifier = 0.0;
 	battle_gold_rate_modifier = 0.0;
 	battle_drop_rate_modifier = 0.0;
+	event_exp_rate_multiplier = 1.0;
+	event_gold_rate_multiplier = 1.0;
+	event_drop_rate_multiplier = 1.0;
 	battle_initiative_result = INITIATIVE_NORMAL;
 	surprise_escape_locked = false;
 	pending_loot_items.clear();
@@ -7923,12 +7964,84 @@ bool BattleManager::enqueue_forced_action(
 	if (!actor.is_valid() || !actor->is_alive() || actor->is_escaped()) {
 		return false;
 	}
+	const godot::String clean_skill_id = p_skill_id.strip_edges();
 	ForcedActionEntry entry;
 	entry.actor_id = actor->get_instance_id();
-	entry.skill_id = p_skill_id.strip_edges();
+	entry.action_kind = clean_skill_id.is_empty()
+			? EnemyActionPattern::ENEMY_ACTION_ATTACK
+			: EnemyActionPattern::ENEMY_ACTION_SKILL;
+	entry.skill_id = clean_skill_id;
 	entry.target_mode = std::clamp(p_target_mode, 0, 2);
 	entry.target_team = p_target_team;
 	entry.target_index_1based = std::clamp(p_target_index_1based, 1, EnemyTroopData::MAX_TROOP_ENEMIES);
+	forced_action_queue.push_back(entry);
+	return true;
+}
+
+bool BattleManager::enqueue_forced_action_ex(
+		int32_t p_actor_team,
+		int32_t p_actor_index_1based,
+		const godot::Dictionary &p_action_params) {
+	const godot::Ref<BattlerState> actor = find_battler_by_team_and_index(p_actor_team, p_actor_index_1based, true);
+	if (!actor.is_valid() || !actor->is_alive() || actor->is_escaped()) {
+		return false;
+	}
+	const godot::String clean_skill_id = p_action_params.has("skill_id")
+			? godot::String(p_action_params["skill_id"]).strip_edges()
+			: godot::String();
+	int32_t action_kind = p_action_params.has("action_kind")
+			? static_cast<int32_t>(p_action_params["action_kind"])
+			: (clean_skill_id.is_empty() ? EnemyActionPattern::ENEMY_ACTION_ATTACK : EnemyActionPattern::ENEMY_ACTION_SKILL);
+	action_kind = std::clamp(
+			action_kind,
+			static_cast<int32_t>(EnemyActionPattern::ENEMY_ACTION_ATTACK),
+			static_cast<int32_t>(EnemyActionPattern::ENEMY_ACTION_TRANSFORM));
+
+	const bool is_enemy_only = (action_kind == EnemyActionPattern::ENEMY_ACTION_ESCAPE ||
+			action_kind == EnemyActionPattern::ENEMY_ACTION_SUMMON ||
+			action_kind == EnemyActionPattern::ENEMY_ACTION_TRANSFORM);
+	if (is_enemy_only && actor->get_team() != BATTLE_TEAM_ENEMY) {
+		return false;
+	}
+
+	ForcedActionEntry entry;
+	entry.actor_id = actor->get_instance_id();
+	entry.action_kind = action_kind;
+	entry.skill_id = clean_skill_id;
+	entry.target_mode = p_action_params.has("target_mode")
+			? std::clamp(static_cast<int32_t>(p_action_params["target_mode"]), 0, 2)
+			: 0;
+	entry.target_team = p_action_params.has("target_team")
+			? static_cast<int32_t>(p_action_params["target_team"])
+			: -1;
+	entry.target_index_1based = p_action_params.has("target_index_1based")
+			? std::clamp(static_cast<int32_t>(p_action_params["target_index_1based"]), 1, EnemyTroopData::MAX_TROOP_ENEMIES)
+			: 1;
+	entry.summon_battler_id = p_action_params.has("summon_battler_id")
+			? godot::String(p_action_params["summon_battler_id"]).strip_edges()
+			: godot::String();
+	entry.summon_exp_reduction_rate = p_action_params.has("summon_exp_reduction_rate")
+			? std::clamp(static_cast<double>(p_action_params["summon_exp_reduction_rate"]), 0.0, 1.0)
+			: 0.0;
+	entry.summon_gold_reduction_rate = p_action_params.has("summon_gold_reduction_rate")
+			? std::clamp(static_cast<double>(p_action_params["summon_gold_reduction_rate"]), 0.0, 1.0)
+			: 0.0;
+	entry.summon_disable_drop = p_action_params.has("summon_disable_drop")
+			? static_cast<bool>(p_action_params["summon_disable_drop"])
+			: false;
+	entry.summon_disable_steal = p_action_params.has("summon_disable_steal")
+			? static_cast<bool>(p_action_params["summon_disable_steal"])
+			: false;
+	entry.summon_disable_item_morph = p_action_params.has("summon_disable_item_morph")
+			? static_cast<bool>(p_action_params["summon_disable_item_morph"])
+			: false;
+	entry.transform_battler_id = p_action_params.has("transform_battler_id")
+			? godot::String(p_action_params["transform_battler_id"]).strip_edges()
+			: godot::String();
+	entry.transform_hp_mp_mode = p_action_params.has("transform_hp_mp_mode")
+			? std::clamp(static_cast<int32_t>(p_action_params["transform_hp_mp_mode"]), 0, 2)
+			: static_cast<int32_t>(EnemyActionPattern::TRANSFORM_KEEP_VALUE);
+
 	forced_action_queue.push_back(entry);
 	return true;
 }
@@ -8030,8 +8143,19 @@ bool BattleManager::try_pop_and_start_forced_action() {
 		}
 
 		godot::Ref<BattleAction> action;
-		if (entry.skill_id.is_empty()) {
+		const int32_t kind = entry.action_kind;
+		const bool is_enemy_only = (kind == EnemyActionPattern::ENEMY_ACTION_ESCAPE ||
+				kind == EnemyActionPattern::ENEMY_ACTION_SUMMON ||
+				kind == EnemyActionPattern::ENEMY_ACTION_TRANSFORM);
+		if (is_enemy_only && actor->get_team() != BATTLE_TEAM_ENEMY) {
+			continue;
+		}
+
+		if (kind == EnemyActionPattern::ENEMY_ACTION_ATTACK) {
 			const godot::PackedInt32Array targets = resolve_forced_action_target_ids(actor, TARGET_SCOPE_SINGLE_ENEMY, entry);
+			if (targets.is_empty()) {
+				continue;
+			}
 			action.instantiate();
 			action->set_action_type(ACTION_TYPE_ATTACK);
 			action->set_damage_type(DAMAGE_TYPE_PHYSICAL);
@@ -8042,8 +8166,8 @@ bool BattleManager::try_pop_and_start_forced_action() {
 			action->set_action_name(godot::String::utf8("攻撃"));
 			action->set_target_ids(targets);
 			action->set_power_multiplier(1.0);
-		} else {
-			if (!skill_database.is_valid()) {
+		} else if (kind == EnemyActionPattern::ENEMY_ACTION_SKILL) {
+			if (entry.skill_id.is_empty() || !skill_database.is_valid()) {
 				continue;
 			}
 			const godot::Ref<SkillData> skill = skill_database->get_skill_by_id(entry.skill_id);
@@ -8064,6 +8188,24 @@ bool BattleManager::try_pop_and_start_forced_action() {
 				} else if (orig_scope == TARGET_SCOPE_RANDOM_ALLY) {
 					action->set_target_scope(TARGET_SCOPE_SINGLE_ALLY);
 				}
+			}
+		} else {
+			// 待機 / 防御 / 逃げる / 仲間を呼ぶ / 変身 は既存の敵行動パターン生成ロジックを再利用
+			godot::Ref<EnemyActionPattern> temp_pat;
+			temp_pat.instantiate();
+			temp_pat->set_action_kind(kind);
+			temp_pat->set_summon_battler_id(entry.summon_battler_id);
+			temp_pat->set_summon_exp_reduction_rate(entry.summon_exp_reduction_rate);
+			temp_pat->set_summon_gold_reduction_rate(entry.summon_gold_reduction_rate);
+			temp_pat->set_summon_disable_drop(entry.summon_disable_drop);
+			temp_pat->set_summon_disable_steal(entry.summon_disable_steal);
+			temp_pat->set_summon_disable_item_morph(entry.summon_disable_item_morph);
+			temp_pat->set_transform_battler_id(entry.transform_battler_id);
+			temp_pat->set_transform_hp_mp_mode(entry.transform_hp_mp_mode);
+			bool executable = false;
+			action = build_enemy_action_from_pattern(actor, temp_pat, executable);
+			if (!executable || !action.is_valid()) {
+				continue;
 			}
 		}
 

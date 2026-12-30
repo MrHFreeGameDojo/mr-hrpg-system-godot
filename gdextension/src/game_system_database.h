@@ -59,6 +59,27 @@ public:
 	int32_t get_max_count() const;
 };
 
+// ショップ用の変数通貨／アイテム通貨の1エントリ（最大3個まで設定可）
+class ShopCurrencyEntry : public godot::Resource {
+	GDCLASS(ShopCurrencyEntry, godot::Resource)
+
+private:
+	godot::String target_id; // 変数通貨=通常変数キー / アイテム通貨=スキルID（アイテムのみ）
+	godot::String unit;      // ショップでの表示単位
+
+protected:
+	static void _bind_methods();
+
+public:
+	ShopCurrencyEntry() = default;
+	~ShopCurrencyEntry() override = default;
+
+	void set_target_id(const godot::String &p_id);
+	godot::String get_target_id() const;
+	void set_unit(const godot::String &p_unit);
+	godot::String get_unit() const;
+};
+
 // ゲーム全体のシステム設定（ターン制 / ATB 制の切り替え、パーティ最大人数、ゲーム開始時イベント等）を保持するデータベース Resource。
 // resources/defaultgame/data/database/game_system_database.tres として保存し、BattleManager へ接続して使用する。
 class GameSystemDatabase : public godot::Resource {
@@ -84,6 +105,8 @@ private:
 	int32_t max_party_members = 4;            // パーティメンバー最大数 (1〜10)
 	int32_t max_possession_count = 99;        // アイテム・装備の既定最大所持数
 	godot::TypedArray<ItemPossessionTagLimitEntry> item_possession_tag_limits; // タグ別の共有最大所持数設定
+	godot::TypedArray<ShopCurrencyEntry> variable_currencies; // ショップ変数通貨（最大3個）
+	godot::TypedArray<ShopCurrencyEntry> item_currencies;     // ショップアイテム通貨（最大3個）
 	godot::Array game_start_event_commands;   // ゲーム開始時に自動実行されるイベントコマンド配列
 
 	godot::String start_map_id;               // プレイヤー初期位置のマップID（空欄=map_index既定を使用）
@@ -210,6 +233,12 @@ private:
 	// row: 0=前列(横1列), 1=後列(横2列) / col: 0..4=縦1列〜縦5列
 	godot::PackedInt32Array party_formation_rows;
 	godot::PackedInt32Array party_formation_cols;
+
+	// バトル開始時の画面遷移演出（0〜24: ScreenTransitionHelper::TransitionType）および暗転色（RGB 0〜255）
+	int32_t battle_start_transition_type = 0;
+	int32_t battle_start_fade_color_r = 0;
+	int32_t battle_start_fade_color_g = 0;
+	int32_t battle_start_fade_color_b = 0;
 
 protected:
 	static void _bind_methods();
@@ -472,6 +501,12 @@ public:
 	godot::Ref<JobTagAllocationLimitEntry> get_job_tag_allocation_limit(const godot::String &p_tag) const;
 	void set_job_point_tag_filters(const godot::PackedStringArray &p_tags);
 	godot::PackedStringArray get_job_point_tag_filters() const;
+	void set_variable_currencies(const godot::TypedArray<ShopCurrencyEntry> &p_entries);
+	godot::TypedArray<ShopCurrencyEntry> get_variable_currencies() const;
+	godot::Ref<ShopCurrencyEntry> get_variable_currency(int32_t p_index) const;
+	void set_item_currencies(const godot::TypedArray<ShopCurrencyEntry> &p_entries);
+	godot::TypedArray<ShopCurrencyEntry> get_item_currencies() const;
+	godot::Ref<ShopCurrencyEntry> get_item_currency(int32_t p_index) const;
 	void set_forged_equipment_limit(int32_t p_limit);
 	int32_t get_forged_equipment_limit() const;
 	void set_reset_gold_on_new_game_plus(bool p_v);
@@ -516,6 +551,15 @@ public:
 
 	static int32_t calculate_level_diff_coeff(double p_enemy_level, double p_party_avg_level);
 	static int32_t apply_level_diff_reward_correction(int32_t p_base_amount, double p_enemy_level, double p_party_avg_level);
+
+	void set_battle_start_transition_type(int32_t p_type);
+	int32_t get_battle_start_transition_type() const;
+	void set_battle_start_fade_color_r(int32_t p_r);
+	int32_t get_battle_start_fade_color_r() const;
+	void set_battle_start_fade_color_g(int32_t p_g);
+	int32_t get_battle_start_fade_color_g() const;
+	void set_battle_start_fade_color_b(int32_t p_b);
+	int32_t get_battle_start_fade_color_b() const;
 };
 
 } // namespace hrpg

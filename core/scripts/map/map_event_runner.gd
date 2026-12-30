@@ -1,6 +1,8 @@
 extends Control
 class_name MapEventRunner
 
+const _ScreenTransitionHelper := preload("res://core/scripts/common/screen_transition_helper.gd")
+
 ## マップイベントコマンドを順次・再帰的に実行するイベントインタプリタ兼オーバーレイUI。
 ## 対応コマンド:
 ##   文章の表示 / 選択肢 / 文章のスクロール表示 / バトルの実行 / ショップの実行 /
@@ -12,8 +14,11 @@ signal event_finished()
 signal message_requested(speaker: String, body: String, options: Dictionary)
 signal message_hidden()
 signal shop_requested(config: Dictionary)
+signal bank_requested(config: Dictionary)
+signal item_storage_requested(config: Dictionary)
 signal menu_requested()
 signal save_requested()
+signal auto_save_requested()
 signal erase_event_requested(event_scope_key: String)
 signal change_tileset_requested(tileset_id: String)
 signal get_location_info_requested(cmd: Dictionary)
@@ -34,9 +39,19 @@ signal move_picture_requested(config: Dictionary)
 signal rotate_picture_requested(config: Dictionary)
 signal tint_picture_requested(config: Dictionary)
 signal erase_picture_requested(config: Dictionary)
+signal enable_picture_mask_requested(config: Dictionary)
+signal show_mask_requested(config: Dictionary)
+signal clear_mask_requested(config: Dictionary)
+signal play_map_bgm_requested()
+signal quick_notice_requested(top_text: String, main_text: String)
+signal recollection_effect_requested(config: Dictionary)
+signal letterbox_effect_requested(config: Dictionary)
+signal map_light_changed()
 signal show_animation_requested(config: Dictionary, event_scope_key: String)
 signal battle_show_animation_requested(config: Dictionary)
 signal teleport_requested()
+signal party_formation_requested()
+signal job_screen_requested(actor_id: String)
 signal enemy_encyclopedia_requested()
 signal item_encyclopedia_requested()
 signal name_input_requested(config: Dictionary)
@@ -56,9 +71,13 @@ signal _sig_number_input_done(accepted: bool, value: int)
 signal _sig_scroll_done()
 signal _sig_staff_roll_done()
 signal _sig_shop_done()
+signal _sig_bank_done()
+signal _sig_item_storage_done()
 signal _sig_menu_done()
 signal _sig_save_done()
 signal _sig_teleport_done()
+signal _sig_party_formation_done()
+signal _sig_job_screen_done()
 signal _sig_encyclopedia_done()
 signal _sig_name_input_done()
 signal _sig_forged_ui_done()
@@ -106,6 +125,8 @@ var _active_session: MapRuntimeSession = null
 var _battle_ally_states: Array = []
 var _battle_enemy_states: Array = []
 var _battle_manager_ref: Object = null
+var _map_view_ref: Object = null
+var _character_resolver: Callable = Callable()
 
 var _choice_cancel_type: int = -1
 var _choice_count: int = 0
@@ -194,6 +215,14 @@ func notify_shop_closed() -> void:
 	_sig_shop_done.emit()
 
 
+func notify_bank_closed() -> void:
+	_sig_bank_done.emit()
+
+
+func notify_item_storage_closed() -> void:
+	_sig_item_storage_done.emit()
+
+
 func notify_menu_closed() -> void:
 	_sig_menu_done.emit()
 
@@ -204,6 +233,14 @@ func notify_save_closed() -> void:
 
 func notify_teleport_finished() -> void:
 	_sig_teleport_done.emit()
+
+
+func notify_party_formation_closed() -> void:
+	_sig_party_formation_done.emit()
+
+
+func notify_job_screen_closed() -> void:
+	_sig_job_screen_done.emit()
 
 
 func notify_encyclopedia_closed() -> void:
@@ -382,6 +419,26 @@ func clear_battle_context() -> void:
 	_battle_ally_states = []
 	_battle_enemy_states = []
 	_battle_manager_ref = null
+
+
+## マップキャラクター情報取得用の MapViewNode 参照を設定する
+func set_map_view_ref(map_view: Object) -> void:
+	_map_view_ref = map_view
+
+
+## キャラクター情報解決用のカスタムリゾルバを設定する（テスト・拡張用）
+func set_character_resolver(resolver: Callable) -> void:
+	_character_resolver = resolver
+
+
+func _build_state_runtime_context() -> Dictionary:
+	return {
+		"battle_ally_states": _battle_ally_states,
+		"battle_enemy_states": _battle_enemy_states,
+		"battle_manager": _battle_manager_ref,
+		"map_view": _map_view_ref,
+		"character_resolver": _character_resolver,
+	}
 
 
 ## エンカウント戦闘敗北など、イベント実行外からも共通のゲームオーバー画面＆タイトル遷移を実行する
@@ -630,7 +687,7 @@ func _execute_command_list(
 				var body := session.expand_text_placeholders(raw_body, event_scope_key) if session != null else raw_body
 				var text_opts := {
 					"position": clampi(int(cmd.get("position", 0)), 0, 3),
-					"window_style": clampi(int(cmd.get("window_style", 0)), 0, 1),
+					"window_style": clampi(int(cmd.get("window_style", 0)), 0, 3),
 					"face_source_type": face_source_type,
 					"face_actor_id": face_actor_id,
 					"face_graphic_id": face_graphic_id,
@@ -686,6 +743,9 @@ func _execute_command_list(
 
 			MapEventCommand.TYPE_PLAY_BGM:
 				AudioManager.play_bgm(str(cmd.get("audio_id", "")), true, session.bgm_db if session != null else null)
+
+			MapEventCommand.TYPE_PLAY_MAP_BGM:
+				play_map_bgm_requested.emit()
 
 			MapEventCommand.TYPE_PLAY_BGS:
 				AudioManager.play_bgs(str(cmd.get("audio_id", "")), false, session.bgs_db if session != null else null)
@@ -817,7 +877,8 @@ func _execute_command_list(
 				var turn_limit_res := BattleManager.TROOP_TURN_RESULT_VICTORY
 				var turn_limit_turns := 0
 				var troop_id := str(cmd.get("enemy_troop_id", "")).strip_edges()
-				if not troop_id.is_empty() and session != null and session.enemy_troop_db != null:
+				var use_map_encounter := (troop_id == MapEventCommand.BATTLE_TROOP_MAP_ENCOUNTER)
+				if not use_map_encounter and not troop_id.is_empty() and session != null and session.enemy_troop_db != null:
 					var troop: EnemyTroopData = session.enemy_troop_db.get_troop_by_id(troop_id)
 					if troop != null:
 						var spawned_slots: Array = troop.roll_initial_spawn_slots()
@@ -836,7 +897,7 @@ func _execute_command_list(
 						victory_target_slots = troop.victory_target_slot_indices
 						turn_limit_res = troop.turn_limit_result
 						turn_limit_turns = troop.turn_limit_turns
-				if eids.is_empty():
+				if not use_map_encounter and eids.is_empty():
 					var eids_raw: Array = cmd.get("enemy_ids", [])
 					for eid in eids_raw:
 						var s := str(eid).strip_edges()
@@ -859,6 +920,15 @@ func _execute_command_list(
 				battle_audio["preemptive_mode"] = str(cmd.get("preemptive_mode", "none"))
 				battle_audio["battle_background_mode"] = str(cmd.get("battle_background_mode", "map"))
 				battle_audio["battle_background_id"] = str(cmd.get("battle_background_id", ""))
+				battle_audio["battle_transition_type"] = int(cmd.get("battle_transition_type", _ScreenTransitionHelper.TRANSITION_USE_SYSTEM_DEFAULT))
+				battle_audio["battle_fade_color_use_custom"] = bool(cmd.get("battle_fade_color_use_custom", false))
+				battle_audio["battle_fade_color_r"] = clampi(int(cmd.get("battle_fade_color_r", 0)), 0, 255)
+				battle_audio["battle_fade_color_g"] = clampi(int(cmd.get("battle_fade_color_g", 0)), 0, 255)
+				battle_audio["battle_fade_color_b"] = clampi(int(cmd.get("battle_fade_color_b", 0)), 0, 255)
+				battle_audio["use_map_encounter"] = use_map_encounter
+				battle_audio["exp_rate_multiplier"] = MapEventCommand.resolve_rate_multiplier(cmd, "exp_rate_mode", "exp_rate_percent", "exp_rate_var_key", session, 100.0)
+				battle_audio["gold_rate_multiplier"] = MapEventCommand.resolve_rate_multiplier(cmd, "gold_rate_mode", "gold_rate_percent", "gold_rate_var_key", session, 100.0)
+				battle_audio["drop_rate_multiplier"] = MapEventCommand.resolve_rate_multiplier(cmd, "drop_rate_mode", "drop_rate_percent", "drop_rate_var_key", session, 100.0)
 				if battle_with_audio_requested.get_connections().is_empty():
 					battle_requested.emit(eids, can_escape, continue_on_lose)
 				else:
@@ -897,8 +967,21 @@ func _execute_command_list(
 						return _flow_none()
 
 			MapEventCommand.TYPE_SHOP:
-				shop_requested.emit(cmd.duplicate(true))
+				var shop_cfg := cmd.duplicate(true)
+				shop_cfg["buy_price_multiplier"] = MapEventCommand.resolve_rate_multiplier(cmd, "buy_price_rate_mode", "buy_price_rate_percent", "buy_price_rate_var_key", session, 100.0)
+				shop_cfg["sell_price_multiplier"] = MapEventCommand.resolve_rate_multiplier(cmd, "sell_price_rate_mode", "sell_price_rate_percent", "sell_price_rate_var_key", session, 100.0)
+				shop_requested.emit(shop_cfg)
 				await _sig_shop_done
+				_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_BANK:
+				bank_requested.emit(cmd.duplicate(true))
+				await _sig_bank_done
+				_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_ITEM_STORAGE:
+				item_storage_requested.emit(cmd.duplicate(true))
+				await _sig_item_storage_done
 				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_OPEN_MENU:
@@ -910,6 +993,25 @@ func _execute_command_list(
 				save_requested.emit()
 				await _sig_save_done
 				_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_AUTO_SAVE:
+				# セーブ禁止状態でも必ずオートセーブを実行する
+				auto_save_requested.emit()
+
+			MapEventCommand.TYPE_OPERATE_SAVE_DATA:
+				if session != null:
+					var sd_target_kind := str(cmd.get("target_kind", "slot"))
+					var sd_slot_idx := int(cmd.get("slot_idx", 1))
+					var sd_op_kind := str(cmd.get("op_kind", "flag"))
+					match sd_op_kind:
+						"flag":
+							session.operate_save_data_entry(sd_target_kind, sd_slot_idx, "flag", str(cmd.get("flag_key", "1")), bool(cmd.get("flag_value", true)))
+						"int_var":
+							session.operate_save_data_entry(sd_target_kind, sd_slot_idx, "int_var", str(cmd.get("int_var_key", "1")), int(cmd.get("int_value", 0)))
+						"float_var":
+							session.operate_save_data_entry(sd_target_kind, sd_slot_idx, "float_var", str(cmd.get("float_var_key", "1")), float(cmd.get("float_value", 0.0)))
+						"string_var":
+							session.operate_save_data_entry(sd_target_kind, sd_slot_idx, "string_var", str(cmd.get("string_var_key", "1")), str(cmd.get("string_value", "")))
 
 			MapEventCommand.TYPE_ERASE_EVENT:
 				if not event_scope_key.strip_edges().is_empty():
@@ -1007,15 +1109,17 @@ func _execute_command_list(
 			MapEventCommand.TYPE_FADEOUT_SCREEN:
 				var fo_dur := maxi(0, int(cmd.get("duration_frames", 30)))
 				var fo_wait := bool(cmd.get("wait_for_completion", true))
+				var fo_tr := _ScreenTransitionHelper.clamp_transition_type(int(cmd.get("transition_type", _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH)))
 				fadeout_screen_requested.emit(cmd.duplicate(true))
-				if fo_wait and fo_dur > 0:
+				if fo_wait and fo_dur > 0 and fo_tr != _ScreenTransitionHelper.TransitionType.INSTANT_SWITCH:
 					await _await_screen_effect("fade")
 
 			MapEventCommand.TYPE_FADEIN_SCREEN:
 				var fi_dur := maxi(0, int(cmd.get("duration_frames", 30)))
 				var fi_wait := bool(cmd.get("wait_for_completion", true))
+				var fi_tr := _ScreenTransitionHelper.clamp_transition_type(int(cmd.get("transition_type", _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH)))
 				fadein_screen_requested.emit(cmd.duplicate(true))
-				if fi_wait and fi_dur > 0:
+				if fi_wait and fi_dur > 0 and fi_tr != _ScreenTransitionHelper.TransitionType.INSTANT_SWITCH:
 					await _await_screen_effect("fade")
 
 			MapEventCommand.TYPE_TINT_SCREEN:
@@ -1107,6 +1211,93 @@ func _execute_command_list(
 				}
 				erase_picture_requested.emit(ep_payload)
 
+			MapEventCommand.TYPE_ENABLE_PICTURE_MASK:
+				enable_picture_mask_requested.emit({
+					"picture_id": PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1))),
+					"mask_layer": PictureManager.clamp_mask_layer(int(cmd.get("mask_layer", 1))),
+				})
+
+			MapEventCommand.TYPE_SHOW_MASK:
+				show_mask_requested.emit({
+					"mask_layer": PictureManager.clamp_mask_layer(int(cmd.get("mask_layer", 1))),
+					"image_path": str(cmd.get("image_path", "")).strip_edges(),
+					"blend_mode": PictureManager.clamp_mask_blend_mode(int(cmd.get("blend_mode", PictureManager.MASK_BLEND_ADD_VISIBLE))),
+				})
+
+			MapEventCommand.TYPE_CLEAR_MASK:
+				clear_mask_requested.emit({
+					"mask_layer": PictureManager.clamp_mask_layer(int(cmd.get("mask_layer", 1))),
+				})
+
+			MapEventCommand.TYPE_QUICK_NOTICE:
+				var q_top := MapEventCommand.resolve_text_or_string_var(
+					str(cmd.get("top_text", "")),
+					str(cmd.get("top_mode", "direct")),
+					str(cmd.get("top_var_key", "1")),
+					session
+				)
+				var q_main := MapEventCommand.resolve_text_or_string_var(
+					str(cmd.get("main_text", "")),
+					str(cmd.get("main_mode", "direct")),
+					str(cmd.get("main_var_key", "1")),
+					session
+				)
+				quick_notice_requested.emit(q_top, q_main)
+
+			MapEventCommand.TYPE_RECOLLECTION_EFFECT:
+				var rc_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+				var rc_wait := bool(cmd.get("wait_for_completion", true))
+				var rc_has_listener := not get_signal_connection_list(&"recollection_effect_requested").is_empty()
+				var rc_action := "hide" if str(cmd.get("action", "show")) == "hide" else "show"
+				if _active_session != null:
+					_active_session.set_recollection_effect_enabled(rc_action == "show")
+				recollection_effect_requested.emit({
+					"action": rc_action,
+					"duration_frames": rc_dur,
+					"wait_for_completion": rc_wait,
+				})
+				if rc_wait and rc_dur > 0 and rc_has_listener:
+					await _await_screen_effect("recollection")
+
+			MapEventCommand.TYPE_LETTERBOX_EFFECT:
+				var lb_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+				var lb_wait := bool(cmd.get("wait_for_completion", true))
+				var lb_has_listener := not get_signal_connection_list(&"letterbox_effect_requested").is_empty()
+				var lb_action := "hide" if str(cmd.get("action", "show")) == "hide" else "show"
+				if _active_session != null:
+					_active_session.set_letterbox_effect_enabled(lb_action == "show")
+				letterbox_effect_requested.emit({
+					"action": lb_action,
+					"duration_frames": lb_dur,
+					"wait_for_completion": lb_wait,
+				})
+				if lb_wait and lb_dur > 0 and lb_has_listener:
+					await _await_screen_effect("letterbox")
+
+			MapEventCommand.TYPE_MAP_LIGHT:
+				if _active_session != null:
+					var ml_mode := str(cmd.get("mode", "base")).strip_edges()
+					if ml_mode == "init":
+						_active_session.reset_map_light_state()
+					elif ml_mode == "add":
+						var ml_target := str(cmd.get("target_type", "player")).strip_edges()
+						var ml_eid := ""
+						if ml_target == "this_event":
+							ml_target = "event_id"
+							var parts := event_scope_key.split("::")
+							if parts.size() >= 2:
+								ml_eid = parts[parts.size() - 1]
+						elif ml_target == "event_id":
+							ml_eid = str(cmd.get("event_id", "")).strip_edges()
+						else:
+							ml_target = "player"
+						var ml_radius := MapEventCommand.clamp_light_radius(int(cmd.get("radius_tiles", 4)))
+						if ml_target == "player" or not ml_eid.is_empty():
+							_active_session.add_map_light(ml_target, ml_eid, ml_radius)
+					else:
+						_active_session.set_map_light_base_mode(str(cmd.get("base_mode", "dark")))
+				map_light_changed.emit()
+
 			MapEventCommand.TYPE_SHOW_ANIMATION:
 				await _run_show_animation_command(cmd, false, event_scope_key)
 
@@ -1120,6 +1311,16 @@ func _execute_command_list(
 			MapEventCommand.TYPE_EXECUTE_TELEPORT:
 				teleport_requested.emit()
 				await _sig_teleport_done
+				_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_EXECUTE_PARTY_FORMATION:
+				party_formation_requested.emit()
+				await _sig_party_formation_done
+				_reset_sync_flow_steps()
+
+			MapEventCommand.TYPE_OPEN_JOB_SCREEN:
+				job_screen_requested.emit(str(cmd.get("actor_id", "")).strip_edges())
+				await _sig_job_screen_done
 				_reset_sync_flow_steps()
 
 			MapEventCommand.TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA:
@@ -1208,9 +1409,9 @@ func _execute_command_list(
 
 			MapEventCommand.TYPE_CONDITIONAL_BRANCH:
 				# マップイベント以外（event_scope_key 空）ではセルフフラグ・セルフ通常変数の参照自体を無視してスキップする
-				if event_scope_key.strip_edges().is_empty() and MapEventCommand.is_self_scoped_condition(cmd):
+				if not MapEventCommand.is_self_var_context_valid(event_scope_key) and MapEventCommand.is_self_scoped_condition(cmd):
 					continue
-				var matched := MapEventCommand.evaluate_condition(cmd, session, event_scope_key)
+				var matched := MapEventCommand.evaluate_condition(cmd, session, event_scope_key, _build_state_runtime_context())
 				var branch_cmds: Array = cmd.get("then_commands", []) if matched else cmd.get("else_commands", [])
 				if not branch_cmds.is_empty():
 					var branch_flow: Dictionary = await _execute_command_list(branch_cmds, default_speaker, session, event_scope_key, common_depth, effective_root, 0, loop_depth)
@@ -1267,7 +1468,7 @@ func _execute_command_list(
 						battle_abort_requested.emit(abort_res)
 						return _flow_none()
 				elif MapEventCommand.is_state_command_type(t):
-					MapEventCommand.apply_state_command(cmd, session, event_scope_key)
+					MapEventCommand.apply_state_command(cmd, session, event_scope_key, _build_state_runtime_context())
 					state_command_applied.emit(t)
 	return _flow_none()
 

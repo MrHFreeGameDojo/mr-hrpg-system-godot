@@ -1,6 +1,8 @@
 extends RefCounted
 class_name MapEventCommand
 
+const _ScreenTransitionHelper := preload("res://core/scripts/common/screen_transition_helper.gd")
+
 ## マップイベントコマンドの定義・生成・評価・要約表示を担うユーティリティクラス。
 ## 全20種のイベントコマンドを Dictionary ベースで扱い、.tres リソースへの保存・ネスト分岐に完全対応する。
 
@@ -11,11 +13,14 @@ const TYPE_SELECT_ITEM := "select_item"
 const TYPE_SCROLL_TEXT := "scroll_text"
 const TYPE_BATTLE := "battle"
 const TYPE_SHOP := "shop"
+const TYPE_BANK := "bank"
+const TYPE_ITEM_STORAGE := "item_storage"
 const TYPE_OPEN_MENU := "open_menu"
 const TYPE_CHANGE_MENU_ACCESS := "change_menu_access"
 const TYPE_CHANGE_SAVE_ACCESS := "change_save_access"
 const TYPE_CHANGE_ENCOUNTER_ACCESS := "change_encounter_access"
 const TYPE_EXECUTE_TELEPORT := "execute_teleport"
+const TYPE_EXECUTE_PARTY_FORMATION := "execute_party_formation"
 const TYPE_SET_ESCAPE_LOCATION := "set_escape_location"
 const TYPE_CHANGE_ESCAPE_ACCESS := "change_escape_access"
 const TYPE_CHANGE_TELEPORT_ACCESS := "change_teleport_access"
@@ -34,6 +39,13 @@ const TYPE_CHANGE_EXP := "change_exp"
 const TYPE_CHANGE_ITEM := "change_item"
 const TYPE_CHANGE_EQUIPMENT := "change_equipment"
 const TYPE_CHANGE_SKILL := "change_skill"
+const TYPE_CHANGE_MASTERY := "change_mastery"
+const TYPE_SET_SKILL_SLOT := "set_skill_slot"
+const TYPE_CHANGE_ACTOR_EQUIP_LOCK := "change_actor_equip_lock"
+const TYPE_GRANT_RANDOM_ITEM := "grant_random_item"
+const TYPE_STASH_INVENTORY := "stash_inventory"
+const TYPE_RESTORE_INVENTORY := "restore_inventory"
+const TYPE_OPEN_JOB_SCREEN := "open_job_screen"
 const TYPE_CHANGE_PARTY := "change_party"
 const TYPE_SET_FLAG := "set_flag"
 const TYPE_SET_INT_VAR := "set_int_var"
@@ -41,6 +53,9 @@ const TYPE_SET_FLOAT_VAR := "set_float_var"
 const TYPE_SET_STRING_VAR := "set_string_var"
 const TYPE_SET_SELF_FLAG := "set_self_flag"
 const TYPE_SET_SELF_INT_VAR := "set_self_int_var"
+const TYPE_SET_INT_VAR_PLUS := "set_int_var_plus"
+const TYPE_SET_FLOAT_VAR_PLUS := "set_float_var_plus"
+const TYPE_SET_STRING_VAR_PLUS := "set_string_var_plus"
 const TYPE_CONDITIONAL_BRANCH := "conditional_branch"
 const TYPE_LOOP := "loop"
 const TYPE_BREAK_LOOP := "break_loop"
@@ -84,6 +99,8 @@ const TYPE_CHANGE_TRANSPARENCY := "change_transparency"
 const TYPE_CHANGE_FOLLOWERS := "change_followers"
 const TYPE_ERASE_EVENT := "erase_event"
 const TYPE_OPEN_SAVE := "open_save"
+const TYPE_AUTO_SAVE := "auto_save"
+const TYPE_OPERATE_SAVE_DATA := "operate_save_data"
 const TYPE_CHANGE_GOLD := "change_gold"
 const TYPE_CHANGE_NAME := "change_name"
 const TYPE_CHANGE_TITLE := "change_title"
@@ -128,8 +145,63 @@ const TYPE_MOVE_PICTURE := "move_picture"
 const TYPE_ROTATE_PICTURE := "rotate_picture"
 const TYPE_TINT_PICTURE := "tint_picture"
 const TYPE_ERASE_PICTURE := "erase_picture"
+const TYPE_ENABLE_PICTURE_MASK := "enable_picture_mask"
+const TYPE_SHOW_MASK := "show_mask"
+const TYPE_CLEAR_MASK := "clear_mask"
+const TYPE_PLAY_MAP_BGM := "play_map_bgm"
+const TYPE_QUICK_NOTICE := "quick_notice"
+const TYPE_RECOLLECTION_EFFECT := "recollection_effect"
+const TYPE_LETTERBOX_EFFECT := "letterbox_effect"
+const TYPE_MAP_LIGHT := "map_light"
 const TYPE_SHOW_ANIMATION := "show_animation"
 const TYPE_BATTLE_SHOW_ANIMATION := "battle_show_animation"
+
+const TEXT_SOURCE_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "direct", "label": "文字列を直接指定" },
+	{ "id": "string_var", "label": "文字列変数名を参照" },
+]
+
+const CINEMA_ACTION_OPTIONS: Array[Dictionary] = [
+	{ "id": "show", "label": "表示" },
+	{ "id": "hide", "label": "消去" },
+]
+
+const MAP_LIGHT_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "init", "label": "明かり初期化" },
+	{ "id": "base", "label": "明かり下地" },
+	{ "id": "add", "label": "明かり追加" },
+]
+
+const MAP_LIGHT_BASE_OPTIONS: Array[Dictionary] = [
+	{ "id": "black", "label": "画面を真っ黒にする" },
+	{ "id": "dark", "label": "画面を暗くする" },
+	{ "id": "reset", "label": "元に戻す" },
+]
+
+const MAP_LIGHT_TARGET_OPTIONS: Array[Dictionary] = [
+	{ "id": "player", "label": "プレイヤー" },
+	{ "id": "this_event", "label": "このイベント" },
+	{ "id": "event_id", "label": "指定のイベントID" },
+]
+
+const MAP_LIGHT_RADIUS_MIN := 1
+const MAP_LIGHT_RADIUS_MAX := 13
+
+
+static func clamp_light_radius(radius_tiles: int) -> int:
+	return clampi(radius_tiles, MAP_LIGHT_RADIUS_MIN, MAP_LIGHT_RADIUS_MAX)
+
+
+## 直接指定または文字列変数名参照から表示文字列を解決する共通関数。
+static func resolve_text_or_string_var(text_val: String, mode: String, var_key: String, session: MapRuntimeSession) -> String:
+	if mode == "string_var":
+		if session == null:
+			return ""
+		var resolved_key := var_key.strip_edges()
+		if resolved_key.is_empty():
+			return ""
+		return session.get_string_var(resolved_key)
+	return text_val
 
 const MAP_ANIM_POINT_MODE_OPTIONS: Array[Dictionary] = [
 	{ "id": "player", "label": "プレイヤー" },
@@ -244,6 +316,26 @@ const FORCE_ACTION_TARGET_MODE_OPTIONS: Array[Dictionary] = [
 	{ "id": "index", "label": "個別指定 (1〜10)" },
 ]
 
+const FORCE_ACTION_KIND_OPTIONS: Array[Dictionary] = [
+	{ "id": "0", "label": "通常攻撃" }, # EnemyActionPattern.ENEMY_ACTION_ATTACK
+	{ "id": "1", "label": "スキル" },   # EnemyActionPattern.ENEMY_ACTION_SKILL
+	{ "id": "2", "label": "待機" },     # EnemyActionPattern.ENEMY_ACTION_WAIT
+	{ "id": "3", "label": "防御" },     # EnemyActionPattern.ENEMY_ACTION_DEFENSE
+	{ "id": "4", "label": "逃げる" },   # EnemyActionPattern.ENEMY_ACTION_ESCAPE (敵のみ)
+	{ "id": "5", "label": "仲間を呼ぶ" }, # EnemyActionPattern.ENEMY_ACTION_SUMMON (敵のみ)
+	{ "id": "6", "label": "変身" },     # EnemyActionPattern.ENEMY_ACTION_TRANSFORM (敵のみ)
+]
+
+## 戦闘行動の強制コマンドの action_kind を後方互換込みで解決する
+static func resolve_force_action_kind(cmd: Dictionary) -> int:
+	if cmd.has("action_kind"):
+		return clampi(int(cmd.get("action_kind", EnemyActionPattern.ENEMY_ACTION_ATTACK)), EnemyActionPattern.ENEMY_ACTION_ATTACK, EnemyActionPattern.ENEMY_ACTION_TRANSFORM)
+	var skid := str(cmd.get("skill_id", "")).strip_edges()
+	return EnemyActionPattern.ENEMY_ACTION_SKILL if not skid.is_empty() else EnemyActionPattern.ENEMY_ACTION_ATTACK
+
+static func is_enemy_only_force_action_kind(kind: int) -> bool:
+	return kind == EnemyActionPattern.ENEMY_ACTION_ESCAPE or kind == EnemyActionPattern.ENEMY_ACTION_SUMMON or kind == EnemyActionPattern.ENEMY_ACTION_TRANSFORM
+
 const BATTLE_TARGET_SCOPE_OPTIONS: Array[Dictionary] = [
 	{ "id": "all_allies", "label": "味方全員" },
 	{ "id": "all_enemies", "label": "敵全員" },
@@ -284,7 +376,31 @@ const TEXT_POSITION_OPTIONS: Array[Dictionary] = [
 const TEXT_WINDOW_STYLE_OPTIONS: Array[Dictionary] = [
 	{ "id": 0, "label": "デフォルト" },
 	{ "id": 1, "label": "透明" },
+	{ "id": 2, "label": "暗くする" },
+	{ "id": 3, "label": "ノベル風" },
 ]
+
+const BATTLE_TROOP_MAP_ENCOUNTER := "__map_encounter__"
+
+const RATE_SOURCE_OPTIONS: Array[Dictionary] = [
+	{ "id": "percent", "label": "割合の直接指定 (%)" },
+	{ "id": "float_var", "label": "小数点変数で指定 (1.0=100%)" },
+]
+
+## コマンド辞書の倍率設定（割合% 直接指定 or 小数点変数指定）を 0.0 以上の倍率値（1.0 = 100%）へ解決する
+static func resolve_rate_multiplier(
+		cmd: Dictionary,
+		mode_key: String,
+		percent_key: String,
+		var_key_name: String,
+		session: MapRuntimeSession,
+		default_percent: float = 100.0) -> float:
+	var mode := str(cmd.get(mode_key, "percent")).strip_edges()
+	if mode == "float_var":
+		if session != null:
+			return maxf(0.0, session.get_float_var(str(cmd.get(var_key_name, "1"))))
+		return maxf(0.0, default_percent / 100.0)
+	return maxf(0.0, float(cmd.get(percent_key, default_percent)) / 100.0)
 
 const TRANSFER_DIRECTION_OPTIONS: Array[Dictionary] = [
 	{ "id": -1, "label": "そのまま（維持）" },
@@ -294,12 +410,8 @@ const TRANSFER_DIRECTION_OPTIONS: Array[Dictionary] = [
 	{ "id": 3, "label": "上" },
 ]
 
-const TRANSFER_FADE_OPTIONS: Array[Dictionary] = [
-	{ "id": 0, "label": "1. 黒フェード（暗転→移動→明転）" },
-	{ "id": 1, "label": "2. 白フェード（白転→移動→明転）" },
-	{ "id": 2, "label": "3. フェード切り替え（クロスフェード）" },
-	{ "id": 3, "label": "4. 瞬間切り替え（演出なし）" },
-]
+static func get_transfer_fade_options() -> Array[Dictionary]:
+	return _ScreenTransitionHelper.TRANSITION_OPTIONS
 
 const STAFF_ROLL_SKIP_OPTIONS: Array[Dictionary] = [
 	{ "id": 0, "label": "スキップ禁止" },
@@ -312,6 +424,23 @@ const STAFF_ROLL_AFTER_OPTIONS: Array[Dictionary] = [
 	{ "id": 1, "label": "終了後ゲーム側タイトルへ" },
 ]
 
+const SHOP_CURRENCY_TYPE_OPTIONS: Array[Dictionary] = [
+	{ "id": "gold", "label": "所持金 (G)" },
+	{ "id": "var_1", "label": "変数通貨 1" },
+	{ "id": "var_2", "label": "変数通貨 2" },
+	{ "id": "var_3", "label": "変数通貨 3" },
+	{ "id": "item_1", "label": "アイテム通貨 1" },
+	{ "id": "item_2", "label": "アイテム通貨 2" },
+	{ "id": "item_3", "label": "アイテム通貨 3" },
+]
+
+static func get_shop_currency_label(currency_type: String) -> String:
+	var c := currency_type.strip_edges().to_lower()
+	for opt: Dictionary in SHOP_CURRENCY_TYPE_OPTIONS:
+		if str(opt["id"]) == c:
+			return str(opt["label"])
+	return "所持金 (G)"
+
 const ACCESS_PERMISSION_OPTIONS: Array[Dictionary] = [
 	{ "id": "deny", "label": "禁止" },
 	{ "id": "allow", "label": "許可（デフォルト）" },
@@ -321,6 +450,18 @@ const ESCAPE_PERMISSION_OPTIONS: Array[Dictionary] = [
 	{ "id": 0, "label": "禁止（デフォルト）" },
 	{ "id": 1, "label": "許可（テレポート禁止）" },
 	{ "id": 2, "label": "許可" },
+]
+
+const SAVE_DATA_TARGET_OPTIONS: Array[Dictionary] = [
+	{ "id": "slot", "label": "通常セーブスロット" },
+	{ "id": "extra", "label": "エクストラセーブ (system_save.json)" },
+]
+
+const SAVE_DATA_OP_OPTIONS: Array[Dictionary] = [
+	{ "id": "flag", "label": "フラグの操作 (ON/OFF)" },
+	{ "id": "int_var", "label": "通常変数の操作 (整数)" },
+	{ "id": "float_var", "label": "小数点変数の操作 (小数)" },
+	{ "id": "string_var", "label": "文字列変数の操作" },
 ]
 
 const VEHICLE_TYPE_OPTIONS: Array[Dictionary] = [
@@ -340,12 +481,16 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_INPUT_NUMBER, "label": "数値入力の処理" },
 	{ "type": TYPE_SELECT_ITEM, "label": "アイテム選択の処理" },
 	{ "type": TYPE_SCROLL_TEXT, "label": "文章のスクロール表示" },
+	{ "type": TYPE_QUICK_NOTICE, "label": "クイック通知" },
 	{ "type": TYPE_SET_FLAG, "label": "フラグの操作 (ON/OFF)" },
 	{ "type": TYPE_SET_INT_VAR, "label": "通常変数の操作 (整数)" },
 	{ "type": TYPE_SET_FLOAT_VAR, "label": "小数点変数の操作 (小数)" },
 	{ "type": TYPE_SET_STRING_VAR, "label": "文字列変数の操作" },
 	{ "type": TYPE_SET_SELF_FLAG, "label": "セルフフラグの操作 (1〜5)" },
 	{ "type": TYPE_SET_SELF_INT_VAR, "label": "セルフ通常変数の操作 (1〜5)" },
+	{ "type": TYPE_SET_INT_VAR_PLUS, "label": "通常変数の操作＋" },
+	{ "type": TYPE_SET_FLOAT_VAR_PLUS, "label": "小数点変数の操作＋" },
+	{ "type": TYPE_SET_STRING_VAR_PLUS, "label": "文字列変数の操作＋" },
 	{ "type": TYPE_CONTROL_TIMER, "label": "タイマーの操作" },
 	{ "type": TYPE_CONDITIONAL_BRANCH, "label": "条件分岐" },
 	{ "type": TYPE_LOOP, "label": "ループ" },
@@ -357,8 +502,11 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_COMMENT, "label": "コメント文" },
 	{ "type": TYPE_CHANGE_GOLD, "label": "所持金の増減" },
 	{ "type": TYPE_CHANGE_ITEM, "label": "アイテムの増減" },
+	{ "type": TYPE_GRANT_RANDOM_ITEM, "label": "アイテムのランダム獲得" },
 	{ "type": TYPE_CHANGE_EQUIPMENT, "label": "装備の増減" },
 	{ "type": TYPE_GRANT_FORGED_EQUIP, "label": "錬成装備入手" },
+	{ "type": TYPE_STASH_INVENTORY, "label": "アイテムの退避" },
+	{ "type": TYPE_RESTORE_INVENTORY, "label": "アイテムの復元" },
 	{ "type": TYPE_REGISTER_ENEMY_ENCYCLOPEDIA, "label": "エネミー図鑑の登録" },
 	{ "type": TYPE_REGISTER_ITEM_ENCYCLOPEDIA, "label": "アイテム図鑑の登録" },
 	{ "type": TYPE_CHANGE_PARTY, "label": "パーティメンバーの増減" },
@@ -372,9 +520,13 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_CHANGE_EXP, "label": "経験値の増減" },
 	{ "type": TYPE_CHANGE_LEVEL, "label": "レベルの増減" },
 	{ "type": TYPE_CHANGE_STAT, "label": "能力値の増減" },
+	{ "type": TYPE_CHANGE_MASTERY, "label": "極意強化の増減" },
 	{ "type": TYPE_CHANGE_SKILL, "label": "スキルの増減" },
+	{ "type": TYPE_SET_SKILL_SLOT, "label": "スキルのセット" },
+	{ "type": TYPE_CHANGE_ACTOR_EQUIP_LOCK, "label": "味方の装備変更の個別禁止" },
 	{ "type": TYPE_CHANGE_EQUIP, "label": "装備の変更" },
 	{ "type": TYPE_CHANGE_NAME, "label": "名前の変更" },
+	{ "type": TYPE_CHANGE_ACTOR_FORMATION_LOCK, "label": "味方の並び替えの個別禁止" },
 	{ "type": TYPE_SET_JOB_UNLOCK_FLAG, "label": "職業転職許可フラグ操作" },
 	{ "type": TYPE_CHANGE_JOB, "label": "職業の変更" },
 	{ "type": TYPE_CHANGE_JOB_LEVEL, "label": "職業レベルの操作" },
@@ -390,6 +542,7 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_CHANGE_FOLLOWERS, "label": "隊列歩行の変更" },
 	{ "type": TYPE_GATHER_FOLLOWERS, "label": "隊列メンバーの集合" },
 	{ "type": TYPE_SHOW_ANIMATION, "label": "アニメーションの表示" },
+	{ "type": TYPE_MAP_LIGHT, "label": "マップの明かりの表示" },
 	{ "type": TYPE_ERASE_EVENT, "label": "イベントの一時消去" },
 	{ "type": TYPE_FADEOUT_SCREEN, "label": "画面のフェードアウト" },
 	{ "type": TYPE_FADEIN_SCREEN, "label": "画面のフェードイン" },
@@ -401,9 +554,15 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_MOVE_PICTURE, "label": "ピクチャの移動" },
 	{ "type": TYPE_ROTATE_PICTURE, "label": "ピクチャの回転" },
 	{ "type": TYPE_TINT_PICTURE, "label": "ピクチャの色変更" },
+	{ "type": TYPE_ENABLE_PICTURE_MASK, "label": "ピクチャのマスク有効" },
 	{ "type": TYPE_ERASE_PICTURE, "label": "ピクチャの消去" },
+	{ "type": TYPE_SHOW_MASK, "label": "マスクの表示" },
+	{ "type": TYPE_CLEAR_MASK, "label": "マスクの消去" },
 	{ "type": TYPE_SET_WEATHER, "label": "天候の設定" },
+	{ "type": TYPE_RECOLLECTION_EFFECT, "label": "回想シーンの演出" },
+	{ "type": TYPE_LETTERBOX_EFFECT, "label": "上下黒帯の演出" },
 	{ "type": TYPE_PLAY_BGM, "label": "BGMの再生" },
+	{ "type": TYPE_PLAY_MAP_BGM, "label": "マップBGMの再生" },
 	{ "type": TYPE_FADEOUT_BGM, "label": "BGMのフェードアウト" },
 	{ "type": TYPE_SAVE_BGM, "label": "BGMの保存" },
 	{ "type": TYPE_REPLAY_BGM, "label": "BGMの再開" },
@@ -418,9 +577,13 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_SELECT_DIFFICULTY, "label": "難易度選択の実行" },
 	{ "type": TYPE_OPEN_MENU, "label": "メニューの呼び出し" },
 	{ "type": TYPE_OPEN_SAVE, "label": "セーブ画面の呼び出し" },
+	{ "type": TYPE_EXECUTE_PARTY_FORMATION, "label": "パーティ編成の実行" },
+	{ "type": TYPE_OPEN_JOB_SCREEN, "label": "職業画面の実行" },
 	{ "type": TYPE_EXECUTE_TELEPORT, "label": "テレポートの実行" },
 	{ "type": TYPE_EXECUTE_ENEMY_ENCYCLOPEDIA, "label": "エネミー図鑑の実行" },
 	{ "type": TYPE_EXECUTE_ITEM_ENCYCLOPEDIA, "label": "アイテム図鑑の実行" },
+	{ "type": TYPE_BANK, "label": "銀行の実行" },
+	{ "type": TYPE_ITEM_STORAGE, "label": "アイテム倉庫の実行" },
 	{ "type": TYPE_FORGED_RECYCLE, "label": "錬成装備リサイクルの実行" },
 	{ "type": TYPE_FORGED_REFORGE, "label": "錬成装備再錬成の実行" },
 	{ "type": TYPE_FORGED_SALVAGE, "label": "錬成装備分解の実行" },
@@ -429,6 +592,8 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_NG_PLUS_ITEM_CARRYOVER, "label": "周回時アイテム引き継ぎ" },
 	{ "type": TYPE_GAME_OVER, "label": "ゲームオーバー" },
 	{ "type": TYPE_RETURN_TO_TITLE, "label": "タイトルへ" },
+	{ "type": TYPE_AUTO_SAVE, "label": "オートセーブの実行" },
+	{ "type": TYPE_OPERATE_SAVE_DATA, "label": "セーブデータ操作" },
 	{ "type": TYPE_CHANGE_BATTLE_BGM, "label": "戦闘BGMの変更" },
 	{ "type": TYPE_CHANGE_VICTORY_ME, "label": "勝利MEの変更" },
 	{ "type": TYPE_CHANGE_VICTORY_BGM, "label": "勝利BGMの変更" },
@@ -440,7 +605,6 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_CHANGE_ENCOUNTER_ACCESS, "label": "エンカウントの許可" },
 	{ "type": TYPE_CHANGE_DIFFICULTY, "label": "難易度の変更" },
 	{ "type": TYPE_CHANGE_FORMATION_ACCESS, "label": "並び替えの許可" },
-	{ "type": TYPE_CHANGE_ACTOR_FORMATION_LOCK, "label": "味方の並び替えの個別禁止" },
 	{ "type": TYPE_CHANGE_WINDOW_SKIN, "label": "ウィンドウ画像の変更" },
 	{ "type": TYPE_CHANGE_ACTOR_GRAPHIC, "label": "味方の画像変更" },
 	{ "type": TYPE_CHANGE_VEHICLE_GRAPHIC, "label": "乗り物の画像変更" },
@@ -461,6 +625,108 @@ const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_BATTLE_SHOW_ANIMATION, "label": "バトル時のアニメーション表示" },
 	{ "type": TYPE_BATTLE_FORCE_ACTION, "label": "戦闘行動の強制" },
 	{ "type": TYPE_BATTLE_ABORT, "label": "バトルの中断" },
+]
+
+const INT_VAR_OP_OPTIONS: Array[Dictionary] = [
+	{ "id": "set", "label": "代入 (=)" },
+	{ "id": "add", "label": "加算 (+)" },
+	{ "id": "sub", "label": "減算 (-)" },
+	{ "id": "mul", "label": "乗算 (*)" },
+	{ "id": "div", "label": "除算 (/)" },
+	{ "id": "mod", "label": "剰余 (%)" },
+]
+
+const FLOAT_VAR_OP_OPTIONS: Array[Dictionary] = [
+	{ "id": "set", "label": "代入 (=)" },
+	{ "id": "add", "label": "加算 (+)" },
+	{ "id": "sub", "label": "減算 (-)" },
+	{ "id": "mul", "label": "乗算 (*)" },
+	{ "id": "div", "label": "除算 (/)" },
+]
+
+const STRING_VAR_OP_OPTIONS: Array[Dictionary] = [
+	{ "id": "set", "label": "代入" },
+	{ "id": "append", "label": "末尾に連結" },
+	{ "id": "clear", "label": "空文字列にクリア" },
+]
+
+const INT_VAR_PLUS_TARGET_OPTIONS: Array[Dictionary] = [
+	{ "id": "int_var", "label": "通常変数 (通常変数名DB)" },
+	{ "id": "self_int_var", "label": "セルフ通常変数 (1〜5)" },
+]
+
+const INT_VAR_PLUS_SOURCE_OPTIONS: Array[Dictionary] = [
+	{ "id": "item_count", "label": "アイテムの個数" },
+	{ "id": "equipment_count", "label": "装備の個数 (非錬成装備)" },
+	{ "id": "forged_equipment_count", "label": "錬成装備の個数" },
+	{ "id": "ally_stat", "label": "味方" },
+	{ "id": "battle_battler_stat", "label": "戦闘バトラー" },
+	{ "id": "character", "label": "キャラクター" },
+	{ "id": "other", "label": "その他" },
+]
+
+const VAR_PLUS_BATTLER_STAT_OPTIONS: Array[Dictionary] = [
+	{ "id": "current_hp", "label": "現在HP（固定値）" },
+	{ "id": "current_mp", "label": "現在MP（固定値）" },
+	{ "id": "current_tp", "label": "現在TP（固定値）" },
+	{ "id": "max_hp", "label": "最大HP" },
+	{ "id": "max_mp", "label": "最大MP" },
+	{ "id": "max_tp", "label": "最大TP" },
+	{ "id": "attack", "label": "攻撃力" },
+	{ "id": "defense", "label": "防御力" },
+	{ "id": "magic_attack", "label": "魔法力" },
+	{ "id": "magic_defense", "label": "抵抗力" },
+	{ "id": "agility", "label": "敏捷性" },
+	{ "id": "custom_1", "label": "カスタム1" },
+	{ "id": "custom_2", "label": "カスタム2" },
+	{ "id": "custom_3", "label": "カスタム3" },
+	{ "id": "custom_4", "label": "カスタム4" },
+	{ "id": "custom_5", "label": "カスタム5" },
+]
+
+const VAR_PLUS_BATTLE_TEAM_OPTIONS: Array[Dictionary] = [
+	{ "id": "ally", "label": "味方" },
+	{ "id": "enemy", "label": "敵" },
+]
+
+const VAR_PLUS_CHARACTER_TARGET_OPTIONS: Array[Dictionary] = [
+	{ "id": "player", "label": "プレイヤー" },
+	{ "id": "this_event", "label": "このイベント" },
+	{ "id": "event_id", "label": "イベントID指定" },
+]
+
+const VAR_PLUS_CHARACTER_PROP_OPTIONS: Array[Dictionary] = [
+	{ "id": "map_x", "label": "マップX" },
+	{ "id": "map_y", "label": "マップY" },
+	{ "id": "direction", "label": "向き (下=2, 左=4, 右=6, 上=8)" },
+	{ "id": "screen_x", "label": "画面X" },
+	{ "id": "screen_y", "label": "画面Y" },
+]
+
+const INT_VAR_PLUS_OTHER_OPTIONS: Array[Dictionary] = [
+	{ "id": "party_count", "label": "パーティ人数" },
+	{ "id": "gold", "label": "所持金" },
+	{ "id": "timer", "label": "タイマー (秒数・停止中は-1)" },
+]
+
+const FLOAT_VAR_PLUS_SOURCE_OPTIONS: Array[Dictionary] = [
+	{ "id": "ally_ratio", "label": "味方" },
+	{ "id": "battle_battler_ratio", "label": "戦闘バトラー" },
+]
+
+const FLOAT_VAR_PLUS_RATIO_OPTIONS: Array[Dictionary] = [
+	{ "id": "hp_rate", "label": "現在HP割合" },
+	{ "id": "mp_rate", "label": "現在MP割合" },
+	{ "id": "tp_rate", "label": "現在TP割合" },
+]
+
+const STRING_VAR_PLUS_SOURCE_OPTIONS: Array[Dictionary] = [
+	{ "id": "party_member_id", "label": "パーティ" },
+	{ "id": "other", "label": "その他" },
+]
+
+const STRING_VAR_PLUS_OTHER_OPTIONS: Array[Dictionary] = [
+	{ "id": "map_id", "label": "マップID" },
 ]
 
 const SELF_SLOT_OPTIONS: Array[Dictionary] = [
@@ -519,6 +785,45 @@ const CONDITION_TYPES: Array[Dictionary] = [
 	{ "id": "item_count", "label": "アイテム/装備の所持個数" },
 	{ "id": "gold", "label": "現在の所持金" },
 	{ "id": "actor_stat", "label": "対象主人公の能力値" },
+	{ "id": "timer", "label": "タイマー" },
+	{ "id": "ally_character", "label": "味方キャラ" },
+	{ "id": "battle_battler", "label": "戦闘バトラー" },
+	{ "id": "character", "label": "キャラクター" },
+	{ "id": "vehicle", "label": "乗り物" },
+	{ "id": "forged_equipment_count", "label": "錬成装備の個数" },
+	{ "id": "difficulty", "label": "難易度" },
+]
+
+const COND_ALLY_SUBTYPE_OPTIONS: Array[Dictionary] = [
+	{ "id": "in_party", "label": "パーティにいる" },
+	{ "id": "in_battle_members", "label": "戦闘メンバーにいる" },
+	{ "id": "in_standby", "label": "控えにいる" },
+	{ "id": "name_is", "label": "名前が（文字列）になっている" },
+	{ "id": "title_is", "label": "肩書きが（文字列）になっている" },
+	{ "id": "has_job", "label": "職業に所属している" },
+	{ "id": "has_mastery", "label": "極意強化を習得済み" },
+	{ "id": "has_skill", "label": "スキルを習得済み" },
+	{ "id": "skill_equipped", "label": "スキルをセット済み" },
+	{ "id": "item_equipped", "label": "アイテムをセット済み" },
+	{ "id": "equip_equipped", "label": "装備を装備済み" },
+	{ "id": "has_status", "label": "状態異常になっている" },
+	{ "id": "general_condition", "label": "汎用条件が成立している" },
+]
+
+const COND_BATTLE_BATTLER_SUBTYPE_OPTIONS: Array[Dictionary] = [
+	{ "id": "hp_rate", "label": "HP割合" },
+	{ "id": "mp_rate", "label": "MP割合" },
+	{ "id": "tp_rate", "label": "TP割合" },
+	{ "id": "hp_value", "label": "HP固定値" },
+	{ "id": "mp_value", "label": "MP固定値" },
+	{ "id": "tp_value", "label": "TP固定値" },
+	{ "id": "has_status", "label": "状態異常になっている" },
+	{ "id": "general_condition", "label": "汎用条件が成立している" },
+]
+
+const COND_VEHICLE_SUBTYPE_OPTIONS: Array[Dictionary] = [
+	{ "id": "ship", "label": "海上船に乗っている" },
+	{ "id": "airship", "label": "飛行船に乗っている" },
 ]
 
 
@@ -553,7 +858,10 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"target_x": 4,
 				"target_y": 7,
 				"direction": -1,   # -1:そのまま, 0:下, 1:左, 2:右, 3:上
-				"fade_type": 0,    # 0:黒フェード, 1:白フェード, 2:クロスフェード, 3:瞬間
+				"transition_type": _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH,
+				"color_r": 0,      # 0〜255
+				"color_g": 0,
+				"color_b": 0,
 			}
 		TYPE_SET_VEHICLE_LOCATION:
 			return {
@@ -741,6 +1049,25 @@ static func create_default(cmd_type: String) -> Dictionary:
 			return {
 				"type": TYPE_OPEN_SAVE,
 			}
+		TYPE_AUTO_SAVE:
+			return {
+				"type": TYPE_AUTO_SAVE,
+			}
+		TYPE_OPERATE_SAVE_DATA:
+			return {
+				"type": TYPE_OPERATE_SAVE_DATA,
+				"target_kind": "slot",   # "slot" | "extra"
+				"slot_idx": 1,           # 1..save_file_count (通常スロット時のみ)
+				"op_kind": "flag",       # "flag" | "int_var" | "float_var" | "string_var"
+				"flag_key": "1",
+				"flag_value": true,
+				"int_var_key": "1",
+				"int_value": 0,
+				"float_var_key": "1",
+				"float_value": 0.0,
+				"string_var_key": "1",
+				"string_value": "",
+			}
 		TYPE_CHANGE_GOLD:
 			return {
 				"type": TYPE_CHANGE_GOLD,
@@ -783,7 +1110,9 @@ static func create_default(cmd_type: String) -> Dictionary:
 		TYPE_CHANGE_EQUIP:
 			return {
 				"type": TYPE_CHANGE_EQUIP,
+				"actor_source_type": "actor", # "actor" | "string_var"
 				"actor_id": "",
+				"actor_var_key": "1",
 				"slot_id": "",
 				"equipment_id": "", # 空=解除
 			}
@@ -897,7 +1226,16 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"type": TYPE_BATTLE_FORCE_ACTION,
 				"actor_team": "enemy",         # "ally" | "enemy"
 				"actor_index": 1,              # 1..10
-				"skill_id": "",                # 空=通常攻撃
+				"action_kind": EnemyActionPattern.ENEMY_ACTION_ATTACK, # 0..6
+				"skill_id": "",                # action_kind==SKILL 時の使用スキルID
+				"summon_battler_id": "",       # action_kind==SUMMON 時の呼ぶ敵バトラーID
+				"summon_exp_reduction_rate": 0.0,
+				"summon_gold_reduction_rate": 0.0,
+				"summon_disable_drop": false,
+				"summon_disable_steal": false,
+				"summon_disable_item_morph": false,
+				"transform_battler_id": "",    # action_kind==TRANSFORM 時の変身先敵バトラーID
+				"transform_hp_mp_mode": EnemyActionPattern.TRANSFORM_KEEP_VALUE, # 0..2
 				"target_mode": "last_target",  # "last_target" | "random" | "index"
 				"target_team": "auto",         # "auto" | "ally" | "enemy"
 				"target_index": 1,             # 1..10
@@ -938,6 +1276,20 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"victory_bgm_id": "",  # 空=デフォルト, "__none__"=なし
 				"battle_background_mode": "map", # "map"=マップの戦闘背景 | "none"=なし | "db"=戦闘背景DBを参照
 				"battle_background_id": "",
+				"battle_transition_type": _ScreenTransitionHelper.TRANSITION_USE_SYSTEM_DEFAULT, # -1=システムDB既定 / 0..24=共通演出
+				"battle_fade_color_use_custom": false, # false=システムDB既定 / true=個別RGB指定
+				"battle_fade_color_r": 0,              # 0〜255
+				"battle_fade_color_g": 0,
+				"battle_fade_color_b": 0,
+				"exp_rate_mode": "percent",       # "percent" | "float_var"
+				"exp_rate_percent": 100.0,
+				"exp_rate_var_key": "1",
+				"gold_rate_mode": "percent",      # "percent" | "float_var"
+				"gold_rate_percent": 100.0,
+				"gold_rate_var_key": "1",
+				"drop_rate_mode": "percent",      # "percent" | "float_var"
+				"drop_rate_percent": 100.0,
+				"drop_rate_var_key": "1",
 				"win_commands": [],
 				"escape_commands": [],
 				"lose_commands": [],
@@ -946,8 +1298,38 @@ static func create_default(cmd_type: String) -> Dictionary:
 			return {
 				"type": TYPE_SHOP,
 				"shop_name": "道具・武具屋",
+				"currency_type": "gold",           # "gold" | "var_1".."var_3" | "item_1".."item_3"
 				"purchase_only": false,
+				"sell_only": false,
+				"buy_price_rate_mode": "percent",  # "percent" | "float_var"
+				"buy_price_rate_percent": 100.0,
+				"buy_price_rate_var_key": "1",
+				"sell_price_rate_mode": "percent", # "percent" | "float_var"
+				"sell_price_rate_percent": 100.0,
+				"sell_price_rate_var_key": "1",
 				"goods": [],
+			}
+		TYPE_BANK:
+			return {
+				"type": TYPE_BANK,
+				"bank_name": "銀行",
+				"deposit_unit": 1,       # 預入・引出の基本単位（1以上）
+				"allow_deposit": true,
+				"allow_withdraw": true,
+			}
+		TYPE_ITEM_STORAGE:
+			return {
+				"type": TYPE_ITEM_STORAGE,
+				"storage_name": "アイテム倉庫",
+				"allow_deposit": true,
+				"allow_withdraw": true,
+				"allow_items": true,
+				"allow_equipments": true,
+				"allow_forged_equipments": true,
+			}
+		TYPE_EXECUTE_PARTY_FORMATION:
+			return {
+				"type": TYPE_EXECUTE_PARTY_FORMATION,
 			}
 		TYPE_OPEN_MENU:
 			return {
@@ -1103,6 +1485,46 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"operation": "add",      # "add" | "remove"
 				"skill_id": "",
 			}
+		TYPE_CHANGE_MASTERY:
+			return {
+				"type": TYPE_CHANGE_MASTERY,
+				"operation": "add",      # "add" | "remove"
+				"actor_id": "",
+				"mastery_id": "",
+			}
+		TYPE_SET_SKILL_SLOT:
+			return {
+				"type": TYPE_SET_SKILL_SLOT,
+				"operation": "equip",    # "equip" | "unequip"
+				"actor_id": "",
+				"skill_id": "",
+			}
+		TYPE_CHANGE_ACTOR_EQUIP_LOCK:
+			return {
+				"type": TYPE_CHANGE_ACTOR_EQUIP_LOCK,
+				"actor_id": "",
+				"locked": true,          # true=装備変更禁止 | false=装備変更許可
+			}
+		TYPE_GRANT_RANDOM_ITEM:
+			return {
+				"type": TYPE_GRANT_RANDOM_ITEM,
+				"candidates": [],        # [{ kind, item_id, equipment_id, forged_equipment_id, count, equip_level, affix_count, priority }]
+			}
+		TYPE_STASH_INVENTORY:
+			return {
+				"type": TYPE_STASH_INVENTORY,
+				"slot_idx": 1,           # 1..20
+			}
+		TYPE_RESTORE_INVENTORY:
+			return {
+				"type": TYPE_RESTORE_INVENTORY,
+				"slot_idx": 1,           # 1..20
+			}
+		TYPE_OPEN_JOB_SCREEN:
+			return {
+				"type": TYPE_OPEN_JOB_SCREEN,
+				"actor_id": "",
+			}
 		TYPE_CHANGE_PARTY:
 			return {
 				"type": TYPE_CHANGE_PARTY,
@@ -1121,9 +1543,10 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"type": TYPE_SET_INT_VAR,
 				"var_key": "1",
 				"operation": "set", # "set" | "add" | "sub" | "mul" | "div" | "mod"
-				"operand_type": "const", # "const" | "int_var" | "random"
+				"operand_type": "const", # "const" | "int_var" | "random" | "float_var" | "self_int_var"
 				"const_value": 1,
 				"other_var_key": "1",
+				"other_self_slot": 1,
 				"rand_min": 1,
 				"rand_max": 10,
 			}
@@ -1132,9 +1555,10 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"type": TYPE_SET_FLOAT_VAR,
 				"var_key": "1",
 				"operation": "set", # "set" | "add" | "sub" | "mul" | "div"
-				"operand_type": "const", # "const" | "float_var" | "int_var"
+				"operand_type": "const", # "const" | "float_var" | "int_var" | "self_int_var"
 				"const_value": 1.5,
 				"other_var_key": "1",
+				"other_self_slot": 1,
 			}
 		TYPE_SET_STRING_VAR:
 			return {
@@ -1156,12 +1580,51 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"type": TYPE_SET_SELF_INT_VAR,
 				"slot": 1,               # 1..5
 				"operation": "set",      # "set" | "add" | "sub" | "mul" | "div" | "mod"
-				"operand_type": "const", # "const" | "int_var" | "self_int_var" | "random"
+				"operand_type": "const", # "const" | "int_var" | "self_int_var" | "random" | "float_var"
 				"const_value": 1,
 				"other_var_key": "1",
 				"other_self_slot": 1,
 				"rand_min": 1,
 				"rand_max": 10,
+			}
+		TYPE_SET_INT_VAR_PLUS:
+			return {
+				"type": TYPE_SET_INT_VAR_PLUS,
+				"target_type": "int_var",          # "int_var" | "self_int_var"
+				"var_key": "1",
+				"self_slot": 1,                    # 1..5
+				"operation": "set",                # "set" | "add" | "sub" | "mul" | "div" | "mod"
+				"source_type": "item_count",       # "item_count" | "equipment_count" | "forged_equipment_count" | "ally_stat" | "battle_battler_stat" | "character" | "other"
+				"item_id": "",
+				"equipment_id": "",
+				"actor_id": "",
+				"battler_team": "ally",            # "ally" | "enemy"
+				"slot_index": 1,                   # 1..10
+				"stat_key": "current_hp",          # 16項目
+				"character_target_type": "player", # "player" | "this_event" | "event_id"
+				"character_event_id": "",
+				"character_prop": "map_x",         # "map_x" | "map_y" | "direction" | "screen_x" | "screen_y"
+				"other_kind": "party_count",       # "party_count" | "gold" | "timer"
+			}
+		TYPE_SET_FLOAT_VAR_PLUS:
+			return {
+				"type": TYPE_SET_FLOAT_VAR_PLUS,
+				"var_key": "1",
+				"operation": "set",          # "set" | "add" | "sub" | "mul" | "div"
+				"source_type": "ally_ratio", # "ally_ratio" | "battle_battler_ratio"
+				"actor_id": "",
+				"battler_team": "ally",      # "ally" | "enemy"
+				"slot_index": 1,             # 1..10
+				"ratio_key": "hp_rate",      # "hp_rate" | "mp_rate" | "tp_rate"
+			}
+		TYPE_SET_STRING_VAR_PLUS:
+			return {
+				"type": TYPE_SET_STRING_VAR_PLUS,
+				"var_key": "1",
+				"operation": "set",               # "set" | "append" | "clear"
+				"source_type": "party_member_id", # "party_member_id" | "other"
+				"slot_index": 1,                  # 1..10
+				"other_kind": "map_id",           # "map_id"
 			}
 		TYPE_CONDITIONAL_BRANCH:
 			return {
@@ -1185,6 +1648,27 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"actor_id": "",
 				"stat_key": "level",
 				"stat_value": 1.0,
+				"timer_minutes": 0,
+				"timer_seconds": 0,
+				"ally_sub_type": "in_party",
+				"ally_text_value": "",
+				"job_id": "",
+				"mastery_id": "",
+				"skill_id": "",
+				"equipment_id": "",
+				"status_id": "",
+				"condition_id": "",
+				"battler_team": "ally",
+				"slot_index": 1,
+				"battle_sub_type": "hp_rate",
+				"battle_rate_percent": 50.0,
+				"battle_fixed_value": 0.0,
+				"character_target_type": "player",
+				"character_event_id": "",
+				"character_direction": MapEventData.Direction.DOWN,
+				"vehicle_type": "ship",
+				"forged_count_value": 1,
+				"difficulty_id": "",
 				"then_commands": [],
 				"else_commands": [],
 			}
@@ -1322,6 +1806,7 @@ static func create_default(cmd_type: String) -> Dictionary:
 		TYPE_FADEOUT_SCREEN:
 			return {
 				"type": TYPE_FADEOUT_SCREEN,
+				"transition_type": _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH,
 				"duration_frames": 30, # 60FPS基準フレーム数（0で即時）
 				"color_r": 0,          # 0〜255
 				"color_g": 0,
@@ -1331,6 +1816,7 @@ static func create_default(cmd_type: String) -> Dictionary:
 		TYPE_FADEIN_SCREEN:
 			return {
 				"type": TYPE_FADEIN_SCREEN,
+				"transition_type": _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH,
 				"duration_frames": 30, # 60FPS基準フレーム数（0で即時）
 				"wait_for_completion": true,
 			}
@@ -1421,6 +1907,61 @@ static func create_default(cmd_type: String) -> Dictionary:
 				"type": TYPE_ERASE_PICTURE,
 				"picture_id": 1,       # 1〜100
 			}
+		TYPE_ENABLE_PICTURE_MASK:
+			return {
+				"type": TYPE_ENABLE_PICTURE_MASK,
+				"picture_id": 1,       # 1〜100
+				"mask_layer": 1,       # 1〜5
+			}
+		TYPE_SHOW_MASK:
+			return {
+				"type": TYPE_SHOW_MASK,
+				"mask_layer": 1,       # 1〜5
+				"image_path": "",      # graphics/mask 内の画像パス
+				"blend_mode": PictureManager.MASK_BLEND_ADD_VISIBLE, # 0:表示範囲追加, 1:非表示範囲追加
+			}
+		TYPE_CLEAR_MASK:
+			return {
+				"type": TYPE_CLEAR_MASK,
+				"mask_layer": 1,       # 1〜5
+			}
+		TYPE_PLAY_MAP_BGM:
+			return {
+				"type": TYPE_PLAY_MAP_BGM,
+			}
+		TYPE_QUICK_NOTICE:
+			return {
+				"type": TYPE_QUICK_NOTICE,
+				"top_mode": "direct",      # "direct" | "string_var"
+				"top_text": "",
+				"top_var_key": "1",
+				"main_mode": "direct",     # "direct" | "string_var"
+				"main_text": "",
+				"main_var_key": "1",
+			}
+		TYPE_RECOLLECTION_EFFECT:
+			return {
+				"type": TYPE_RECOLLECTION_EFFECT,
+				"action": "show",          # "show" | "hide"
+				"duration_frames": 30,
+				"wait_for_completion": true,
+			}
+		TYPE_LETTERBOX_EFFECT:
+			return {
+				"type": TYPE_LETTERBOX_EFFECT,
+				"action": "show",          # "show" | "hide"
+				"duration_frames": 30,
+				"wait_for_completion": true,
+			}
+		TYPE_MAP_LIGHT:
+			return {
+				"type": TYPE_MAP_LIGHT,
+				"mode": "base",            # "init" | "base" | "add"
+				"base_mode": "dark",       # "black" | "dark" | "reset"
+				"target_type": "player",   # "player" | "this_event" | "event_id"
+				"event_id": "",
+				"radius_tiles": 4,         # 1〜13（範囲外は自動調整）
+			}
 		TYPE_SHOW_ANIMATION:
 			return {
 				"type": TYPE_SHOW_ANIMATION,
@@ -1489,6 +2030,7 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 	var battler_db: BattlerDatabase = db_context.get("battler_db", null) as BattlerDatabase
 	var skill_db: SkillDatabase = db_context.get("skill_db", null) as SkillDatabase
 	var equipment_db: EquipmentDatabase = db_context.get("equipment_db", null) as EquipmentDatabase
+	var equipment_slot_db: EquipmentSlotDatabase = db_context.get("equipment_slot_db", null) as EquipmentSlotDatabase
 	var status_db: StatusEffectDatabase = db_context.get("status_db", null) as StatusEffectDatabase
 	var troop_db: EnemyTroopDatabase = db_context.get("enemy_troop_db", null) as EnemyTroopDatabase
 	var difficulty_db: BattleDifficultyDatabase = db_context.get("battle_difficulty_db", null) as BattleDifficultyDatabase
@@ -1500,6 +2042,7 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 	var se_db: AudioDatabase = db_context.get("se_db", null) as AudioDatabase
 	var common_event_db: CommonEventDatabase = db_context.get("common_event_db", null) as CommonEventDatabase
 	var job_db: JobDatabase = db_context.get("job_db", null) as JobDatabase
+	var mastery_db: MasteryDatabase = db_context.get("mastery_db", null) as MasteryDatabase
 
 	match t:
 		TYPE_SHOW_TEXT:
@@ -1510,15 +2053,24 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			var pos_idx := clampi(int(cmd.get("position", 0)), 0, 3)
 			var pos_labels: PackedStringArray = ["下", "中", "上", "全画面"]
 			var pos_lbl: String = pos_labels[pos_idx]
-			var win_lbl := "透明" if int(cmd.get("window_style", 0)) == 1 else "標準"
+			var win_idx := clampi(int(cmd.get("window_style", 0)), 0, 3)
+			var win_labels: PackedStringArray = ["標準", "透明", "暗くする", "ノベル風"]
+			var win_lbl: String = win_labels[win_idx]
 			return "◆文章(%s/%s): %s%s" % [pos_lbl, win_lbl, ("[" + sp + "] ") if not sp.is_empty() else "", body]
 		TYPE_TRANSFER_PLAYER:
 			var mid := str(cmd.get("map_id", "")).strip_edges()
 			var mlbl := mid if not mid.is_empty() else "同一マップ"
-			var fade_idx := clampi(int(cmd.get("fade_type", 0)), 0, 3)
-			var fade_labels: PackedStringArray = ["黒フェード", "白フェード", "フェード切替", "瞬間"]
-			var fade_lbl: String = fade_labels[fade_idx]
-			return "◆場所移動: %s (%d, %d) [%s]" % [mlbl, int(cmd.get("target_x", 0)), int(cmd.get("target_y", 0)), fade_lbl]
+			var tr_cfg := _ScreenTransitionHelper.resolve_transfer_transition(cmd)
+			var tr_lbl := _ScreenTransitionHelper.get_transition_label(int(tr_cfg["transition_type"]))
+			return "◆場所移動: %s (%d, %d) [%s / RGB(%d,%d,%d)]" % [
+				mlbl,
+				int(cmd.get("target_x", 0)),
+				int(cmd.get("target_y", 0)),
+				tr_lbl,
+				int(tr_cfg["color_r"]),
+				int(tr_cfg["color_g"]),
+				int(tr_cfg["color_b"]),
+			]
 		TYPE_STAFF_ROLL:
 			var srid := str(cmd.get("staff_roll_id", ""))
 			var sr_name := srid
@@ -1544,6 +2096,8 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			return "◆エンカウントの許可: %s" % ("許可" if bool(cmd.get("enabled", true)) else "禁止")
 		TYPE_EXECUTE_TELEPORT:
 			return "◆テレポートの実行"
+		TYPE_EXECUTE_PARTY_FORMATION:
+			return "◆パーティ編成の実行"
 		TYPE_SET_ESCAPE_LOCATION:
 			var loc_id := str(cmd.get("location_id", "")).strip_edges()
 			var loc_lbl := "なし"
@@ -1649,7 +2203,9 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 		TYPE_BATTLE:
 			var troop_id := str(cmd.get("enemy_troop_id", "")).strip_edges()
 			var enemy_desc := ""
-			if not troop_id.is_empty():
+			if troop_id == BATTLE_TROOP_MAP_ENCOUNTER:
+				enemy_desc = "マップのエンカウントと同じ"
+			elif not troop_id.is_empty():
 				var tname := troop_db.get_troop_display_name(troop_id) if troop_db != null else troop_id
 				enemy_desc = "敵グループ[%s]" % tname
 			else:
@@ -1666,15 +2222,95 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 					pre_label = " / 先制確定"
 				"surprise":
 					pre_label = " / 不意打ち確定"
-			return "◆バトル: %s (%s / %s%s)" % [enemy_desc, esc, lose, pre_label]
+			var rate_parts := PackedStringArray()
+			var fmt_rate := func(prefix: String, m_key: String, p_key: String, v_key: String) -> void:
+				var rm := str(cmd.get(m_key, "percent"))
+				if rm == "float_var":
+					rate_parts.push_back("%s:FloatVar[%s]" % [prefix, _format_db_key(str(cmd.get(v_key, "1")), float_db)])
+				else:
+					var pv := float(cmd.get(p_key, 100.0))
+					if not is_equal_approx(pv, 100.0):
+						rate_parts.push_back("%s:%.0f%%" % [prefix, pv])
+			fmt_rate.call("EXP", "exp_rate_mode", "exp_rate_percent", "exp_rate_var_key")
+			fmt_rate.call("金", "gold_rate_mode", "gold_rate_percent", "gold_rate_var_key")
+			fmt_rate.call("Drop", "drop_rate_mode", "drop_rate_percent", "drop_rate_var_key")
+			var rate_suffix := (" / " + ", ".join(rate_parts)) if not rate_parts.is_empty() else ""
+			var trans_parts := PackedStringArray()
+			var b_trans_type := int(cmd.get("battle_transition_type", _ScreenTransitionHelper.TRANSITION_USE_SYSTEM_DEFAULT))
+			if b_trans_type >= 0:
+				trans_parts.push_back("演出:%s" % _ScreenTransitionHelper.get_transition_label(b_trans_type))
+			if bool(cmd.get("battle_fade_color_use_custom", false)):
+				trans_parts.push_back("RGB(%d,%d,%d)" % [
+					clampi(int(cmd.get("battle_fade_color_r", 0)), 0, 255),
+					clampi(int(cmd.get("battle_fade_color_g", 0)), 0, 255),
+					clampi(int(cmd.get("battle_fade_color_b", 0)), 0, 255),
+				])
+			var trans_suffix := (" / 暗転:" + ", ".join(trans_parts)) if not trans_parts.is_empty() else ""
+			return "◆バトル: %s (%s / %s%s%s%s)" % [enemy_desc, esc, lose, pre_label, rate_suffix, trans_suffix]
 		TYPE_SHOP:
 			var goods: Array = cmd.get("goods", [])
-			var mode := "購入のみ" if bool(cmd.get("purchase_only", false)) else "売買可"
-			return "◆ショップ: %s (%s / 商品%s)" % [
+			var mode := "売買可"
+			if bool(cmd.get("sell_only", false)):
+				mode = "売却のみ"
+			elif bool(cmd.get("purchase_only", false)):
+				mode = "購入のみ"
+			var s_rate_parts := PackedStringArray()
+			if str(cmd.get("buy_price_rate_mode", "percent")) == "float_var":
+				s_rate_parts.push_back("買:FloatVar[%s]" % _format_db_key(str(cmd.get("buy_price_rate_var_key", "1")), float_db))
+			elif not is_equal_approx(float(cmd.get("buy_price_rate_percent", 100.0)), 100.0):
+				s_rate_parts.push_back("買:%.0f%%" % float(cmd.get("buy_price_rate_percent", 100.0)))
+			if str(cmd.get("sell_price_rate_mode", "percent")) == "float_var":
+				s_rate_parts.push_back("売:FloatVar[%s]" % _format_db_key(str(cmd.get("sell_price_rate_var_key", "1")), float_db))
+			elif not is_equal_approx(float(cmd.get("sell_price_rate_percent", 100.0)), 100.0):
+				s_rate_parts.push_back("売:%.0f%%" % float(cmd.get("sell_price_rate_percent", 100.0)))
+			var s_rate_str := (" / " + ", ".join(s_rate_parts)) if not s_rate_parts.is_empty() else ""
+			var cur_type := str(cmd.get("currency_type", "gold")).strip_edges().to_lower()
+			var cur_str := (" / 通貨:%s" % get_shop_currency_label(cur_type)) if (not cur_type.is_empty() and cur_type != "gold") else ""
+			return "◆ショップ: %s (%s / 商品%s%s%s)" % [
 				str(cmd.get("shop_name", "ショップ")),
 				mode,
 				("%d品" % goods.size()) if not goods.is_empty() else "DB全品",
+				cur_str,
+				s_rate_str,
 			]
+		TYPE_BANK:
+			var bank_name := str(cmd.get("bank_name", "銀行")).strip_edges()
+			if bank_name.is_empty():
+				bank_name = "銀行"
+			var can_dep := bool(cmd.get("allow_deposit", true))
+			var can_wd := bool(cmd.get("allow_withdraw", true))
+			var bank_mode := "預入・引出"
+			if can_dep and not can_wd:
+				bank_mode = "預入のみ"
+			elif not can_dep and can_wd:
+				bank_mode = "引出のみ"
+			elif not can_dep and not can_wd:
+				bank_mode = "閲覧のみ"
+			var unit_val := maxi(1, int(cmd.get("deposit_unit", 1)))
+			var unit_str := (" / 単位:%d" % unit_val) if unit_val > 1 else ""
+			return "◆銀行: %s (%s%s)" % [bank_name, bank_mode, unit_str]
+		TYPE_ITEM_STORAGE:
+			var st_name := str(cmd.get("storage_name", "アイテム倉庫")).strip_edges()
+			if st_name.is_empty():
+				st_name = "アイテム倉庫"
+			var st_dep := bool(cmd.get("allow_deposit", true))
+			var st_wd := bool(cmd.get("allow_withdraw", true))
+			var st_mode := "預入・引出"
+			if st_dep and not st_wd:
+				st_mode = "預入のみ"
+			elif not st_dep and st_wd:
+				st_mode = "引出のみ"
+			elif not st_dep and not st_wd:
+				st_mode = "閲覧のみ"
+			var kind_parts := PackedStringArray()
+			if bool(cmd.get("allow_items", true)):
+				kind_parts.push_back("アイテム")
+			if bool(cmd.get("allow_equipments", true)):
+				kind_parts.push_back("装備")
+			if bool(cmd.get("allow_forged_equipments", true)):
+				kind_parts.push_back("錬成装備")
+			var kind_str := "/".join(kind_parts) if not kind_parts.is_empty() else "対象なし"
+			return "◆アイテム倉庫: %s (%s / %s)" % [st_name, st_mode, kind_str]
 		TYPE_OPEN_MENU:
 			return "◆メニューの呼び出し"
 		TYPE_RETURN_TO_TITLE:
@@ -1755,10 +2391,60 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 					sk_name = sk.display_name
 			var op_lbl := "忘れる" if str(cmd.get("operation", "add")) == "remove" else "覚える"
 			return "◆スキル増減: %s に [%s] を%s" % [tgt, sk_name if not sk_name.is_empty() else "(未選択)", op_lbl]
+		TYPE_CHANGE_MASTERY:
+			var m_aid := str(cmd.get("actor_id", ""))
+			var m_aname := _format_target_scope("actor", m_aid, battler_db)
+			var mid := str(cmd.get("mastery_id", ""))
+			var mname := mid
+			if mastery_db != null and not mid.is_empty():
+				var md := mastery_db.get_mastery_by_id(mid)
+				if md != null and not md.display_name.is_empty():
+					mname = md.display_name
+			var mop := "忘れる" if str(cmd.get("operation", "add")) == "remove" else "覚える"
+			return "◆極意強化の増減: %s に [%s] を%s" % [m_aname if not m_aid.is_empty() else "(未選択)", mname if not mname.is_empty() else "(未選択)", mop]
+		TYPE_SET_SKILL_SLOT:
+			var s_aid := str(cmd.get("actor_id", ""))
+			var s_aname := _format_target_scope("actor", s_aid, battler_db)
+			var sid := str(cmd.get("skill_id", ""))
+			var sname := sid
+			if skill_db != null and not sid.is_empty():
+				var sk2: SkillData = skill_db.get_skill_by_id(sid)
+				if sk2 != null and not sk2.display_name.is_empty():
+					sname = sk2.display_name
+			var sop := "セット解除" if str(cmd.get("operation", "equip")) == "unequip" else "セット"
+			return "◆スキルのセット: %s → [%s] (%s)" % [s_aname if not s_aid.is_empty() else "(未選択)", sname if not sname.is_empty() else "(未選択)", sop]
+		TYPE_CHANGE_ACTOR_EQUIP_LOCK:
+			var eq_aid := str(cmd.get("actor_id", ""))
+			var eq_aname := _format_target_scope("actor", eq_aid, battler_db)
+			var eq_lbl := "装備変更禁止" if bool(cmd.get("locked", true)) else "装備変更許可"
+			return "◆味方の装備変更の個別禁止: %s → %s" % [eq_aname if not eq_aid.is_empty() else "(未選択)", eq_lbl]
+		TYPE_GRANT_RANDOM_ITEM:
+			var cands: Array = cmd.get("candidates", []) if typeof(cmd.get("candidates", null)) == TYPE_ARRAY else []
+			return "◆アイテムのランダム獲得: 候補%d件" % cands.size()
+		TYPE_STASH_INVENTORY:
+			return "◆アイテムの退避: スロット %d" % clampi(int(cmd.get("slot_idx", 1)), 1, 20)
+		TYPE_RESTORE_INVENTORY:
+			return "◆アイテムの復元: スロット %d" % clampi(int(cmd.get("slot_idx", 1)), 1, 20)
+		TYPE_OPEN_JOB_SCREEN:
+			var j_aid := str(cmd.get("actor_id", ""))
+			var j_aname := _format_target_scope("actor", j_aid, battler_db)
+			return "◆職業画面の実行: %s" % (j_aname if not j_aid.is_empty() else "(選択中メンバー)")
 		TYPE_CHANGE_PARTY:
 			var aid := str(cmd.get("actor_id", ""))
 			var aname := _format_target_scope("actor", aid, battler_db)
-			var op_lbl := "離脱" if str(cmd.get("operation", "add")) == "remove" else ("加入(初期化)" if bool(cmd.get("initialize", false)) else "加入")
+			var op := str(cmd.get("operation", "add"))
+			var op_lbl := ""
+			match op:
+				"remove":
+					op_lbl = "離脱"
+				"add_to_reserve":
+					op_lbl = "控えに入れる(初期化)" if bool(cmd.get("initialize", false)) else "控えに入れる"
+				"move_party_to_reserve":
+					op_lbl = "戦闘メンバーにいるなら控えに入れる"
+				"move_reserve_to_party":
+					op_lbl = "控えメンバーにいるなら戦闘メンバーに入れる"
+				_:
+					op_lbl = "加入(初期化)" if bool(cmd.get("initialize", false)) else "加入"
 			return "◆パーティ増減: %s を%s" % [aname if not aid.is_empty() else "(未選択)", op_lbl]
 		TYPE_SET_FLAG:
 			var op := str(cmd.get("operation", "on"))
@@ -1771,6 +2457,10 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 				rhs_str = "IntVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), int_db)
 			elif otype == "random":
 				rhs_str = "乱数(%d..%d)" % [int(cmd.get("rand_min", 1)), int(cmd.get("rand_max", 10))]
+			elif otype == "float_var":
+				rhs_str = "round(FloatVar[%s])" % _format_db_key(str(cmd.get("other_var_key", "1")), float_db)
+			elif otype == "self_int_var":
+				rhs_str = "SelfIntVar[%d]" % clampi(int(cmd.get("other_self_slot", 1)), 1, 5)
 			return "◆通常変数: IntVar[%s] %s %s" % [_format_db_key(str(cmd.get("var_key", "1")), int_db), str(cmd.get("operation", "set")), rhs_str]
 		TYPE_SET_FLOAT_VAR:
 			var otype := str(cmd.get("operand_type", "const"))
@@ -1779,6 +2469,8 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 				rhs_str = "FloatVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), float_db)
 			elif otype == "int_var":
 				rhs_str = "IntVar[%s]" % _format_db_key(str(cmd.get("other_var_key", "1")), int_db)
+			elif otype == "self_int_var":
+				rhs_str = "SelfIntVar[%d]" % clampi(int(cmd.get("other_self_slot", 1)), 1, 5)
 			return "◆小数点変数: FloatVar[%s] %s %s" % [_format_db_key(str(cmd.get("var_key", "1")), float_db), str(cmd.get("operation", "set")), rhs_str]
 		TYPE_SET_STRING_VAR:
 			var op := str(cmd.get("operation", "set"))
@@ -1808,7 +2500,98 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 				rhs_str = "SelfIntVar[%d]" % clampi(int(cmd.get("other_self_slot", 1)), 1, 5)
 			elif otype == "random":
 				rhs_str = "乱数(%d..%d)" % [int(cmd.get("rand_min", 1)), int(cmd.get("rand_max", 10))]
+			elif otype == "float_var":
+				rhs_str = "round(FloatVar[%s])" % _format_db_key(str(cmd.get("other_var_key", "1")), float_db)
 			return "◆セルフ通常変数: SelfIntVar[%d] %s %s" % [slot, str(cmd.get("operation", "set")), rhs_str]
+		TYPE_SET_INT_VAR_PLUS:
+			var tgt_lbl := ""
+			if str(cmd.get("target_type", "int_var")) == "self_int_var":
+				tgt_lbl = "SelfIntVar[%d]" % clampi(int(cmd.get("self_slot", 1)), 1, 5)
+			else:
+				tgt_lbl = "IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)
+			var stype := str(cmd.get("source_type", "item_count"))
+			var src_lbl := ""
+			match stype:
+				"item_count":
+					var iid := str(cmd.get("item_id", "")).strip_edges()
+					var iname := iid
+					if skill_db != null and not iid.is_empty():
+						var sk: SkillData = skill_db.get_skill_by_id(iid)
+						if sk != null and not sk.display_name.is_empty():
+							iname = sk.display_name
+					src_lbl = "アイテム所持数[%s]" % (iname if not iname.is_empty() else "未選択")
+				"equipment_count":
+					var eid := str(cmd.get("equipment_id", "")).strip_edges()
+					var ename := eid
+					if equipment_db != null and not eid.is_empty():
+						var eq: EquipmentData = equipment_db.get_equipment_by_id(eid)
+						if eq != null and not eq.display_name.is_empty():
+							ename = eq.display_name
+					src_lbl = "装備所持数[%s]" % (ename if not ename.is_empty() else "未選択")
+				"forged_equipment_count":
+					var feid := str(cmd.get("equipment_id", "")).strip_edges()
+					var fename := feid
+					if equipment_db != null and not feid.is_empty():
+						var feq: EquipmentData = equipment_db.get_equipment_by_id(feid)
+						if feq != null and not feq.display_name.is_empty():
+							fename = feq.display_name
+					src_lbl = "錬成装備所持数[%s]" % (fename if not fename.is_empty() else "未選択")
+				"ally_stat":
+					var aid := str(cmd.get("actor_id", "")).strip_edges()
+					var aname := aid
+					if battler_db != null and not aid.is_empty():
+						var b: BattlerData = battler_db.get_battler_by_id(aid)
+						if b != null and not b.display_name.is_empty():
+							aname = b.display_name
+					src_lbl = "味方[%s].%s" % [aname if not aname.is_empty() else "未選択", _get_option_label(VAR_PLUS_BATTLER_STAT_OPTIONS, str(cmd.get("stat_key", "current_hp")))]
+				"battle_battler_stat":
+					var team_lbl := "敵" if str(cmd.get("battler_team", "ally")) == "enemy" else "味方"
+					var sidx := clampi(int(cmd.get("slot_index", 1)), 1, 10)
+					src_lbl = "戦闘%s#%d.%s" % [team_lbl, sidx, _get_option_label(VAR_PLUS_BATTLER_STAT_OPTIONS, str(cmd.get("stat_key", "current_hp")))]
+				"character":
+					var ct := str(cmd.get("character_target_type", "player"))
+					var ct_lbl := "プレイヤー"
+					if ct == "this_event":
+						ct_lbl = "このイベント"
+					elif ct == "event_id":
+						var ceid := str(cmd.get("character_event_id", "")).strip_edges()
+						ct_lbl = "イベント[%s]" % (ceid if not ceid.is_empty() else "未指定")
+					src_lbl = "%s.%s" % [ct_lbl, _get_option_label(VAR_PLUS_CHARACTER_PROP_OPTIONS, str(cmd.get("character_prop", "map_x")))]
+				"other":
+					src_lbl = _get_option_label(INT_VAR_PLUS_OTHER_OPTIONS, str(cmd.get("other_kind", "party_count")))
+				_:
+					src_lbl = stype
+			return "◆通常変数＋: %s %s %s" % [tgt_lbl, str(cmd.get("operation", "set")), src_lbl]
+		TYPE_SET_FLOAT_VAR_PLUS:
+			var f_tgt := "FloatVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), float_db)
+			var fstype := str(cmd.get("source_type", "ally_ratio"))
+			var ratio_lbl := _get_option_label(FLOAT_VAR_PLUS_RATIO_OPTIONS, str(cmd.get("ratio_key", "hp_rate")))
+			var f_src := ""
+			if fstype == "battle_battler_ratio":
+				var fteam_lbl := "敵" if str(cmd.get("battler_team", "ally")) == "enemy" else "味方"
+				var fsidx := clampi(int(cmd.get("slot_index", 1)), 1, 10)
+				f_src = "戦闘%s#%d.%s" % [fteam_lbl, fsidx, ratio_lbl]
+			else:
+				var faid := str(cmd.get("actor_id", "")).strip_edges()
+				var faname := faid
+				if battler_db != null and not faid.is_empty():
+					var fb: BattlerData = battler_db.get_battler_by_id(faid)
+					if fb != null and not fb.display_name.is_empty():
+						faname = fb.display_name
+				f_src = "味方[%s].%s" % [faname if not faname.is_empty() else "未選択", ratio_lbl]
+			return "◆小数点変数＋: %s %s %s" % [f_tgt, str(cmd.get("operation", "set")), f_src]
+		TYPE_SET_STRING_VAR_PLUS:
+			var s_tgt := "StrVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), str_db)
+			var s_op := str(cmd.get("operation", "set"))
+			if s_op == "clear":
+				return "◆文字列変数＋: %s をクリア" % s_tgt
+			var sstype := str(cmd.get("source_type", "party_member_id"))
+			var s_src := ""
+			if sstype == "other":
+				s_src = _get_option_label(STRING_VAR_PLUS_OTHER_OPTIONS, str(cmd.get("other_kind", "map_id")))
+			else:
+				s_src = "パーティ#%dのバトラーID" % clampi(int(cmd.get("slot_index", 1)), 1, 10)
+			return "◆文字列変数＋: %s %s %s" % [s_tgt, s_op, s_src]
 		TYPE_CONDITIONAL_BRANCH:
 			return "◆条件分岐: " + format_condition_summary(cmd, db_context)
 		TYPE_CALL_COMMON_EVENT:
@@ -1900,6 +2683,27 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			return "◆イベントの一時消去"
 		TYPE_OPEN_SAVE:
 			return "◆セーブ画面の呼び出し"
+		TYPE_AUTO_SAVE:
+			return "◆オートセーブの実行"
+		TYPE_OPERATE_SAVE_DATA:
+			var sd_target := "system_save.json" if str(cmd.get("target_kind", "slot")) == "extra" else ("スロット %d" % int(cmd.get("slot_idx", 1)))
+			var sd_op := str(cmd.get("op_kind", "flag"))
+			match sd_op:
+				"flag":
+					var fk := _format_db_key(str(cmd.get("flag_key", "1")), flag_db)
+					var fv := "ON" if bool(cmd.get("flag_value", true)) else "OFF"
+					return "◆セーブデータ操作 [%s]: フラグ[%s] = %s" % [sd_target, fk, fv]
+				"int_var":
+					var ik := _format_db_key(str(cmd.get("int_var_key", "1")), int_db)
+					return "◆セーブデータ操作 [%s]: 通常変数[%s] = %d" % [sd_target, ik, int(cmd.get("int_value", 0))]
+				"float_var":
+					var flk := _format_db_key(str(cmd.get("float_var_key", "1")), float_db)
+					return "◆セーブデータ操作 [%s]: 小数点変数[%s] = %.4f" % [sd_target, flk, float(cmd.get("float_value", 0.0))]
+				"string_var":
+					var sk := _format_db_key(str(cmd.get("string_var_key", "1")), str_db)
+					return "◆セーブデータ操作 [%s]: 文字列変数[%s] = \"%s\"" % [sd_target, sk, str(cmd.get("string_value", ""))]
+				_:
+					return "◆セーブデータ操作 [%s]" % sd_target
 		TYPE_CHANGE_GOLD:
 			var sign_lbl := "+" if str(cmd.get("operation", "add")) == "add" else "-"
 			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 0)))
@@ -1921,8 +2725,17 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 			var val_str := ("IntVar[%s]" % _format_db_key(str(cmd.get("var_key", "1")), int_db)) if str(cmd.get("operand_type", "const")) == "int_var" else str(int(cmd.get("amount", 0)))
 			return "◆能力値の増減: %s の %s %s%s" % [tgt, stat_lbl, sign_lbl, val_str]
 		TYPE_CHANGE_EQUIP:
-			var tgt := _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
+			var tgt := ""
+			if str(cmd.get("actor_source_type", "actor")) == "string_var":
+				tgt = "StrVar[%s]" % _format_db_key(str(cmd.get("actor_var_key", "1")), str_db)
+			else:
+				tgt = _format_target_scope("actor", str(cmd.get("actor_id", "")), battler_db)
 			var sl_id := str(cmd.get("slot_id", "")).strip_edges()
+			var sl_lbl := sl_id if not sl_id.is_empty() else "自動スロット"
+			if equipment_slot_db != null and not sl_id.is_empty():
+				var sl_obj: EquipmentSlotData = equipment_slot_db.get_slot_by_id(sl_id)
+				if sl_obj != null and not sl_obj.display_name.is_empty():
+					sl_lbl = sl_obj.display_name
 			var eq_id := str(cmd.get("equipment_id", "")).strip_edges()
 			var eq_name := "（解除）"
 			if not eq_id.is_empty():
@@ -1931,7 +2744,7 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 					var eq_o: EquipmentData = equipment_db.get_equipment_by_id(eq_id)
 					if eq_o != null and not eq_o.display_name.is_empty():
 						eq_name = eq_o.display_name
-			return "◆装備の変更: %s [%s] → %s" % [tgt, sl_id if not sl_id.is_empty() else "自動スロット", eq_name]
+			return "◆装備の変更: %s [%s] → %s" % [tgt, sl_lbl, eq_name]
 		TYPE_WAIT:
 			var f := maxi(0, int(cmd.get("frames", 60)))
 			return "◆ウェイト: %dフレーム (%.2f秒)" % [f, float(f) / 60.0]
@@ -2025,14 +2838,32 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 		TYPE_BATTLE_FORCE_ACTION:
 			var a_team_lbl := "味方" if str(cmd.get("actor_team", "enemy")) == "ally" else "敵"
 			var a_idx := clampi(int(cmd.get("actor_index", 1)), 1, 10)
-			var skid := str(cmd.get("skill_id", "")).strip_edges()
+			var a_kind := resolve_force_action_kind(cmd)
 			var sk_lbl := "通常攻撃"
-			if not skid.is_empty():
-				sk_lbl = skid
-				if skill_db != null:
-					var sk_obj: SkillData = skill_db.get_skill_by_id(skid)
-					if sk_obj != null and not sk_obj.display_name.is_empty():
-						sk_lbl = sk_obj.display_name
+			match a_kind:
+				EnemyActionPattern.ENEMY_ACTION_ATTACK:
+					sk_lbl = "通常攻撃"
+				EnemyActionPattern.ENEMY_ACTION_SKILL:
+					var skid := str(cmd.get("skill_id", "")).strip_edges()
+					sk_lbl = skid if not skid.is_empty() else "(スキル未選択)"
+					if skill_db != null and not skid.is_empty():
+						var sk_obj: SkillData = skill_db.get_skill_by_id(skid)
+						if sk_obj != null and not sk_obj.display_name.is_empty():
+							sk_lbl = sk_obj.display_name
+				EnemyActionPattern.ENEMY_ACTION_WAIT:
+					sk_lbl = "待機"
+				EnemyActionPattern.ENEMY_ACTION_DEFENSE:
+					sk_lbl = "防御"
+				EnemyActionPattern.ENEMY_ACTION_ESCAPE:
+					sk_lbl = "逃げる"
+				EnemyActionPattern.ENEMY_ACTION_SUMMON:
+					var sum_id := str(cmd.get("summon_battler_id", "")).strip_edges()
+					var sum_name := _format_db_key(sum_id, battler_db) if not sum_id.is_empty() else "(未選択)"
+					sk_lbl = "仲間を呼ぶ:%s" % sum_name
+				EnemyActionPattern.ENEMY_ACTION_TRANSFORM:
+					var tr_id := str(cmd.get("transform_battler_id", "")).strip_edges()
+					var tr_name := _format_db_key(tr_id, battler_db) if not tr_id.is_empty() else "(未選択)"
+					sk_lbl = "変身:%s" % tr_name
 			var tmode := str(cmd.get("target_mode", "last_target"))
 			var tgt_lbl := "ラストターゲット"
 			if tmode == "random":
@@ -2213,7 +3044,9 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 		TYPE_FADEOUT_SCREEN:
 			var fo_dur := maxi(0, int(cmd.get("duration_frames", 30)))
 			var fo_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
-			return "◆画面のフェードアウト: RGB(%d,%d,%d) (%dフレーム, %s)" % [
+			var fo_tr := _ScreenTransitionHelper.get_transition_label(int(cmd.get("transition_type", _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH)))
+			return "◆画面のフェードアウト: %s / RGB(%d,%d,%d) (%dフレーム, %s)" % [
+				fo_tr,
 				clampi(int(cmd.get("color_r", 0)), 0, 255),
 				clampi(int(cmd.get("color_g", 0)), 0, 255),
 				clampi(int(cmd.get("color_b", 0)), 0, 255),
@@ -2223,7 +3056,8 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 		TYPE_FADEIN_SCREEN:
 			var fi_dur := maxi(0, int(cmd.get("duration_frames", 30)))
 			var fi_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
-			return "◆画面のフェードイン: (%dフレーム, %s)" % [fi_dur, fi_wait]
+			var fi_tr := _ScreenTransitionHelper.get_transition_label(int(cmd.get("transition_type", _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH)))
+			return "◆画面のフェードイン: %s (%dフレーム, %s)" % [fi_tr, fi_dur, fi_wait]
 		TYPE_TINT_SCREEN:
 			var ts_dur := maxi(0, int(cmd.get("duration_frames", 60)))
 			var ts_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
@@ -2307,6 +3141,55 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 		TYPE_ERASE_PICTURE:
 			var ep_id := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
 			return "◆ピクチャの消去: #%d" % ep_id
+		TYPE_ENABLE_PICTURE_MASK:
+			var em_pid := PictureManager.clamp_picture_id(int(cmd.get("picture_id", 1)))
+			var em_layer := PictureManager.clamp_mask_layer(int(cmd.get("mask_layer", 1)))
+			return "◆ピクチャのマスク有効: #%d → マスクレイヤー%d" % [em_pid, em_layer]
+		TYPE_SHOW_MASK:
+			var sm_layer := PictureManager.clamp_mask_layer(int(cmd.get("mask_layer", 1)))
+			var sm_img := str(cmd.get("image_path", "")).strip_edges()
+			var sm_img_disp := "(未設定)" if sm_img.is_empty() else sm_img.get_file().get_basename()
+			var sm_blend := PictureManager.get_mask_blend_label(int(cmd.get("blend_mode", PictureManager.MASK_BLEND_ADD_VISIBLE)))
+			return "◆マスクの表示: レイヤー%d [%s] (%s)" % [sm_layer, sm_img_disp, sm_blend]
+		TYPE_CLEAR_MASK:
+			var cm_layer := PictureManager.clamp_mask_layer(int(cmd.get("mask_layer", 1)))
+			return "◆マスクの消去: レイヤー%d" % cm_layer
+		TYPE_PLAY_MAP_BGM:
+			return "◆マップBGMの再生"
+		TYPE_QUICK_NOTICE:
+			var q_top := ("StrVar[%s]" % _format_db_key(str(cmd.get("top_var_key", "1")), str_db)) if str(cmd.get("top_mode", "direct")) == "string_var" else ("\"%s\"" % str(cmd.get("top_text", "")))
+			var q_main := ("StrVar[%s]" % _format_db_key(str(cmd.get("main_var_key", "1")), str_db)) if str(cmd.get("main_mode", "direct")) == "string_var" else ("\"%s\"" % str(cmd.get("main_text", "")))
+			return "◆クイック通知: 上部=%s / メイン=%s" % [q_top, q_main]
+		TYPE_RECOLLECTION_EFFECT:
+			var rc_act := "消去" if str(cmd.get("action", "show")) == "hide" else "表示"
+			var rc_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+			var rc_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆回想シーンの演出: %s (%dフレーム, %s)" % [rc_act, rc_dur, rc_wait]
+		TYPE_LETTERBOX_EFFECT:
+			var lb_act := "消去" if str(cmd.get("action", "show")) == "hide" else "表示"
+			var lb_dur := maxi(0, int(cmd.get("duration_frames", 30)))
+			var lb_wait := "ウェイトON" if bool(cmd.get("wait_for_completion", true)) else "ウェイトOFF"
+			return "◆上下黒帯の演出: %s (%dフレーム, %s)" % [lb_act, lb_dur, lb_wait]
+		TYPE_MAP_LIGHT:
+			var ml_mode := str(cmd.get("mode", "base"))
+			if ml_mode == "init":
+				return "◆マップの明かりの表示: 明かり初期化"
+			elif ml_mode == "add":
+				var ml_target_type := str(cmd.get("target_type", "player"))
+				var ml_target_lbl := "プレイヤー"
+				if ml_target_type == "this_event":
+					ml_target_lbl = "このイベント"
+				elif ml_target_type == "event_id":
+					ml_target_lbl = "イベント[%s]" % str(cmd.get("event_id", ""))
+				var ml_rad := clamp_light_radius(int(cmd.get("radius_tiles", 4)))
+				return "◆マップの明かりの表示: 明かり追加 (%s / 広さ:%dマス)" % [ml_target_lbl, ml_rad]
+			var ml_base := str(cmd.get("base_mode", "dark"))
+			var ml_base_lbl := "画面を暗くする"
+			if ml_base == "black":
+				ml_base_lbl = "画面を真っ黒にする"
+			elif ml_base == "reset":
+				ml_base_lbl = "元に戻す"
+			return "◆マップの明かりの表示: 明かり下地 (%s)" % ml_base_lbl
 		TYPE_SHOW_ANIMATION, TYPE_BATTLE_SHOW_ANIMATION:
 			var is_b := (t == TYPE_BATTLE_SHOW_ANIMATION)
 			var anim_db: Object = db_context.get("animation_set_db", null)
@@ -2367,7 +3250,163 @@ static func format_condition_summary(cmd: Dictionary, db_context: Dictionary = {
 			if actor_lbl.is_empty():
 				actor_lbl = "先頭主人公"
 			return "%s の %s %s %s" % [actor_lbl, get_stat_label(str(cmd.get("stat_key", "level"))), op, str(cmd.get("stat_value", 1))]
+		"timer":
+			var t_min := clampi(int(cmd.get("timer_minutes", 0)), 0, 99)
+			var t_sec := clampi(int(cmd.get("timer_seconds", 0)), 0, 59)
+			return "タイマー %s %d分%02d秒" % [op, t_min, t_sec]
+		"ally_character":
+			return _format_ally_condition_summary(cmd, db_context)
+		"battle_battler":
+			return _format_battle_battler_condition_summary(cmd, db_context)
+		"character":
+			var c_tgt := str(cmd.get("character_target_type", "player"))
+			var c_lbl := "プレイヤー"
+			if c_tgt == "this_event":
+				c_lbl = "このイベント"
+			elif c_tgt == "event_id":
+				var cid := str(cmd.get("character_event_id", "")).strip_edges()
+				c_lbl = "イベント[%s]" % (cid if not cid.is_empty() else "未指定")
+			var dir_val := clampi(int(cmd.get("character_direction", MapEventData.Direction.DOWN)), 0, 3)
+			var dir_lbl := "下"
+			for opt: Dictionary in SCROLL_DIRECTION_OPTIONS:
+				if int(opt["id"]) == dir_val:
+					dir_lbl = str(opt["label"])
+					break
+			return "%s の向き == %s" % [c_lbl, dir_lbl]
+		"vehicle":
+			return _get_option_label(COND_VEHICLE_SUBTYPE_OPTIONS, str(cmd.get("vehicle_type", "ship")))
+		"forged_equipment_count":
+			return "錬成装備の個数 %s %d" % [op, maxi(0, int(cmd.get("forged_count_value", 1)))]
+		"difficulty":
+			var difficulty_db: BattleDifficultyDatabase = db_context.get("battle_difficulty_db", null) as BattleDifficultyDatabase
+			var diff_id := str(cmd.get("difficulty_id", "")).strip_edges()
+			var diff_lbl := diff_id if not diff_id.is_empty() else "(未選択)"
+			if difficulty_db != null and not diff_id.is_empty():
+				var diff_data: BattleDifficultyData = difficulty_db.get_difficulty_by_id(diff_id)
+				if diff_data != null and not diff_data.display_name.is_empty():
+					diff_lbl = diff_data.display_name
+			return "難易度 == [%s]" % diff_lbl
 	return ctype
+
+
+static func _format_ally_condition_summary(cmd: Dictionary, db_context: Dictionary) -> String:
+	var battler_db: BattlerDatabase = db_context.get("battler_db", null) as BattlerDatabase
+	var job_db: JobDatabase = db_context.get("job_db", null) as JobDatabase
+	var mastery_db: MasteryDatabase = db_context.get("mastery_db", null) as MasteryDatabase
+	var skill_db: SkillDatabase = db_context.get("skill_db", null) as SkillDatabase
+	var equipment_db: EquipmentDatabase = db_context.get("equipment_db", null) as EquipmentDatabase
+	var status_db: StatusEffectDatabase = db_context.get("status_db", null) as StatusEffectDatabase
+	var condition_db: ConditionDatabase = db_context.get("condition_db", null) as ConditionDatabase
+
+	var aid := str(cmd.get("actor_id", "")).strip_edges()
+	var actor_lbl := aid if not aid.is_empty() else "(未選択)"
+	if battler_db != null and not aid.is_empty():
+		var bd := battler_db.get_battler_by_id(aid)
+		if bd != null and not bd.display_name.is_empty():
+			actor_lbl = bd.display_name
+
+	var sub := str(cmd.get("ally_sub_type", "in_party"))
+	match sub:
+		"in_party":
+			return "味方[%s] がパーティにいる" % actor_lbl
+		"in_battle_members":
+			return "味方[%s] が戦闘メンバーにいる" % actor_lbl
+		"in_standby":
+			return "味方[%s] が控えにいる" % actor_lbl
+		"name_is":
+			return "味方[%s] の名前 == \"%s\"" % [actor_lbl, str(cmd.get("ally_text_value", ""))]
+		"title_is":
+			return "味方[%s] の肩書き == \"%s\"" % [actor_lbl, str(cmd.get("ally_text_value", ""))]
+		"has_job":
+			var jid := str(cmd.get("job_id", "")).strip_edges()
+			var jlbl := job_db.get_job_display_name(jid) if (job_db != null and not jid.is_empty()) else (jid if not jid.is_empty() else "(未選択)")
+			return "味方[%s] が職業[%s]に所属" % [actor_lbl, jlbl]
+		"has_mastery":
+			var mid := str(cmd.get("mastery_id", "")).strip_edges()
+			var mlbl := mid if not mid.is_empty() else "(未選択)"
+			if mastery_db != null and not mid.is_empty():
+				var md := mastery_db.get_mastery_by_id(mid)
+				if md != null and not md.display_name.is_empty():
+					mlbl = md.display_name
+			return "味方[%s] が極意[%s]を習得済み" % [actor_lbl, mlbl]
+		"has_skill", "skill_equipped":
+			var sid := str(cmd.get("skill_id", "")).strip_edges()
+			var slbl := sid if not sid.is_empty() else "(未選択)"
+			if skill_db != null and not sid.is_empty():
+				var sk := skill_db.get_skill_by_id(sid)
+				if sk != null and not sk.display_name.is_empty():
+					slbl = sk.display_name
+			var verb := "をセット済み" if sub == "skill_equipped" else "を習得済み"
+			return "味方[%s] がスキル[%s]%s" % [actor_lbl, slbl, verb]
+		"item_equipped":
+			var iid := str(cmd.get("item_id", "")).strip_edges()
+			var ilbl := iid if not iid.is_empty() else "(未選択)"
+			if skill_db != null and not iid.is_empty():
+				var isk := skill_db.get_skill_by_id(iid)
+				if isk != null and not isk.display_name.is_empty():
+					ilbl = isk.display_name
+			return "味方[%s] がアイテム[%s]をセット済み" % [actor_lbl, ilbl]
+		"equip_equipped":
+			var eid := str(cmd.get("equipment_id", "")).strip_edges()
+			var elbl := eid if not eid.is_empty() else "(未選択)"
+			if equipment_db != null and not eid.is_empty():
+				var eq := equipment_db.get_equipment_by_id(eid)
+				if eq != null and not eq.display_name.is_empty():
+					elbl = eq.display_name
+			return "味方[%s] が装備[%s]を装備済み" % [actor_lbl, elbl]
+		"has_status":
+			var stid := str(cmd.get("status_id", "")).strip_edges()
+			var stlbl := stid if not stid.is_empty() else "(未選択)"
+			if status_db != null and not stid.is_empty():
+				var st := status_db.get_status_effect_by_id(stid)
+				if st != null and not st.display_name.is_empty():
+					stlbl = st.display_name
+			return "味方[%s] が状態異常[%s]" % [actor_lbl, stlbl]
+		"general_condition":
+			var cid := str(cmd.get("condition_id", "")).strip_edges()
+			var clbl := cid if not cid.is_empty() else "(未選択)"
+			if condition_db != null and not cid.is_empty():
+				var cd := condition_db.get_condition_by_id(cid)
+				if cd != null and not cd.display_name.is_empty():
+					clbl = cd.display_name
+			return "味方[%s] の汎用条件[%s]が成立" % [actor_lbl, clbl]
+	return "味方[%s]" % actor_lbl
+
+
+static func _format_battle_battler_condition_summary(cmd: Dictionary, db_context: Dictionary) -> String:
+	var status_db: StatusEffectDatabase = db_context.get("status_db", null) as StatusEffectDatabase
+	var condition_db: ConditionDatabase = db_context.get("condition_db", null) as ConditionDatabase
+	var team_lbl := "敵" if str(cmd.get("battler_team", "ally")) == "enemy" else "味方"
+	var slot_num := clampi(int(cmd.get("slot_index", 1)), 1, 10)
+	var b_lbl := "戦闘バトラー[%s#%d]" % [team_lbl, slot_num]
+	var sub := str(cmd.get("battle_sub_type", "hp_rate"))
+	var op := str(cmd.get("op", ">="))
+	match sub:
+		"hp_rate", "mp_rate", "tp_rate":
+			var r_lbl := _get_option_label(COND_BATTLE_BATTLER_SUBTYPE_OPTIONS, sub)
+			return "%s の %s %s %s%%" % [b_lbl, r_lbl, op, str(float(cmd.get("battle_rate_percent", 50.0)))]
+		"hp_value", "mp_value":
+			var v_lbl := _get_option_label(COND_BATTLE_BATTLER_SUBTYPE_OPTIONS, sub)
+			return "%s の %s %s %d" % [b_lbl, v_lbl, op, int(cmd.get("battle_fixed_value", 0))]
+		"tp_value":
+			return "%s の TP固定値 %s %s" % [b_lbl, op, str(float(cmd.get("battle_fixed_value", 0.0)))]
+		"has_status":
+			var stid := str(cmd.get("status_id", "")).strip_edges()
+			var stlbl := stid if not stid.is_empty() else "(未選択)"
+			if status_db != null and not stid.is_empty():
+				var st := status_db.get_status_effect_by_id(stid)
+				if st != null and not st.display_name.is_empty():
+					stlbl = st.display_name
+			return "%s が状態異常[%s]" % [b_lbl, stlbl]
+		"general_condition":
+			var cid := str(cmd.get("condition_id", "")).strip_edges()
+			var clbl := cid if not cid.is_empty() else "(未選択)"
+			if condition_db != null and not cid.is_empty():
+				var cd := condition_db.get_condition_by_id(cid)
+				if cd != null and not cd.display_name.is_empty():
+					clbl = cd.display_name
+			return "%s の汎用条件[%s]が成立" % [b_lbl, clbl]
+	return b_lbl
 
 
 static func is_battle_command_type(cmd_type: String) -> bool:
@@ -2551,9 +3590,14 @@ static func apply_battle_command(
 			return { "handled": true, "abort_result": "" }
 
 		TYPE_BATTLE_FORCE_ACTION:
-			if battle_manager != null and battle_manager.has_method("enqueue_forced_action"):
-				var a_team := BattleManager.BATTLE_TEAM_PLAYER if str(cmd.get("actor_team", "enemy")) == "ally" else BattleManager.BATTLE_TEAM_ENEMY
+			if battle_manager != null:
+				var a_team_str := str(cmd.get("actor_team", "enemy"))
+				var a_team := BattleManager.BATTLE_TEAM_PLAYER if a_team_str == "ally" else BattleManager.BATTLE_TEAM_ENEMY
 				var a_idx := clampi(int(cmd.get("actor_index", 1)), 1, 10)
+				var a_kind := resolve_force_action_kind(cmd)
+				# 敵以外で敵限定行動（逃げる・仲間を呼ぶ・変身）が指定されている場合はスルー
+				if is_enemy_only_force_action_kind(a_kind) and a_team != BattleManager.BATTLE_TEAM_ENEMY:
+					return { "handled": true, "abort_result": "" }
 				var skid := str(cmd.get("skill_id", "")).strip_edges()
 				var tmode_str := str(cmd.get("target_mode", "last_target"))
 				var tmode_int := 0
@@ -2568,7 +3612,25 @@ static func apply_battle_command(
 					tteam_int = BattleManager.BATTLE_TEAM_PLAYER
 				elif tteam_str == "enemy":
 					tteam_int = BattleManager.BATTLE_TEAM_ENEMY
-				battle_manager.call("enqueue_forced_action", a_team, a_idx, skid, tmode_int, tidx, tteam_int)
+				if battle_manager.has_method("enqueue_forced_action_ex"):
+					var params := {
+						"action_kind": a_kind,
+						"skill_id": skid,
+						"target_mode": tmode_int,
+						"target_index_1based": tidx,
+						"target_team": tteam_int,
+						"summon_battler_id": str(cmd.get("summon_battler_id", "")).strip_edges(),
+						"summon_exp_reduction_rate": clampf(float(cmd.get("summon_exp_reduction_rate", 0.0)), 0.0, 1.0),
+						"summon_gold_reduction_rate": clampf(float(cmd.get("summon_gold_reduction_rate", 0.0)), 0.0, 1.0),
+						"summon_disable_drop": bool(cmd.get("summon_disable_drop", false)),
+						"summon_disable_steal": bool(cmd.get("summon_disable_steal", false)),
+						"summon_disable_item_morph": bool(cmd.get("summon_disable_item_morph", false)),
+						"transform_battler_id": str(cmd.get("transform_battler_id", "")).strip_edges(),
+						"transform_hp_mp_mode": clampi(int(cmd.get("transform_hp_mp_mode", 0)), 0, 2),
+					}
+					battle_manager.call("enqueue_forced_action_ex", a_team, a_idx, params)
+				elif battle_manager.has_method("enqueue_forced_action"):
+					battle_manager.call("enqueue_forced_action", a_team, a_idx, skid, tmode_int, tidx, tteam_int)
 			return { "handled": true, "abort_result": "" }
 
 	return { "handled": false, "abort_result": "" }
@@ -2593,6 +3655,9 @@ static func is_state_command_type(cmd_type: String) -> bool:
 		TYPE_SET_STRING_VAR,
 		TYPE_SET_SELF_FLAG,
 		TYPE_SET_SELF_INT_VAR,
+		TYPE_SET_INT_VAR_PLUS,
+		TYPE_SET_FLOAT_VAR_PLUS,
+		TYPE_SET_STRING_VAR_PLUS,
 		TYPE_CHANGE_MENU_ACCESS,
 		TYPE_CHANGE_SAVE_ACCESS,
 		TYPE_CHANGE_ENCOUNTER_ACCESS,
@@ -2629,12 +3694,22 @@ static func is_state_command_type(cmd_type: String) -> bool:
 		TYPE_CHANGE_WINDOW_SKIN,
 		TYPE_CHANGE_ACTOR_GRAPHIC,
 		TYPE_CHANGE_VEHICLE_GRAPHIC,
+		TYPE_CHANGE_MASTERY,
+		TYPE_SET_SKILL_SLOT,
+		TYPE_CHANGE_ACTOR_EQUIP_LOCK,
+		TYPE_GRANT_RANDOM_ITEM,
+		TYPE_STASH_INVENTORY,
+		TYPE_RESTORE_INVENTORY,
 	]
 
 
 ## 状態・変数・パーティ・セルフ変数操作コマンドをセッションへ即時適用する（UI不要・単体テスト共用）
-## event_scope_key が空（＝ゲーム開始時自動実行イベント等）の場合、セルフフラグおよびセルフ通常変数は一切実行しない。
-static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, event_scope_key: String = "") -> void:
+## event_scope_key が空（＝ゲーム開始時自動実行イベントやマップ外コモンイベント等）の場合、セルフフラグおよびセルフ通常変数は安全にスキップ／0返しする。
+static func apply_state_command(
+		cmd: Dictionary,
+		session: MapRuntimeSession,
+		event_scope_key: String = "",
+		runtime_context: Dictionary = {}) -> void:
 	if session == null:
 		return
 	var t := str(cmd.get("type", ""))
@@ -2760,12 +3835,51 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 				str(cmd.get("operation", "add"))
 			)
 
+		TYPE_CHANGE_MASTERY:
+			session.change_actor_mastery(
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("mastery_id", "")),
+				str(cmd.get("operation", "add"))
+			)
+
+		TYPE_SET_SKILL_SLOT:
+			session.set_actor_skill_slot_by_event(
+				str(cmd.get("actor_id", "")),
+				str(cmd.get("skill_id", "")),
+				str(cmd.get("operation", "equip"))
+			)
+
+		TYPE_CHANGE_ACTOR_EQUIP_LOCK:
+			session.set_actor_equip_locked(
+				str(cmd.get("actor_id", "")),
+				bool(cmd.get("locked", true))
+			)
+
+		TYPE_GRANT_RANDOM_ITEM:
+			var raw_cands = cmd.get("candidates", [])
+			if typeof(raw_cands) == TYPE_ARRAY:
+				session.grant_random_item(raw_cands as Array)
+
+		TYPE_STASH_INVENTORY:
+			session.stash_inventory(clampi(int(cmd.get("slot_idx", 1)), 1, 20))
+
+		TYPE_RESTORE_INVENTORY:
+			session.restore_inventory(clampi(int(cmd.get("slot_idx", 1)), 1, 20))
+
 		TYPE_CHANGE_PARTY:
 			var aid := str(cmd.get("actor_id", ""))
-			if str(cmd.get("operation", "add")) == "remove":
-				session.remove_party_member(aid)
-			else:
-				session.add_party_member(aid, bool(cmd.get("initialize", false)))
+			var op := str(cmd.get("operation", "add"))
+			match op:
+				"remove":
+					session.remove_party_member(aid)
+				"add_to_reserve":
+					session.add_party_member_to_reserve(aid, bool(cmd.get("initialize", false)))
+				"move_party_to_reserve":
+					session.move_party_member_to_reserve(aid)
+				"move_reserve_to_party":
+					session.move_reserve_member_to_party(aid)
+				_:
+					session.add_party_member(aid, bool(cmd.get("initialize", false)))
 
 		TYPE_SET_FLAG:
 			var fkey := str(cmd.get("flag_key", "1"))
@@ -2793,6 +3907,10 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 						rmin = rmax
 						rmax = tmp
 					operand = randi_range(rmin, rmax)
+				"float_var":
+					operand = round_float_to_int(session.get_float_var(str(cmd.get("other_var_key", "1"))))
+				"self_int_var":
+					operand = read_self_int_var(session, event_scope_key, int(cmd.get("other_self_slot", 1)))
 				_:
 					operand = int(cmd.get("const_value", 0))
 			session.operate_int_var(vkey, vop, operand)
@@ -2807,6 +3925,8 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 					operand = session.get_float_var(str(cmd.get("other_var_key", "1")))
 				"int_var":
 					operand = float(session.get_int_var(str(cmd.get("other_var_key", "1"))))
+				"self_int_var":
+					operand = float(read_self_int_var(session, event_scope_key, int(cmd.get("other_self_slot", 1))))
 				_:
 					operand = float(cmd.get("const_value", 0.0))
 			session.operate_float_var(vkey, vop, operand)
@@ -2814,22 +3934,23 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 		TYPE_SET_STRING_VAR:
 			var vkey := str(cmd.get("var_key", "1"))
 			var vop := str(cmd.get("operation", "set"))
-			var otype := str(cmd.get("operand_type", "const"))
 			var operand: String = ""
-			match otype:
-				"string_var":
-					operand = session.get_string_var(str(cmd.get("other_var_key", "1")))
-				"int_var":
-					operand = str(session.get_int_var(str(cmd.get("other_var_key", "1"))))
-				"float_var":
-					operand = str(session.get_float_var(str(cmd.get("other_var_key", "1"))))
-				_:
-					operand = str(cmd.get("const_value", ""))
+			if vop != "clear":
+				var otype := str(cmd.get("operand_type", "const"))
+				match otype:
+					"string_var":
+						operand = session.get_string_var(str(cmd.get("other_var_key", "1")))
+					"int_var":
+						operand = str(session.get_int_var(str(cmd.get("other_var_key", "1"))))
+					"float_var":
+						operand = str(session.get_float_var(str(cmd.get("other_var_key", "1"))))
+					_:
+						operand = str(cmd.get("const_value", ""))
 			session.operate_string_var(vkey, vop, operand)
 
 		TYPE_SET_SELF_FLAG:
-			# ゲーム開始時自動実行イベント（event_scope_key 空）では何も実行しない
-			if event_scope_key.strip_edges().is_empty():
+			# マップイベント／マップイベントから呼び出されたコモンイベント以外では何も実行しない
+			if not is_self_var_context_valid(event_scope_key):
 				return
 			var slot := int(cmd.get("slot", 1))
 			var sop := str(cmd.get("operation", "on"))
@@ -2841,8 +3962,8 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 				session.toggle_self_flag(event_scope_key, slot)
 
 		TYPE_SET_SELF_INT_VAR:
-			# ゲーム開始時自動実行イベント（event_scope_key 空）では何も実行しない
-			if event_scope_key.strip_edges().is_empty():
+			# マップイベント／マップイベントから呼び出されたコモンイベント以外では何も実行しない
+			if not is_self_var_context_valid(event_scope_key):
 				return
 			var slot := int(cmd.get("slot", 1))
 			var vop := str(cmd.get("operation", "set"))
@@ -2852,7 +3973,7 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 				"int_var":
 					operand = session.get_int_var(str(cmd.get("other_var_key", "1")))
 				"self_int_var":
-					operand = session.get_self_int_var(event_scope_key, int(cmd.get("other_self_slot", 1)))
+					operand = read_self_int_var(session, event_scope_key, int(cmd.get("other_self_slot", 1)))
 				"random":
 					var rmin := int(cmd.get("rand_min", 1))
 					var rmax := int(cmd.get("rand_max", 10))
@@ -2861,9 +3982,82 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 						rmin = rmax
 						rmax = tmp
 					operand = randi_range(rmin, rmax)
+				"float_var":
+					operand = round_float_to_int(session.get_float_var(str(cmd.get("other_var_key", "1"))))
 				_:
 					operand = int(cmd.get("const_value", 0))
-			session.operate_self_int_var(event_scope_key, slot, vop, operand)
+			operate_self_int_var_safe(session, event_scope_key, slot, vop, operand)
+
+		TYPE_SET_INT_VAR_PLUS:
+			var target_type := str(cmd.get("target_type", "int_var"))
+			if target_type == "self_int_var" and not is_self_var_context_valid(event_scope_key):
+				return
+			var stype := str(cmd.get("source_type", "item_count"))
+			var value: int = 0
+			var in_battle := runtime_context.get("battle_manager", null) != null
+			match stype:
+				"item_count":
+					value = session.get_item_count(str(cmd.get("item_id", "")).strip_edges())
+				"equipment_count":
+					value = get_equipment_count_filtered(session, str(cmd.get("equipment_id", "")).strip_edges(), false)
+				"forged_equipment_count":
+					value = get_equipment_count_filtered(session, str(cmd.get("equipment_id", "")).strip_edges(), true)
+				"ally_stat":
+					var ally_m := resolve_ally_battler_state(session, str(cmd.get("actor_id", "")), runtime_context)
+					value = get_battler_stat_int_value(ally_m, str(cmd.get("stat_key", "current_hp")), session, not in_battle)
+				"battle_battler_stat":
+					var battle_m := resolve_battle_battler_state(str(cmd.get("battler_team", "ally")), int(cmd.get("slot_index", 1)), runtime_context)
+					value = get_battler_stat_int_value(battle_m, str(cmd.get("stat_key", "current_hp")), session, not in_battle)
+				"character":
+					value = resolve_character_info_value(
+						str(cmd.get("character_target_type", "player")),
+						str(cmd.get("character_event_id", "")),
+						str(cmd.get("character_prop", "map_x")),
+						event_scope_key,
+						runtime_context
+					)
+				"other":
+					match str(cmd.get("other_kind", "party_count")):
+						"party_count":
+							value = session.party.size()
+						"gold":
+							value = session.gold
+						"timer":
+							value = get_timer_total_seconds(session)
+						_:
+							value = 0
+				_:
+					value = 0
+			var vop := str(cmd.get("operation", "set"))
+			if target_type == "self_int_var":
+				operate_self_int_var_safe(session, event_scope_key, int(cmd.get("self_slot", 1)), vop, value)
+			else:
+				session.operate_int_var(str(cmd.get("var_key", "1")), vop, value)
+
+		TYPE_SET_FLOAT_VAR_PLUS:
+			var f_op := str(cmd.get("operation", "set"))
+			var f_stype := str(cmd.get("source_type", "ally_ratio"))
+			var ratio_key := str(cmd.get("ratio_key", "hp_rate"))
+			var in_battle_f := runtime_context.get("battle_manager", null) != null
+			var ratio_member: BattlerState = null
+			if f_stype == "battle_battler_ratio":
+				ratio_member = resolve_battle_battler_state(str(cmd.get("battler_team", "ally")), int(cmd.get("slot_index", 1)), runtime_context)
+			else:
+				ratio_member = resolve_ally_battler_state(session, str(cmd.get("actor_id", "")), runtime_context)
+			var ratio_val := get_battler_stat_ratio_value(ratio_member, ratio_key, session, not in_battle_f)
+			session.operate_float_var(str(cmd.get("var_key", "1")), f_op, ratio_val)
+
+		TYPE_SET_STRING_VAR_PLUS:
+			var s_op := str(cmd.get("operation", "set"))
+			var str_val := ""
+			if s_op != "clear":
+				var s_stype := str(cmd.get("source_type", "party_member_id"))
+				if s_stype == "other":
+					if str(cmd.get("other_kind", "map_id")) == "map_id":
+						str_val = session.current_map_id
+				else:
+					str_val = get_party_member_battler_id_at(session, int(cmd.get("slot_index", 1)))
+			session.operate_string_var(str(cmd.get("var_key", "1")), s_op, str_val)
 
 		TYPE_CHANGE_MENU_ACCESS:
 			session.set_system_restriction("menu", not bool(cmd.get("enabled", true)))
@@ -3004,8 +4198,15 @@ static func apply_state_command(cmd: Dictionary, session: MapRuntimeSession, eve
 			)
 
 		TYPE_CHANGE_EQUIP:
-			session.change_actor_equipment_by_event(
+			var resolved_aid := session.resolve_ally_actor_id_by_ref(
+				str(cmd.get("actor_source_type", "actor")),
 				str(cmd.get("actor_id", "")),
+				str(cmd.get("actor_var_key", "1"))
+			)
+			if resolved_aid.is_empty():
+				return
+			session.change_actor_equipment_by_event(
+				resolved_aid,
 				str(cmd.get("slot_id", "")),
 				str(cmd.get("equipment_id", ""))
 			)
@@ -3079,11 +4280,15 @@ static func is_self_scoped_condition(cmd: Dictionary) -> bool:
 
 
 ## 条件分岐コマンドの条件式を評価して真偽を返す（UI不要・単体テスト共用）
-static func evaluate_condition(cmd: Dictionary, session: MapRuntimeSession, event_scope_key: String = "") -> bool:
+static func evaluate_condition(
+		cmd: Dictionary,
+		session: MapRuntimeSession,
+		event_scope_key: String = "",
+		runtime_context: Dictionary = {}) -> bool:
 	if session == null:
 		return false
 	var ctype := str(cmd.get("condition_type", "flag"))
-	var op := str(cmd.get("op", "=="))
+	var op := str(cmd.get("op", ">="))
 	match ctype:
 		"flag":
 			var actual := session.get_flag(str(cmd.get("flag_key", "1")))
@@ -3106,22 +4311,22 @@ static func evaluate_condition(cmd: Dictionary, session: MapRuntimeSession, even
 			return _compare_string(lhs, op, rhs)
 
 		"self_flag":
-			if event_scope_key.strip_edges().is_empty():
+			if not is_self_var_context_valid(event_scope_key):
 				return false
 			var actual := session.get_self_flag(event_scope_key, int(cmd.get("self_slot", 1)))
 			var expected := bool(cmd.get("expected_flag", true))
 			return actual == expected
 
 		"self_int_var":
-			if event_scope_key.strip_edges().is_empty():
+			if not is_self_var_context_valid(event_scope_key):
 				return false
-			var lhs: int = session.get_self_int_var(event_scope_key, int(cmd.get("self_slot", 1)))
+			var lhs: int = read_self_int_var(session, event_scope_key, int(cmd.get("self_slot", 1)))
 			var rtype := str(cmd.get("rhs_type", "const"))
 			var rhs: int = int(cmd.get("int_value", 0))
 			if rtype == "int_var":
 				rhs = session.get_int_var(str(cmd.get("rhs_var_key", "2")))
 			elif rtype == "self_int_var":
-				rhs = session.get_self_int_var(event_scope_key, int(cmd.get("rhs_self_slot", 2)))
+				rhs = read_self_int_var(session, event_scope_key, int(cmd.get("rhs_self_slot", 2)))
 			return _compare_int(lhs, op, rhs)
 
 		"item_count":
@@ -3142,6 +4347,30 @@ static func evaluate_condition(cmd: Dictionary, session: MapRuntimeSession, even
 			var actual_val := session.get_member_stat_value(member, stat_key)
 			var target_val := float(cmd.get("stat_value", 1.0))
 			return _compare_float(actual_val, op, target_val)
+
+		"timer":
+			return evaluate_timer_condition(cmd, session)
+
+		"ally_character":
+			return evaluate_ally_sub_condition(cmd, session, runtime_context)
+
+		"battle_battler":
+			return evaluate_battle_battler_sub_condition(cmd, session, runtime_context)
+
+		"character":
+			return evaluate_character_direction_condition(cmd, event_scope_key, runtime_context)
+
+		"vehicle":
+			var vtype := MapRuntimeSession.vehicle_key_to_type(str(cmd.get("vehicle_type", "ship")))
+			if vtype == MapRuntimeSession.VEHICLE_NONE:
+				return false
+			return session.current_vehicle == vtype
+
+		"forged_equipment_count":
+			return _compare_int(session.get_forged_equipment_count(), op, maxi(0, int(cmd.get("forged_count_value", 1))))
+
+		"difficulty":
+			return evaluate_difficulty_condition(cmd, session)
 
 	return false
 
@@ -3657,3 +4886,622 @@ static func resolve_animation_point_position(
 					return resolved as Vector2
 			return screen_center
 	return screen_center if is_battle else start_pos
+
+
+# ============================================================================
+# 変数操作・変数操作＋ 共通ヘルパー関数群
+# ============================================================================
+
+static func _get_option_label(options: Array[Dictionary], target_id: String) -> String:
+	for opt: Dictionary in options:
+		if str(opt.get("id", "")) == target_id:
+			return str(opt.get("label", target_id))
+	return target_id
+
+
+## 小数を四捨五入（Math::round 準拠）して通常変数の整数範囲へ安全に変換する。
+static func round_float_to_int(value: float) -> int:
+	if is_nan(value) or is_inf(value):
+		return 0
+	var rounded: float = round(value)
+	if rounded >= float(MapRuntimeSession.INT_VAR_MAX):
+		return MapRuntimeSession.INT_VAR_MAX
+	if rounded <= float(MapRuntimeSession.INT_VAR_MIN):
+		return MapRuntimeSession.INT_VAR_MIN
+	return MapRuntimeSession.clamp_int_var(int(rounded))
+
+
+## セルフ変数が有効なコンテキスト（マップイベント／マップイベントから呼び出されたコモンイベント）か判定する。
+static func is_self_var_context_valid(event_scope_key: String) -> bool:
+	return not event_scope_key.strip_edges().is_empty()
+
+
+## コンテキスト判定付きでセルフ通常変数（1〜5）を読み取る。無効コンテキスト時は 0 を返す。
+static func read_self_int_var(session: MapRuntimeSession, event_scope_key: String, slot: int) -> int:
+	if session == null or not is_self_var_context_valid(event_scope_key):
+		return 0
+	var clamped_slot := clampi(slot, MapRuntimeSession.SELF_SLOT_MIN, MapRuntimeSession.SELF_SLOT_MAX)
+	return session.get_self_int_var(event_scope_key, clamped_slot)
+
+
+## コンテキスト判定付きでセルフ通常変数（1〜5）へ書き込む。無効コンテキスト時はスキップして false を返す。
+static func write_self_int_var(session: MapRuntimeSession, event_scope_key: String, slot: int, value: int) -> bool:
+	if session == null or not is_self_var_context_valid(event_scope_key):
+		return false
+	var clamped_slot := clampi(slot, MapRuntimeSession.SELF_SLOT_MIN, MapRuntimeSession.SELF_SLOT_MAX)
+	session.set_self_int_var(event_scope_key, clamped_slot, value)
+	return true
+
+
+## コンテキスト判定・スロットクランプ付きでセルフ通常変数（1〜5）へ演算を適用する。無効コンテキスト時はスキップして false を返す。
+static func operate_self_int_var_safe(session: MapRuntimeSession, event_scope_key: String, slot: int, op: String, operand: int) -> bool:
+	if session == null or not is_self_var_context_valid(event_scope_key):
+		return false
+	var clamped_slot := clampi(slot, MapRuntimeSession.SELF_SLOT_MIN, MapRuntimeSession.SELF_SLOT_MAX)
+	session.operate_self_int_var(event_scope_key, clamped_slot, op, operand)
+	return true
+
+
+## 非錬成装備のみ／錬成装備のみを厳密に区別して所持個数を取得する。
+static func get_equipment_count_filtered(session: MapRuntimeSession, equip_id: String, forged_only: bool) -> int:
+	if session == null:
+		return 0
+	var clean_id := equip_id.strip_edges()
+	if clean_id.is_empty():
+		return 0
+	var eq: EquipmentData = session.get_equipment_data(clean_id)
+	if forged_only:
+		if eq != null and not eq.is_forged_equipment:
+			return 0
+		var cnt := 0
+		for inst_raw in session.forged_instances.values():
+			var inst := inst_raw as ForgedEquipmentInstance
+			if inst != null and inst.base_equipment_id == clean_id:
+				cnt += 1
+		return cnt
+	if eq != null and eq.is_forged_equipment:
+		return 0
+	return maxi(0, int(session.inventory_equipments.get(clean_id, 0)))
+
+
+## 指定された味方バトラーID（is_ally 限定）の実行時 BattlerState を解決する。
+static func resolve_ally_battler_state(
+		session: MapRuntimeSession,
+		actor_id: String,
+		runtime_context: Dictionary = {}) -> BattlerState:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return null
+	# 戦闘中なら戦闘側の最新状態を優先参照する
+	var battle_allies = runtime_context.get("battle_ally_states", [])
+	if battle_allies is Array:
+		for raw_b in battle_allies:
+			if raw_b is BattlerState:
+				var bs := raw_b as BattlerState
+				var src := bs.get_source_data()
+				if src != null and src.is_ally and src.battler_id == aid:
+					return bs
+	if session == null:
+		return null
+	for m: BattlerState in session.party:
+		if m == null:
+			continue
+		var src := m.get_source_data()
+		if src != null and src.is_ally and src.battler_id == aid:
+			return m
+	if session.reserve_actors.has(aid) and session.reserve_actors[aid] is BattlerState:
+		var rm := session.reserve_actors[aid] as BattlerState
+		var rsrc := rm.get_source_data()
+		if rsrc == null or rsrc.is_ally:
+			return rm
+	return null
+
+
+## 戦闘中バトラー配列から陣営（"ally" / "enemy"）・スロット番号（1〜10）の BattlerState を解決する。
+## 非戦闘中や該当スロット不在時は null を返す。
+static func resolve_battle_battler_state(
+		team: String,
+		slot_index: int,
+		runtime_context: Dictionary = {}) -> BattlerState:
+	if slot_index < 1 or slot_index > 10:
+		return null
+	var idx := slot_index - 1
+	var raw_allies = runtime_context.get("battle_ally_states", [])
+	var raw_enemies = runtime_context.get("battle_enemy_states", [])
+	var allies: Array = raw_allies if (raw_allies is Array) else []
+	var enemies: Array = raw_enemies if (raw_enemies is Array) else []
+	if allies.is_empty() and enemies.is_empty():
+		return null
+	if team == "enemy":
+		# 敵は troop_slot_index 一致を優先（逃走済みは除外）
+		for raw_e in enemies:
+			if raw_e is BattlerState:
+				var eb := raw_e as BattlerState
+				if not eb.is_escaped() and eb.get_troop_slot_index() == idx:
+					return eb
+		if idx < enemies.size() and enemies[idx] is BattlerState:
+			var eb2 := enemies[idx] as BattlerState
+			if not eb2.is_escaped() and (eb2.get_troop_slot_index() < 0 or eb2.get_troop_slot_index() == idx):
+				return eb2
+		return null
+	if idx < allies.size() and allies[idx] is BattlerState:
+		return allies[idx] as BattlerState
+	return null
+
+
+## バトラーの能力値16項目を整数値として取得する（対象不在時は 0）。
+static func get_battler_stat_int_value(
+		member: BattlerState,
+		stat_key: String,
+		session: MapRuntimeSession = null,
+		sync_condition_ctx: bool = true) -> int:
+	if member == null:
+		return 0
+	if sync_condition_ctx and session != null:
+		member.set_condition_context(session.condition_db, session.tag_condition_db, 1)
+	match stat_key:
+		"current_hp":
+			return member.get_current_hp()
+		"current_mp":
+			return member.get_current_mp()
+		"current_tp":
+			return round_float_to_int(member.get_current_tp())
+		"max_hp":
+			return member.get_max_hp()
+		"max_mp":
+			return member.get_max_mp()
+		"max_tp":
+			return member.get_max_tp()
+		"attack":
+			return member.get_effective_attack()
+		"defense":
+			return member.get_effective_defense()
+		"magic_attack":
+			return member.get_effective_magic_attack()
+		"magic_defense":
+			return member.get_effective_magic_defense()
+		"agility":
+			return member.get_effective_agility()
+		"custom_1":
+			return member.get_effective_custom_stat_1()
+		"custom_2":
+			return member.get_effective_custom_stat_2()
+		"custom_3":
+			return member.get_effective_custom_stat_3()
+		"custom_4":
+			return member.get_effective_custom_stat_4()
+		"custom_5":
+			return member.get_effective_custom_stat_5()
+	return 0
+
+
+## バトラーの現在HP/MP/TP割合（0.0〜1.0+）を取得する。対象不在・最大値0以下時はゼロ除算を防ぎ 0.0 を返す。
+static func get_battler_stat_ratio_value(
+		member: BattlerState,
+		ratio_key: String,
+		session: MapRuntimeSession = null,
+		sync_condition_ctx: bool = true) -> float:
+	if member == null:
+		return 0.0
+	if sync_condition_ctx and session != null:
+		member.set_condition_context(session.condition_db, session.tag_condition_db, 1)
+	match ratio_key:
+		"hp_rate":
+			var max_hp := member.get_max_hp()
+			if max_hp <= 0:
+				return 0.0
+			return float(member.get_current_hp()) / float(max_hp)
+		"mp_rate":
+			var max_mp := member.get_max_mp()
+			if max_mp <= 0:
+				return 0.0
+			return float(member.get_current_mp()) / float(max_mp)
+		"tp_rate":
+			var max_tp := member.get_max_tp()
+			if max_tp <= 0:
+				return 0.0
+			return float(member.get_current_tp()) / float(max_tp)
+	return 0.0
+
+
+## タイマーの残り秒数（1分あたり+60秒）を返す。停止中またはセッション不在時は -1 を返す。
+static func get_timer_total_seconds(session: MapRuntimeSession) -> int:
+	if session == null or not session.timer_active:
+		return -1
+	return clampi(int(ceil(maxf(0.0, session.timer_seconds))), 0, 99 * 60 + 59)
+
+
+## MapEventData.Direction を向き数値（下=2、左=4、右=6、上=8）へ変換する。
+static func convert_direction_to_numpad(dir: int) -> int:
+	match dir:
+		MapEventData.Direction.DOWN:
+			return 2
+		MapEventData.Direction.LEFT:
+			return 4
+		MapEventData.Direction.RIGHT:
+			return 6
+		MapEventData.Direction.UP:
+			return 8
+	return 0
+
+
+## キャラクター（プレイヤー／このイベント／イベントID指定）のマップ座標・向き・画面座標を整数で取得する。
+## 対象キャラが存在しない場合は 0 を返す。
+static func resolve_character_info_value(
+		target_type: String,
+		event_id: String,
+		prop: String,
+		event_scope_key: String,
+		runtime_context: Dictionary = {}) -> int:
+	var target_node: MapCharacterNode = null
+	var resolver = runtime_context.get("character_resolver", Callable())
+	if resolver is Callable and (resolver as Callable).is_valid():
+		var resolved = (resolver as Callable).call(target_type, event_id, event_scope_key)
+		if resolved is MapCharacterNode:
+			target_node = resolved as MapCharacterNode
+		elif typeof(resolved) == TYPE_DICTIONARY:
+			var info := resolved as Dictionary
+			match prop:
+				"map_x":
+					return int(info.get("map_x", 0))
+				"map_y":
+					return int(info.get("map_y", 0))
+				"direction":
+					return int(info.get("direction", 0))
+				"screen_x":
+					return round_float_to_int(float(info.get("screen_x", 0.0)))
+				"screen_y":
+					return round_float_to_int(float(info.get("screen_y", 0.0)))
+				_:
+					return 0
+	if target_node == null:
+		var map_view = runtime_context.get("map_view", null)
+		if map_view != null and is_instance_valid(map_view):
+			match target_type:
+				"player":
+					if map_view.has_method("get_player_node"):
+						target_node = map_view.call("get_player_node") as MapCharacterNode
+				"this_event":
+					var parts := event_scope_key.strip_edges().split("::")
+					if parts.size() >= 2 and map_view.has_method("find_event_node_by_id"):
+						target_node = map_view.call("find_event_node_by_id", parts[parts.size() - 1]) as MapCharacterNode
+				"event_id":
+					var eid := event_id.strip_edges()
+					if not eid.is_empty() and map_view.has_method("find_event_node_by_id"):
+						target_node = map_view.call("find_event_node_by_id", eid) as MapCharacterNode
+	if target_node == null or not is_instance_valid(target_node):
+		return 0
+	match prop:
+		"map_x":
+			return target_node.grid_pos.x
+		"map_y":
+			return target_node.grid_pos.y
+		"direction":
+			return convert_direction_to_numpad(target_node.direction)
+		"screen_x", "screen_y":
+			var half_tile := float(MapCharacterNode.TILE_SIZE) * 0.5
+			var center_local := Vector2(half_tile, half_tile)
+			var screen_pos: Vector2 = (target_node.get_global_transform_with_canvas() * center_local) if target_node.is_inside_tree() else (target_node.position + center_local)
+			return round_float_to_int(screen_pos.x if prop == "screen_x" else screen_pos.y)
+	return 0
+
+
+## 戦闘メンバーのスロット番号（1〜10）に該当する味方バトラーIDを返す（不在・非味方時は空文字）。
+static func get_party_member_battler_id_at(session: MapRuntimeSession, slot_index: int) -> String:
+	if session == null or slot_index < 1 or slot_index > 10:
+		return ""
+	var idx := slot_index - 1
+	if idx >= session.party.size():
+		return ""
+	var member := session.party[idx]
+	if member == null:
+		return ""
+	var src := member.get_source_data()
+	if src == null or not src.is_ally:
+		return ""
+	return src.battler_id
+
+
+## 条件分岐（タイマー）：現在の残り秒数を「a分b秒 (= a * 60 + b 秒)」と比較する。停止中は false。
+static func evaluate_timer_condition(cmd: Dictionary, session: MapRuntimeSession) -> bool:
+	if session == null or not session.timer_active:
+		return false
+	var current_sec := get_timer_total_seconds(session)
+	if current_sec < 0:
+		return false
+	var target_min := clampi(int(cmd.get("timer_minutes", 0)), 0, 99)
+	var target_sec := clampi(int(cmd.get("timer_seconds", 0)), 0, 59)
+	var target_total := target_min * 60 + target_sec
+	return _compare_int(current_sec, str(cmd.get("op", ">=")), target_total)
+
+
+## 指定IDが有効な味方バトラー（戦闘中・パーティ・控え・味方DB）に該当するかを判定する。
+static func is_valid_ally_actor_id(
+		session: MapRuntimeSession,
+		actor_id: String,
+		runtime_context: Dictionary = {}) -> bool:
+	var aid := actor_id.strip_edges()
+	if aid.is_empty():
+		return false
+	if resolve_ally_battler_state(session, aid, runtime_context) != null:
+		return true
+	if session != null and session.battler_db != null:
+		var bd := session.battler_db.get_battler_by_id(aid)
+		if bd != null and bd.is_ally:
+			return true
+	return false
+
+
+## 現在の戦闘ターン番号を解決する（非戦闘時は 1）。
+static func _resolve_condition_turn_number(runtime_context: Dictionary) -> int:
+	var bm = runtime_context.get("battle_manager", null)
+	if bm != null and is_instance_valid(bm) and bm.has_method("get_turn_number"):
+		return maxi(1, int(bm.call("get_turn_number")))
+	return 1
+
+
+## 状態異常（オートステート含む）・汎用条件評価前にバトラーのコンテキストを最新化する共通ヘルパー。
+static func _sync_battler_eval_context(
+		member: BattlerState,
+		session: MapRuntimeSession,
+		runtime_context: Dictionary) -> int:
+	var current_turn := _resolve_condition_turn_number(runtime_context)
+	if member == null or session == null:
+		return current_turn
+	var in_battle := runtime_context.get("battle_manager", null) != null
+	if session.status_db != null or session.element_db != null:
+		member.set_database_context(session.status_db, session.element_db)
+	if session.condition_db != null:
+		session.condition_db.set_runtime_flags(session.flags)
+	member.set_runtime_flags(session.flags)
+	if not in_battle:
+		member.set_condition_context(session.condition_db, session.tag_condition_db, current_turn)
+	else:
+		member.set_current_turn_context(current_turn)
+	return current_turn
+
+
+## バトラーが指定状態異常（オートステート含む）にかかっているかを判定する共通ヘルパー。
+static func evaluate_battler_has_status(
+		member: BattlerState,
+		status_id: String,
+		session: MapRuntimeSession,
+		runtime_context: Dictionary = {}) -> bool:
+	var sid := status_id.strip_edges()
+	if member == null or sid.is_empty():
+		return false
+	if session != null and session.status_db != null:
+		if session.status_db.get_status_effect_by_id(sid) == null:
+			return false
+	_sync_battler_eval_context(member, session, runtime_context)
+	return member.has_status_effect(sid)
+
+
+## バトラーに対して汎用条件DBの条件が成立しているかを判定する共通ヘルパー。
+static func evaluate_battler_general_condition(
+		member: BattlerState,
+		condition_id: String,
+		session: MapRuntimeSession,
+		runtime_context: Dictionary = {}) -> bool:
+	var cid := condition_id.strip_edges()
+	if member == null or session == null or cid.is_empty():
+		return false
+	if session.condition_db == null:
+		return false
+	if session.condition_db.get_condition_by_id(cid) == null:
+		return false
+	var current_turn := _sync_battler_eval_context(member, session, runtime_context)
+	return session.condition_db.evaluate_condition(cid, member, current_turn, session.tag_condition_db)
+
+
+## 味方キャラが指定極意強化を習得（解放）済みかを判定する共通ヘルパー。
+static func has_ally_unlocked_mastery(
+		member: BattlerState,
+		mastery_id: String,
+		session: MapRuntimeSession) -> bool:
+	var mid := mastery_id.strip_edges()
+	if member == null or mid.is_empty():
+		return false
+	if session != null and session.mastery_db != null:
+		if session.mastery_db.get_mastery_by_id(mid) == null:
+			return false
+		if member.get_mastery_database() == null:
+			member.set_mastery_database(session.mastery_db)
+	return member.get_unlocked_mastery_ids().has(mid)
+
+
+## 指定IDがスキルDB上のスキル・パッシブ（アイテムおよび敵専用行動を除外）か確認する。
+static func _is_valid_non_item_skill_id(skill_id: String, session: MapRuntimeSession) -> bool:
+	var sid := skill_id.strip_edges()
+	if sid.is_empty():
+		return false
+	if session != null and session.skill_db != null:
+		var sk := session.skill_db.get_skill_by_id(sid)
+		if sk == null:
+			return false
+		return sk.action_type != BattleAction.ACTION_TYPE_ITEM and sk.action_type <= BattleAction.ACTION_TYPE_PASSIVE
+	return true
+
+
+## 味方キャラが指定スキル（スキル・パッシブのみ）を習得済みかを判定する共通ヘルパー。
+static func has_ally_learned_skill(
+		member: BattlerState,
+		skill_id: String,
+		session: MapRuntimeSession) -> bool:
+	var sid := skill_id.strip_edges()
+	if member == null or not _is_valid_non_item_skill_id(sid, session):
+		return false
+	var learned := member.find_learned_skill_by_id(sid)
+	if learned == null:
+		return false
+	return learned.action_type != BattleAction.ACTION_TYPE_ITEM and learned.action_type <= BattleAction.ACTION_TYPE_PASSIVE
+
+
+## 味方キャラがいずれかの装備スロットに対象装備を装備済みかを判定する共通ヘルパー。
+static func has_ally_equipped_item(
+		member: BattlerState,
+		equipment_id: String,
+		session: MapRuntimeSession) -> bool:
+	var eid := equipment_id.strip_edges()
+	if member == null or eid.is_empty():
+		return false
+	if session != null and session.equipment_db != null:
+		if session.equipment_db.get_equipment_by_id(eid) == null:
+			return false
+	var equipped := member.get_equipped_items()
+	for eq_raw in equipped.values():
+		var eq := eq_raw as EquipmentData
+		if eq != null and eq.equipment_id.strip_edges() == eid:
+			return true
+	return false
+
+
+## 条件分岐（味方キャラ）の各サブ条件を評価する。
+static func evaluate_ally_sub_condition(
+		cmd: Dictionary,
+		session: MapRuntimeSession,
+		runtime_context: Dictionary = {}) -> bool:
+	if session == null:
+		return false
+	var aid := str(cmd.get("actor_id", "")).strip_edges()
+	if aid.is_empty():
+		return false
+	var sub := str(cmd.get("ally_sub_type", "in_party"))
+	match sub:
+		"in_party":
+			return session.is_actor_in_party(aid) or session.is_actor_in_standby(aid)
+		"in_battle_members":
+			return session.is_actor_in_party(aid)
+		"in_standby":
+			return session.is_actor_in_standby(aid)
+		"name_is":
+			if not is_valid_ally_actor_id(session, aid, runtime_context):
+				return false
+			var battle_member := resolve_ally_battler_state(session, aid, runtime_context)
+			var actual_name := battle_member.get_display_name() if battle_member != null else session.get_actor_current_name(aid)
+			return actual_name == str(cmd.get("ally_text_value", ""))
+		"title_is":
+			if not is_valid_ally_actor_id(session, aid, runtime_context):
+				return false
+			return session.get_actor_current_title(aid) == str(cmd.get("ally_text_value", ""))
+		"has_job":
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			var jid := str(cmd.get("job_id", "")).strip_edges()
+			if member == null or jid.is_empty():
+				return false
+			if session.job_db != null and session.job_db.get_job_by_id(jid) == null:
+				return false
+			return member.is_job_active(jid)
+		"has_mastery":
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			return has_ally_unlocked_mastery(member, str(cmd.get("mastery_id", "")), session)
+		"has_skill":
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			return has_ally_learned_skill(member, str(cmd.get("skill_id", "")), session)
+		"skill_equipped":
+			if not session.is_skill_slot_system_enabled():
+				return false
+			var sid := str(cmd.get("skill_id", "")).strip_edges()
+			if not _is_valid_non_item_skill_id(sid, session):
+				return false
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			if member == null:
+				return false
+			return member.has_skill_in_slot(sid)
+		"item_equipped":
+			if not session.is_item_slot_system_enabled():
+				return false
+			var iid := str(cmd.get("item_id", "")).strip_edges()
+			if iid.is_empty():
+				return false
+			if session.skill_db != null:
+				var isk := session.skill_db.get_skill_by_id(iid)
+				if isk == null or isk.action_type != BattleAction.ACTION_TYPE_ITEM:
+					return false
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			if member == null:
+				return false
+			return member.has_item_in_slots(iid)
+		"equip_equipped":
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			return has_ally_equipped_item(member, str(cmd.get("equipment_id", "")), session)
+		"has_status":
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			return evaluate_battler_has_status(member, str(cmd.get("status_id", "")), session, runtime_context)
+		"general_condition":
+			var member := resolve_ally_battler_state(session, aid, runtime_context)
+			return evaluate_battler_general_condition(member, str(cmd.get("condition_id", "")), session, runtime_context)
+	return false
+
+
+## 条件分岐（戦闘バトラー）の各サブ条件を評価する。非戦闘中・対象不在時は false。
+static func evaluate_battle_battler_sub_condition(
+		cmd: Dictionary,
+		session: MapRuntimeSession,
+		runtime_context: Dictionary = {}) -> bool:
+	var member := resolve_battle_battler_state(
+		str(cmd.get("battler_team", "ally")),
+		int(cmd.get("slot_index", 1)),
+		runtime_context
+	)
+	if member == null:
+		return false
+	var sub := str(cmd.get("battle_sub_type", "hp_rate"))
+	var op := str(cmd.get("op", ">="))
+	var in_battle := runtime_context.get("battle_manager", null) != null
+	match sub:
+		"hp_rate", "mp_rate", "tp_rate":
+			var actual_percent := get_battler_stat_ratio_value(member, sub, session, not in_battle) * 100.0
+			var target_percent := float(cmd.get("battle_rate_percent", 50.0))
+			return _compare_float(actual_percent, op, target_percent)
+		"hp_value":
+			var actual_hp := get_battler_stat_int_value(member, "current_hp", session, not in_battle)
+			return _compare_int(actual_hp, op, int(cmd.get("battle_fixed_value", 0)))
+		"mp_value":
+			var actual_mp := get_battler_stat_int_value(member, "current_mp", session, not in_battle)
+			return _compare_int(actual_mp, op, int(cmd.get("battle_fixed_value", 0)))
+		"tp_value":
+			if not in_battle and session != null:
+				member.set_condition_context(session.condition_db, session.tag_condition_db, 1)
+			return _compare_float(member.get_current_tp(), op, float(cmd.get("battle_fixed_value", 0.0)))
+		"has_status":
+			return evaluate_battler_has_status(member, str(cmd.get("status_id", "")), session, runtime_context)
+		"general_condition":
+			return evaluate_battler_general_condition(member, str(cmd.get("condition_id", "")), session, runtime_context)
+	return false
+
+
+## 条件分岐（キャラクター）：対象キャラの向きを判定する。対象不在時は false。
+static func evaluate_character_direction_condition(
+		cmd: Dictionary,
+		event_scope_key: String,
+		runtime_context: Dictionary = {}) -> bool:
+	var actual_numpad := resolve_character_info_value(
+		str(cmd.get("character_target_type", "player")),
+		str(cmd.get("character_event_id", "")),
+		"direction",
+		event_scope_key,
+		runtime_context
+	)
+	if actual_numpad <= 0:
+		return false
+	var expected_numpad := convert_direction_to_numpad(int(cmd.get("character_direction", MapEventData.Direction.DOWN)))
+	if expected_numpad <= 0:
+		return false
+	return actual_numpad == expected_numpad
+
+
+## 条件分岐（難易度）：現在の難易度が指定した難易度IDと一致するかを判定する。
+## 戦闘難易度DB未読込・空・未設定ID・削除済み（無効）IDの場合は安全に false を返す。
+static func evaluate_difficulty_condition(cmd: Dictionary, session: MapRuntimeSession) -> bool:
+	if session == null or session.battle_difficulty_db == null:
+		return false
+	var target_id := str(cmd.get("difficulty_id", "")).strip_edges()
+	var current_id := session.current_difficulty_id.strip_edges()
+	if target_id.is_empty() or current_id.is_empty():
+		return false
+	if session.battle_difficulty_db.get_difficulty_by_id(target_id) == null:
+		return false
+	if session.battle_difficulty_db.get_difficulty_by_id(current_id) == null:
+		return false
+	return current_id == target_id

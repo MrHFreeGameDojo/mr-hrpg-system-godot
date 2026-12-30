@@ -334,7 +334,10 @@ func start_event_battle(
 			victory_slots.push_back(int(vs))
 	var turn_limit_res := int(audio_config.get("turn_limit_result", BattleManager.TROOP_TURN_RESULT_VICTORY))
 	var turn_limit_turns := int(audio_config.get("turn_limit_turns", 0))
-	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected, slot_indices, pre_mode_val, lv_ov_fixed, lv_ov_vars, victory_cond, victory_slots, turn_limit_res, turn_limit_turns, _current_troop_id)
+	var exp_mult := maxf(0.0, float(audio_config.get("exp_rate_multiplier", 1.0)))
+	var gold_mult := maxf(0.0, float(audio_config.get("gold_rate_multiplier", 1.0)))
+	var drop_mult := maxf(0.0, float(audio_config.get("drop_rate_multiplier", 1.0)))
+	controller.start_event_encounter(session.party, enemy_ids, can_escape, session, max_enemies, esc_rate, esc_lv_affected, slot_indices, pre_mode_val, lv_ov_fixed, lv_ov_vars, victory_cond, victory_slots, turn_limit_res, turn_limit_turns, _current_troop_id, exp_mult, gold_mult, drop_mult)
 	_refresh_all_ui()
 
 
@@ -4178,14 +4181,44 @@ func _setup_battle_common_event_overlay() -> void:
 	foot.add_child(_battle_msg_close_btn)
 
 
-func _on_battle_common_message_requested(speaker: String, body: String, _options: Dictionary) -> void:
+func _on_battle_common_message_requested(speaker: String, body: String, options: Dictionary) -> void:
 	if _battle_msg_panel == null:
 		if _battle_event_runner != null:
 			_battle_event_runner.notify_message_confirmed()
 		return
+	# 連続コマンドでも1コマンドごとに内容をクリアして表示
+	_battle_msg_speaker_lbl.text = ""
+	_battle_msg_body_lbl.text = ""
 	_battle_msg_speaker_lbl.text = speaker
 	_battle_msg_speaker_lbl.visible = not speaker.strip_edges().is_empty()
 	_battle_msg_body_lbl.text = body
+	var win_style := clampi(int(options.get("window_style", 0)), 0, 3)
+	match win_style:
+		1:
+			var empty_sb := StyleBoxEmpty.new()
+			empty_sb.content_margin_left = 14.0
+			empty_sb.content_margin_right = 14.0
+			empty_sb.content_margin_top = 12.0
+			empty_sb.content_margin_bottom = 12.0
+			_battle_msg_panel.add_theme_stylebox_override("panel", empty_sb)
+		2:
+			var dim_sb := StyleBoxFlat.new()
+			dim_sb.bg_color = Color(0.02, 0.03, 0.06, 0.68)
+			dim_sb.content_margin_left = 16.0
+			dim_sb.content_margin_right = 16.0
+			dim_sb.content_margin_top = 12.0
+			dim_sb.content_margin_bottom = 12.0
+			_battle_msg_panel.add_theme_stylebox_override("panel", dim_sb)
+		3:
+			var novel_sb := StyleBoxFlat.new()
+			novel_sb.bg_color = Color(0.02, 0.03, 0.07, 0.78)
+			novel_sb.content_margin_left = 24.0
+			novel_sb.content_margin_right = 24.0
+			novel_sb.content_margin_top = 18.0
+			novel_sb.content_margin_bottom = 18.0
+			_battle_msg_panel.add_theme_stylebox_override("panel", novel_sb)
+		_:
+			WindowSkinHelper.apply_window_style(_battle_msg_panel, 12.0, 10.0, 12.0, 10.0)
 	_battle_msg_panel.visible = true
 	if _battle_msg_close_btn != null:
 		_battle_msg_close_btn.grab_focus()
@@ -4218,6 +4251,17 @@ func _sync_battle_manager_to_session(sess: MapRuntimeSession) -> void:
 	if sess == null or controller == null or controller.battle_manager == null:
 		return
 	var bm := controller.battle_manager
+	if _battle_event_runner != null:
+		var allies: Array = []
+		var enemies: Array = []
+		for st: BattlerState in bm.get_all_battler_states():
+			if st == null:
+				continue
+			if st.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
+				allies.append(st)
+			elif st.get_team() == BattleManager.BATTLE_TEAM_ENEMY:
+				enemies.append(st)
+		_battle_event_runner.set_battle_context(allies, enemies, bm)
 	if sess == _fallback_battle_session:
 		sess.party.clear()
 		for st: BattlerState in bm.get_all_battler_states():
@@ -4278,6 +4322,8 @@ func _pump_battle_common_event_queue() -> void:
 		# 戦闘中（敵グループ・スキル・アイテム・装備）からの呼び出しはマップイベント以外のため event_scope_key="" とする
 		await _battle_event_runner.run_common_event(next_id, sess, "")
 	_sync_session_to_battle_manager(sess)
+	if _battle_event_runner != null:
+		_battle_event_runner.clear_battle_context()
 	_is_running_battle_common_events = false
 	if bm != null:
 		bm.set_event_paused(false)
@@ -4379,6 +4425,8 @@ func _run_battle_common_event_blocking(common_event_id: String) -> void:
 	# 連戦前後コモンはマップイベント以外からの呼び出しのため event_scope_key="" とする
 	await _battle_event_runner.run_common_event(cid, sess, "")
 	_sync_session_to_battle_manager(sess)
+	if _battle_event_runner != null:
+		_battle_event_runner.clear_battle_context()
 
 
 func _on_chain_battle_requested(chain_info: Dictionary) -> void:

@@ -4,6 +4,7 @@ extends Control
 
 const TITLE_SCENE_PATH := "res://editor/scenes/title_scene.tscn"
 const BATTLE_SCENE_PATH := "res://core/scenes/battle/battle_test_scene.tscn"
+const _ScreenTransitionHelper := preload("res://core/scripts/common/screen_transition_helper.gd")
 
 const BATTLER_DB_PATH := "res://resources/defaultgame/data/database/battler_database.tres"
 const SKILL_DB_PATH := "res://resources/defaultgame/data/database/skill_database.tres"
@@ -3306,10 +3307,23 @@ func _rebuild_skill_detail() -> void:
 		# 要望: スキルの使用時文章は1行目に項目名、2行目に入力欄の2段表示
 		_add_text_field_stacked(id_grid, "使用時文章（%1=スキル名, %2=発動者）", s, "use_message", Callable(), "例: %2 の %1！")
 	if s.action_type == 7:
-		_add_int_field(id_grid, "ショップ標準価格 (G)", s, "price", 0, 999999999)
-		_add_int_field(id_grid, "売却価格 (-1以下=標準計算)", s, "sell_price", -1, 999999999)
+		_add_int_field(id_grid, "購入価格（G）", s, "price", 0, 999999999)
+		_add_int_field(id_grid, "売却価格（G） (-1以下=標準計算)", s, "sell_price", -1, 999999999)
 		_add_int_field(id_grid, "最大所持数（0以下=システムDB参照）", s, "max_possession_count", 0, 999999)
 		_add_text_field(id_grid, "アイテム最大所持数タグ（空欄=共有なし）", s, "max_possession_tag")
+		var cur_price_grid := _create_section_grid(_skill_detail_box, "別通貨での購入・売却価格（システムDBの変数通貨／アイテム通貨に対応）", 2)
+		_add_int_field(cur_price_grid, "購入価格（変数1）", s, "price_var_1", 0, 999999999)
+		_add_int_field(cur_price_grid, "売却価格（変数1） (-1以下=標準計算)", s, "sell_price_var_1", -1, 999999999)
+		_add_int_field(cur_price_grid, "購入価格（変数2）", s, "price_var_2", 0, 999999999)
+		_add_int_field(cur_price_grid, "売却価格（変数2） (-1以下=標準計算)", s, "sell_price_var_2", -1, 999999999)
+		_add_int_field(cur_price_grid, "購入価格（変数3）", s, "price_var_3", 0, 999999999)
+		_add_int_field(cur_price_grid, "売却価格（変数3） (-1以下=標準計算)", s, "sell_price_var_3", -1, 999999999)
+		_add_int_field(cur_price_grid, "購入価格（アイテム1）", s, "price_item_1", 0, 999999999)
+		_add_int_field(cur_price_grid, "売却価格（アイテム1） (-1以下=標準計算)", s, "sell_price_item_1", -1, 999999999)
+		_add_int_field(cur_price_grid, "購入価格（アイテム2）", s, "price_item_2", 0, 999999999)
+		_add_int_field(cur_price_grid, "売却価格（アイテム2） (-1以下=標準計算)", s, "sell_price_item_2", -1, 999999999)
+		_add_int_field(cur_price_grid, "購入価格（アイテム3）", s, "price_item_3", 0, 999999999)
+		_add_int_field(cur_price_grid, "売却価格（アイテム3） (-1以下=標準計算)", s, "sell_price_item_3", -1, 999999999)
 		_build_transform_after_use_section(_skill_detail_box, "発動後に変化するか（アイテム）", s, "_rebuild_skill_detail")
 		var learn_grid := _create_section_grid(_skill_detail_box, "使用時スキル習得（通常スキル・パッシブのみ・複数選択可）", 3)
 		_add_string_array_checkboxes(learn_grid, s, "learn_skill_ids", _get_normal_and_passive_skill_entries())
@@ -3863,10 +3877,23 @@ func _rebuild_equipment_detail() -> void:
 	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", eq, "description", "装備の説明文を入力（Enterで改行）")
 	_add_enum_field(grid, "装備種別（武器 / 防具）", eq, "equipment_category", EQUIPMENT_CATEGORY_OPTIONS, _refresh_equipment_list)
 	_add_int_field(grid, "必要EP（不足時は装備不可）", eq, "required_ep", 0, 9999, _refresh_equipment_list)
-	_add_int_field(grid, "ショップ標準価格 (G)", eq, "price", 0, 999999999, _refresh_equipment_list)
-	_add_int_field(grid, "売却価格 (-1以下=標準計算)", eq, "sell_price", -1, 999999999)
+	_add_int_field(grid, "購入価格（G）", eq, "price", 0, 999999999, _refresh_equipment_list)
+	_add_int_field(grid, "売却価格（G） (-1以下=標準計算)", eq, "sell_price", -1, 999999999)
 	_add_int_field(grid, "最大所持数（0以下=システムDB参照）", eq, "max_possession_count", 0, 999999, _refresh_equipment_list)
 	_add_text_field(grid, "アイテム最大所持数タグ（空欄=共有なし）", eq, "max_possession_tag", _refresh_equipment_list)
+	var eq_cur_price_grid := _create_section_grid(_equipment_basic_box, "別通貨での購入・売却価格（システムDBの変数通貨／アイテム通貨に対応）", 2)
+	_add_int_field(eq_cur_price_grid, "購入価格（変数1）", eq, "price_var_1", 0, 999999999)
+	_add_int_field(eq_cur_price_grid, "売却価格（変数1） (-1以下=標準計算)", eq, "sell_price_var_1", -1, 999999999)
+	_add_int_field(eq_cur_price_grid, "購入価格（変数2）", eq, "price_var_2", 0, 999999999)
+	_add_int_field(eq_cur_price_grid, "売却価格（変数2） (-1以下=標準計算)", eq, "sell_price_var_2", -1, 999999999)
+	_add_int_field(eq_cur_price_grid, "購入価格（変数3）", eq, "price_var_3", 0, 999999999)
+	_add_int_field(eq_cur_price_grid, "売却価格（変数3） (-1以下=標準計算)", eq, "sell_price_var_3", -1, 999999999)
+	_add_int_field(eq_cur_price_grid, "購入価格（アイテム1）", eq, "price_item_1", 0, 999999999)
+	_add_int_field(eq_cur_price_grid, "売却価格（アイテム1） (-1以下=標準計算)", eq, "sell_price_item_1", -1, 999999999)
+	_add_int_field(eq_cur_price_grid, "購入価格（アイテム2）", eq, "price_item_2", 0, 999999999)
+	_add_int_field(eq_cur_price_grid, "売却価格（アイテム2） (-1以下=標準計算)", eq, "sell_price_item_2", -1, 999999999)
+	_add_int_field(eq_cur_price_grid, "購入価格（アイテム3）", eq, "price_item_3", 0, 999999999)
+	_add_int_field(eq_cur_price_grid, "売却価格（アイテム3） (-1以下=標準計算)", eq, "sell_price_item_3", -1, 999999999)
 	_add_icon_reference_section(_equipment_basic_box, eq)
 
 	var eq_use_grid := _create_section_grid(_equipment_basic_box, "アイテムとして使用するか（スキル内のアイテムカテゴリのみ参照）", 1)
@@ -5892,8 +5919,41 @@ func _rebuild_system_detail() -> void:
 	_add_bool_field(grid, "獲得経験値Lv差補正（パーティ平均Lvと敵Lvの差で経験値を補正）", _system_db, "enable_exp_level_diff_correction")
 	_add_bool_field(grid, "獲得金額Lv差補正（パーティ平均Lvと敵Lvの差で金額を補正）", _system_db, "enable_gold_level_diff_correction")
 
+	var battle_trans_grid := _create_section_grid(_system_detail_box, "バトル開始時の画面遷移・暗転設定", 2)
+	_add_enum_field(battle_trans_grid, "バトル開始時の演出", _system_db, "battle_start_transition_type", _ScreenTransitionHelper.TRANSITION_OPTIONS)
+	var battle_fade_preview_row := HBoxContainer.new()
+	battle_fade_preview_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	battle_fade_preview_row.add_theme_constant_override("separation", 8)
+	battle_trans_grid.add_child(battle_fade_preview_row)
+	var battle_fade_preview_lbl := Label.new()
+	battle_fade_preview_lbl.text = "バトル開始時の暗転色プレビュー"
+	battle_fade_preview_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	battle_fade_preview_row.add_child(battle_fade_preview_lbl)
+	var battle_fade_preview := ColorRect.new()
+	battle_fade_preview.custom_minimum_size = Vector2(96, 28)
+	var get_sys_rgb := func(prop: String) -> int:
+		var v: Variant = _system_db.get(prop)
+		return int(v) if v != null else 0
+	battle_fade_preview.color = _ScreenTransitionHelper.make_color_from_rgb(
+		get_sys_rgb.call("battle_start_fade_color_r"),
+		get_sys_rgb.call("battle_start_fade_color_g"),
+		get_sys_rgb.call("battle_start_fade_color_b")
+	)
+	battle_fade_preview_row.add_child(battle_fade_preview)
+	var refresh_battle_fade_preview := func() -> void:
+		if _system_db != null and is_instance_valid(battle_fade_preview):
+			battle_fade_preview.color = _ScreenTransitionHelper.make_color_from_rgb(
+				get_sys_rgb.call("battle_start_fade_color_r"),
+				get_sys_rgb.call("battle_start_fade_color_g"),
+				get_sys_rgb.call("battle_start_fade_color_b")
+			)
+	_add_int_field(battle_trans_grid, "バトル開始時の暗転色：赤 (0〜255)", _system_db, "battle_start_fade_color_r", 0, 255, refresh_battle_fade_preview)
+	_add_int_field(battle_trans_grid, "バトル開始時の暗転色：緑 (0〜255)", _system_db, "battle_start_fade_color_g", 0, 255, refresh_battle_fade_preview)
+	_add_int_field(battle_trans_grid, "バトル開始時の暗転色：青 (0〜255)", _system_db, "battle_start_fade_color_b", 0, 255, refresh_battle_fade_preview)
+
 	_build_system_summon_limits_section()
 	_build_system_item_possession_tag_limits_section()
+	_build_system_shop_currencies_section()
 
 	var post_rec_grid := _create_section_grid(_system_detail_box, "戦闘後回復（複数設定可・難易度側が「変更なし」時に適用）", 3)
 	_add_bool_field(post_rec_grid, "蘇生", _system_db, "post_battle_recover_revive")
@@ -6459,6 +6519,234 @@ func _build_system_item_possession_tag_limits_section() -> void:
 		call_deferred("_rebuild_system_detail")
 	)
 	vb.add_child(add_btn)
+
+
+func _build_system_shop_currencies_section() -> void:
+	if _system_detail_box == null or _system_db == null:
+		return
+
+	# 変数通貨（3個まで設定可）
+	var var_hdr := Label.new()
+	var_hdr.text = "■ 変数通貨（最大3個まで設定可・通常変数名を参照）"
+	var_hdr.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
+	_configure_wrapping_label(var_hdr)
+	_system_detail_box.add_child(var_hdr)
+
+	var var_panel := PanelContainer.new()
+	var_panel.name = "SystemVariableCurrenciesPanel"
+	var_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_system_detail_box.add_child(var_panel)
+
+	var var_vb := VBoxContainer.new()
+	var_vb.add_theme_constant_override("separation", 6)
+	var_panel.add_child(var_vb)
+
+	var int_var_opts: Array = [{ "id": "", "label": "（未選択）" }]
+	for raw_iv in _get_int_var_entries():
+		var iv: Dictionary = raw_iv
+		var iv_id := str(iv.get("id", "")).strip_edges()
+		if iv_id.is_empty():
+			continue
+		var iv_name := str(iv.get("name", "")).strip_edges()
+		var iv_label := ("%s (%s)" % [iv_name, iv_id]) if not iv_name.is_empty() else iv_id
+		int_var_opts.append({ "id": iv_id, "label": iv_label })
+
+	var var_entries: Array = _system_db.variable_currencies
+	if var_entries.is_empty():
+		var empty_v := Label.new()
+		empty_v.text = "（変数通貨は登録されていません）"
+		empty_v.modulate = Color(0.75, 0.78, 0.85)
+		var_vb.add_child(empty_v)
+	else:
+		for i in range(var_entries.size()):
+			var entry := var_entries[i] as ShopCurrencyEntry
+			if entry == null:
+				continue
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var_vb.add_child(row)
+
+			var slot_lbl := Label.new()
+			slot_lbl.text = "変数%d 使用変数:" % (i + 1)
+			row.add_child(slot_lbl)
+
+			var v_opt := OptionButton.new()
+			v_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var sel_idx := 0
+			for oi in range(int_var_opts.size()):
+				var o: Dictionary = int_var_opts[oi]
+				v_opt.add_item(str(o.get("label", "")), oi)
+				v_opt.set_item_metadata(oi, str(o.get("id", "")))
+				if str(o.get("id", "")) == entry.target_id:
+					sel_idx = oi
+			v_opt.selected = sel_idx
+			v_opt.item_selected.connect(func(idx: int) -> void:
+				if _is_rebuilding:
+					return
+				entry.target_id = str(v_opt.get_item_metadata(idx))
+				_mark_dirty()
+			)
+			row.add_child(v_opt)
+
+			var u_lbl := Label.new()
+			u_lbl.text = "単位:"
+			row.add_child(u_lbl)
+
+			var u_ed := LineEdit.new()
+			u_ed.custom_minimum_size = Vector2(110, 0)
+			u_ed.placeholder_text = "例: pt / 枚"
+			u_ed.text = entry.unit
+			u_ed.text_changed.connect(func(v: String) -> void:
+				if _is_rebuilding:
+					return
+				entry.unit = v.strip_edges()
+				_mark_dirty()
+			)
+			row.add_child(u_ed)
+
+			var del_btn := Button.new()
+			del_btn.text = "削除"
+			var del_idx := i
+			del_btn.pressed.connect(func() -> void:
+				var next_arr: Array[ShopCurrencyEntry] = []
+				for k in range(_system_db.variable_currencies.size()):
+					if k != del_idx and _system_db.variable_currencies[k] != null:
+						next_arr.append(_system_db.variable_currencies[k])
+				_system_db.variable_currencies = next_arr
+				_mark_dirty()
+				call_deferred("_rebuild_system_detail")
+			)
+			row.add_child(del_btn)
+
+	var add_var_btn := Button.new()
+	add_var_btn.name = "AddVariableCurrencyButton"
+	add_var_btn.text = "+ 変数通貨を追加（%d/3）" % var_entries.size()
+	add_var_btn.disabled = (var_entries.size() >= 3)
+	add_var_btn.pressed.connect(func() -> void:
+		if _system_db.variable_currencies.size() >= 3:
+			return
+		var ne := ShopCurrencyEntry.new()
+		var arr: Array[ShopCurrencyEntry] = []
+		for ex in _system_db.variable_currencies:
+			if ex != null:
+				arr.append(ex)
+		arr.append(ne)
+		_system_db.variable_currencies = arr
+		_mark_dirty()
+		call_deferred("_rebuild_system_detail")
+	)
+	var_vb.add_child(add_var_btn)
+
+	# アイテム通貨（3個まで設定可）
+	var item_hdr := Label.new()
+	item_hdr.text = "■ アイテム通貨（最大3個まで設定可・スキル（アイテムのみ）を参照）"
+	item_hdr.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
+	_configure_wrapping_label(item_hdr)
+	_system_detail_box.add_child(item_hdr)
+
+	var item_panel := PanelContainer.new()
+	item_panel.name = "SystemItemCurrenciesPanel"
+	item_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_system_detail_box.add_child(item_panel)
+
+	var item_vb := VBoxContainer.new()
+	item_vb.add_theme_constant_override("separation", 6)
+	item_panel.add_child(item_vb)
+
+	var item_opts: Array = [{ "id": "", "label": "（未選択）" }]
+	if _skill_db != null:
+		for sk: SkillData in _skill_db.skills:
+			if sk != null and sk.action_type == 7 and not sk.skill_id.is_empty():
+				item_opts.append({
+					"id": sk.skill_id,
+					"label": "%s (%s)" % [sk.display_name, sk.skill_id],
+				})
+
+	var item_entries: Array = _system_db.item_currencies
+	if item_entries.is_empty():
+		var empty_i := Label.new()
+		empty_i.text = "（アイテム通貨は登録されていません）"
+		empty_i.modulate = Color(0.75, 0.78, 0.85)
+		item_vb.add_child(empty_i)
+	else:
+		for i in range(item_entries.size()):
+			var entry := item_entries[i] as ShopCurrencyEntry
+			if entry == null:
+				continue
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			item_vb.add_child(row)
+
+			var slot_lbl := Label.new()
+			slot_lbl.text = "アイテム%d 使用アイテム:" % (i + 1)
+			row.add_child(slot_lbl)
+
+			var i_opt := OptionButton.new()
+			i_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var sel_idx := 0
+			for oi in range(item_opts.size()):
+				var o: Dictionary = item_opts[oi]
+				i_opt.add_item(str(o.get("label", "")), oi)
+				i_opt.set_item_metadata(oi, str(o.get("id", "")))
+				if str(o.get("id", "")) == entry.target_id:
+					sel_idx = oi
+			i_opt.selected = sel_idx
+			i_opt.item_selected.connect(func(idx: int) -> void:
+				if _is_rebuilding:
+					return
+				entry.target_id = str(i_opt.get_item_metadata(idx))
+				_mark_dirty()
+			)
+			row.add_child(i_opt)
+
+			var u_lbl := Label.new()
+			u_lbl.text = "単位:"
+			row.add_child(u_lbl)
+
+			var u_ed := LineEdit.new()
+			u_ed.custom_minimum_size = Vector2(110, 0)
+			u_ed.placeholder_text = "例: 個 / 枚"
+			u_ed.text = entry.unit
+			u_ed.text_changed.connect(func(v: String) -> void:
+				if _is_rebuilding:
+					return
+				entry.unit = v.strip_edges()
+				_mark_dirty()
+			)
+			row.add_child(u_ed)
+
+			var del_btn := Button.new()
+			del_btn.text = "削除"
+			var del_idx := i
+			del_btn.pressed.connect(func() -> void:
+				var next_arr: Array[ShopCurrencyEntry] = []
+				for k in range(_system_db.item_currencies.size()):
+					if k != del_idx and _system_db.item_currencies[k] != null:
+						next_arr.append(_system_db.item_currencies[k])
+				_system_db.item_currencies = next_arr
+				_mark_dirty()
+				call_deferred("_rebuild_system_detail")
+			)
+			row.add_child(del_btn)
+
+	var add_item_btn := Button.new()
+	add_item_btn.name = "AddItemCurrencyButton"
+	add_item_btn.text = "+ アイテム通貨を追加（%d/3）" % item_entries.size()
+	add_item_btn.disabled = (item_entries.size() >= 3)
+	add_item_btn.pressed.connect(func() -> void:
+		if _system_db.item_currencies.size() >= 3:
+			return
+		var ne := ShopCurrencyEntry.new()
+		var arr: Array[ShopCurrencyEntry] = []
+		for ex in _system_db.item_currencies:
+			if ex != null:
+				arr.append(ex)
+		arr.append(ne)
+		_system_db.item_currencies = arr
+		_mark_dirty()
+		call_deferred("_rebuild_system_detail")
+	)
+	item_vb.add_child(add_item_btn)
 
 
 func _build_system_summon_limits_section() -> void:

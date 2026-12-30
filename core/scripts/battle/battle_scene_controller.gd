@@ -178,7 +178,10 @@ func start_event_encounter(
 		victory_target_slot_indices: PackedInt32Array = PackedInt32Array(),
 		turn_limit_result: int = BattleManager.TROOP_TURN_RESULT_VICTORY,
 		turn_limit_turns: int = 0,
-		troop_id: String = "") -> void:
+		troop_id: String = "",
+		exp_rate_multiplier: float = 1.0,
+		gold_rate_multiplier: float = 1.0,
+		drop_rate_multiplier: float = 1.0) -> void:
 	if battle_manager == null:
 		return
 
@@ -213,6 +216,7 @@ func start_event_encounter(
 	var typed_party := Array(party_states, TYPE_OBJECT, &"BattlerState", null)
 	var typed_enemies := Array(enemies, TYPE_OBJECT, &"BattlerData", null)
 	battle_manager.start_battle_with_party_states(typed_party, typed_enemies)
+	battle_manager.set_event_reward_rate_multipliers(exp_rate_multiplier, gold_rate_multiplier, drop_rate_multiplier)
 	if not enemy_slot_indices.is_empty():
 		battle_manager.set_enemy_troop_slot_indices(enemy_slot_indices)
 
@@ -231,7 +235,10 @@ func start_custom_test_encounter(
 		victory_target_slot_indices: PackedInt32Array = PackedInt32Array(),
 		turn_limit_result: int = BattleManager.TROOP_TURN_RESULT_VICTORY,
 		turn_limit_turns: int = 0,
-		troop_id: String = "") -> void:
+		troop_id: String = "",
+		exp_rate_multiplier: float = 1.0,
+		gold_rate_multiplier: float = 1.0,
+		drop_rate_multiplier: float = 1.0) -> void:
 	if battle_manager == null:
 		return
 
@@ -257,6 +264,7 @@ func start_custom_test_encounter(
 	var typed_party := Array(party_states, TYPE_OBJECT, &"BattlerState", null)
 	var typed_enemies := Array(enemies, TYPE_OBJECT, &"BattlerData", null)
 	battle_manager.start_battle_with_party_states(typed_party, typed_enemies)
+	battle_manager.set_event_reward_rate_multipliers(exp_rate_multiplier, gold_rate_multiplier, drop_rate_multiplier)
 	if not enemy_slot_indices.is_empty():
 		battle_manager.set_enemy_troop_slot_indices(enemy_slot_indices)
 

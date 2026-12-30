@@ -271,6 +271,12 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_mastery_levels_for_save"), &BattlerState::get_mastery_levels_for_save);
 	ClassDB::bind_method(D_METHOD("restore_mastery_levels", "dict"), &BattlerState::restore_mastery_levels);
 	ClassDB::bind_method(D_METHOD("clear_mastery_levels"), &BattlerState::clear_mastery_levels);
+	ClassDB::bind_method(D_METHOD("set_extra_learned_mastery_ids", "ids"), &BattlerState::set_extra_learned_mastery_ids);
+	ClassDB::bind_method(D_METHOD("get_extra_learned_mastery_ids"), &BattlerState::get_extra_learned_mastery_ids);
+	ClassDB::bind_method(D_METHOD("set_forgotten_mastery_ids", "ids"), &BattlerState::set_forgotten_mastery_ids);
+	ClassDB::bind_method(D_METHOD("get_forgotten_mastery_ids"), &BattlerState::get_forgotten_mastery_ids);
+	ClassDB::bind_method(D_METHOD("learn_mastery", "mastery_id"), &BattlerState::learn_mastery);
+	ClassDB::bind_method(D_METHOD("forget_mastery", "mastery_id"), &BattlerState::forget_mastery);
 	ClassDB::bind_method(D_METHOD("get_equipment_granted_mastery_ids"), &BattlerState::get_equipment_granted_mastery_ids);
 	ClassDB::bind_method(D_METHOD("get_unlocked_mastery_ids"), &BattlerState::get_unlocked_mastery_ids);
 	ClassDB::bind_method(D_METHOD("sanitize_masteries"), &BattlerState::sanitize_masteries);
@@ -622,6 +628,8 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 	resolved_skills.clear();
 	extra_learned_skill_ids.clear();
 	forgotten_skill_ids.clear();
+	extra_learned_mastery_ids.clear();
+	forgotten_mastery_ids.clear();
 	custom_display_name = godot::String();
 	instance_id = p_instance_id;
 	team = p_team;
@@ -1303,7 +1311,7 @@ godot::PackedStringArray BattlerState::get_unlocked_mastery_ids() const {
 	std::vector<godot::String> queue;
 	auto try_push = [&](const godot::String &p_id) {
 		const godot::String mid = p_id.strip_edges();
-		if (mid.is_empty() || unlocked.has(mid)) {
+		if (mid.is_empty() || unlocked.has(mid) || forgotten_mastery_ids.has(mid)) {
 			return;
 		}
 		if (mastery_db_ctx.is_valid() && !mastery_db_ctx->get_mastery_by_id(mid).is_valid()) {
@@ -1319,6 +1327,11 @@ godot::PackedStringArray BattlerState::get_unlocked_mastery_ids() const {
 		if (entry.is_valid() && entry->get_learn_level() <= current_level) {
 			try_push(entry->get_mastery_id());
 		}
+	}
+
+	// イベントコマンド等で追加習得した極意
+	for (int64_t i = 0; i < extra_learned_mastery_ids.size(); ++i) {
+		try_push(extra_learned_mastery_ids[i]);
 	}
 
 	const godot::PackedStringArray job_masteries = get_job_learned_mastery_ids();
@@ -2547,6 +2560,47 @@ godot::TypedArray<SkillData> BattlerState::get_skills() const {
 		}
 	}
 	return active;
+}
+
+void BattlerState::set_extra_learned_mastery_ids(const godot::PackedStringArray &p_ids) {
+	extra_learned_mastery_ids = p_ids;
+}
+
+godot::PackedStringArray BattlerState::get_extra_learned_mastery_ids() const {
+	return extra_learned_mastery_ids;
+}
+
+void BattlerState::set_forgotten_mastery_ids(const godot::PackedStringArray &p_ids) {
+	forgotten_mastery_ids = p_ids;
+}
+
+godot::PackedStringArray BattlerState::get_forgotten_mastery_ids() const {
+	return forgotten_mastery_ids;
+}
+
+void BattlerState::learn_mastery(const godot::String &p_mastery_id) {
+	const godot::String mid = p_mastery_id.strip_edges();
+	if (mid.is_empty()) {
+		return;
+	}
+	forgotten_mastery_ids = erase_string_from_packed(forgotten_mastery_ids, mid);
+	if (!extra_learned_mastery_ids.has(mid)) {
+		extra_learned_mastery_ids.push_back(mid);
+	}
+}
+
+void BattlerState::forget_mastery(const godot::String &p_mastery_id) {
+	const godot::String mid = p_mastery_id.strip_edges();
+	if (mid.is_empty()) {
+		return;
+	}
+	extra_learned_mastery_ids = erase_string_from_packed(extra_learned_mastery_ids, mid);
+	if (!forgotten_mastery_ids.has(mid)) {
+		forgotten_mastery_ids.push_back(mid);
+	}
+	if (mastery_levels.has(mid)) {
+		mastery_levels.erase(mid);
+	}
 }
 
 void BattlerState::set_extra_learned_skill_ids(const godot::PackedStringArray &p_ids) {

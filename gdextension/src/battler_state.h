@@ -126,6 +126,8 @@ private:
 	godot::PackedStringArray item_slots; // 味方用：アイテムスロット（最大 max_item_slots 個）
 	godot::PackedStringArray equipped_skill_slot_ids; // 味方用：スキルスロット装着済みスキル/パッシブID
 	godot::Dictionary mastery_levels; // 味方用：極意ID -> 現在レベル (int32_t)
+	godot::PackedStringArray extra_learned_mastery_ids; // イベントコマンド等で追加習得した極意ID
+	godot::PackedStringArray forgotten_mastery_ids;     // イベントコマンド等で忘却した極意ID
 	// 味方用：職業システム動的状態
 	godot::Dictionary job_levels;                 // job_id -> int32_t (0=未割振/未習得, 1..999)
 	godot::Dictionary job_exps;                   // job_id -> int32_t (職業経験値制用累計/現在EXP)
@@ -612,6 +614,12 @@ public:
 	godot::Dictionary get_mastery_levels_for_save() const;
 	void restore_mastery_levels(const godot::Dictionary &p_dict);
 	void clear_mastery_levels();
+	void set_extra_learned_mastery_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_extra_learned_mastery_ids() const;
+	void set_forgotten_mastery_ids(const godot::PackedStringArray &p_ids);
+	godot::PackedStringArray get_forgotten_mastery_ids() const;
+	void learn_mastery(const godot::String &p_mastery_id);
+	void forget_mastery(const godot::String &p_mastery_id);
 	godot::PackedStringArray get_equipment_granted_mastery_ids() const;
 	godot::PackedStringArray get_unlocked_mastery_ids() const;
 	godot::Dictionary sanitize_masteries();

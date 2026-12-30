@@ -66,6 +66,7 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(hrpg::AudioStreamMidi);
 	GDREGISTER_CLASS(hrpg::SummonLimitEntry);
 	GDREGISTER_CLASS(hrpg::ItemPossessionTagLimitEntry);
+	GDREGISTER_CLASS(hrpg::ShopCurrencyEntry);
 	GDREGISTER_CLASS(hrpg::GameSystemDatabase);
 	GDREGISTER_CLASS(hrpg::IconSetData);
 	GDREGISTER_CLASS(hrpg::IconSetDatabase);

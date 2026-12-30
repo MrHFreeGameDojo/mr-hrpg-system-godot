@@ -48,6 +48,27 @@ void ItemPossessionTagLimitEntry::set_max_count(int32_t p_count) { max_count = s
 int32_t ItemPossessionTagLimitEntry::get_max_count() const { return max_count; }
 
 // ============================================================================
+// ShopCurrencyEntry
+// ============================================================================
+
+void ShopCurrencyEntry::_bind_methods() {
+	using namespace godot;
+
+	ClassDB::bind_method(D_METHOD("set_target_id", "id"), &ShopCurrencyEntry::set_target_id);
+	ClassDB::bind_method(D_METHOD("get_target_id"), &ShopCurrencyEntry::get_target_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "target_id"), "set_target_id", "get_target_id");
+
+	ClassDB::bind_method(D_METHOD("set_unit", "unit"), &ShopCurrencyEntry::set_unit);
+	ClassDB::bind_method(D_METHOD("get_unit"), &ShopCurrencyEntry::get_unit);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "unit"), "set_unit", "get_unit");
+}
+
+void ShopCurrencyEntry::set_target_id(const godot::String &p_id) { target_id = p_id.strip_edges(); }
+godot::String ShopCurrencyEntry::get_target_id() const { return target_id; }
+void ShopCurrencyEntry::set_unit(const godot::String &p_unit) { unit = p_unit.strip_edges(); }
+godot::String ShopCurrencyEntry::get_unit() const { return unit; }
+
+// ============================================================================
 // GameSystemDatabase
 // ============================================================================
 
@@ -420,6 +441,17 @@ void GameSystemDatabase::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "item_possession_tag_limits", PROPERTY_HINT_ARRAY_TYPE, item_tag_limit_hint), "set_item_possession_tag_limits", "get_item_possession_tag_limits");
 	ClassDB::bind_method(D_METHOD("get_item_possession_tag_limit", "tag"), &GameSystemDatabase::get_item_possession_tag_limit);
 
+	const String shop_currency_hint = String::num(Variant::OBJECT) + "/" + String::num(PROPERTY_HINT_RESOURCE_TYPE) + ":ShopCurrencyEntry";
+	ClassDB::bind_method(D_METHOD("set_variable_currencies", "entries"), &GameSystemDatabase::set_variable_currencies);
+	ClassDB::bind_method(D_METHOD("get_variable_currencies"), &GameSystemDatabase::get_variable_currencies);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "variable_currencies", PROPERTY_HINT_ARRAY_TYPE, shop_currency_hint), "set_variable_currencies", "get_variable_currencies");
+	ClassDB::bind_method(D_METHOD("get_variable_currency", "index"), &GameSystemDatabase::get_variable_currency);
+
+	ClassDB::bind_method(D_METHOD("set_item_currencies", "entries"), &GameSystemDatabase::set_item_currencies);
+	ClassDB::bind_method(D_METHOD("get_item_currencies"), &GameSystemDatabase::get_item_currencies);
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "item_currencies", PROPERTY_HINT_ARRAY_TYPE, shop_currency_hint), "set_item_currencies", "get_item_currencies");
+	ClassDB::bind_method(D_METHOD("get_item_currency", "index"), &GameSystemDatabase::get_item_currency);
+
 	ClassDB::bind_method(D_METHOD("set_enable_exp_level_diff_correction", "enabled"), &GameSystemDatabase::set_enable_exp_level_diff_correction);
 	ClassDB::bind_method(D_METHOD("get_enable_exp_level_diff_correction"), &GameSystemDatabase::get_enable_exp_level_diff_correction);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "enable_exp_level_diff_correction"), "set_enable_exp_level_diff_correction", "get_enable_exp_level_diff_correction");
@@ -586,6 +618,23 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("get_default_formation_row", "party_size", "member_index"), &GameSystemDatabase::get_default_formation_row);
 	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("get_default_formation_col", "party_size", "member_index"), &GameSystemDatabase::get_default_formation_col);
 
+	ADD_GROUP("Battle Start Transition", "");
+	ClassDB::bind_method(D_METHOD("set_battle_start_transition_type", "transition_type"), &GameSystemDatabase::set_battle_start_transition_type);
+	ClassDB::bind_method(D_METHOD("get_battle_start_transition_type"), &GameSystemDatabase::get_battle_start_transition_type);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "battle_start_transition_type", PROPERTY_HINT_RANGE, "0,24,1"), "set_battle_start_transition_type", "get_battle_start_transition_type");
+
+	ClassDB::bind_method(D_METHOD("set_battle_start_fade_color_r", "r"), &GameSystemDatabase::set_battle_start_fade_color_r);
+	ClassDB::bind_method(D_METHOD("get_battle_start_fade_color_r"), &GameSystemDatabase::get_battle_start_fade_color_r);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "battle_start_fade_color_r", PROPERTY_HINT_RANGE, "0,255,1"), "set_battle_start_fade_color_r", "get_battle_start_fade_color_r");
+
+	ClassDB::bind_method(D_METHOD("set_battle_start_fade_color_g", "g"), &GameSystemDatabase::set_battle_start_fade_color_g);
+	ClassDB::bind_method(D_METHOD("get_battle_start_fade_color_g"), &GameSystemDatabase::get_battle_start_fade_color_g);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "battle_start_fade_color_g", PROPERTY_HINT_RANGE, "0,255,1"), "set_battle_start_fade_color_g", "get_battle_start_fade_color_g");
+
+	ClassDB::bind_method(D_METHOD("set_battle_start_fade_color_b", "b"), &GameSystemDatabase::set_battle_start_fade_color_b);
+	ClassDB::bind_method(D_METHOD("get_battle_start_fade_color_b"), &GameSystemDatabase::get_battle_start_fade_color_b);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "battle_start_fade_color_b", PROPERTY_HINT_RANGE, "0,255,1"), "set_battle_start_fade_color_b", "get_battle_start_fade_color_b");
+
 	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("calculate_level_diff_coeff", "enemy_level", "party_avg_level"), &GameSystemDatabase::calculate_level_diff_coeff);
 	ClassDB::bind_static_method("GameSystemDatabase", D_METHOD("apply_level_diff_reward_correction", "base_amount", "enemy_level", "party_avg_level"), &GameSystemDatabase::apply_level_diff_reward_correction);
 
@@ -730,6 +779,46 @@ int32_t GameSystemDatabase::get_item_possession_tag_limit(const godot::String &p
 		}
 	}
 	return 0;
+}
+
+void GameSystemDatabase::set_variable_currencies(const godot::TypedArray<ShopCurrencyEntry> &p_entries) {
+	godot::TypedArray<ShopCurrencyEntry> clamped;
+	const int64_t count = std::min<int64_t>(p_entries.size(), 3);
+	for (int64_t i = 0; i < count; ++i) {
+		clamped.push_back(p_entries[i]);
+	}
+	variable_currencies = clamped;
+}
+
+godot::TypedArray<ShopCurrencyEntry> GameSystemDatabase::get_variable_currencies() const {
+	return variable_currencies;
+}
+
+godot::Ref<ShopCurrencyEntry> GameSystemDatabase::get_variable_currency(int32_t p_index) const {
+	if (p_index < 0 || p_index >= 3 || p_index >= variable_currencies.size()) {
+		return godot::Ref<ShopCurrencyEntry>();
+	}
+	return godot::Ref<ShopCurrencyEntry>(variable_currencies[p_index]);
+}
+
+void GameSystemDatabase::set_item_currencies(const godot::TypedArray<ShopCurrencyEntry> &p_entries) {
+	godot::TypedArray<ShopCurrencyEntry> clamped;
+	const int64_t count = std::min<int64_t>(p_entries.size(), 3);
+	for (int64_t i = 0; i < count; ++i) {
+		clamped.push_back(p_entries[i]);
+	}
+	item_currencies = clamped;
+}
+
+godot::TypedArray<ShopCurrencyEntry> GameSystemDatabase::get_item_currencies() const {
+	return item_currencies;
+}
+
+godot::Ref<ShopCurrencyEntry> GameSystemDatabase::get_item_currency(int32_t p_index) const {
+	if (p_index < 0 || p_index >= 3 || p_index >= item_currencies.size()) {
+		return godot::Ref<ShopCurrencyEntry>();
+	}
+	return godot::Ref<ShopCurrencyEntry>(item_currencies[p_index]);
 }
 
 void GameSystemDatabase::set_game_start_event_commands(const godot::Array &p_commands) {
@@ -1134,6 +1223,15 @@ godot::String GameSystemDatabase::get_status_duration_script() const { return st
 
 void GameSystemDatabase::set_back_row_stat_changes(const godot::Ref<StatModifierProfile> &p_profile) { back_row_stat_changes = p_profile; }
 godot::Ref<StatModifierProfile> GameSystemDatabase::get_back_row_stat_changes() const { return back_row_stat_changes; }
+
+void GameSystemDatabase::set_battle_start_transition_type(int32_t p_type) { battle_start_transition_type = std::clamp<int32_t>(p_type, 0, 24); }
+int32_t GameSystemDatabase::get_battle_start_transition_type() const { return battle_start_transition_type; }
+void GameSystemDatabase::set_battle_start_fade_color_r(int32_t p_r) { battle_start_fade_color_r = std::clamp<int32_t>(p_r, 0, 255); }
+int32_t GameSystemDatabase::get_battle_start_fade_color_r() const { return battle_start_fade_color_r; }
+void GameSystemDatabase::set_battle_start_fade_color_g(int32_t p_g) { battle_start_fade_color_g = std::clamp<int32_t>(p_g, 0, 255); }
+int32_t GameSystemDatabase::get_battle_start_fade_color_g() const { return battle_start_fade_color_g; }
+void GameSystemDatabase::set_battle_start_fade_color_b(int32_t p_b) { battle_start_fade_color_b = std::clamp<int32_t>(p_b, 0, 255); }
+int32_t GameSystemDatabase::get_battle_start_fade_color_b() const { return battle_start_fade_color_b; }
 
 int32_t GameSystemDatabase::get_default_formation_row(int32_t p_party_size, int32_t p_member_index) {
 	const int32_t count = std::clamp(p_party_size, MIN_PARTY_MEMBERS, MAX_PARTY_MEMBERS_LIMIT);

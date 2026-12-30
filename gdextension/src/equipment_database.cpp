@@ -124,6 +124,27 @@ void EquipmentData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_sell_price"), &EquipmentData::get_sell_price);
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "sell_price", PROPERTY_HINT_RANGE, "-1,999999999,1"), "set_sell_price", "get_sell_price");
 
+#define BIND_EQ_INT_RANGE(name, range_hint)                                                 \
+	ClassDB::bind_method(D_METHOD("set_" #name, "value"), &EquipmentData::set_##name);      \
+	ClassDB::bind_method(D_METHOD("get_" #name), &EquipmentData::get_##name);               \
+	ADD_PROPERTY(PropertyInfo(Variant::INT, #name, PROPERTY_HINT_RANGE, range_hint), "set_" #name, "get_" #name)
+
+	BIND_EQ_INT_RANGE(price_var_1, "0,999999999,1");
+	BIND_EQ_INT_RANGE(price_var_2, "0,999999999,1");
+	BIND_EQ_INT_RANGE(price_var_3, "0,999999999,1");
+	BIND_EQ_INT_RANGE(price_item_1, "0,999999999,1");
+	BIND_EQ_INT_RANGE(price_item_2, "0,999999999,1");
+	BIND_EQ_INT_RANGE(price_item_3, "0,999999999,1");
+	BIND_EQ_INT_RANGE(sell_price_var_1, "-1,999999999,1");
+	BIND_EQ_INT_RANGE(sell_price_var_2, "-1,999999999,1");
+	BIND_EQ_INT_RANGE(sell_price_var_3, "-1,999999999,1");
+	BIND_EQ_INT_RANGE(sell_price_item_1, "-1,999999999,1");
+	BIND_EQ_INT_RANGE(sell_price_item_2, "-1,999999999,1");
+	BIND_EQ_INT_RANGE(sell_price_item_3, "-1,999999999,1");
+#undef BIND_EQ_INT_RANGE
+	ClassDB::bind_method(D_METHOD("get_price_for_currency", "currency_type"), &EquipmentData::get_price_for_currency);
+	ClassDB::bind_method(D_METHOD("get_sell_price_for_currency", "currency_type"), &EquipmentData::get_sell_price_for_currency);
+
 	ClassDB::bind_method(D_METHOD("set_use_item_skill_id", "skill_id"), &EquipmentData::set_use_item_skill_id);
 	ClassDB::bind_method(D_METHOD("get_use_item_skill_id"), &EquipmentData::get_use_item_skill_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "use_item_skill_id"), "set_use_item_skill_id", "get_use_item_skill_id");
@@ -300,6 +321,76 @@ void EquipmentData::set_price(int32_t p_price) { price = std::max(0, p_price); }
 int32_t EquipmentData::get_price() const { return price; }
 void EquipmentData::set_sell_price(int32_t p_sell_price) { sell_price = std::max(-1, p_sell_price); }
 int32_t EquipmentData::get_sell_price() const { return sell_price; }
+void EquipmentData::set_price_var_1(int32_t p_price) { price_var_1 = std::max(0, p_price); }
+int32_t EquipmentData::get_price_var_1() const { return price_var_1; }
+void EquipmentData::set_price_var_2(int32_t p_price) { price_var_2 = std::max(0, p_price); }
+int32_t EquipmentData::get_price_var_2() const { return price_var_2; }
+void EquipmentData::set_price_var_3(int32_t p_price) { price_var_3 = std::max(0, p_price); }
+int32_t EquipmentData::get_price_var_3() const { return price_var_3; }
+void EquipmentData::set_price_item_1(int32_t p_price) { price_item_1 = std::max(0, p_price); }
+int32_t EquipmentData::get_price_item_1() const { return price_item_1; }
+void EquipmentData::set_price_item_2(int32_t p_price) { price_item_2 = std::max(0, p_price); }
+int32_t EquipmentData::get_price_item_2() const { return price_item_2; }
+void EquipmentData::set_price_item_3(int32_t p_price) { price_item_3 = std::max(0, p_price); }
+int32_t EquipmentData::get_price_item_3() const { return price_item_3; }
+void EquipmentData::set_sell_price_var_1(int32_t p_price) { sell_price_var_1 = std::max(-1, p_price); }
+int32_t EquipmentData::get_sell_price_var_1() const { return sell_price_var_1; }
+void EquipmentData::set_sell_price_var_2(int32_t p_price) { sell_price_var_2 = std::max(-1, p_price); }
+int32_t EquipmentData::get_sell_price_var_2() const { return sell_price_var_2; }
+void EquipmentData::set_sell_price_var_3(int32_t p_price) { sell_price_var_3 = std::max(-1, p_price); }
+int32_t EquipmentData::get_sell_price_var_3() const { return sell_price_var_3; }
+void EquipmentData::set_sell_price_item_1(int32_t p_price) { sell_price_item_1 = std::max(-1, p_price); }
+int32_t EquipmentData::get_sell_price_item_1() const { return sell_price_item_1; }
+void EquipmentData::set_sell_price_item_2(int32_t p_price) { sell_price_item_2 = std::max(-1, p_price); }
+int32_t EquipmentData::get_sell_price_item_2() const { return sell_price_item_2; }
+void EquipmentData::set_sell_price_item_3(int32_t p_price) { sell_price_item_3 = std::max(-1, p_price); }
+int32_t EquipmentData::get_sell_price_item_3() const { return sell_price_item_3; }
+
+int32_t EquipmentData::get_price_for_currency(const godot::String &p_currency_type) const {
+	const godot::String c = p_currency_type.strip_edges().to_lower();
+	if (c == "var_1") {
+		return price_var_1;
+	}
+	if (c == "var_2") {
+		return price_var_2;
+	}
+	if (c == "var_3") {
+		return price_var_3;
+	}
+	if (c == "item_1") {
+		return price_item_1;
+	}
+	if (c == "item_2") {
+		return price_item_2;
+	}
+	if (c == "item_3") {
+		return price_item_3;
+	}
+	return price;
+}
+
+int32_t EquipmentData::get_sell_price_for_currency(const godot::String &p_currency_type) const {
+	const godot::String c = p_currency_type.strip_edges().to_lower();
+	if (c == "var_1") {
+		return sell_price_var_1;
+	}
+	if (c == "var_2") {
+		return sell_price_var_2;
+	}
+	if (c == "var_3") {
+		return sell_price_var_3;
+	}
+	if (c == "item_1") {
+		return sell_price_item_1;
+	}
+	if (c == "item_2") {
+		return sell_price_item_2;
+	}
+	if (c == "item_3") {
+		return sell_price_item_3;
+	}
+	return sell_price;
+}
 void EquipmentData::set_use_item_skill_id(const godot::String &p_id) { use_item_skill_id = p_id.strip_edges(); }
 godot::String EquipmentData::get_use_item_skill_id() const { return use_item_skill_id; }
 void EquipmentData::set_transform_after_use_mode(int32_t p_mode) {

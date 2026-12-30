@@ -103,8 +103,20 @@ private:
 	int32_t required_ep = 1;                                // 装備に必要なEP
 	int32_t mastery_cp_bonus = 0;                           // 旧形式互換用（単一整数・最大CP補正値）
 	godot::TypedArray<EquipmentMasteryBonusEntry> mastery_bonuses; // 新形式：極意強化増減リスト（極意強化DB参照・複数設定可）
-	int32_t price = 100;                                    // ショップ標準価格 (G)
-	int32_t sell_price = -1;                                // 売却価格 (-1以下=既存の標準売却価格計算を使用)
+	int32_t price = 100;                                    // 購入価格 (G)
+	int32_t sell_price = -1;                                // 売却価格 (G) (-1以下=既存の標準売却価格計算を使用)
+	int32_t price_var_1 = 0;                                // 購入価格（変数1）
+	int32_t price_var_2 = 0;                                // 購入価格（変数2）
+	int32_t price_var_3 = 0;                                // 購入価格（変数3）
+	int32_t price_item_1 = 0;                               // 購入価格（アイテム1）
+	int32_t price_item_2 = 0;                               // 購入価格（アイテム2）
+	int32_t price_item_3 = 0;                               // 購入価格（アイテム3）
+	int32_t sell_price_var_1 = -1;                          // 売却価格（変数1）(-1以下=標準計算)
+	int32_t sell_price_var_2 = -1;                          // 売却価格（変数2）(-1以下=標準計算)
+	int32_t sell_price_var_3 = -1;                          // 売却価格（変数3）(-1以下=標準計算)
+	int32_t sell_price_item_1 = -1;                         // 売却価格（アイテム1）(-1以下=標準計算)
+	int32_t sell_price_item_2 = -1;                         // 売却価格（アイテム2）(-1以下=標準計算)
+	int32_t sell_price_item_3 = -1;                         // 売却価格（アイテム3）(-1以下=標準計算)
 	int32_t max_possession_count = 0;                       // 最大所持数（0以下=システムDB側を参照）
 	godot::String max_possession_tag;                       // アイテム最大所持数タグ（空欄=タグ共有なし）
 	int32_t icon_set_id = -1;                               // アイコン設定ID (-1=未設定)
@@ -202,6 +214,33 @@ public:
 
 	void set_sell_price(int32_t p_sell_price);
 	int32_t get_sell_price() const;
+
+	void set_price_var_1(int32_t p_price);
+	int32_t get_price_var_1() const;
+	void set_price_var_2(int32_t p_price);
+	int32_t get_price_var_2() const;
+	void set_price_var_3(int32_t p_price);
+	int32_t get_price_var_3() const;
+	void set_price_item_1(int32_t p_price);
+	int32_t get_price_item_1() const;
+	void set_price_item_2(int32_t p_price);
+	int32_t get_price_item_2() const;
+	void set_price_item_3(int32_t p_price);
+	int32_t get_price_item_3() const;
+	void set_sell_price_var_1(int32_t p_price);
+	int32_t get_sell_price_var_1() const;
+	void set_sell_price_var_2(int32_t p_price);
+	int32_t get_sell_price_var_2() const;
+	void set_sell_price_var_3(int32_t p_price);
+	int32_t get_sell_price_var_3() const;
+	void set_sell_price_item_1(int32_t p_price);
+	int32_t get_sell_price_item_1() const;
+	void set_sell_price_item_2(int32_t p_price);
+	int32_t get_sell_price_item_2() const;
+	void set_sell_price_item_3(int32_t p_price);
+	int32_t get_sell_price_item_3() const;
+	int32_t get_price_for_currency(const godot::String &p_currency_type) const;
+	int32_t get_sell_price_for_currency(const godot::String &p_currency_type) const;
 
 	void set_use_item_skill_id(const godot::String &p_id);
 	godot::String get_use_item_skill_id() const;

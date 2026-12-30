@@ -98,6 +98,7 @@ var _overwrite_save_msg_label: Label = null
 var _overwrite_save_ok_btn: Button = null
 var _overwrite_save_cancel_btn: Button = null
 var _pending_save_slot: int = -1
+var _job_opened_by_event: bool = false
 var _pending_save_action: String = ""
 var _pending_save_return_btn: Button = null
 var _member_selector_buttons: Array[Button] = []
@@ -195,6 +196,16 @@ func open_save_menu(session: MapRuntimeSession, map_context: Dictionary = {}) ->
 	open_menu(session, map_context, Section.SAVE)
 
 
+## イベントコマンド「職業画面の実行」用：職業セクションを指定味方（パーティ内）で開く
+func open_job_menu(session: MapRuntimeSession, map_context: Dictionary = {}, target_actor_id: String = "") -> void:
+	_job_opened_by_event = true
+	if session != null and not target_actor_id.strip_edges().is_empty():
+		var idx := session.find_party_member_index(target_actor_id)
+		if idx >= 0:
+			_selected_member_idx = idx
+	open_menu(session, map_context, Section.JOB)
+
+
 func close_menu() -> void:
 	if _quit_overlay != null:
 		_quit_overlay.visible = false
@@ -208,6 +219,7 @@ func close_menu() -> void:
 		_encyclopedia_overlay.visible = false
 	_pending_teleport_skill.clear()
 	_pending_save_slot = -1
+	_job_opened_by_event = false
 	_pending_save_action = ""
 	_pending_save_return_btn = null
 	visible = false
@@ -850,11 +862,10 @@ func _build_ui() -> void:
 			AudioManager.play_system_save()
 		if _overwrite_save_overlay != null:
 			_overwrite_save_overlay.visible = false
-		if slot > 0:
-			if action == "load":
-				_execute_load(slot, return_btn)
-			else:
-				_execute_save(slot)
+		if action == "load" and (slot > 0 or MapRuntimeSession.is_auto_save_slot(slot)):
+			_execute_load(slot, return_btn)
+		elif action == "save" and slot > 0:
+			_execute_save(slot)
 	)
 	ow_row.add_child(_overwrite_save_ok_btn)
 
@@ -943,7 +954,8 @@ func _refresh_sidebar() -> void:
 	if not mastery_enabled and _current_section == Section.MASTERY:
 		_current_section = Section.PARTY
 		_remembered_sidebar_section = Section.PARTY
-	if not job_enabled and _current_section == Section.JOB:
+	var job_section_allowed := job_enabled or (_job_opened_by_event and _session != null and _session.is_job_system_enabled())
+	if not job_section_allowed and _current_section == Section.JOB:
 		_current_section = Section.PARTY
 		_remembered_sidebar_section = Section.PARTY
 	if (not formation_shown or not formation_allowed) and _current_section == Section.FORMATION:
@@ -1207,7 +1219,7 @@ func _focus_save_initial_slot() -> void:
 	if _save_first_focus_btn != null and is_instance_valid(_save_first_focus_btn) and _save_first_focus_btn.is_visible_in_tree() and not _save_first_focus_btn.disabled:
 		_save_first_focus_btn.grab_focus()
 		if _save_first_focus_card != null and is_instance_valid(_save_first_focus_card):
-			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, _save_first_focus_card, _save_first_focus_card, 4, 4, _save_first_focus_slot == 1)
+			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, _save_first_focus_card, _save_first_focus_card, 4, 4, _save_first_focus_slot == 1 or MapRuntimeSession.is_auto_save_slot(_save_first_focus_slot))
 
 
 func _focus_after_member_selected() -> void:
@@ -1283,9 +1295,13 @@ func _close_quit_overlay() -> void:
 
 
 func _find_save_section_button(slot_idx: int, kind: String) -> Button:
-	if _content_box == null or slot_idx <= 0:
+	if _content_box == null:
 		return null
 	var prefix := "LoadSlotButton_" if kind == "load" else "SaveSlotButton_"
+	if MapRuntimeSession.is_auto_save_slot(slot_idx):
+		return _content_box.find_child("%sAuto" % prefix, true, false) as Button
+	if slot_idx <= 0:
+		return null
 	return _content_box.find_child("%s%d" % [prefix, slot_idx], true, false) as Button
 
 
@@ -1299,7 +1315,10 @@ func _open_save_confirm_overlay(action_kind: String, slot_idx: int, return_btn: 
 		if _overwrite_save_title_label != null:
 			_overwrite_save_title_label.text = "ロード確認"
 		if _overwrite_save_msg_label != null:
-			_overwrite_save_msg_label.text = "セーブスロット %d のデータをロードしますか？\n（現在の進行状況は失われます）" % slot_idx
+			if MapRuntimeSession.is_auto_save_slot(slot_idx):
+				_overwrite_save_msg_label.text = "オートセーブデータをロードしますか？\n（現在の進行状況は失われます）"
+			else:
+				_overwrite_save_msg_label.text = "セーブスロット %d のデータをロードしますか？\n（現在の進行状況は失われます）" % slot_idx
 		if _overwrite_save_ok_btn != null:
 			_overwrite_save_ok_btn.text = "はい"
 		if _overwrite_save_cancel_btn != null:
@@ -1321,7 +1340,7 @@ func _open_save_confirm_overlay(action_kind: String, slot_idx: int, return_btn: 
 
 func _close_overwrite_save_overlay() -> void:
 	var return_btn := _pending_save_return_btn
-	if (return_btn == null or not is_instance_valid(return_btn)) and _pending_save_focus_slot > 0:
+	if (return_btn == null or not is_instance_valid(return_btn)) and _pending_save_focus_slot >= 0:
 		return_btn = _find_save_section_button(_pending_save_focus_slot, _pending_save_focus_kind)
 	_pending_save_slot = -1
 	_pending_save_action = ""
@@ -2763,6 +2782,11 @@ func _build_equip_section() -> void:
 	_build_member_selector_bar()
 
 	var member := _session.party[_selected_member_idx]
+	if _session.is_party_member_equip_locked(_selected_member_idx):
+		var lock_lbl := Label.new()
+		lock_lbl.text = "※ %s は現在、装備変更が禁止されています。" % member.get_display_name()
+		lock_lbl.add_theme_color_override("font_color", Color(1.0, 0.58, 0.52))
+		_content_box.add_child(lock_lbl)
 	_equip_ep_info_label = Label.new()
 	_apply_wrap_label(_equip_ep_info_label)
 	_equip_ep_info_label.add_theme_color_override("font_color", Color(0.84, 0.94, 1.0))
@@ -2960,6 +2984,8 @@ func _build_equip_section() -> void:
 				_equip_slot_view.focus_first_or_current_slot()
 			_update_equip_description_label()
 		else:
+			if _session.is_party_member_equip_locked(_selected_member_idx):
+				AudioManager.play_system_buzzer()
 			_refresh_equip_views(false)
 	)
 	_equip_bag_view.entry_rejected.connect(func(_global_idx: int, entry: Dictionary) -> void:
@@ -3815,6 +3841,104 @@ func _build_save_section() -> void:
 	var restore_btn: Button = null
 	var restore_card: Control = null
 	var restore_slot: int = 1
+
+	# オートセーブ用スロット（手動上書き不可・ロードのみ可能）
+	var auto_summary := _session.get_slot_summary(MapRuntimeSession.AUTO_SAVE_SLOT_ID)
+	var auto_exists := bool(auto_summary.get("exists", false))
+	var auto_card := PanelContainer.new()
+	auto_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	WindowSkinHelper.apply_window_style(auto_card, 8.0, 8.0, 8.0, 8.0)
+	_content_box.add_child(auto_card)
+
+	var auto_pad := MarginContainer.new()
+	auto_pad.add_theme_constant_override("margin_left", 12)
+	auto_pad.add_theme_constant_override("margin_top", 10)
+	auto_pad.add_theme_constant_override("margin_right", 12)
+	auto_pad.add_theme_constant_override("margin_bottom", 10)
+	auto_card.add_child(auto_pad)
+
+	var auto_row := HBoxContainer.new()
+	auto_row.add_theme_constant_override("separation", 12)
+	auto_pad.add_child(auto_row)
+
+	var auto_info_vb := VBoxContainer.new()
+	auto_info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	auto_row.add_child(auto_info_vb)
+
+	var auto_title := Label.new()
+	auto_title.text = "オートセーブ%s" % [("  —  " + str(auto_summary.get("saved_at", ""))) if auto_exists else "  —  （未作成）"]
+	auto_title.add_theme_font_size_override("font_size", 15)
+	auto_title.add_theme_color_override("font_color", Color(0.72, 0.94, 1.0) if auto_exists else Color(0.7, 0.76, 0.84))
+	auto_info_vb.add_child(auto_title)
+
+	if auto_exists:
+		var auto_party_parts: PackedStringArray = PackedStringArray()
+		for p_entry in auto_summary.get("party", []):
+			if typeof(p_entry) == TYPE_DICTIONARY:
+				auto_party_parts.push_back("%s Lv.%d (HP %d/%d)" % [
+					str(p_entry.get("display_name", "")),
+					int(p_entry.get("level", 1)),
+					int(p_entry.get("current_hp", 0)),
+					int(p_entry.get("max_hp", 0)),
+				])
+		var auto_sub := Label.new()
+		auto_sub.text = "場所: %s  |  所持金: %d %s  |  時間: %s\n%s" % [
+			str(auto_summary.get("map_name", "")),
+			int(auto_summary.get("gold", 0)),
+			_session.get_currency_unit(),
+			MapRuntimeSession.format_play_time(float(auto_summary.get("play_time_seconds", 0))),
+			" / ".join(auto_party_parts),
+		]
+		auto_sub.add_theme_font_size_override("font_size", 12)
+		auto_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		auto_info_vb.add_child(auto_sub)
+
+	var auto_btn_box := HBoxContainer.new()
+	auto_btn_box.add_theme_constant_override("separation", 8)
+	auto_row.add_child(auto_btn_box)
+
+	var auto_save_btn := Button.new()
+	auto_save_btn.name = "SaveSlotButton_Auto"
+	auto_save_btn.text = "自動専用"
+	auto_save_btn.set_meta(&"system_se_kind", "none")
+	auto_save_btn.disabled = true
+	auto_save_btn.focus_mode = Control.FOCUS_NONE
+	auto_save_btn.custom_minimum_size = Vector2(96, 38)
+	WindowSkinHelper.apply_runtime_button_style(auto_save_btn, false, true, 8.0, 4.0, 8.0, 4.0)
+	auto_btn_box.add_child(auto_save_btn)
+
+	var auto_load_btn := Button.new()
+	auto_load_btn.name = "LoadSlotButton_Auto"
+	auto_load_btn.text = "ロード"
+	auto_load_btn.set_meta(&"system_se_kind", "none")
+	auto_load_btn.custom_minimum_size = Vector2(90, 38)
+	auto_load_btn.disabled = not auto_exists
+	auto_load_btn.focus_mode = Control.FOCUS_NONE if auto_load_btn.disabled else Control.FOCUS_ALL
+	WindowSkinHelper.apply_runtime_button_style(auto_load_btn, false, auto_load_btn.disabled, 8.0, 4.0, 8.0, 4.0)
+	auto_load_btn.pressed.connect(func() -> void:
+		if not auto_exists:
+			AudioManager.play_system_buzzer()
+			return
+		AudioManager.play_system_ok()
+		_open_save_confirm_overlay("load", MapRuntimeSession.AUTO_SAVE_SLOT_ID, auto_load_btn)
+	)
+	auto_btn_box.add_child(auto_load_btn)
+
+	var auto_card_ref := auto_card
+	auto_load_btn.focus_entered.connect(func() -> void:
+		WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, auto_card_ref, auto_card_ref, 4, 4, true)
+	)
+	if not auto_load_btn.disabled:
+		save_rows.append({ "save": null, "load": auto_load_btn })
+		if _save_first_focus_btn == null:
+			_save_first_focus_btn = auto_load_btn
+			_save_first_focus_card = auto_card_ref
+			_save_first_focus_slot = MapRuntimeSession.AUTO_SAVE_SLOT_ID
+		if _pending_save_focus_slot == MapRuntimeSession.AUTO_SAVE_SLOT_ID:
+			restore_btn = auto_load_btn
+			restore_card = auto_card_ref
+			restore_slot = MapRuntimeSession.AUTO_SAVE_SLOT_ID
+
 	for slot_idx in range(1, _session.get_save_slot_count() + 1):
 		var summary := _session.get_slot_summary(slot_idx)
 		var exists := bool(summary.get("exists", false))
@@ -3982,15 +4106,19 @@ func _build_save_section() -> void:
 			l_btn.focus_neighbor_top = l_btn.get_path_to(up_l)
 			l_btn.focus_neighbor_bottom = l_btn.get_path_to(dn_l)
 
-	if _pending_save_focus_slot > 0 and restore_btn != null:
+	if _pending_save_focus_slot >= 0 and restore_btn != null:
 		restore_btn.grab_focus()
 		if restore_card != null:
-			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, restore_card, restore_card, 4, 4, restore_slot == 1)
+			WindowSkinHelper.ensure_control_visible_in_scroll_safe(_content_scroll, restore_card, restore_card, 4, 4, restore_slot == 1 or MapRuntimeSession.is_auto_save_slot(restore_slot))
 	_pending_save_focus_slot = -1
 	_pending_save_focus_kind = ""
 
 
 func _execute_save(slot_idx: int) -> void:
+	if MapRuntimeSession.is_auto_save_slot(slot_idx):
+		AudioManager.play_system_buzzer()
+		_set_feedback("オートセーブスロットは手動で上書きできません。", true)
+		return
 	if not _map_context.has("playing_bgm_id"):
 		_map_context["playing_bgm_id"] = AudioManager.get_current_bgm_id()
 	if not _map_context.has("playing_bgs_id"):

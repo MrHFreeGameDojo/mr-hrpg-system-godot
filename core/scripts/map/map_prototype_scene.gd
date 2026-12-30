@@ -7,6 +7,8 @@ extends Node2D
 
 const GAME_TITLE_SCENE_PATH := "res://core/scenes/title/game_title_scene.tscn"
 const MAP_ZOOM := Vector2(1.5, 1.5) # 150% ズーム仕様
+const _ScreenTransitionHelper := preload("res://core/scripts/common/screen_transition_helper.gd")
+const _ScreenTransitionOverlay := preload("res://core/scripts/common/screen_transition_overlay.gd")
 
 @onready var ui_layer: CanvasLayer = $UILayer
 @onready var map_view: MapViewNode = $MapViewNode
@@ -47,6 +49,7 @@ var _map_scroll_waiting: bool = false
 var _is_message_open: bool = false
 var _is_menu_open: bool = false
 var _menu_opened_for_save: bool = false
+var _menu_opened_for_job: bool = false
 var _timer_panel: PanelContainer = null
 var _timer_label: Label = null
 var _is_shop_open: bool = false
@@ -55,21 +58,41 @@ var _is_encounter_battle: bool = false
 var _event_battle_continue_on_lose: bool = false
 var _pre_battle_bgm_snapshot: Dictionary = {}
 var _is_transferring: bool = false
+var _pending_auto_save: bool = false
 var _is_vehicle_transitioning: bool = false
 var _pending_vehicle_step_mode: String = "" # "board_ship" | "disembark_ship" | ""
 var _pending_vehicle_from_event: bool = false
+const _PartyFormationOverlay := preload("res://core/scripts/map/party_formation_overlay.gd")
+const _BankOverlay := preload("res://core/scripts/map/bank_overlay.gd")
+const _ItemStorageOverlay := preload("res://core/scripts/map/item_storage_overlay.gd")
+
 var _teleport_overlay: TeleportSelectOverlay = null
+var _party_formation_overlay: Control = null
 var _encyclopedia_overlay: EncyclopediaOverlay = null
 var _name_input_overlay: NameInputOverlay = null
 var _forged_equipment_overlay: ForgedEquipmentOverlay = null
+var _bank_overlay: Control = null
+var _item_storage_overlay: Control = null
 var _is_returning_to_title: bool = false
 var _runtime_session: MapRuntimeSession = null
 
-# 場所移動トランジション・天候・画面演出用ノード
-var _fade_rect: ColorRect = null
-var _crossfade_rect: TextureRect = null
+# 場所移動・バトル開始トランジション・天候・画面演出用ノード
+var _transition_overlay: _ScreenTransitionOverlay = null
 var _weather_layer: MapWeatherLayer = null
 var _picture_manager: PictureManager = null
+var _map_light_rect: ColorRect = null
+var _map_light_mat: ShaderMaterial = null
+var _recollection_rect: ColorRect = null
+var _recollection_mat: ShaderMaterial = null
+var _recollection_copy: BackBufferCopy = null
+var _screen_tone_copy: BackBufferCopy = null
+var _letterbox_root: Control = null
+var _letterbox_top: ColorRect = null
+var _letterbox_bottom: ColorRect = null
+var _quick_notice_panel: PanelContainer = null
+var _quick_notice_top_label: Label = null
+var _quick_notice_main_label: Label = null
+var _quick_notice_tween: Tween = null
 var _event_animation_layer: CanvasLayer = null
 var _event_animation_player: BattleAnimationPlayer = null
 var _event_anim_set_db: AnimationSetDatabase = null
@@ -78,7 +101,7 @@ var _event_anim_se_db: AudioDatabase = null
 var _screen_tone_rect: ColorRect = null
 var _screen_tone_mat: ShaderMaterial = null
 var _screen_flash_rect: ColorRect = null
-var _screen_fade_rect: ColorRect = null
+var _event_fade_overlay: _ScreenTransitionOverlay = null
 var _screen_effect_wait_count: int = 0
 # 色変更補間状態
 var _tone_current: Vector4 = Vector4.ZERO # x=R, y=G, z=B (-255..255), w=Gray (0..255)
@@ -96,8 +119,8 @@ var _flash_elapsed_frames: float = 0.0
 var _flash_active: bool = false
 var _flash_notify_wait: bool = false
 # フェードアウト／イン状態
-var _ev_fade_start_alpha: float = 0.0
-var _ev_fade_target_alpha: float = 0.0
+var _ev_fade_is_fade_in: bool = false
+var _ev_fade_transition_type: int = _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH
 var _ev_fade_color: Color = Color.BLACK
 var _ev_fade_dur_frames: float = 0.0
 var _ev_fade_elapsed_frames: float = 0.0
@@ -111,6 +134,22 @@ var _shake_elapsed_frames: float = 0.0
 var _shake_offset: Vector2 = Vector2.ZERO
 var _shake_active: bool = false
 var _shake_notify_wait: bool = false
+# 回想シーン演出状態
+var _recollection_current: float = 0.0
+var _recollection_start: float = 0.0
+var _recollection_target: float = 0.0
+var _recollection_dur_frames: float = 0.0
+var _recollection_elapsed_frames: float = 0.0
+var _recollection_active: bool = false
+var _recollection_notify_wait: bool = false
+# 上下黒帯演出状態
+var _letterbox_current: float = 0.0
+var _letterbox_start: float = 0.0
+var _letterbox_target: float = 0.0
+var _letterbox_dur_frames: float = 0.0
+var _letterbox_elapsed_frames: float = 0.0
+var _letterbox_active: bool = false
+var _letterbox_notify_wait: bool = false
 var _map_name_tween: Tween = null
 var _last_displayed_map_name: String = ""
 var _default_message_panel_style: StyleBox = null
@@ -202,17 +241,24 @@ func _ready() -> void:
 			event_battle.event_battle_finished.connect(_on_event_battle_finished)
 
 	if event_runner != null:
+		event_runner.set_map_view_ref(map_view)
 		event_runner.event_started.connect(func() -> void:
 			_held_pad_dir = -1
 		)
 		event_runner.event_finished.connect(func() -> void:
 			_held_pad_dir = -1
 			_refresh_after_state_change()
+			_try_flush_pending_auto_save()
+		)
+		event_runner.auto_save_requested.connect(func() -> void:
+			_execute_auto_save(true)
 		)
 		event_runner.state_command_applied.connect(_on_event_state_command_applied)
 		event_runner.message_requested.connect(_open_message)
 		event_runner.message_hidden.connect(_close_message)
 		event_runner.shop_requested.connect(_open_map_shop)
+		event_runner.bank_requested.connect(_on_event_bank_requested)
+		event_runner.item_storage_requested.connect(_on_event_item_storage_requested)
 		event_runner.menu_requested.connect(_open_map_menu_from_event)
 		event_runner.save_requested.connect(_open_save_menu_from_event)
 		event_runner.erase_event_requested.connect(_on_event_erase_requested)
@@ -235,12 +281,22 @@ func _ready() -> void:
 		event_runner.rotate_picture_requested.connect(_on_event_rotate_picture_requested)
 		event_runner.tint_picture_requested.connect(_on_event_tint_picture_requested)
 		event_runner.erase_picture_requested.connect(_on_event_erase_picture_requested)
+		event_runner.enable_picture_mask_requested.connect(_on_event_enable_picture_mask_requested)
+		event_runner.show_mask_requested.connect(_on_event_show_mask_requested)
+		event_runner.clear_mask_requested.connect(_on_event_clear_mask_requested)
+		event_runner.play_map_bgm_requested.connect(_on_event_play_map_bgm_requested)
+		event_runner.quick_notice_requested.connect(_on_event_quick_notice_requested)
+		event_runner.recollection_effect_requested.connect(_on_event_recollection_effect_requested)
+		event_runner.letterbox_effect_requested.connect(_on_event_letterbox_effect_requested)
+		event_runner.map_light_changed.connect(_on_event_map_light_changed)
 		event_runner.show_animation_requested.connect(_on_event_show_animation_requested)
 		event_runner.battle_requested.connect(_start_event_battle)
 		event_runner.battle_with_audio_requested.connect(_start_event_battle)
 		event_runner.transfer_requested.connect(_on_transfer_requested)
 		event_runner.vehicle_boarding_requested.connect(_on_event_vehicle_boarding_requested)
 		event_runner.teleport_requested.connect(_on_event_teleport_requested)
+		event_runner.party_formation_requested.connect(_on_event_party_formation_requested)
+		event_runner.job_screen_requested.connect(_open_job_menu_from_event)
 		event_runner.enemy_encyclopedia_requested.connect(_on_event_enemy_encyclopedia_requested)
 		event_runner.item_encyclopedia_requested.connect(_on_event_item_encyclopedia_requested)
 		event_runner.name_input_requested.connect(_on_event_name_input_requested)
@@ -314,22 +370,11 @@ func _setup_transition_overlays() -> void:
 	_timer_panel.add_child(_timer_label)
 	ui_layer.add_child(_timer_panel)
 
-	_crossfade_rect = TextureRect.new()
-	_crossfade_rect.name = "CrossfadeOverlay"
-	_crossfade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_crossfade_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_crossfade_rect.stretch_mode = TextureRect.STRETCH_SCALE
-	_crossfade_rect.visible = false
-	_crossfade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
-	ui_layer.add_child(_crossfade_rect)
+	_setup_quick_notice_overlay()
 
-	_fade_rect = ColorRect.new()
-	_fade_rect.name = "FadeOverlay"
-	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
-	_fade_rect.visible = false
-	_fade_rect.mouse_filter = Control.MOUSE_FILTER_STOP
-	ui_layer.add_child(_fade_rect)
+	_transition_overlay = _ScreenTransitionOverlay.new(true)
+	_transition_overlay.name = "ScreenTransitionOverlay"
+	ui_layer.add_child(_transition_overlay)
 
 
 func _run_game_start_event_if_needed() -> void:
@@ -432,6 +477,9 @@ func _is_map_input_locked() -> bool:
 		or _is_transferring
 		or _is_vehicle_transitioning
 		or _is_returning_to_title
+		or (_party_formation_overlay != null and _party_formation_overlay.visible)
+		or (_bank_overlay != null and _bank_overlay.visible)
+		or (_item_storage_overlay != null and _item_storage_overlay.visible)
 		or (event_runner != null and event_runner.is_running())
 	)
 
@@ -517,6 +565,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _forged_equipment_overlay != null and _forged_equipment_overlay.visible:
 		return
+	if _bank_overlay != null and _bank_overlay.visible:
+		return
+	if _item_storage_overlay != null and _item_storage_overlay.visible:
+		return
 	if event_runner != null and (event_runner.is_showing_choices() or event_runner.is_scrolling_text() or event_runner.is_showing_staff_roll() or event_runner.is_showing_game_over()):
 		return
 	if GameOptionsManager.is_accept_pressed_event(event, false):
@@ -547,7 +599,7 @@ func _process(delta: float) -> void:
 			_runtime_session.set_weather_state(_weather_layer.get_weather_state())
 		_update_timer_ui()
 	_update_screen_effects(delta)
-	if map_view != null and not (_is_menu_open or _is_shop_open or _is_battle_open or _is_transferring):
+	if map_view != null and not (_is_menu_open or _is_shop_open or _is_battle_open or _is_transferring or (_bank_overlay != null and _bank_overlay.visible) or (_item_storage_overlay != null and _item_storage_overlay.visible)):
 		map_view.tick_move_routes(delta, _runtime_session)
 
 	if _is_map_input_locked():
@@ -982,6 +1034,9 @@ func _setup_message_face_slot() -> void:
 
 func _open_message(speaker: String, body: String, options: Dictionary = {}) -> void:
 	_is_message_open = true
+	# 連続した文章コマンドであっても1コマンドごとに内容をクリアして表示する
+	message_speaker_label.text = ""
+	message_body_label.text = ""
 	message_speaker_label.text = speaker
 	message_speaker_label.visible = not speaker.strip_edges().is_empty()
 	message_body_label.text = body
@@ -996,7 +1051,7 @@ func _open_message(speaker: String, body: String, options: Dictionary = {}) -> v
 		_message_face_panel.visible = (face_tex != null)
 
 	var pos_mode := clampi(int(options.get("position", 0)), 0, 3)
-	var win_style := clampi(int(options.get("window_style", 0)), 0, 1)
+	var win_style := clampi(int(options.get("window_style", 0)), 0, 3)
 	_apply_message_panel_layout(pos_mode, win_style)
 	if _message_pause_sign != null:
 		_message_pause_sign.visible = true
@@ -1007,8 +1062,10 @@ func _open_message(speaker: String, body: String, options: Dictionary = {}) -> v
 func _apply_message_panel_layout(pos_mode: int, win_style: int) -> void:
 	if message_panel == null:
 		return
-	# 表示位置: 0=下, 1=中, 2=上, 3=全画面（ノベルゲーム風）
-	match pos_mode:
+	# 表示種別が 3=ノベル風 の場合は全画面レイアウトを強制適用する
+	var effective_pos := 3 if win_style == 3 else pos_mode
+	# 表示位置: 0=下, 1=中, 2=上, 3=全画面（ノベル風）
+	match effective_pos:
 		1: # 中
 			message_panel.anchor_left = 0.0
 			message_panel.anchor_right = 1.0
@@ -1032,10 +1089,16 @@ func _apply_message_panel_layout(pos_mode: int, win_style: int) -> void:
 			message_panel.anchor_right = 1.0
 			message_panel.anchor_top = 0.0
 			message_panel.anchor_bottom = 1.0
-			message_panel.offset_left = 48.0
-			message_panel.offset_right = -48.0
-			message_panel.offset_top = 64.0
-			message_panel.offset_bottom = -32.0
+			if win_style == 3:
+				message_panel.offset_left = 24.0
+				message_panel.offset_right = -24.0
+				message_panel.offset_top = 24.0
+				message_panel.offset_bottom = -24.0
+			else:
+				message_panel.offset_left = 48.0
+				message_panel.offset_right = -48.0
+				message_panel.offset_top = 64.0
+				message_panel.offset_bottom = -32.0
 		_: # 0: 下（既定）
 			message_panel.anchor_left = 0.0
 			message_panel.anchor_right = 1.0
@@ -1046,21 +1109,42 @@ func _apply_message_panel_layout(pos_mode: int, win_style: int) -> void:
 			message_panel.offset_top = -170.0
 			message_panel.offset_bottom = -20.0
 
-	# ウィンドウ種別: 0=デフォルト, 1=透明
-	if win_style == 1:
-		var empty_sb := StyleBoxEmpty.new()
-		empty_sb.content_margin_left = 14.0
-		empty_sb.content_margin_right = 14.0
-		empty_sb.content_margin_top = 12.0
-		empty_sb.content_margin_bottom = 12.0
-		message_panel.add_theme_stylebox_override("panel", empty_sb)
-		message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
-		message_body_label.add_theme_constant_override("shadow_outline_size", 3)
-	else:
-		_default_message_panel_style = WindowSkinHelper.create_window_stylebox(16.0, 12.0, 16.0, 12.0)
-		message_panel.add_theme_stylebox_override("panel", _default_message_panel_style)
-		message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
-		message_body_label.add_theme_constant_override("shadow_outline_size", 2)
+	# 表示種別: 0=デフォルト, 1=透明, 2=暗くする, 3=ノベル風
+	match win_style:
+		1:
+			var empty_sb := StyleBoxEmpty.new()
+			empty_sb.content_margin_left = 14.0
+			empty_sb.content_margin_right = 14.0
+			empty_sb.content_margin_top = 12.0
+			empty_sb.content_margin_bottom = 12.0
+			message_panel.add_theme_stylebox_override("panel", empty_sb)
+			message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+			message_body_label.add_theme_constant_override("shadow_outline_size", 3)
+		2:
+			var dim_sb := StyleBoxFlat.new()
+			dim_sb.bg_color = Color(0.02, 0.03, 0.06, 0.68)
+			dim_sb.content_margin_left = 18.0
+			dim_sb.content_margin_right = 18.0
+			dim_sb.content_margin_top = 14.0
+			dim_sb.content_margin_bottom = 14.0
+			message_panel.add_theme_stylebox_override("panel", dim_sb)
+			message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.88))
+			message_body_label.add_theme_constant_override("shadow_outline_size", 2)
+		3:
+			var novel_sb := StyleBoxFlat.new()
+			novel_sb.bg_color = Color(0.02, 0.03, 0.07, 0.78)
+			novel_sb.content_margin_left = 36.0
+			novel_sb.content_margin_right = 36.0
+			novel_sb.content_margin_top = 28.0
+			novel_sb.content_margin_bottom = 28.0
+			message_panel.add_theme_stylebox_override("panel", novel_sb)
+			message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+			message_body_label.add_theme_constant_override("shadow_outline_size", 2)
+		_:
+			_default_message_panel_style = WindowSkinHelper.create_window_stylebox(16.0, 12.0, 16.0, 12.0)
+			message_panel.add_theme_stylebox_override("panel", _default_message_panel_style)
+			message_body_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
+			message_body_label.add_theme_constant_override("shadow_outline_size", 2)
 
 
 func _close_message() -> void:
@@ -1199,45 +1283,69 @@ func _on_event_new_game_plus_reset_requested() -> void:
 	_is_transferring = true
 	_held_pad_dir = -1
 
-	# ① 画面を黒く暗転
-	if _fade_rect != null:
-		_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
-		_fade_rect.visible = true
-		var tw_out := create_tween()
-		tw_out.tween_property(_fade_rect, "color:a", 1.0, 0.28)
-		await tw_out.finished
+	var apply_reset := func() -> void:
+		# ② データ初期化・一時退避・周回数更新・全セルフ状態リセット
+		var res := _runtime_session.execute_new_game_plus_reset()
+		var start_map_id := str(res.get("start_map_id", _runtime_session.resolve_initial_start_map_id()))
 
-	# ② データ初期化・一時退避・周回数更新・全セルフ状態リセット
-	var res := _runtime_session.execute_new_game_plus_reset()
-	var start_map_id := str(res.get("start_map_id", _runtime_session.resolve_initial_start_map_id()))
+		# ③ ゲーム開始位置（初期マップ・初期座標）へ移動
+		_load_map_and_tileset(start_map_id)
+		var player := map_view.get_player_node()
+		if player != null and _runtime_session.system_db != null:
+			var sx := int(_runtime_session.system_db.start_pos_x)
+			var sy := int(_runtime_session.system_db.start_pos_y)
+			if _map_data != null:
+				sx = clampi(sx, 0, maxi(0, _map_data.width - 1))
+				sy = clampi(sy, 0, maxi(0, _map_data.height - 1))
+			var pchip := map_view.resolve_default_player_walk_graphic(_runtime_session)
+			player.setup_character(Vector2i(sx, sy), pchip, MapEventData.Direction.DOWN, false, true, null)
+			map_view.sync_followers_from_session(_runtime_session, true)
+		_refresh_after_state_change(true)
+		_sync_camera_immediately()
 
-	# ③ ゲーム開始位置（初期マップ・初期座標）へ移動
-	_load_map_and_tileset(start_map_id)
-	var player := map_view.get_player_node()
-	if player != null and _runtime_session.system_db != null:
-		var sx := int(_runtime_session.system_db.start_pos_x)
-		var sy := int(_runtime_session.system_db.start_pos_y)
-		if _map_data != null:
-			sx = clampi(sx, 0, maxi(0, _map_data.width - 1))
-			sy = clampi(sy, 0, maxi(0, _map_data.height - 1))
-		var pchip := map_view.resolve_default_player_walk_graphic(_runtime_session)
-		player.setup_character(Vector2i(sx, sy), pchip, MapEventData.Direction.DOWN, false, true, null)
-		map_view.sync_followers_from_session(_runtime_session, true)
-	_refresh_after_state_change(true)
-	_sync_camera_immediately()
-	await get_tree().process_frame
-
-	# 暗転解除（フェードイン）
-	if _fade_rect != null:
-		var tw_in := create_tween()
-		tw_in.tween_property(_fade_rect, "color:a", 0.0, 0.28)
-		await tw_in.finished
-		_fade_rect.visible = false
+	# ① 暗転→リセット・移動→明転（共通トランジション処理を使用）
+	await _play_screen_transition(
+		_ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH,
+		Color.BLACK,
+		apply_reset,
+		0.28,
+		0.28
+	)
 
 	_is_transferring = false
 
 	# ④ ゲーム開始時の自動実行イベントを起動
 	_run_game_start_event_if_needed()
+
+
+func _ensure_party_formation_overlay() -> Control:
+	if _party_formation_overlay == null:
+		_party_formation_overlay = _PartyFormationOverlay.new()
+		_party_formation_overlay.name = "PartyFormationOverlay"
+		if $UILayer != null:
+			$UILayer.add_child(_party_formation_overlay)
+		else:
+			add_child(_party_formation_overlay)
+	return _party_formation_overlay
+
+
+func _on_event_party_formation_requested() -> void:
+	if _runtime_session == null:
+		if event_runner != null:
+			event_runner.call_deferred("notify_party_formation_closed")
+		return
+	_held_pad_dir = -1
+	var overlay := _ensure_party_formation_overlay()
+	var on_closed := Callable()
+	on_closed = func() -> void:
+		if overlay.closed.is_connected(on_closed):
+			overlay.closed.disconnect(on_closed)
+		_held_pad_dir = -1
+		_refresh_after_state_change(false)
+		if event_runner != null:
+			event_runner.notify_party_formation_closed()
+	overlay.closed.connect(on_closed)
+	overlay.open_formation(_runtime_session)
 
 
 func _ensure_teleport_overlay() -> TeleportSelectOverlay:
@@ -1249,7 +1357,7 @@ func _ensure_teleport_overlay() -> TeleportSelectOverlay:
 
 
 func _on_teleport_transfer_requested(config: Dictionary) -> void:
-	_execute_transfer(config)
+	_execute_transfer(config, true)
 
 
 func _on_event_teleport_requested() -> void:
@@ -1271,7 +1379,7 @@ func _on_event_teleport_requested() -> void:
 		if overlay.cancelled.is_connected(on_cancel):
 			overlay.cancelled.disconnect(on_cancel)
 		_runtime_session.reset_escape_state_after_travel()
-		await _execute_transfer(_runtime_session.build_transfer_config_from_location(loc))
+		await _execute_transfer(_runtime_session.build_transfer_config_from_location(loc), true)
 		if event_runner != null:
 			event_runner.notify_teleport_finished()
 	on_cancel = func() -> void:
@@ -1289,7 +1397,7 @@ func _on_event_teleport_requested() -> void:
 	overlay.open_with_locations(locs)
 
 
-func _execute_transfer(config: Dictionary) -> void:
+func _execute_transfer(config: Dictionary, mark_auto_save: bool = false) -> void:
 	_is_transferring = true
 	_held_pad_dir = -1
 
@@ -1297,7 +1405,9 @@ func _execute_transfer(config: Dictionary) -> void:
 	var target_x := int(config.get("target_x", 0))
 	var target_y := int(config.get("target_y", 0))
 	var target_dir := int(config.get("direction", -1))
-	var fade_type := clampi(int(config.get("fade_type", 0)), 0, 3)
+	var tr_cfg := _ScreenTransitionHelper.resolve_transfer_transition(config)
+	var transition_type := int(tr_cfg["transition_type"])
+	var fade_color: Color = tr_cfg["color"]
 
 	var current_id := _map_data.map_id if _map_data != null else ""
 	var is_same_map := target_map_id.is_empty() or target_map_id == current_id
@@ -1324,46 +1434,17 @@ func _execute_transfer(config: Dictionary) -> void:
 		_refresh_after_state_change(not is_same_map)
 		_sync_camera_immediately()
 
-	match fade_type:
-		0, 1: # 0:黒フェード / 1:白フェード
-			var base_col := Color(1.0, 1.0, 1.0, 0.0) if fade_type == 1 else Color(0.0, 0.0, 0.0, 0.0)
-			if _fade_rect != null:
-				_fade_rect.color = base_col
-				_fade_rect.visible = true
-				var tw_out := create_tween()
-				tw_out.tween_property(_fade_rect, "color:a", 1.0, 0.22)
-				await tw_out.finished
-			apply_move.call()
-			if _fade_rect != null:
-				var tw_in := create_tween()
-				tw_in.tween_property(_fade_rect, "color:a", 0.0, 0.22)
-				await tw_in.finished
-				_fade_rect.visible = false
-		2: # クロスフェード切り替え
-			var snapshot_tex: Texture2D = null
-			var vp := get_viewport()
-			if vp != null and vp.get_texture() != null:
-				var img := vp.get_texture().get_image()
-				if img != null and not img.is_empty():
-					snapshot_tex = ImageTexture.create_from_image(img)
-			if snapshot_tex != null and _crossfade_rect != null:
-				_crossfade_rect.texture = snapshot_tex
-				_crossfade_rect.modulate = Color(1.0, 1.0, 1.0, 1.0)
-				_crossfade_rect.visible = true
-				apply_move.call()
-				var tw_cf := create_tween()
-				tw_cf.tween_property(_crossfade_rect, "modulate:a", 0.0, 0.35)
-				await tw_cf.finished
-				_crossfade_rect.visible = false
-				_crossfade_rect.texture = null
-			else:
-				apply_move.call()
-		_: # 3: 瞬間切り替え
-			apply_move.call()
+	var out_sec := 0.35 if transition_type == _ScreenTransitionHelper.TransitionType.CROSSFADE else 0.30
+	await _play_screen_transition(transition_type, fade_color, apply_move, out_sec, 0.28)
+
+	if mark_auto_save or not is_same_map:
+		_pending_auto_save = true
 
 	_is_transferring = false
 	if event_runner != null:
 		event_runner.notify_transfer_finished()
+	if (event_runner == null or not event_runner.is_running()) and not _is_menu_open:
+		_try_flush_pending_auto_save()
 
 
 func _open_map_menu() -> void:
@@ -1384,6 +1465,22 @@ func _open_save_menu_from_event() -> void:
 	if _is_menu_open or map_menu == null:
 		return
 	_open_map_menu_internal(true)
+
+
+func _open_job_menu_from_event(actor_id: String = "") -> void:
+	if _is_menu_open or map_menu == null:
+		if event_runner != null:
+			event_runner.call_deferred("notify_job_screen_closed")
+		return
+	_held_pad_dir = -1
+	_is_menu_open = true
+	_menu_opened_for_save = false
+	_menu_opened_for_job = true
+	var ctx := _build_current_map_context()
+	if map_menu.has_method("open_job_menu"):
+		map_menu.open_job_menu(_runtime_session, ctx, actor_id)
+	else:
+		map_menu.open_menu(_runtime_session, ctx, MapMenuScene.Section.JOB)
 
 
 func _on_event_erase_requested(event_scope_key: String) -> void:
@@ -1540,15 +1637,12 @@ func _on_event_scroll_map_requested(config: Dictionary) -> void:
 		)
 
 
-func _open_map_menu_internal(open_save_directly: bool = false) -> void:
-	_held_pad_dir = -1
-	_is_menu_open = true
-	_menu_opened_for_save = open_save_directly
-	var player := map_view.get_player_node()
+func _build_current_map_context() -> Dictionary:
+	var player := map_view.get_player_node() if map_view != null else null
 	var pos := player.grid_pos if player != null else (_map_data.player_start_pos if _map_data != null else Vector2i.ZERO)
 	var dir := player.direction if player != null else MapEventData.Direction.DOWN
 	var chip := player.get_charachip_path() if player != null else ""
-	var ctx := {
+	return {
 		"map_id": _map_data.map_id if _map_data != null else "prototype_map",
 		"map_name": _map_data.map_name if _map_data != null else "マップ",
 		"player_x": pos.x,
@@ -1558,6 +1652,32 @@ func _open_map_menu_internal(open_save_directly: bool = false) -> void:
 		"playing_bgm_id": AudioManager.get_current_bgm_id(),
 		"playing_bgs_id": AudioManager.get_current_bgs_id(),
 	}
+
+
+func _execute_auto_save(force: bool = false) -> void:
+	if _runtime_session == null:
+		return
+	if not force and _runtime_session.save_disabled:
+		return
+	_runtime_session.save_to_slot(MapRuntimeSession.AUTO_SAVE_SLOT_ID, _build_current_map_context())
+
+
+func _try_flush_pending_auto_save() -> void:
+	if not _pending_auto_save:
+		return
+	if _is_transferring or _is_menu_open:
+		return
+	if event_runner != null and event_runner.is_running():
+		return
+	_pending_auto_save = false
+	_execute_auto_save(false)
+
+
+func _open_map_menu_internal(open_save_directly: bool = false) -> void:
+	_held_pad_dir = -1
+	_is_menu_open = true
+	_menu_opened_for_save = open_save_directly
+	var ctx := _build_current_map_context()
 	if open_save_directly and map_menu.has_method("open_save_menu"):
 		map_menu.open_save_menu(_runtime_session, ctx)
 	else:
@@ -1566,15 +1686,21 @@ func _open_map_menu_internal(open_save_directly: bool = false) -> void:
 
 func _on_map_menu_closed() -> void:
 	var closed_save := _menu_opened_for_save
+	var closed_job := _menu_opened_for_job
 	_is_menu_open = false
 	_menu_opened_for_save = false
+	_menu_opened_for_job = false
 	_held_pad_dir = -1
 	_refresh_after_state_change()
 	if event_runner != null and event_runner.is_running():
 		if closed_save:
 			event_runner.notify_save_closed()
+		elif closed_job:
+			event_runner.notify_job_screen_closed()
 		else:
 			event_runner.notify_menu_closed()
+	else:
+		_try_flush_pending_auto_save()
 
 
 func _on_map_menu_common_event_requested(common_event_ids: PackedStringArray) -> void:
@@ -1614,6 +1740,74 @@ func _on_map_shop_closed() -> void:
 		event_runner.notify_shop_closed()
 
 
+func _ensure_bank_overlay() -> Control:
+	if _bank_overlay == null:
+		_bank_overlay = _BankOverlay.new()
+		_bank_overlay.name = "BankOverlay"
+		if ui_layer != null:
+			ui_layer.add_child(_bank_overlay)
+		else:
+			add_child(_bank_overlay)
+	return _bank_overlay
+
+
+func _on_event_bank_requested(config: Dictionary) -> void:
+	if _runtime_session == null:
+		if event_runner != null:
+			event_runner.call_deferred("notify_bank_closed")
+		return
+	_held_pad_dir = -1
+	var overlay := _ensure_bank_overlay()
+	var finished := [false]
+	var on_closed := Callable()
+	on_closed = func() -> void:
+		if finished[0]:
+			return
+		finished[0] = true
+		if overlay.bank_closed.is_connected(on_closed):
+			overlay.bank_closed.disconnect(on_closed)
+		_held_pad_dir = -1
+		_refresh_after_state_change(false)
+		if event_runner != null and event_runner.is_running():
+			event_runner.notify_bank_closed()
+	overlay.bank_closed.connect(on_closed)
+	overlay.open_bank(_runtime_session, config)
+
+
+func _ensure_item_storage_overlay() -> Control:
+	if _item_storage_overlay == null:
+		_item_storage_overlay = _ItemStorageOverlay.new()
+		_item_storage_overlay.name = "ItemStorageOverlay"
+		if ui_layer != null:
+			ui_layer.add_child(_item_storage_overlay)
+		else:
+			add_child(_item_storage_overlay)
+	return _item_storage_overlay
+
+
+func _on_event_item_storage_requested(config: Dictionary) -> void:
+	if _runtime_session == null:
+		if event_runner != null:
+			event_runner.call_deferred("notify_item_storage_closed")
+		return
+	_held_pad_dir = -1
+	var overlay := _ensure_item_storage_overlay()
+	var finished := [false]
+	var on_closed := Callable()
+	on_closed = func() -> void:
+		if finished[0]:
+			return
+		finished[0] = true
+		if overlay.storage_closed.is_connected(on_closed):
+			overlay.storage_closed.disconnect(on_closed)
+		_held_pad_dir = -1
+		_refresh_after_state_change(false)
+		if event_runner != null and event_runner.is_running():
+			event_runner.notify_item_storage_closed()
+	overlay.storage_closed.connect(on_closed)
+	overlay.open_storage(_runtime_session, config)
+
+
 func _resolve_effective_battle_background_id(battle_config: Dictionary) -> String:
 	# 優先順位1: イベントコマンド「バトルの実行」で「なし」または特定の「戦闘背景DB」が指定されている場合は最優先
 	var mode := str(battle_config.get("battle_background_mode", "map")).strip_edges().to_lower()
@@ -1646,16 +1840,70 @@ func _start_event_battle(
 		audio_config: Dictionary = {}) -> void:
 	if event_battle == null or not event_battle.has_method("start_event_battle"):
 		if event_runner != null:
-			event_runner.notify_battle_finished("win")
+			event_runner.call_deferred("notify_battle_finished", "win")
 		return
+	var resolved_cfg := audio_config.duplicate(true)
+	var effective_enemy_ids := enemy_ids.duplicate()
+
+	# 「マップのエンカウントと同じ」が指定された場合、現在マップ＆リージョンから敵グループを抽選する
+	if bool(resolved_cfg.get("use_map_encounter", false)):
+		var rolled_eids := PackedStringArray()
+		var rolled_slots := PackedInt32Array()
+		var rolled_lv_fixed := PackedInt32Array()
+		var rolled_lv_vars := PackedStringArray()
+		var rolled_troop_id := ""
+		if _map_data != null and _runtime_session != null and _runtime_session.enemy_troop_db != null:
+			var player := map_view.get_player_node() if map_view != null else null
+			var cur_region := _map_data.get_region(player.grid_pos) if player != null else MapData.REGION_EMPTY
+			if _map_data.has_encounters_for_region(cur_region):
+				rolled_troop_id = _map_data.roll_encounter_troop_id(cur_region)
+			if not rolled_troop_id.is_empty():
+				var troop: EnemyTroopData = _runtime_session.enemy_troop_db.get_troop_by_id(rolled_troop_id)
+				if troop != null:
+					var spawned_slots: Array = troop.roll_initial_spawn_slots()
+					for entry in spawned_slots:
+						if entry is Dictionary:
+							var se := str(entry.get("enemy_id", "")).strip_edges()
+							if not se.is_empty():
+								rolled_eids.push_back(se)
+								rolled_slots.push_back(int(entry.get("slot_index", -1)))
+								rolled_lv_fixed.push_back(int(entry.get("override_level_fixed", 0)))
+								rolled_lv_vars.push_back(str(entry.get("override_level_var_key", "")))
+					resolved_cfg["troop_id"] = rolled_troop_id
+					resolved_cfg["enemy_slot_indices"] = rolled_slots
+					resolved_cfg["enemy_level_override_fixed"] = rolled_lv_fixed
+					resolved_cfg["enemy_level_override_var_keys"] = rolled_lv_vars
+					resolved_cfg["max_enemy_count"] = troop.max_enemy_count
+					resolved_cfg["escape_success_rate"] = troop.escape_success_rate
+					resolved_cfg["escape_affected_by_enemy_level"] = troop.escape_affected_by_enemy_level
+					resolved_cfg["victory_condition"] = troop.victory_condition
+					resolved_cfg["victory_target_slot_indices"] = troop.victory_target_slot_indices
+					resolved_cfg["turn_limit_result"] = troop.turn_limit_result
+					resolved_cfg["turn_limit_turns"] = troop.turn_limit_turns
+		if not rolled_eids.is_empty():
+			effective_enemy_ids = rolled_eids
+		elif effective_enemy_ids.is_empty():
+			# マップにエンカウント設定がない場合は安全にバトルを中断してイベントへ戻す
+			# （battle_with_audio_requested 同期発火直後の await _sig_battle_done 空振りを防ぐため call_deferred で通知）
+			if event_runner != null:
+				event_runner.call_deferred("notify_battle_finished", "abort")
+			return
+
 	_held_pad_dir = -1
 	_is_battle_open = true
 	_is_encounter_battle = false
 	_event_battle_continue_on_lose = continue_on_lose
 	_pre_battle_bgm_snapshot = AudioManager.capture_bgm_state()
-	var resolved_cfg := audio_config.duplicate(true)
 	resolved_cfg["resolved_battle_background_id"] = _resolve_effective_battle_background_id(resolved_cfg)
-	event_battle.start_event_battle(_runtime_session, enemy_ids, can_escape, continue_on_lose, resolved_cfg)
+	var sys_db: GameSystemDatabase = _runtime_session.system_db if _runtime_session != null else null
+	var battle_tr := _ScreenTransitionHelper.resolve_battle_transition(resolved_cfg, sys_db)
+	var b_tr_type := int(battle_tr["transition_type"])
+	var b_fade_col: Color = battle_tr["color"]
+	var launch_battle := func() -> void:
+		if event_battle != null and event_battle.has_method("start_event_battle"):
+			event_battle.start_event_battle(_runtime_session, effective_enemy_ids, can_escape, continue_on_lose, resolved_cfg)
+	var out_sec := 0.35 if b_tr_type == _ScreenTransitionHelper.TransitionType.CROSSFADE else 0.45
+	await _play_screen_transition(b_tr_type, b_fade_col, launch_battle, out_sec, 0.32)
 
 
 func _start_encounter_battle(
@@ -1706,7 +1954,15 @@ func _start_encounter_battle(
 			audio_cfg["turn_limit_result"] = enc_troop.turn_limit_result
 			audio_cfg["turn_limit_turns"] = enc_troop.turn_limit_turns
 	audio_cfg["resolved_battle_background_id"] = _resolve_effective_battle_background_id({ "battle_background_mode": "map" })
-	event_battle.start_event_battle(_runtime_session, enemy_ids, true, false, audio_cfg)
+	var sys_db: GameSystemDatabase = _runtime_session.system_db if _runtime_session != null else null
+	var battle_tr := _ScreenTransitionHelper.resolve_battle_transition({}, sys_db)
+	var b_tr_type := int(battle_tr["transition_type"])
+	var b_fade_col: Color = battle_tr["color"]
+	var launch_battle := func() -> void:
+		if event_battle != null and event_battle.has_method("start_event_battle"):
+			event_battle.start_event_battle(_runtime_session, enemy_ids, true, false, audio_cfg)
+	var out_sec := 0.35 if b_tr_type == _ScreenTransitionHelper.TransitionType.CROSSFADE else 0.45
+	await _play_screen_transition(b_tr_type, b_fade_col, launch_battle, out_sec, 0.32)
 
 
 func _on_event_battle_finished(outcome: String) -> void:
@@ -1759,6 +2015,7 @@ func _resolve_tileset_for_current_map(tileset_db: TilesetDatabase = null) -> Map
 
 
 func _on_save_loaded(map_ctx: Dictionary) -> void:
+	_pending_auto_save = false
 	var saved_map_id := str(map_ctx.get("map_id", "")).strip_edges()
 	if not saved_map_id.is_empty() and (_map_data == null or _map_data.map_id != saved_map_id):
 		_load_map_and_tileset(saved_map_id)
@@ -1850,17 +2107,137 @@ void fragment() {
 }
 """
 
+const RECOLLECTION_SHADER_CODE := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float intensity = 0.0;
+
+void fragment() {
+	vec4 src = texture(screen_tex, SCREEN_UV);
+	float lum = dot(src.rgb, vec3(0.299, 0.587, 0.114));
+	vec3 sepia = vec3(lum * 1.08 + 0.05, lum * 0.94 + 0.02, lum * 0.72);
+	vec3 mixed = mix(src.rgb, clamp(sepia, 0.0, 1.0), clamp(intensity * 0.9, 0.0, 1.0));
+	vec2 centered = SCREEN_UV - vec2(0.5);
+	float dist = length(centered * vec2(1.15, 1.0));
+	float vignette = smoothstep(0.32, 0.78, dist);
+	mixed = mix(mixed, vec3(0.18, 0.13, 0.08), vignette * intensity * 0.58);
+	// 画面縁を淡い白霧の回想フレームで包む
+	float edge = smoothstep(0.42, 0.72, max(abs(centered.x), abs(centered.y)));
+	mixed = mix(mixed, vec3(0.95, 0.90, 0.78), edge * intensity * 0.25);
+	COLOR = vec4(clamp(mixed, 0.0, 1.0), clamp(intensity, 0.0, 1.0));
+}
+"""
+
+const MAP_LIGHT_MAX_COUNT := 32
+const MAP_LIGHT_SHADER_CODE := """
+shader_type canvas_item;
+uniform vec4 dark_color = vec4(0.0, 0.0, 0.0, 0.0);
+uniform vec2 viewport_size = vec2(1280.0, 720.0);
+uniform int light_count = 0;
+uniform vec4 lights[32]; // x=screen_x, y=screen_y, z=radius_px, w=softness(0..1)
+uniform bool is_black_mode = false;
+
+void fragment() {
+	vec2 px = UV * viewport_size;
+	float visibility = 0.0;
+	for (int i = 0; i < 32; i++) {
+		if (i >= light_count) {
+			break;
+		}
+		vec4 lt = lights[i];
+		float radius = max(1.0, lt.z);
+		float dist = distance(px, lt.xy);
+		float soft = clamp(lt.w, 0.1, 1.0);
+		float inner = radius * (1.0 - soft * 0.65);
+		float v = 1.0 - smoothstep(inner, radius, dist);
+		visibility = max(visibility, v);
+	}
+	float alpha = dark_color.a * (1.0 - visibility);
+	vec3 rgb = dark_color.rgb;
+	if (!is_black_mode && visibility > 0.001) {
+		rgb = mix(dark_color.rgb, vec3(1.0, 0.93, 0.75), visibility * 0.12);
+	}
+	COLOR = vec4(rgb, clamp(alpha, 0.0, 1.0));
+}
+"""
+
 
 func _setup_screen_effect_overlays() -> void:
 	if ui_layer == null:
 		return
+	var light_shader := Shader.new()
+	light_shader.code = MAP_LIGHT_SHADER_CODE
+	_map_light_mat = ShaderMaterial.new()
+	_map_light_mat.shader = light_shader
+	_map_light_mat.set_shader_parameter("light_count", 0)
+	_map_light_rect = ColorRect.new()
+	_map_light_rect.name = "MapLightOverlay"
+	_map_light_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_light_rect.color = Color.WHITE
+	_map_light_rect.material = _map_light_mat
+	_map_light_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_light_rect.visible = false
+	ui_layer.add_child(_map_light_rect)
+	ui_layer.move_child(_map_light_rect, 0)
+
+	# 天候レイヤーはマップ明かりの前面（インデックス1）
+	if _weather_layer != null:
+		ui_layer.move_child(_weather_layer, 1)
+
 	# ピクチャレイヤーは天候の前面、画面色調・フェード・メッセージUIの背面に配置する
 	_picture_manager = PictureManager.new()
 	_picture_manager.name = "PictureManager"
 	_picture_manager.picture_wait_finished.connect(_on_picture_wait_finished)
 	_picture_manager.pictures_changed.connect(_sync_pictures_to_session)
 	ui_layer.add_child(_picture_manager)
-	ui_layer.move_child(_picture_manager, 1)
+	ui_layer.move_child(_picture_manager, 2)
+
+	_recollection_copy = BackBufferCopy.new()
+	_recollection_copy.name = "RecollectionBackBufferCopy"
+	_recollection_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_recollection_copy.visible = false
+	ui_layer.add_child(_recollection_copy)
+	ui_layer.move_child(_recollection_copy, 3)
+
+	var rec_shader := Shader.new()
+	rec_shader.code = RECOLLECTION_SHADER_CODE
+	_recollection_mat = ShaderMaterial.new()
+	_recollection_mat.shader = rec_shader
+	_recollection_mat.set_shader_parameter("intensity", 0.0)
+	_recollection_rect = ColorRect.new()
+	_recollection_rect.name = "RecollectionOverlay"
+	_recollection_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_recollection_rect.color = Color.WHITE
+	_recollection_rect.material = _recollection_mat
+	_recollection_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_recollection_rect.visible = false
+	ui_layer.add_child(_recollection_rect)
+	ui_layer.move_child(_recollection_rect, 4)
+
+	_letterbox_root = Control.new()
+	_letterbox_root.name = "LetterboxOverlay"
+	_letterbox_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_letterbox_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_letterbox_root.visible = false
+	_letterbox_top = ColorRect.new()
+	_letterbox_top.name = "LetterboxTop"
+	_letterbox_top.color = Color.BLACK
+	_letterbox_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_letterbox_root.add_child(_letterbox_top)
+	_letterbox_bottom = ColorRect.new()
+	_letterbox_bottom.name = "LetterboxBottom"
+	_letterbox_bottom.color = Color.BLACK
+	_letterbox_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_letterbox_root.add_child(_letterbox_bottom)
+	ui_layer.add_child(_letterbox_root)
+	ui_layer.move_child(_letterbox_root, 5)
+
+	_screen_tone_copy = BackBufferCopy.new()
+	_screen_tone_copy.name = "ScreenToneBackBufferCopy"
+	_screen_tone_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_screen_tone_copy.visible = false
+	ui_layer.add_child(_screen_tone_copy)
+	ui_layer.move_child(_screen_tone_copy, 6)
 
 	var tone_shader := Shader.new()
 	tone_shader.code = SCREEN_TONE_SHADER_CODE
@@ -1876,7 +2253,7 @@ func _setup_screen_effect_overlays() -> void:
 	_screen_tone_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_screen_tone_rect.visible = false
 	ui_layer.add_child(_screen_tone_rect)
-	ui_layer.move_child(_screen_tone_rect, 2)
+	ui_layer.move_child(_screen_tone_rect, 7)
 
 	_screen_flash_rect = ColorRect.new()
 	_screen_flash_rect.name = "ScreenFlashOverlay"
@@ -1885,16 +2262,136 @@ func _setup_screen_effect_overlays() -> void:
 	_screen_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_screen_flash_rect.visible = false
 	ui_layer.add_child(_screen_flash_rect)
-	ui_layer.move_child(_screen_flash_rect, 3)
+	ui_layer.move_child(_screen_flash_rect, 8)
 
-	_screen_fade_rect = ColorRect.new()
-	_screen_fade_rect.name = "EventScreenFadeOverlay"
-	_screen_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_screen_fade_rect.color = Color(0.0, 0.0, 0.0, 0.0)
-	_screen_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_screen_fade_rect.visible = false
-	ui_layer.add_child(_screen_fade_rect)
-	ui_layer.move_child(_screen_fade_rect, 4)
+	_event_fade_overlay = _ScreenTransitionOverlay.new(false)
+	_event_fade_overlay.name = "EventScreenFadeOverlay"
+	ui_layer.add_child(_event_fade_overlay)
+	ui_layer.move_child(_event_fade_overlay, 9)
+
+
+func _setup_quick_notice_overlay() -> void:
+	if ui_layer == null:
+		return
+	_quick_notice_panel = PanelContainer.new()
+	_quick_notice_panel.name = "QuickNoticePanel"
+	_quick_notice_panel.anchor_left = 0.5
+	_quick_notice_panel.anchor_right = 0.5
+	_quick_notice_panel.anchor_top = 0.0
+	_quick_notice_panel.anchor_bottom = 0.0
+	_quick_notice_panel.offset_left = -260.0
+	_quick_notice_panel.offset_right = 260.0
+	_quick_notice_panel.offset_top = 64.0
+	_quick_notice_panel.offset_bottom = 128.0
+	_quick_notice_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_quick_notice_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quick_notice_panel.visible = false
+	WindowSkinHelper.apply_window_style(_quick_notice_panel, 16.0, 8.0, 16.0, 8.0)
+
+	var vbox := VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 2)
+	_quick_notice_panel.add_child(vbox)
+
+	_quick_notice_top_label = Label.new()
+	_quick_notice_top_label.name = "QuickNoticeTopLabel"
+	_quick_notice_top_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quick_notice_top_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quick_notice_top_label.add_theme_font_size_override("font_size", 13)
+	_quick_notice_top_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.52))
+	_quick_notice_top_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_quick_notice_top_label)
+
+	_quick_notice_main_label = Label.new()
+	_quick_notice_main_label.name = "QuickNoticeMainLabel"
+	_quick_notice_main_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_quick_notice_main_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quick_notice_main_label.add_theme_font_size_override("font_size", 17)
+	_quick_notice_main_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	_quick_notice_main_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_quick_notice_main_label)
+
+	ui_layer.add_child(_quick_notice_panel)
+
+
+func _apply_recollection_visual(intensity: float) -> void:
+	_recollection_current = clampf(intensity, 0.0, 1.0)
+	if _recollection_rect == null or _recollection_mat == null:
+		return
+	var active := (_recollection_current > 0.001)
+	_recollection_mat.set_shader_parameter("intensity", _recollection_current)
+	if _recollection_copy != null:
+		_recollection_copy.visible = active
+	_recollection_rect.visible = active
+
+
+func _apply_letterbox_visual(progress: float) -> void:
+	_letterbox_current = clampf(progress, 0.0, 1.0)
+	if _letterbox_root == null or _letterbox_top == null or _letterbox_bottom == null:
+		return
+	var active := (_letterbox_current > 0.001)
+	_letterbox_root.visible = active
+	if not active:
+		return
+	var vp_size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
+	var bar_h := vp_size.y * 0.125 * _letterbox_current
+	_letterbox_top.position = Vector2.ZERO
+	_letterbox_top.size = Vector2(vp_size.x, bar_h)
+	_letterbox_bottom.position = Vector2(0.0, vp_size.y - bar_h)
+	_letterbox_bottom.size = Vector2(vp_size.x, bar_h)
+
+
+func _update_map_light_visual() -> void:
+	if _map_light_rect == null or _map_light_mat == null:
+		return
+	if _runtime_session == null:
+		_map_light_rect.visible = false
+		return
+	var st := _runtime_session.get_map_light_state()
+	var base_mode := str(st.get("base_mode", "reset"))
+	if base_mode != "black" and base_mode != "dark":
+		_map_light_rect.visible = false
+		return
+
+	_map_light_rect.visible = true
+	var is_black := (base_mode == "black")
+	var dark_col := Color(0.0, 0.0, 0.0, 1.0) if is_black else Color(0.02, 0.03, 0.08, 0.68)
+	var vp_size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
+	var ts := float(_tileset_data.tile_size if _tileset_data != null else 32)
+	var zoom_x := camera.zoom.x if camera != null else MAP_ZOOM.x
+	var xform := map_view.get_canvas_transform() if map_view != null else Transform2D.IDENTITY
+
+	var light_arr := PackedVector4Array()
+	light_arr.resize(MAP_LIGHT_MAX_COUNT)
+	var count := 0
+	var raw_lights: Array = st.get("lights", [])
+	for entry in raw_lights:
+		if count >= MAP_LIGHT_MAX_COUNT:
+			break
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var d := entry as Dictionary
+		var t_type := str(d.get("target_type", "player"))
+		var target_node: MapCharacterNode = null
+		if map_view != null:
+			if t_type == "player":
+				target_node = map_view.get_player_node()
+			elif t_type == "event_id":
+				target_node = map_view.find_event_node_by_id(str(d.get("event_id", "")).strip_edges())
+		if target_node == null:
+			continue
+		var world_center := target_node.position + Vector2(ts * 0.5, ts * 0.5)
+		var screen_pos := xform * world_center
+		var rad_tiles := MapEventCommand.clamp_light_radius(int(d.get("radius_tiles", 4)))
+		var radius_px := (float(rad_tiles) + 0.5) * ts * zoom_x
+		light_arr[count] = Vector4(screen_pos.x, screen_pos.y, radius_px, 0.85)
+		count += 1
+
+	_map_light_mat.set_shader_parameter("dark_color", dark_col)
+	_map_light_mat.set_shader_parameter("viewport_size", vp_size)
+	_map_light_mat.set_shader_parameter("light_count", count)
+	_map_light_mat.set_shader_parameter("lights", light_arr)
+	_map_light_mat.set_shader_parameter("is_black_mode", is_black)
 
 
 func _apply_screen_tone_visual(tone: Vector4) -> void:
@@ -1903,6 +2400,8 @@ func _apply_screen_tone_visual(tone: Vector4) -> void:
 		return
 	var active := (absf(tone.x) > 0.01 or absf(tone.y) > 0.01 or absf(tone.z) > 0.01 or absf(tone.w) > 0.01)
 	_screen_tone_mat.set_shader_parameter("tone", tone)
+	if _screen_tone_copy != null:
+		_screen_tone_copy.visible = active
 	_screen_tone_rect.visible = active
 
 
@@ -1920,23 +2419,34 @@ func _restore_screen_effects_from_session() -> void:
 	))
 	_ev_fade_active = false
 	_ev_fade_notify_wait = false
-	if _screen_fade_rect != null:
+	if _event_fade_overlay != null:
 		var fc: Dictionary = _runtime_session.screen_fade_color
-		var col := Color(
-			clampi(int(fc.get("r", 0)), 0, 255) / 255.0,
-			clampi(int(fc.get("g", 0)), 0, 255) / 255.0,
-			clampi(int(fc.get("b", 0)), 0, 255) / 255.0,
-			1.0 if _runtime_session.screen_faded_out else 0.0
+		var col := _ScreenTransitionHelper.make_color_from_rgb(
+			int(fc.get("r", 0)),
+			int(fc.get("g", 0)),
+			int(fc.get("b", 0))
 		)
-		_screen_fade_rect.color = col
-		_screen_fade_rect.visible = _runtime_session.screen_faded_out
+		_ev_fade_color = col
+		_event_fade_overlay.set_solid_color(col, _runtime_session.screen_faded_out)
 	if _picture_manager != null:
-		_picture_manager.import_states(_runtime_session.get_picture_states())
+		# import時のpictures_changedコールバックによる相互上書きを防ぐため、先に退避しマスク→ピクチャの順で復元する
+		var saved_pics := _runtime_session.get_picture_states()
+		var saved_masks := _runtime_session.get_mask_layer_states()
+		_picture_manager.import_mask_states(saved_masks)
+		_picture_manager.import_states(saved_pics)
+	_recollection_active = false
+	_recollection_notify_wait = false
+	_apply_recollection_visual(1.0 if _runtime_session.recollection_effect_enabled else 0.0)
+	_letterbox_active = false
+	_letterbox_notify_wait = false
+	_apply_letterbox_visual(1.0 if _runtime_session.letterbox_effect_enabled else 0.0)
+	_update_map_light_visual()
 
 
 func _sync_pictures_to_session() -> void:
 	if _runtime_session != null and _picture_manager != null:
 		_runtime_session.set_picture_states(_picture_manager.export_states())
+		_runtime_session.set_mask_layer_states(_picture_manager.export_mask_states())
 
 
 func _on_picture_wait_finished(wait_key: String) -> void:
@@ -1973,6 +2483,113 @@ func _on_event_tint_picture_requested(config: Dictionary) -> void:
 func _on_event_erase_picture_requested(config: Dictionary) -> void:
 	if _picture_manager != null:
 		_picture_manager.erase_picture(int(config.get("picture_id", 1)))
+
+
+func _on_event_enable_picture_mask_requested(config: Dictionary) -> void:
+	if _picture_manager != null:
+		_picture_manager.set_picture_mask(
+			int(config.get("picture_id", 1)),
+			int(config.get("mask_layer", 1))
+		)
+
+
+func _on_event_show_mask_requested(config: Dictionary) -> void:
+	if _picture_manager != null:
+		_picture_manager.show_mask(
+			int(config.get("mask_layer", 1)),
+			str(config.get("image_path", "")),
+			int(config.get("blend_mode", PictureManager.MASK_BLEND_ADD_VISIBLE))
+		)
+
+
+func _on_event_clear_mask_requested(config: Dictionary) -> void:
+	if _picture_manager != null:
+		_picture_manager.clear_mask(int(config.get("mask_layer", 1)))
+
+
+func _on_event_play_map_bgm_requested() -> void:
+	_apply_map_bgm_on_enter(_map_data)
+
+
+func _on_event_quick_notice_requested(top_text: String, main_text: String) -> void:
+	if _quick_notice_panel == null:
+		return
+	var top_clean := top_text.strip_edges()
+	var main_clean := main_text.strip_edges()
+	if top_clean.is_empty() and main_clean.is_empty():
+		return
+	if _quick_notice_tween != null and _quick_notice_tween.is_valid():
+		_quick_notice_tween.kill()
+		_quick_notice_tween = null
+	if _quick_notice_top_label != null:
+		_quick_notice_top_label.text = top_clean
+		_quick_notice_top_label.visible = not top_clean.is_empty()
+	if _quick_notice_main_label != null:
+		_quick_notice_main_label.text = main_clean
+		_quick_notice_main_label.visible = not main_clean.is_empty()
+	_quick_notice_panel.visible = true
+	_quick_notice_panel.modulate.a = 0.0
+	if is_inside_tree():
+		_quick_notice_tween = create_tween()
+		_quick_notice_tween.tween_property(_quick_notice_panel, "modulate:a", 1.0, 0.2)
+		_quick_notice_tween.tween_interval(2.4)
+		_quick_notice_tween.tween_property(_quick_notice_panel, "modulate:a", 0.0, 0.4)
+		_quick_notice_tween.tween_callback(func() -> void:
+			if _quick_notice_panel != null:
+				_quick_notice_panel.visible = false
+		)
+	else:
+		_quick_notice_panel.modulate.a = 1.0
+
+
+func _on_event_recollection_effect_requested(config: Dictionary) -> void:
+	if _recollection_active and _recollection_notify_wait and event_runner != null:
+		_recollection_notify_wait = false
+		event_runner.notify_screen_effect_finished("recollection")
+	var action := "hide" if str(config.get("action", "show")) == "hide" else "show"
+	var dur := maxi(0, int(config.get("duration_frames", 30)))
+	var wait_flag := bool(config.get("wait_for_completion", true))
+	var target := 1.0 if action == "show" else 0.0
+	if dur <= 0:
+		_recollection_active = false
+		_recollection_notify_wait = false
+		_apply_recollection_visual(target)
+		if wait_flag and event_runner != null:
+			event_runner.notify_screen_effect_finished("recollection")
+		return
+	_recollection_start = _recollection_current
+	_recollection_target = target
+	_recollection_dur_frames = float(dur)
+	_recollection_elapsed_frames = 0.0
+	_recollection_active = true
+	_recollection_notify_wait = wait_flag
+
+
+func _on_event_letterbox_effect_requested(config: Dictionary) -> void:
+	if _letterbox_active and _letterbox_notify_wait and event_runner != null:
+		_letterbox_notify_wait = false
+		event_runner.notify_screen_effect_finished("letterbox")
+	var action := "hide" if str(config.get("action", "show")) == "hide" else "show"
+	var dur := maxi(0, int(config.get("duration_frames", 30)))
+	var wait_flag := bool(config.get("wait_for_completion", true))
+	var target := 1.0 if action == "show" else 0.0
+	if dur <= 0:
+		_letterbox_active = false
+		_letterbox_notify_wait = false
+		_apply_letterbox_visual(target)
+		if wait_flag and event_runner != null:
+			event_runner.notify_screen_effect_finished("letterbox")
+		return
+	_letterbox_start = _letterbox_current
+	_letterbox_target = target
+	_letterbox_dur_frames = float(dur)
+	_letterbox_elapsed_frames = 0.0
+	_letterbox_active = true
+	_letterbox_notify_wait = wait_flag
+
+
+func _on_event_map_light_changed() -> void:
+	_update_map_light_visual()
 
 
 func _ensure_event_animation_player() -> BattleAnimationPlayer:
@@ -2049,36 +2666,57 @@ func _on_event_show_animation_requested(config: Dictionary, event_scope_key: Str
 	player.play_animation_set_with_points(anim_set, p_start, mid_on, p_mid, p_end, _event_anim_part_db, _event_anim_se_db, notify_done)
 
 
+## 場所移動・バトル開始・周回リセット共通の画面遷移演出実行ヘルパ
+func _play_screen_transition(
+		transition_type: int,
+		fade_color: Color,
+		midpoint_callback: Callable,
+		out_duration_sec: float = 0.35,
+		in_duration_sec: float = 0.30) -> void:
+	if _transition_overlay == null:
+		if midpoint_callback.is_valid():
+			midpoint_callback.call()
+		return
+	if ui_layer != null and _transition_overlay.get_parent() == ui_layer:
+		ui_layer.move_child(_transition_overlay, ui_layer.get_child_count() - 1)
+	await _transition_overlay.play_transition(
+		transition_type,
+		fade_color,
+		midpoint_callback,
+		out_duration_sec,
+		in_duration_sec
+	)
+
+
 func _on_event_fadeout_screen_requested(config: Dictionary) -> void:
 	if _ev_fade_active and _ev_fade_notify_wait and event_runner != null:
 		_ev_fade_notify_wait = false
 		event_runner.notify_screen_effect_finished("fade")
 	var dur := maxi(0, int(config.get("duration_frames", 30)))
 	var wait_flag := bool(config.get("wait_for_completion", true))
+	var tr_type := _ScreenTransitionHelper.clamp_transition_type(int(config.get("transition_type", _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH)))
 	var r := clampi(int(config.get("color_r", 0)), 0, 255)
 	var g := clampi(int(config.get("color_g", 0)), 0, 255)
 	var b := clampi(int(config.get("color_b", 0)), 0, 255)
-	_ev_fade_color = Color(r / 255.0, g / 255.0, b / 255.0, 1.0)
+	_ev_fade_color = _ScreenTransitionHelper.make_color_from_rgb(r, g, b)
+	_ev_fade_transition_type = tr_type
+	_ev_fade_is_fade_in = false
 	if _runtime_session != null:
 		_runtime_session.set_screen_faded_out(true, r, g, b)
-	if dur <= 0:
+	if dur <= 0 or tr_type == _ScreenTransitionHelper.TransitionType.INSTANT_SWITCH:
 		_ev_fade_active = false
 		_ev_fade_notify_wait = false
-		if _screen_fade_rect != null:
-			_screen_fade_rect.color = Color(_ev_fade_color.r, _ev_fade_color.g, _ev_fade_color.b, 1.0)
-			_screen_fade_rect.visible = true
+		if _event_fade_overlay != null:
+			_event_fade_overlay.set_solid_color(_ev_fade_color, true)
 		if wait_flag and event_runner != null:
 			event_runner.notify_screen_effect_finished("fade")
 		return
-	_ev_fade_start_alpha = _screen_fade_rect.color.a if (_screen_fade_rect != null and _screen_fade_rect.visible) else 0.0
-	_ev_fade_target_alpha = 1.0
 	_ev_fade_dur_frames = float(dur)
 	_ev_fade_elapsed_frames = 0.0
 	_ev_fade_active = true
 	_ev_fade_notify_wait = wait_flag
-	if _screen_fade_rect != null:
-		_screen_fade_rect.color = Color(_ev_fade_color.r, _ev_fade_color.g, _ev_fade_color.b, _ev_fade_start_alpha)
-		_screen_fade_rect.visible = true
+	if _event_fade_overlay != null:
+		_event_fade_overlay.begin_effect(tr_type, _ev_fade_color, false, null, false)
 
 
 func _on_event_fadein_screen_requested(config: Dictionary) -> void:
@@ -2087,28 +2725,33 @@ func _on_event_fadein_screen_requested(config: Dictionary) -> void:
 		event_runner.notify_screen_effect_finished("fade")
 	var dur := maxi(0, int(config.get("duration_frames", 30)))
 	var wait_flag := bool(config.get("wait_for_completion", true))
-	var base_col := _screen_fade_rect.color if _screen_fade_rect != null else Color.BLACK
-	_ev_fade_color = Color(base_col.r, base_col.g, base_col.b, 1.0)
+	var tr_type := _ScreenTransitionHelper.clamp_transition_type(int(config.get("transition_type", _ScreenTransitionHelper.TransitionType.SIMPLE_SWITCH)))
+	var base_col := _event_fade_overlay.get_current_color() if _event_fade_overlay != null else _ev_fade_color
 	if _runtime_session != null:
+		var fc: Dictionary = _runtime_session.screen_fade_color
+		base_col = _ScreenTransitionHelper.make_color_from_rgb(
+			int(fc.get("r", 0)),
+			int(fc.get("g", 0)),
+			int(fc.get("b", 0))
+		)
 		_runtime_session.set_screen_faded_out(false)
-	if dur <= 0:
+	_ev_fade_color = Color(base_col.r, base_col.g, base_col.b, 1.0)
+	_ev_fade_transition_type = tr_type
+	_ev_fade_is_fade_in = true
+	if dur <= 0 or tr_type == _ScreenTransitionHelper.TransitionType.INSTANT_SWITCH:
 		_ev_fade_active = false
 		_ev_fade_notify_wait = false
-		if _screen_fade_rect != null:
-			_screen_fade_rect.color = Color(_ev_fade_color.r, _ev_fade_color.g, _ev_fade_color.b, 0.0)
-			_screen_fade_rect.visible = false
+		if _event_fade_overlay != null:
+			_event_fade_overlay.finish_effect(false)
 		if wait_flag and event_runner != null:
 			event_runner.notify_screen_effect_finished("fade")
 		return
-	_ev_fade_start_alpha = _screen_fade_rect.color.a if (_screen_fade_rect != null and _screen_fade_rect.visible) else 1.0
-	_ev_fade_target_alpha = 0.0
 	_ev_fade_dur_frames = float(dur)
 	_ev_fade_elapsed_frames = 0.0
 	_ev_fade_active = true
 	_ev_fade_notify_wait = wait_flag
-	if _screen_fade_rect != null:
-		_screen_fade_rect.color = Color(_ev_fade_color.r, _ev_fade_color.g, _ev_fade_color.b, _ev_fade_start_alpha)
-		_screen_fade_rect.visible = true
+	if _event_fade_overlay != null:
+		_event_fade_overlay.begin_effect(tr_type, _ev_fade_color, true, null, false)
 
 
 func _on_event_tint_screen_requested(config: Dictionary) -> void:
@@ -2202,12 +2845,12 @@ func _update_screen_effects(delta: float) -> void:
 	if _ev_fade_active:
 		_ev_fade_elapsed_frames += df
 		var t := clampf(_ev_fade_elapsed_frames / maxf(1.0, _ev_fade_dur_frames), 0.0, 1.0)
-		var alpha := lerpf(_ev_fade_start_alpha, _ev_fade_target_alpha, t)
-		if _screen_fade_rect != null:
-			_screen_fade_rect.color = Color(_ev_fade_color.r, _ev_fade_color.g, _ev_fade_color.b, alpha)
-			_screen_fade_rect.visible = (alpha > 0.001)
+		if _event_fade_overlay != null:
+			_event_fade_overlay.set_effect_progress(t)
 		if t >= 1.0:
 			_ev_fade_active = false
+			if _event_fade_overlay != null:
+				_event_fade_overlay.finish_effect(not _ev_fade_is_fade_in)
 			if _ev_fade_notify_wait and event_runner != null:
 				_ev_fade_notify_wait = false
 				event_runner.notify_screen_effect_finished("fade")
@@ -2250,6 +2893,31 @@ func _update_screen_effects(delta: float) -> void:
 			if _shake_notify_wait and event_runner != null:
 				_shake_notify_wait = false
 				event_runner.notify_screen_effect_finished("shake")
+
+	if _recollection_active:
+		_recollection_elapsed_frames += df
+		var rt := clampf(_recollection_elapsed_frames / maxf(1.0, _recollection_dur_frames), 0.0, 1.0)
+		_apply_recollection_visual(lerpf(_recollection_start, _recollection_target, rt))
+		if rt >= 1.0:
+			_recollection_active = false
+			if _recollection_notify_wait and event_runner != null:
+				_recollection_notify_wait = false
+				event_runner.notify_screen_effect_finished("recollection")
+
+	if _letterbox_active:
+		_letterbox_elapsed_frames += df
+		var lt := clampf(_letterbox_elapsed_frames / maxf(1.0, _letterbox_dur_frames), 0.0, 1.0)
+		_apply_letterbox_visual(lerpf(_letterbox_start, _letterbox_target, lt))
+		if lt >= 1.0:
+			_letterbox_active = false
+			if _letterbox_notify_wait and event_runner != null:
+				_letterbox_notify_wait = false
+				event_runner.notify_screen_effect_finished("letterbox")
+	elif _letterbox_current > 0.001:
+		# ウィンドウサイズ変更時にも黒帯幅・高さを追従させる
+		_apply_letterbox_visual(_letterbox_current)
+
+	_update_map_light_visual()
 
 
 func _apply_map_bgm_on_enter(m_data: MapData) -> void:
