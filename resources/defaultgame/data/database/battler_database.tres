@@ -61,6 +61,8 @@ base_ep = 12
 ep_growth = 1.5
 base_cp = 2
 cp_growth = 0.2
+base_job_points = 10
+job_point_growth = 10.0
 max_skill_slots = 12
 initial_equipment = {
 "body": "armor_knight_mail",

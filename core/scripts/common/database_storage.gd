@@ -17,6 +17,7 @@ const AUDIO_CATEGORY_BGS := "bgs"
 const AUDIO_CATEGORY_ME := "me"
 const AUDIO_CATEGORY_SE := "se"
 const RTP_MAOU_AUDIOS_DIR := RES_ROOT_DIR + "rtp/maoudamasii/" + AUDIOS_SUBDIR
+const RTP_KEMOPLE_AUDIOS_DIR := RES_ROOT_DIR + "rtp/kemople/" + AUDIOS_SUBDIR
 const SOUNDFONT_PRIMARY_PATH := "res://soundfont/public_domain_benten.sf2"
 const SOUNDFONT_FALLBACK_PATH := RES_ROOT_DIR + "soundfont/public_domain_benten.sf2"
 const DATA_DATABASE_REL_DIR := DATA_SUBDIR + DATABASE_SUBDIR
@@ -233,6 +234,22 @@ static func get_rtp_audio_dir(category: String) -> String:
 		_:
 			# BGS は (プロジェクトフォルダ名)/audios/bgs のみを参照する
 			return ""
+
+
+static func get_rtp_audio_dirs(category: String) -> PackedStringArray:
+	var dirs := PackedStringArray()
+	match category:
+		AUDIO_CATEGORY_BGM:
+			dirs.push_back(RTP_MAOU_AUDIOS_DIR + category + "/")
+			dirs.push_back(RTP_KEMOPLE_AUDIOS_DIR + category + "/")
+		AUDIO_CATEGORY_ME, AUDIO_CATEGORY_SE:
+			dirs.push_back(RTP_MAOU_AUDIOS_DIR + category + "/")
+	return dirs
+
+
+static func is_rtp_audio_path(audio_path: String) -> bool:
+	var raw := audio_path.strip_edges()
+	return raw.contains("rtp/maoudamasii") or raw.contains("rtp/kemople")
 
 
 static func get_res_audio_dir(category: String, game_id: String = "") -> String:
@@ -1875,7 +1892,7 @@ static func resolve_audio_file_path(audio_path: String) -> String:
 	if raw.is_empty():
 		return ""
 
-	if VirtualGameDataLoader.is_active() and not raw.contains("rtp/maoudamasii"):
+	if VirtualGameDataLoader.is_active() and not is_rtp_audio_path(raw):
 		var v_candidates := _extract_virtual_subpath_candidates(raw, AUDIOS_SUBDIR)
 		for vp: String in v_candidates:
 			if VirtualGameDataLoader.has_file(vp):
@@ -1893,7 +1910,7 @@ static func resolve_audio_file_path(audio_path: String) -> String:
 	# フォルダ名変更や別スロット複製後のフォールバック
 	var audio_marker := "/" + AUDIOS_SUBDIR
 	var a_idx := raw.find(audio_marker)
-	if a_idx >= 0 and not raw.contains("rtp/maoudamasii"):
+	if a_idx >= 0 and not is_rtp_audio_path(raw):
 		var rel_from_audios := raw.substr(a_idx + 1)
 		var active_user := get_user_game_dir(get_active_game_id()) + rel_from_audios
 		var active_res := get_res_game_dir() + rel_from_audios
@@ -1914,9 +1931,9 @@ static func list_audio_file_paths(category: String, game_id: String = "") -> Pac
 	var dirs := PackedStringArray()
 	dirs.push_back(get_user_audio_dir(category, gid))
 	dirs.push_back(get_res_audio_dir(category, gid))
-	var rtp_dir := get_rtp_audio_dir(category)
-	if not rtp_dir.is_empty():
-		dirs.push_back(rtp_dir)
+	for rtp_dir: String in get_rtp_audio_dirs(category):
+		if not rtp_dir.is_empty():
+			dirs.push_back(rtp_dir)
 
 	var allowed_exts := get_allowed_audio_extensions(category)
 	var seen := {}
@@ -1968,6 +1985,8 @@ static func format_audio_file_display_name(audio_path: String, game_id: String =
 	var fname := raw.get_file()
 	if raw.begins_with(RTP_MAOU_AUDIOS_DIR):
 		return "[rtp/maoudamasii] %s" % fname
+	if raw.begins_with(RTP_KEMOPLE_AUDIOS_DIR):
+		return "[rtp/kemople] %s" % fname
 	if raw.begins_with(get_user_game_dir(gid) + AUDIOS_SUBDIR):
 		return "[%s] %s" % [gid, fname]
 	if raw.begins_with(get_res_game_dir(gid) + AUDIOS_SUBDIR):

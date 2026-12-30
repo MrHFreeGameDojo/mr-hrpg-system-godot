@@ -640,6 +640,7 @@ public:
 	int32_t gain_job_exp(const godot::String &p_job_id, int32_t p_amount);
 	godot::PackedStringArray get_active_job_ids() const;
 	void set_active_job_ids(const godot::PackedStringArray &p_ids);
+	void sync_multiclass_active_jobs();
 	bool is_job_active(const godot::String &p_job_id) const;
 	int32_t get_job_points() const;
 	int32_t get_max_job_points() const;

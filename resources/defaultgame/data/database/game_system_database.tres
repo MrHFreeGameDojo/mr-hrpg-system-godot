@@ -80,6 +80,18 @@ game_start_event_commands = [{
 "operation": "add",
 "type": "change_party"
 }, {
+"actor_id": "",
+"amount": 29,
+"operand_type": "const",
+"operation": "add",
+"target_scope": "all",
+"type": "change_level",
+"var_key": "1"
+}, {
+"actor_id": "",
+"target_scope": "all",
+"type": "full_recover"
+}, {
 "enabled": true,
 "type": "change_followers"
 }, {
@@ -343,7 +355,7 @@ show_menu_enemy_encyclopedia_command = true
 show_menu_item_encyclopedia_command = true
 show_battle_auto_command = true
 show_menu_job_command = true
-job_system_mode = 4
+job_system_mode = 2
 job_point_max_allocated_jobs = 3
 job_point_tag_filters = PackedStringArray("melee", "magic", "trait")
 back_row_stat_changes = SubResource("StatModifierProfile_aamnd")

@@ -289,10 +289,18 @@ func _test_point_mode_limits_allocation_and_reset() -> void:
 	var chg := session.toggle_member_job_active(0, "job_knight")
 	_assert_true(bool(chg.get("ok", false)), "条件達成で騎士へ転職成功")
 	_assert_true(m.is_job_active("job_knight") and not m.is_job_active("job_warrior"), "シングルクラスなので1職のみ所属")
+	_assert_eq(m.get_raw_job_level("job_knight"), 0, "Lv0で所属しても自動的にLv1に上がらない")
+	_assert_eq(m.get_job_points(), 65, "Lv0で所属しても職業ポイントを消費しない")
+	_assert_eq(m.get_allocated_job_count(), 1, "Lv0所属職は割振職業数に含まれない")
+	_assert_true(not bool(session.deallocate_member_job_point(0, "job_knight").get("ok", false)), "Lv0所属職はLv-できない")
+	# Lv0所属状態でもステータス・スキル判定が安全に動作する（騎士Lv0による防御成長なし）
+	_assert_eq(m.get_effective_defense(), 10, "Lv0所属職のステータス成長は適用されない")
 
 	# 騎士Lv0→Lv1 (cost=10) -> 割振職数2/2
 	var ak1 := session.allocate_member_job_point(0, "job_knight")
 	_assert_true(bool(ak1.get("ok", false)), "騎士へ割振成功(2/2職)")
+	_assert_eq(m.get_raw_job_level("job_knight"), 1, "騎士Lv0→Lv1")
+	_assert_eq(m.get_job_points(), 55, "騎士Lv0→Lv1消費10pt (65-10=55)")
 	# 資質(job_trait)は最大割振職業数2で拒否
 	var at1 := session.allocate_member_job_point(0, "job_trait")
 	_assert_true(not bool(at1.get("ok", false)), "最大割振職業数上限で3職目拒否")
@@ -335,20 +343,37 @@ func _test_point_mode_limits_allocation_and_reset() -> void:
 
 
 func _test_multiclass_growth_multiplier() -> void:
-	print("[4] マルチクラス複数所属＆(味方Lv-1)乗算")
+	print("[4] マルチクラス自動所属・解除＆(味方Lv-1)乗算")
 	var session := _create_fixture(JobDatabase.JOB_SYSTEM_POINT_MULTI)
 	var m := session.party[0]
 	m.change_level(5 - m.get_level()) # 味方Lv-1 = 4
 	m.set_job_points(200)
-	m.set_job_level_direct("job_warrior", 3) # job_lv-1 = 2
-	m.set_job_level_direct("job_knight", 2)  # job_lv-1 = 1
-	var c1 := session.toggle_member_job_active(0, "job_knight")
-	_assert_true(bool(c1.get("ok", false)), "マルチクラスで騎士を追加所属成功")
-	_assert_true(m.is_job_active("job_warrior") and m.is_job_active("job_knight"), "2職同時所属")
+	_assert_true(m.is_job_active("job_warrior"), "初期Lv1の戦士はマルチクラスで自動所属")
+	_assert_true(not m.is_job_active("job_knight"), "Lv0の騎士はマルチクラスで未所属")
+	# Lv+で自動所属、Lv-で0になると自動解除
+	_assert_true(bool(session.allocate_member_job_point(0, "job_warrior").get("ok", false)), "戦士Lv1→Lv2割振")
+	_assert_true(bool(session.allocate_member_job_point(0, "job_knight").get("ok", false)), "騎士Lv0→Lv1割振")
+	_assert_true(m.is_job_active("job_knight"), "マルチクラスでLv1以上になると自動所属(true)")
+	_assert_true(bool(session.deallocate_member_job_point(0, "job_knight").get("ok", false)), "騎士Lv1→Lv0減算")
+	_assert_true(not m.is_job_active("job_knight"), "マルチクラスでLv0になると自動未所属(false)")
+	# 割り振り専用職(allocation_only)はLv1以上でも所属扱いにならない
+	_assert_true(bool(session.allocate_member_job_point(0, "job_trait").get("ok", false)), "資質Lv0→Lv1割振")
+	_assert_true(not m.is_job_active("job_trait"), "割り振り専用職はマルチクラスでも自動所属しない")
+	session.deallocate_member_job_point(0, "job_trait")
+	# イベントコマンド経由のレベル変更でも自動所属・未所属が同期される
+	session.change_actor_job_levels("actor_hero", ["job_warrior"], 3, "set")
+	session.change_actor_job_levels("actor_hero", ["job_knight"], 2, "set")
+	_assert_true(m.is_job_active("job_warrior") and m.is_job_active("job_knight"), "Lv変更で2職自動同時所属")
 	# 戦士攻撃成長: 2.0 * 3 * (5-1) = 24 -> 20 + 24 = 44
 	_assert_eq(m.get_effective_attack(), 44, "マルチクラス攻撃力成長 jobLv*(actorLv-1) 反映")
 	# 騎士防御成長: 3.0 * 2 * (5-1) = 24 -> 10 + 24 = 34
 	_assert_eq(m.get_effective_defense(), 34, "マルチクラス防御力成長 jobLv*(actorLv-1) 反映")
+	# Lv0代入で自動未所属
+	session.change_actor_job_levels("actor_hero", ["job_knight"], 0, "set")
+	_assert_true(not m.is_job_active("job_knight"), "イベントLv0代入でマルチクラス自動未所属")
+	# 一括初期化でLv0になった職業も自動未所属
+	session.reset_member_job_points(0)
+	_assert_true(m.get_active_job_ids().is_empty(), "マルチクラス一括初期化で全Lv0職が未所属")
 
 
 func _test_exp_mode_and_troop_reward() -> void:
@@ -513,6 +538,16 @@ func _test_menu_and_db_editor_ui() -> void:
 	menu._switch_section(MapMenuScene.Section.JOB)
 	await process_frame
 	_assert_true(menu._job_action_buttons.size() >= 3, "職業画面にアクションボタンが構築される")
+	# マルチクラス制時は「所属する」「解除する」ボタンが非表示かつフォーカス対象外
+	session.system_db.job_system_mode = JobDatabase.JOB_SYSTEM_POINT_MULTI
+	menu._rebuild_section_content()
+	await process_frame
+	var has_active_toggle_btn := false
+	for jb: Button in menu._job_action_buttons:
+		if jb != null and (jb.text == "所属する" or jb.text == "解除する" or jb.text == "転職する" or jb.text == "所属中"):
+			has_active_toggle_btn = true
+	_assert_true(not has_active_toggle_btn, "マルチクラス制時は所属系ボタンが非表示かつフォーカス対象外")
+	session.system_db.job_system_mode = JobDatabase.JOB_SYSTEM_POINT
 	# show_menu_job_command=false の時はサイドバーページング更新後も非表示になること
 	session.system_db.show_menu_job_command = false
 	menu._refresh_sidebar()

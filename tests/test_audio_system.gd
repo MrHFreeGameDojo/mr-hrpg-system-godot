@@ -350,9 +350,15 @@ func _run_all() -> void:
 				await process_frame
 				if scene_path.ends_with("database_editor_scene.tscn"):
 					var tabs: TabContainer = inst.get_node_or_null("MarginContainer/RootVBox/MainTabs") as TabContainer
-					_assert_true(tabs != null and tabs.get_tab_count() == 20, "DatabaseEditor has 20 tabs including BGM/BGS/ME/SE")
-					if tabs != null and tabs.get_tab_count() >= 20:
-						for audio_tab_idx: int in [16, 17, 18, 19]:
+					var audio_tab_indices: Array[int] = []
+					if tabs != null:
+						for ti: int in range(tabs.get_tab_count()):
+							var ttitle: String = tabs.get_tab_title(ti)
+							if ttitle in ["BGM DB", "BGS DB", "ME DB", "SE DB"]:
+								audio_tab_indices.append(ti)
+					_assert_true(tabs != null and audio_tab_indices.size() == 4, "DatabaseEditor has BGM/BGS/ME/SE DB tabs (found=%d)" % audio_tab_indices.size())
+					if tabs != null and audio_tab_indices.size() == 4:
+						for audio_tab_idx: int in audio_tab_indices:
 							tabs.current_tab = audio_tab_idx
 							await process_frame
 							var tab_ctrl: Node = tabs.get_tab_control(audio_tab_idx)

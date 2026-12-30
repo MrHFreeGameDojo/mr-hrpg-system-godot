@@ -846,7 +846,7 @@ func change_actor_job_levels(actor_id: String, job_ids: Array, target_level: int
 	if member == null or job_db == null:
 		return { "ok": false, "message": "対象味方または職業DBが見つかりません。" }
 	_sync_member_contexts(member)
-	var lv := clampi(target_level, 1, 999)
+	var lv := clampi(target_level, 0, 999)
 	var changed := 0
 	for raw_jid in job_ids:
 		var jid := str(raw_jid).strip_edges()
@@ -884,6 +884,8 @@ func toggle_member_job_active(member_idx: int, job_id: String) -> Dictionary:
 	if m == null or job_db == null:
 		return { "ok": false, "message": "対象キャラクターまたは職業DBが無効です。" }
 	_sync_member_contexts(m)
+	if m.is_job_multiclass():
+		return { "ok": false, "message": "マルチクラス制では職業レベル1以上で自動所属（Lv0で自動解除）されます。" }
 	var jid := job_id.strip_edges()
 	var jname := job_db.get_job_display_name(jid)
 	if m.is_job_active(jid):

@@ -48,6 +48,8 @@ var _move_from_px: Vector2 = Vector2.ZERO
 var _move_to_px: Vector2 = Vector2.ZERO
 var _anim_timer: float = 0.0
 var _anim_seq_index: int = 0
+var _is_walking_anim: bool = false
+var _idle_reset_pending: bool = false
 var _charachip_path: String = ""
 var _base_sprite_pos: Vector2 = Vector2.ZERO
 
@@ -265,6 +267,8 @@ func set_direction(dir: int) -> void:
 
 
 func reset_to_idle_frame() -> void:
+	_is_walking_anim = false
+	_idle_reset_pending = false
 	_anim_seq_index = 0
 	_anim_timer = 0.0
 	_apply_sprite_frame()
@@ -364,6 +368,7 @@ func complete_current_step_immediately() -> void:
 	position = _move_to_px
 	is_moving = false
 	_move_progress = 0.0
+	_idle_reset_pending = true
 	_apply_sprite_frame()
 
 
@@ -374,9 +379,11 @@ func start_step_to(next_pos: Vector2i, move_dir: int, keep_direction: bool = fal
 	_move_from_px = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
 	_move_to_px = Vector2(next_pos.x * TILE_SIZE, next_pos.y * TILE_SIZE)
 	_move_progress = 0.0
+	_idle_reset_pending = false
 
-	if not is_moving:
-		# 停止状態から歩き出す瞬間は 2(左から2番目) -> 3(index 1) へ進める
+	if not _is_walking_anim:
+		# 停止状態から歩き出す瞬間のみ 2(col 1) -> 3(col 2 / index 1) へ進める
+		_is_walking_anim = true
 		_anim_seq_index = 1
 		_anim_timer = 0.0
 	is_moving = true
@@ -385,11 +392,14 @@ func start_step_to(next_pos: Vector2i, move_dir: int, keep_direction: bool = fal
 
 func _process(delta: float) -> void:
 	if not is_moving:
+		if _idle_reset_pending:
+			reset_to_idle_frame()
 		return
 
+	var interval := maxf(0.01, anim_interval_sec)
 	_anim_timer += delta
-	while _anim_timer >= anim_interval_sec:
-		_anim_timer -= anim_interval_sec
+	while _anim_timer >= interval:
+		_anim_timer -= interval
 		_anim_seq_index = (_anim_seq_index + 1) % STEP_SEQUENCE.size()
 		_apply_sprite_frame()
 
@@ -400,9 +410,10 @@ func _process(delta: float) -> void:
 		is_moving = false
 		_move_progress = 0.0
 		step_finished.emit(self)
-		# step_finished シグナルの受け手が次の移動を即時開始しなかった場合は待機コマ(左から2番目)へ戻す
+		# 同フレーム／次フレーム開始時の連続移動（連続入力・フォロワー追従・移動ルート等）では
+		# 歩行アニメの位相を維持し、そのまま停止が確定した場合は次フレームで待機コマ(左から2番目)へ戻す
 		if not is_moving:
-			reset_to_idle_frame()
+			_idle_reset_pending = true
 	else:
 		position = _move_from_px.lerp(_move_to_px, _move_progress)
 
@@ -412,7 +423,7 @@ func _apply_sprite_frame() -> void:
 		return
 	if graphic_type != MapEventPageData.GraphicType.CHARACHIP:
 		return
-	var col: int = STEP_SEQUENCE[_anim_seq_index] if is_moving else 1
+	var col: int = STEP_SEQUENCE[_anim_seq_index] if (is_moving or _is_walking_anim) else 1
 	_sprite.frame_coords = Vector2i(col, direction)
 
 

@@ -11120,7 +11120,7 @@ func _get_audio_category_meta(category: String) -> Dictionary:
 				"prefix": "bgm",
 				"def_name": "新規BGM",
 				"exts": ".mid / .ogg",
-				"sources": "rtp/maoudamasii/audios/bgm または (プロジェクト)/audios/bgm",
+				"sources": "rtp/maoudamasii/audios/bgm、rtp/kemople/audios/bgm または (プロジェクト)/audios/bgm",
 			}
 		DatabaseStorage.AUDIO_CATEGORY_BGS:
 			return {

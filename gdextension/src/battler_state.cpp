@@ -296,6 +296,7 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("gain_job_exp", "job_id", "amount"), &BattlerState::gain_job_exp);
 	ClassDB::bind_method(D_METHOD("get_active_job_ids"), &BattlerState::get_active_job_ids);
 	ClassDB::bind_method(D_METHOD("set_active_job_ids", "ids"), &BattlerState::set_active_job_ids);
+	ClassDB::bind_method(D_METHOD("sync_multiclass_active_jobs"), &BattlerState::sync_multiclass_active_jobs);
 	ClassDB::bind_method(D_METHOD("is_job_active", "job_id"), &BattlerState::is_job_active);
 	ClassDB::bind_method(D_METHOD("get_job_points"), &BattlerState::get_job_points);
 	ClassDB::bind_method(D_METHOD("get_max_job_points"), &BattlerState::get_max_job_points);
@@ -756,6 +757,7 @@ godot::Ref<BattleDifficultyData> BattlerState::get_battle_difficulty() const {
 
 void BattlerState::set_game_system_database(const godot::Ref<GameSystemDatabase> &p_db) {
 	system_db_ctx = p_db;
+	sync_multiclass_active_jobs();
 }
 
 godot::Ref<GameSystemDatabase> BattlerState::get_game_system_database() const {
@@ -772,6 +774,7 @@ godot::Ref<MasteryDatabase> BattlerState::get_mastery_database() const {
 
 void BattlerState::set_job_database(const godot::Ref<JobDatabase> &p_db) {
 	job_db_ctx = p_db;
+	sync_multiclass_active_jobs();
 }
 
 godot::Ref<JobDatabase> BattlerState::get_job_database() const {
@@ -1538,6 +1541,7 @@ void BattlerState::set_job_level_direct(const godot::String &p_job_id, int32_t p
 	} else {
 		job_levels[jid] = lv;
 	}
+	sync_multiclass_active_jobs();
 	clamp_resources_to_max(true);
 }
 
@@ -1571,7 +1575,7 @@ int32_t BattlerState::gain_job_exp(const godot::String &p_job_id, int32_t p_amou
 	if (!job.is_valid() || is_job_locked(jid)) {
 		return 0;
 	}
-	int32_t lv = std::max(1, get_raw_job_level(jid));
+	int32_t lv = std::max(0, get_raw_job_level(jid));
 	int32_t exp = get_job_exp(jid) + p_amount;
 	int32_t gained_levels = 0;
 	const int32_t max_lv = std::min(job->get_max_job_level(), get_job_level_cap_for_job(jid));
@@ -1584,7 +1588,11 @@ int32_t BattlerState::gain_job_exp(const godot::String &p_job_id, int32_t p_amou
 		lv += 1;
 		gained_levels += 1;
 	}
-	job_levels[jid] = lv;
+	if (lv <= 0) {
+		job_levels.erase(jid);
+	} else {
+		job_levels[jid] = lv;
+	}
 	set_job_exp(jid, (lv >= max_lv) ? 0 : exp);
 	clamp_resources_to_max(true);
 	return gained_levels;
@@ -1608,7 +1616,55 @@ void BattlerState::set_active_job_ids(const godot::PackedStringArray &p_ids) {
 		}
 	}
 	active_job_ids = next;
+	sync_multiclass_active_jobs();
 	clamp_resources_to_max(true);
+}
+
+void BattlerState::sync_multiclass_active_jobs() {
+	if (!is_job_multiclass()) {
+		return;
+	}
+	godot::PackedStringArray next;
+	auto is_allocation_only_job = [this](const godot::String &p_jid) -> bool {
+		if (!job_db_ctx.is_valid()) {
+			return false;
+		}
+		const godot::Ref<JobData> job = job_db_ctx->get_job_by_id(p_jid);
+		return job.is_valid() && job->get_allocation_only();
+	};
+	// 既存の所属順を維持しつつ、Lv1以上かつ所属可能な職業のみ残す
+	for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+		const godot::String jid = active_job_ids[i].strip_edges();
+		if (jid.is_empty() || next.has(jid) || get_raw_job_level(jid) < 1 || is_allocation_only_job(jid)) {
+			continue;
+		}
+		next.push_back(jid);
+	}
+	// DB定義順でLv1以上の職業を自動所属に追加
+	if (job_db_ctx.is_valid()) {
+		const godot::TypedArray<JobData> all_jobs = job_db_ctx->get_jobs();
+		for (int64_t i = 0; i < all_jobs.size(); ++i) {
+			const godot::Ref<JobData> job = all_jobs[i];
+			if (!job.is_valid() || job->get_allocation_only()) {
+				continue;
+			}
+			const godot::String jid = job->get_job_id().strip_edges();
+			if (jid.is_empty() || next.has(jid) || get_raw_job_level(jid) < 1) {
+				continue;
+			}
+			next.push_back(jid);
+		}
+	}
+	// DB未登録キーが job_levels に存在する場合も取りこぼさない
+	const godot::Array keys = job_levels.keys();
+	for (int64_t i = 0; i < keys.size(); ++i) {
+		const godot::String jid = godot::String(keys[i]).strip_edges();
+		if (jid.is_empty() || next.has(jid) || get_raw_job_level(jid) < 1 || is_allocation_only_job(jid)) {
+			continue;
+		}
+		next.push_back(jid);
+	}
+	active_job_ids = next;
 }
 
 bool BattlerState::is_job_active(const godot::String &p_job_id) const {
@@ -1840,6 +1896,12 @@ bool BattlerState::set_job_active(const godot::String &p_job_id, bool p_active, 
 	if (jid.is_empty()) {
 		return false;
 	}
+	// マルチクラス制ではLv1以上で自動所属・Lv0で自動未所属とし、手動切り替えで不整合を起こさない
+	if (is_job_multiclass()) {
+		sync_multiclass_active_jobs();
+		clamp_resources_to_max(true);
+		return is_job_active(jid) == p_active;
+	}
 	if (p_active) {
 		if (!p_force) {
 			const godot::Dictionary chk = check_job_change(jid, false);
@@ -1847,22 +1909,17 @@ bool BattlerState::set_job_active(const godot::String &p_job_id, bool p_active, 
 				return false;
 			}
 		}
-		if (!is_job_multiclass()) {
-			// シングルクラス時、既存所属職業がロック中なら変更不可（force時を除く）
-			if (!p_force) {
-				for (int64_t i = 0; i < active_job_ids.size(); ++i) {
-					if (active_job_ids[i] != jid && is_job_locked(active_job_ids[i])) {
-						return false;
-					}
+		// シングルクラス時、既存所属職業がロック中なら変更不可（force時を除く）
+		if (!p_force) {
+			for (int64_t i = 0; i < active_job_ids.size(); ++i) {
+				if (active_job_ids[i] != jid && is_job_locked(active_job_ids[i])) {
+					return false;
 				}
 			}
-			active_job_ids.clear();
 		}
+		active_job_ids.clear();
 		if (!active_job_ids.has(jid)) {
 			active_job_ids.push_back(jid);
-		}
-		if (get_job_system_mode() != JOB_SYSTEM_SYNC_ACTOR_LEVEL && get_raw_job_level(jid) <= 0) {
-			job_levels[jid] = 1;
 		}
 	} else {
 		if (!p_force && is_job_locked(jid)) {
@@ -1957,6 +2014,7 @@ bool BattlerState::allocate_job_point_level(const godot::String &p_job_id) {
 	job_levels[jid] = cur_lv + 1;
 	const int32_t prev_alloc = job_allocated_points.has(jid) ? static_cast<int32_t>(job_allocated_points[jid]) : 0;
 	job_allocated_points[jid] = prev_alloc + cost;
+	sync_multiclass_active_jobs();
 	clamp_resources_to_max(true);
 	return true;
 }
@@ -2032,6 +2090,7 @@ bool BattlerState::deallocate_job_point_level(const godot::String &p_job_id) {
 			changed = true;
 		}
 	}
+	sync_multiclass_active_jobs();
 	clamp_resources_to_max(true);
 	return true;
 }
@@ -2081,6 +2140,7 @@ int32_t BattlerState::reset_all_job_points() {
 		}
 	}
 	active_job_ids = kept_active;
+	sync_multiclass_active_jobs();
 	clamp_resources_to_max(true);
 	return refunded;
 }
@@ -2096,6 +2156,7 @@ void BattlerState::restore_job_levels(const godot::Dictionary &p_dict) {
 			job_levels[jid] = lv;
 		}
 	}
+	sync_multiclass_active_jobs();
 }
 
 godot::Dictionary BattlerState::get_job_exps_for_save() const { return job_exps.duplicate(true); }
@@ -2132,7 +2193,7 @@ godot::PackedStringArray BattlerState::get_effective_job_ids_for_stats() const {
 	const int32_t jmode = get_job_system_mode();
 	for (int64_t i = 0; i < active_job_ids.size(); ++i) {
 		const godot::String jid = active_job_ids[i].strip_edges();
-		if (!jid.is_empty() && !out.has(jid)) {
+		if (!jid.is_empty() && !out.has(jid) && get_job_level(jid) > 0) {
 			out.push_back(jid);
 		}
 	}
@@ -2203,7 +2264,7 @@ godot::PackedStringArray BattlerState::get_job_learned_skill_ids() const {
 		const godot::String jid = job->get_job_id();
 		const bool is_active = active_job_ids.has(jid);
 		const int32_t ref_lv = get_job_learn_reference_level(job);
-		if (ref_lv <= 0 && !is_active) {
+		if (ref_lv <= 0) {
 			continue;
 		}
 		if (get_job_system_mode() == JOB_SYSTEM_SYNC_ACTOR_LEVEL && !is_active) {
@@ -2268,7 +2329,7 @@ godot::PackedStringArray BattlerState::get_job_learned_mastery_ids() const {
 		const godot::String jid = job->get_job_id();
 		const bool is_active = active_job_ids.has(jid);
 		const int32_t ref_lv = get_job_learn_reference_level(job);
-		if (ref_lv <= 0 && !is_active) {
+		if (ref_lv <= 0) {
 			continue;
 		}
 		if (get_job_system_mode() == JOB_SYSTEM_SYNC_ACTOR_LEVEL && !is_active) {

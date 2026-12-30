@@ -4933,7 +4933,7 @@ func _build_job_section() -> void:
 				lk_lbl.add_theme_color_override("font_color", Color(1.0, 0.50, 0.45))
 				_apply_wrap_label(lk_lbl)
 				info_c.add_child(lk_lbl)
-			elif not is_active and not j.allocation_only and not can_change and not chg_reason.is_empty():
+			elif not is_multi and not is_active and not j.allocation_only and not can_change and not chg_reason.is_empty():
 				var cr_lbl := Label.new()
 				cr_lbl.text = "※" + chg_reason
 				cr_lbl.add_theme_font_size_override("font_size", 12)
@@ -5002,7 +5002,7 @@ func _build_job_section() -> void:
 				lv_hb.add_child(minus_btn)
 				_job_action_buttons.append(minus_btn)
 
-			if not j.allocation_only:
+			if not j.allocation_only and not is_multi:
 				var act_btn := Button.new()
 				act_btn.custom_minimum_size = Vector2(124, 34)
 				act_btn.focus_mode = Control.FOCUS_ALL
