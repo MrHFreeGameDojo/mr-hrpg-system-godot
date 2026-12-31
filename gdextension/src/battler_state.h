@@ -96,6 +96,7 @@ private:
 	bool auto_battle_enabled = false;
 	bool has_acted_this_turn = false;
 	bool escaped_from_battle = false;
+	bool overwritten_by_summon = false;
 	double reward_multiplier = 1.0;      // 旧互換（exp_reward_multiplierと同期）
 	double exp_reward_multiplier = 1.0;  // 獲得経験値倍率 (1.0 - 減少率)
 	double gold_reward_multiplier = 1.0; // 獲得金額倍率 (1.0 - 減少率)
@@ -731,6 +732,7 @@ public:
 	bool is_defeated_or_wiped() const;
 	bool is_effective_guarding() const;
 	double get_effective_guard_damage_multiplier() const;
+	godot::String get_effective_guard_se_override_id() const;
 	int32_t get_effective_evasion_coefficient(int32_t p_damage_type) const;
 	void get_effective_action_restriction(int32_t &r_mode, double &r_chance) const;
 	std::vector<godot::Ref<StatusEffectData>> get_active_status_data_list() const;
@@ -870,6 +872,9 @@ public:
 	int32_t get_auto_battle_tactic() const;
 	void set_auto_battle_enabled(bool p_enabled);
 	bool get_auto_battle_enabled() const;
+	bool is_always_auto_battle() const;
+	bool is_overwritten_by_summon() const;
+	void set_overwritten_by_summon(bool p_overwritten);
 	bool get_has_acted_this_turn() const;
 	void set_has_acted_this_turn(bool p_acted);
 

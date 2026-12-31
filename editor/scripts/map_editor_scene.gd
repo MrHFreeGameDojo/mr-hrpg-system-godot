@@ -175,6 +175,13 @@ var _map_backdrop_btn: Button = null
 var _map_backdrop_dialog: AcceptDialog = null
 var _map_backdrop_tab: TabContainer = null
 var _backdrop_rows: Dictionary = {} # "panorama" | "fog" -> Array[Dictionary]
+# マップ設定（天候・ループ）UI
+var _map_settings_btn: Button = null
+var _map_settings_dialog: AcceptDialog = null
+var _map_weather_opt: OptionButton = null
+var _map_weather_power_spin: SpinBox = null
+var _map_loop_h_check: CheckBox = null
+var _map_loop_v_check: CheckBox = null
 
 # イベントページ・拡張設定 UI
 var _ev_page_opt: OptionButton = null
@@ -386,6 +393,7 @@ func _setup_auxiliary_dialogs() -> void:
 	_setup_map_bgm_dialog()
 	_setup_map_battle_bg_dialog()
 	_setup_map_backdrop_dialog()
+	_setup_map_settings_dialog()
 	_setup_event_condition_dialog()
 
 
@@ -567,6 +575,13 @@ func _setup_canvas_toolbar() -> void:
 		_map_backdrop_btn.tooltip_text = "遠景（背面1〜5）・フォグ（前面1〜5）の画像・スクロール速度・合成方法・エディタ表示を設定します。"
 		_map_backdrop_btn.pressed.connect(_open_map_backdrop_dialog)
 		toolbar.add_child(_map_backdrop_btn)
+
+		_map_settings_btn = Button.new()
+		_map_settings_btn.name = "MapSettingsButton"
+		_map_settings_btn.text = "マップ設定"
+		_map_settings_btn.tooltip_text = "このマップの天候設定および横・縦ループ設定を編集します。"
+		_map_settings_btn.pressed.connect(_open_map_settings_dialog)
+		toolbar.add_child(_map_settings_btn)
 	map_tileset_opt.item_selected.connect(func(idx: int) -> void:
 		if _is_rebuilding_ui or _map_data == null or _tileset_db == null:
 			return
@@ -655,6 +670,7 @@ func _load_data(target_map_id: String = "") -> void:
 	_update_map_bgm_button_label()
 	_update_map_battle_bg_button_label()
 	_update_map_backdrop_button_label()
+	_update_map_settings_button_label()
 	_rebuild_map_tileset_selector()
 	_rebuild_tileset_options()
 	_rebuild_charachip_options()
@@ -2373,6 +2389,156 @@ func _update_map_bgm_button_label() -> void:
 				disp = entry.display_name if not entry.display_name.is_empty() else cur_id
 				break
 	_map_bgm_btn.text = "BGM: %s" % disp
+
+
+# ============================================================================
+# マップ設定ダイアログ（天候の設定 / マップループ設定）
+# ============================================================================
+
+func _setup_map_settings_dialog() -> void:
+	_map_settings_dialog = AcceptDialog.new()
+	_map_settings_dialog.name = "MapSettingsDialog"
+	_map_settings_dialog.title = "マップ設定（天候・ループ）"
+	_map_settings_dialog.ok_button_text = "閉じる"
+	_map_settings_dialog.min_size = Vector2(460, 290)
+	_map_settings_dialog.confirmed.connect(_update_map_settings_button_label)
+	_map_settings_dialog.canceled.connect(_update_map_settings_button_label)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	_map_settings_dialog.add_child(vb)
+
+	# 1. 天候の設定
+	var weather_hdr := Label.new()
+	weather_hdr.text = "■ 天候の設定（マップ遷移時に適用）"
+	weather_hdr.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	vb.add_child(weather_hdr)
+
+	var weather_grid := GridContainer.new()
+	weather_grid.columns = 2
+	weather_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	weather_grid.add_theme_constant_override("h_separation", 10)
+	weather_grid.add_theme_constant_override("v_separation", 8)
+	vb.add_child(weather_grid)
+
+	var w_lbl := Label.new()
+	w_lbl.text = "天候:"
+	weather_grid.add_child(w_lbl)
+
+	_map_weather_opt = OptionButton.new()
+	_map_weather_opt.name = "MapWeatherOption"
+	_map_weather_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for opt_entry: Dictionary in MapData.WEATHER_SETTING_OPTIONS:
+		_map_weather_opt.add_item(str(opt_entry["label"]), int(opt_entry["id"]))
+	_map_weather_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding_ui or _map_data == null:
+			return
+		var chosen_id := _map_weather_opt.get_item_id(idx)
+		if _map_data.weather_type != chosen_id:
+			_map_data.weather_type = chosen_id
+			_update_map_settings_button_label()
+			_mark_dirty()
+	)
+	weather_grid.add_child(_map_weather_opt)
+
+	var p_lbl := Label.new()
+	p_lbl.text = "強さ (0〜9):"
+	weather_grid.add_child(p_lbl)
+
+	_map_weather_power_spin = SpinBox.new()
+	_map_weather_power_spin.name = "MapWeatherPowerSpin"
+	_map_weather_power_spin.min_value = MapData.WEATHER_POWER_MIN
+	_map_weather_power_spin.max_value = MapData.WEATHER_POWER_MAX
+	_map_weather_power_spin.step = 1
+	_map_weather_power_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_weather_power_spin.value_changed.connect(func(v: float) -> void:
+		if _is_rebuilding_ui or _map_data == null:
+			return
+		var clamped := clampi(int(round(v)), MapData.WEATHER_POWER_MIN, MapData.WEATHER_POWER_MAX)
+		if _map_data.weather_power != clamped:
+			_map_data.weather_power = clamped
+			_update_map_settings_button_label()
+			_mark_dirty()
+	)
+	weather_grid.add_child(_map_weather_power_spin)
+
+	var weather_note := Label.new()
+	weather_note.text = "※「変更なし」の場合は遷移前の天候を維持します。それ以外はマップ遷移時に指定の天候・強さを適用します。"
+	weather_note.modulate = Color(0.75, 0.88, 0.98)
+	weather_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(weather_note)
+
+	vb.add_child(HSeparator.new())
+
+	# 2. マップをループするか
+	var loop_hdr := Label.new()
+	loop_hdr.text = "■ マップをループするか（複数選択可）"
+	loop_hdr.add_theme_color_override("font_color", Color(0.55, 0.85, 1.0))
+	vb.add_child(loop_hdr)
+
+	var loop_row := HBoxContainer.new()
+	loop_row.add_theme_constant_override("separation", 18)
+	vb.add_child(loop_row)
+
+	_map_loop_h_check = CheckBox.new()
+	_map_loop_h_check.name = "MapLoopHorizontalCheck"
+	_map_loop_h_check.text = "横にループ"
+	_map_loop_h_check.toggled.connect(func(pressed: bool) -> void:
+		if _is_rebuilding_ui or _map_data == null:
+			return
+		if _map_data.loop_horizontal != pressed:
+			_map_data.loop_horizontal = pressed
+			_update_map_settings_button_label()
+			_mark_dirty()
+	)
+	loop_row.add_child(_map_loop_h_check)
+
+	_map_loop_v_check = CheckBox.new()
+	_map_loop_v_check.name = "MapLoopVerticalCheck"
+	_map_loop_v_check.text = "縦にループ"
+	_map_loop_v_check.toggled.connect(func(pressed: bool) -> void:
+		if _is_rebuilding_ui or _map_data == null:
+			return
+		if _map_data.loop_vertical != pressed:
+			_map_data.loop_vertical = pressed
+			_update_map_settings_button_label()
+			_mark_dirty()
+	)
+	loop_row.add_child(_map_loop_v_check)
+
+	add_child(_map_settings_dialog)
+
+
+func _open_map_settings_dialog() -> void:
+	if _map_data == null or _map_settings_dialog == null:
+		return
+	_is_rebuilding_ui = true
+	var sel_idx := 0
+	for i in range(_map_weather_opt.item_count):
+		if _map_weather_opt.get_item_id(i) == _map_data.weather_type:
+			sel_idx = i
+			break
+	_map_weather_opt.select(sel_idx)
+	_map_weather_power_spin.value = _map_data.get_clamped_weather_power()
+	_map_loop_h_check.button_pressed = _map_data.loop_horizontal
+	_map_loop_v_check.button_pressed = _map_data.loop_vertical
+	_is_rebuilding_ui = false
+	_map_settings_dialog.popup_centered()
+
+
+func _update_map_settings_button_label() -> void:
+	if _map_settings_btn == null or _map_data == null:
+		return
+	var w_txt := _map_data.get_weather_setting_label()
+	if _map_data.weather_type == MapData.WEATHER_RAIN or _map_data.weather_type == MapData.WEATHER_SNOW:
+		w_txt = "%s(%d)" % [w_txt, _map_data.get_clamped_weather_power()]
+	var loop_parts: Array[String] = []
+	if _map_data.loop_horizontal:
+		loop_parts.append("横")
+	if _map_data.loop_vertical:
+		loop_parts.append("縦")
+	var loop_txt := "".join(loop_parts) if not loop_parts.is_empty() else "なし"
+	_map_settings_btn.text = "マップ設定: %s / ループ:%s" % [w_txt, loop_txt]
 
 
 # ============================================================================

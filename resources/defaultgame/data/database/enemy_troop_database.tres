@@ -75,7 +75,7 @@ enemy_ids = PackedStringArray("enemy_darkdevil")
 enemy_spawn_rates = PackedFloat64Array(1)
 enemy_rows = PackedInt32Array(0)
 enemy_cols = PackedInt32Array(0)
-enemy_level_override_fixed = PackedInt32Array(0)
+enemy_level_override_fixed = PackedInt32Array(999)
 
 [sub_resource type="EnemyTroopData" id="EnemyTroopData_yc4hy"]
 troop_id = "troop_8"

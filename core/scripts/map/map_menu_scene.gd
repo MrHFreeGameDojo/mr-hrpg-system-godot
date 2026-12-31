@@ -2009,6 +2009,8 @@ func _build_item_target_view(selected_item: SkillData, owned: int) -> void:
 		"",
 		func(targets: PackedInt32Array) -> void:
 			var res := _session.use_item_on_targets(_selected_item_id, _selected_member_idx, targets)
+			if bool(res.get("ok", false)):
+				AudioManager.play_system_se_direct(&"map_item_use_se_id", _session.system_db, _session.se_db)
 			_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
 			var ce_ids: PackedStringArray = res.get("common_event_ids", PackedStringArray())
 			var depleted := (_session.get_item_count(_selected_item_id) <= 0)
@@ -2762,6 +2764,8 @@ func _build_skill_target_view(member: BattlerState, sel_skill: SkillData) -> voi
 		member.get_display_name(),
 		func(targets: PackedInt32Array) -> void:
 			var res := _session.use_skill_on_targets(_selected_member_idx, sel_skill, targets)
+			if bool(res.get("ok", false)):
+				AudioManager.play_system_se_direct(&"map_skill_use_se_id", _session.system_db, _session.se_db)
 			_set_feedback(str(res.get("message", "")), not bool(res.get("ok", false)))
 			var ce_ids: PackedStringArray = res.get("common_event_ids", PackedStringArray())
 			if bool(res.get("ok", false)) and not ce_ids.is_empty():

@@ -2016,6 +2016,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 
 	result.actor_id = p_actor->get_instance_id();
 	result.action_type = p_action->get_action_type();
+	result.damage_type = p_action->get_damage_type();
 	result.skill_id = p_action->get_skill_id();
 	result.action_name = p_action->get_action_name();
 	result.use_cutin = p_action->get_use_cutin();
@@ -2477,7 +2478,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 		if (is_random_scope) {
 			std::vector<godot::Ref<BattlerState>> candidates;
 			for (const auto &t : p_targets) {
-				if (t.is_valid() && (allow_dead_target || t->is_alive())) {
+				if (t.is_valid() && !t->is_escaped() && !t->is_overwritten_by_summon() && (allow_dead_target || t->is_alive())) {
 					candidates.push_back(t);
 				}
 			}
@@ -2487,7 +2488,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 			}
 		} else {
 			for (const auto &t : p_targets) {
-				if (t.is_valid() && (allow_dead_target || t->is_alive())) {
+				if (t.is_valid() && !t->is_escaped() && !t->is_overwritten_by_summon() && (allow_dead_target || t->is_alive())) {
 					hit_targets.push_back(t);
 				}
 			}
@@ -2498,7 +2499,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 		}
 
 		for (const auto &orig_target : hit_targets) {
-			if (!orig_target.is_valid() || (!allow_dead_target && !orig_target->is_alive())) {
+			if (!orig_target.is_valid() || orig_target->is_escaped() || orig_target->is_overwritten_by_summon() || (!allow_dead_target && !orig_target->is_alive())) {
 				continue;
 			}
 
@@ -2674,36 +2675,44 @@ ActionExecutionResult BattleCalculator::execute_action(
 			const bool use_stat_weapon_filter = pass.filter_by_weapon && !has_stat_override;
 			const bool target_reverse_damage = target->is_alive() && target->has_reverse_damage();
 			if (act_type == ACTION_TYPE_HEAL) {
+				effect.is_original_heal = true;
 				int32_t heal_val = 0;
 				{
 					BattlerState::ScopedWeaponFilter actor_scope(stat_actor.ptr(), use_stat_weapon_filter, pass.weapon);
 					heal_val = compute_heal_amount(stat_actor, target, p_action, hp_eff_mult, consumed_hp, consumed_mp, consumed_tp, consumed_gold, consumed_var);
 				}
 				if (!target->is_alive()) {
-					if (p_action->get_revive_target()) {
+					if (p_action->get_revive_target() && !target->is_escaped() && !target->is_overwritten_by_summon()) {
 						const int32_t revived_hp = target->revive(std::max(1, heal_val));
-						effect.revived = true;
-						effect.hp_delta = revived_hp;
-						BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
-						apply_status_inflict_list(
-								p_actor,
-								target,
-								p_action->get_revive_status_inflicts(),
-								p_status_db,
-								effect.applied_status_names,
-								effect.applied_status_turns,
-								effect.status_messages,
-								effect.auto_revived,
-								ignore_status_resist,
-								ignore_status_weakness,
-								ignore_elem_resist,
-								ignore_elem_weakness,
-								0,
-								&effect.removed_status_names,
-								ignore_self_status_res,
-								nullptr,
-								&effect.applied_buff_status,
-								&effect.applied_debuff_status);
+						if (revived_hp > 0) {
+							effect.revived = true;
+							effect.hp_delta = revived_hp;
+							effect.raw_hp_delta = std::max(1, heal_val);
+							BattlerState::ScopedWeaponFilter actor_scope(p_actor.ptr(), pass.filter_by_weapon, pass.weapon);
+							apply_status_inflict_list(
+									p_actor,
+									target,
+									p_action->get_revive_status_inflicts(),
+									p_status_db,
+									effect.applied_status_names,
+									effect.applied_status_turns,
+									effect.status_messages,
+									effect.auto_revived,
+									ignore_status_resist,
+									ignore_status_weakness,
+									ignore_elem_resist,
+									ignore_elem_weakness,
+									0,
+									&effect.removed_status_names,
+									ignore_self_status_res,
+									nullptr,
+									&effect.applied_buff_status,
+									&effect.applied_debuff_status);
+						} else {
+							effect.is_missed = true;
+						}
+					} else {
+						effect.is_missed = true;
 					}
 				} else if (heal_val > 0) {
 					if (target_reverse_damage) {
@@ -2713,6 +2722,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 							std::vector<godot::Ref<StatusEffectData>> auto_rem;
 							const int32_t dealt = target->apply_damage_detailed(heal_val, effect.auto_revived, auto_rem);
 							effect.hp_delta = -dealt;
+							effect.raw_hp_delta = -heal_val;
 							effect.defeated = !target->is_alive();
 							if (!auto_rem.empty()) {
 								handle_removed_statuses(p_actor, target, auto_rem, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
@@ -2720,6 +2730,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 						}
 					} else {
 						effect.hp_delta = target->apply_heal_ex(heal_val, allow_overheal_hp);
+						effect.raw_hp_delta = heal_val;
 					}
 				}
 
@@ -2816,6 +2827,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					}
 					if (is_offensive_item) {
 						effect.element_multiplier = elem_resist_mult;
+						effect.is_element_damage_evaluated = true;
 						int32_t scaled = static_cast<int32_t>(std::lround((static_cast<double>(amount) * elem_resist_mult * hp_eff_mult) * elem_power_mult));
 						if (scaled > 0 && p_action->get_hp_max_damage() > 0) {
 							scaled = std::min(scaled, p_action->get_hp_max_damage());
@@ -2838,6 +2850,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 								std::vector<godot::Ref<StatusEffectData>> auto_removed;
 								item_applied_damage = target->apply_damage_detailed(scaled, effect.auto_revived, auto_removed);
 								effect.hp_delta = -item_applied_damage;
+								effect.raw_hp_delta = -scaled;
 								effect.defeated = !target->is_alive();
 								if (item_applied_damage > 0) {
 									actor_dealt_any_damage = true;
@@ -2849,8 +2862,10 @@ ActionExecutionResult BattleCalculator::execute_action(
 							}
 						} else if (scaled < 0) {
 							effect.hp_delta = target->apply_heal_ex(-scaled, allow_overheal_hp);
+							effect.raw_hp_delta = -scaled;
 						}
 					} else {
+						effect.is_original_heal = true;
 						int32_t heal_amt = static_cast<int32_t>(std::lround(static_cast<double>(amount) * hp_eff_mult));
 						if (heal_amt > 0 && p_action->get_hp_max_damage() > 0) {
 							heal_amt = std::min(heal_amt, p_action->get_hp_max_damage());
@@ -2862,11 +2877,13 @@ ActionExecutionResult BattleCalculator::execute_action(
 								std::vector<godot::Ref<StatusEffectData>> auto_removed;
 								const int32_t dealt = target->apply_damage_detailed(heal_amt, effect.auto_revived, auto_removed);
 								effect.hp_delta = -dealt;
+								effect.raw_hp_delta = -heal_amt;
 								effect.defeated = !target->is_alive();
 								handle_removed_statuses(p_actor, target, auto_removed, false, p_status_db, effect.applied_status_names, effect.applied_status_turns, effect.status_messages, effect.auto_revived, 0);
 							}
 						} else if (heal_amt > 0) {
 							effect.hp_delta = target->apply_heal_ex(heal_amt, allow_overheal_hp);
+							effect.raw_hp_delta = heal_amt;
 						}
 					}
 				}
@@ -3051,6 +3068,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 						p_action->get_tp_damage_consumed_tp_multiplier() > 0.0 ||
 						p_action->get_tp_damage_consumed_gold_multiplier() > 0.0 ||
 						p_action->get_tp_damage_consumed_var_multiplier() > 0.0);
+				effect.is_element_damage_evaluated = (has_hp_damage_setting || has_mp_damage_setting || has_tp_damage_setting);
 
 				bool is_crit = false;
 				bool is_guarded = false;
@@ -3128,6 +3146,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					} else {
 						applied_damage = target->apply_damage_detailed(damage, effect.auto_revived, auto_removed_on_hit);
 						effect.hp_delta = -applied_damage;
+						effect.raw_hp_delta = -damage;
 						if (applied_damage > 0) {
 							actor_dealt_any_damage = true;
 							if (target->get_team() == BATTLE_TEAM_ENEMY) {
@@ -3137,6 +3156,7 @@ ActionExecutionResult BattleCalculator::execute_action(
 					}
 				} else if (damage < 0) {
 					effect.hp_delta = target->apply_heal_ex(-damage, allow_overheal_hp);
+					effect.raw_hp_delta = -damage;
 				}
 
 				if (!auto_removed_on_hit.empty()) {
@@ -3155,6 +3175,10 @@ ActionExecutionResult BattleCalculator::execute_action(
 				effect.is_critical = is_crit;
 				effect.is_guarded = is_guarded;
 				effect.is_passive_guard = is_passive_guard;
+				if (is_guarded || is_passive_guard) {
+					BattlerState::ScopedWeaponFilterPause target_pause(target.ptr());
+					effect.guard_se_override_id = target->get_effective_guard_se_override_id();
+				}
 
 				// 仕様: HPダメージが設定されたスキルでHPがノーダメージだった場合、対象への追加効果を発動しない
 				const bool allow_target_additional_effects = (!has_hp_damage_setting || applied_damage > 0);

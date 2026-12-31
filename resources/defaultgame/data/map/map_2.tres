@@ -183,3 +183,7 @@ fog_layers = [{
 "scroll_x": 0.0,
 "scroll_y": 0.0
 }]
+weather_type = 1
+weather_power = 5
+loop_horizontal = true
+loop_vertical = true

@@ -15,6 +15,10 @@ var show_editor_special_tiles: bool = false
 var autotile_anim_frame: int = 0
 var layer_index: int = 1
 var render_over_passability: bool = false
+var repeat_x_min: int = 0
+var repeat_x_max: int = 0
+var repeat_y_min: int = 0
+var repeat_y_max: int = 0
 
 
 func _ready() -> void:
@@ -51,6 +55,16 @@ func set_autotile_anim_frame(frame: int) -> void:
 		queue_redraw()
 
 
+func set_loop_repeat_bounds(rx_min: int, rx_max: int, ry_min: int, ry_max: int) -> void:
+	if repeat_x_min == rx_min and repeat_x_max == rx_max and repeat_y_min == ry_min and repeat_y_max == ry_max:
+		return
+	repeat_x_min = rx_min
+	repeat_x_max = rx_max
+	repeat_y_min = ry_min
+	repeat_y_max = ry_max
+	queue_redraw()
+
+
 func _draw() -> void:
 	if map_data == null or tileset_data == null:
 		return
@@ -60,7 +74,20 @@ func _draw() -> void:
 	var base_rows := tileset_data.get_row_count(tileset_texture) if tileset_texture != null else 0
 	var w := map_data.width
 	var h := map_data.height
+	var map_w_px := float(w * ts)
+	var map_h_px := float(h * ts)
 
+	for ry in range(repeat_y_min, repeat_y_max + 1):
+		for rx in range(repeat_x_min, repeat_x_max + 1):
+			if rx != 0 or ry != 0:
+				draw_set_transform(Vector2(float(rx) * map_w_px, float(ry) * map_h_px))
+			else:
+				draw_set_transform(Vector2.ZERO)
+			_draw_map_pass(ts, cols, base_rows, w, h)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_map_pass(ts: int, cols: int, base_rows: int, w: int, h: int) -> void:
 	for y in range(h):
 		for x in range(w):
 			var tid := map_data.get_tile(layer_index, Vector2i(x, y))
@@ -157,7 +184,7 @@ func _draw_autotile(x: int, y: int, ts: int, tid: int) -> void:
 
 
 func _is_same_autotile(nx: int, ny: int, tid: int) -> bool:
-	var npos := Vector2i(nx, ny)
+	var npos := map_data.wrap_pos(Vector2i(nx, ny))
 	if not map_data.is_in_bounds(npos):
 		return true
 	return map_data.get_tile(layer_index, npos) == tid

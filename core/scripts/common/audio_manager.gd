@@ -5,6 +5,8 @@ class_name AudioManager
 ## `class_name AudioManager` の static API を通じて、通常ゲーム実行およびヘッドレス SceneTree テストの双方から同一経路で利用できる。
 
 signal me_finished(audio_id: String)
+signal se_played(audio_id: String)
+signal me_played(audio_id: String)
 
 const NONE_AUDIO_ID := "__none__"
 const SE_POOL_SIZE := 8
@@ -663,6 +665,7 @@ func _play_me_entry_impl(entry: AudioEntryData, pause_bgm: bool = true) -> bool:
 	_me_player.pitch_scale = float(built["pitch_scale"])
 	_me_player.volume_db = _linear_to_safe_db(_get_effective_me_linear())
 	_me_player.play()
+	me_played.emit(entry.audio_id)
 	if not prev_me.is_empty():
 		me_finished.emit(prev_me)
 	return true
@@ -782,6 +785,7 @@ func _play_se_entry_impl(entry: AudioEntryData) -> bool:
 
 	var se_stream: AudioStream = built["stream"] as AudioStream
 	if _should_skip_ogg_playback_on_dummy(se_stream):
+		se_played.emit(entry.audio_id)
 		return true
 	var player := _acquire_se_player()
 	if player == null or not player.is_inside_tree():
@@ -792,6 +796,7 @@ func _play_se_entry_impl(entry: AudioEntryData) -> bool:
 	player.pitch_scale = float(built["pitch_scale"])
 	player.volume_db = _linear_to_safe_db(se_lin)
 	player.play()
+	se_played.emit(entry.audio_id)
 	return true
 
 
@@ -943,3 +948,95 @@ func _play_system_se_impl(kind: String, sys_db_override: GameSystemDatabase = nu
 		if not is_cursor:
 			_last_action_se_msec = now_msec
 	return played
+
+
+# ============================================================================
+# システムDB連携：演出・戦闘・属性相性・反射・ガードSE / レベルアップME 解決＆再生
+# ============================================================================
+
+const ELEMENT_SE_EPSILON := 1e-6
+
+
+## システムDBのプロパティ名から直接SEを再生する（UIボタン連打抑止の対象外）
+static func play_system_se_direct(
+		prop_name: StringName,
+		sys_db_override: GameSystemDatabase = null,
+		se_db_override: AudioDatabase = null) -> bool:
+	var inst := ensure_instance()
+	var sys_db := inst._get_system_database(sys_db_override)
+	if sys_db == null:
+		return false
+	var raw_val: Variant = sys_db.get(prop_name)
+	var aid := str(raw_val).strip_edges() if raw_val != null else ""
+	if aid.is_empty() or aid == NONE_AUDIO_ID:
+		return false
+	return inst._play_se_impl(aid, se_db_override)
+
+
+## システムDBのレベルアップMEを再生する
+static func play_system_level_up_me(
+		sys_db_override: GameSystemDatabase = null,
+		me_db_override: AudioDatabase = null) -> bool:
+	var inst := ensure_instance()
+	var sys_db := inst._get_system_database(sys_db_override)
+	if sys_db == null:
+		return false
+	var aid := sys_db.level_up_me_id.strip_edges()
+	if aid.is_empty() or aid == NONE_AUDIO_ID:
+		return false
+	return inst._play_me_impl(aid, me_db_override)
+
+
+## 属性耐性によるダメージ倍率から対応する属性相性SEのIDを解決する（元の効果が回復効果の場合は空文字）
+static func resolve_element_affinity_se_id(
+		sys_db: GameSystemDatabase,
+		element_multiplier: float,
+		is_original_heal: bool = false) -> String:
+	if sys_db == null or is_original_heal:
+		return ""
+	if element_multiplier < -ELEMENT_SE_EPSILON:
+		return sys_db.element_absorb_se_id.strip_edges()
+	if absf(element_multiplier) <= ELEMENT_SE_EPSILON:
+		return sys_db.element_null_se_id.strip_edges()
+	if element_multiplier < 0.5 - ELEMENT_SE_EPSILON:
+		return sys_db.element_super_resist_se_id.strip_edges()
+	if element_multiplier < 1.0 - ELEMENT_SE_EPSILON:
+		return sys_db.element_resist_se_id.strip_edges()
+	if element_multiplier <= 1.0 + ELEMENT_SE_EPSILON:
+		return ""
+	if element_multiplier <= 1.5 + ELEMENT_SE_EPSILON:
+		return sys_db.element_weak_se_id.strip_edges()
+	return sys_db.element_super_weak_se_id.strip_edges()
+
+
+## 反射SEのIDを解決する（ダメージタイプと行動種別が競合する場合はダメージタイプを優先）
+static func resolve_reflect_se_id(
+		sys_db: GameSystemDatabase,
+		damage_type: int,
+		action_type: int = -1) -> String:
+	if sys_db == null:
+		return ""
+	if damage_type == SkillData.DAMAGE_TYPE_PHYSICAL:
+		return sys_db.physical_reflect_se_id.strip_edges()
+	if damage_type == SkillData.DAMAGE_TYPE_MAGIC:
+		return sys_db.magic_reflect_se_id.strip_edges()
+	if damage_type == SkillData.DAMAGE_TYPE_OTHER:
+		return sys_db.other_reflect_se_id.strip_edges()
+	# ダメージタイプ未指定（負値）時のみ行動種別へフォールバック
+	if action_type == BattleAction.ACTION_TYPE_ATTACK or action_type == BattleAction.ACTION_TYPE_SKILL_PHYSICAL:
+		return sys_db.physical_reflect_se_id.strip_edges()
+	if action_type == BattleAction.ACTION_TYPE_SKILL_MAGIC:
+		return sys_db.magic_reflect_se_id.strip_edges()
+	return sys_db.other_reflect_se_id.strip_edges()
+
+
+## ガードSEのIDを解決する（ステータス変化のガード時SE上書きを優先し、未設定時はシステムDBのスキルガード音へフォールバック）
+static func resolve_guard_se_id(
+		sys_db: GameSystemDatabase,
+		guard_se_override_id: String = "") -> String:
+	var ov := guard_se_override_id.strip_edges()
+	if not ov.is_empty() and ov != NONE_AUDIO_ID:
+		return ov
+	if sys_db == null:
+		return ""
+	return sys_db.skill_guard_se_id.strip_edges()

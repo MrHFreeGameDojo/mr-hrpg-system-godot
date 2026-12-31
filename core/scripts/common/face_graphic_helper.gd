@@ -11,9 +11,11 @@ const RTP_STANDARD_FACE_DIR := "res://resources/rtp/standard/graphics/face/"
 const RTP_NOTPRODACT_FACE_DIR := "res://resources/rtp/notprodact/graphics/face/"
 const RTP_SYSTEM_FACE_DIR := "res://resources/rtp/system/graphics/face/"
 const RTP_STANDARD_CHARAPIC_DIR := "res://resources/rtp/standard/graphics/charapic/"
+const RTP_KEMOPLE_CHARAPIC_DIR := "res://resources/rtp/kemople/graphics/charapic/"
 const RTP_NOTPRODACT_CHARAPIC_DIR := "res://resources/rtp/notprodact/graphics/charapic/"
 const RTP_SYSTEM_CHARAPIC_DIR := "res://resources/rtp/system/graphics/charapic/"
 const RTP_STANDARD_CHARACHIP_DIR := "res://resources/rtp/standard/graphics/charachip/"
+const RTP_KEMOPLE_CHARACHIP_DIR := "res://resources/rtp/kemople/graphics/charachip/"
 const RTP_NOTPRODACT_CHARACHIP_DIR := "res://resources/rtp/notprodact/graphics/charachip/"
 const RTP_SYSTEM_CHARACHIP_DIR := "res://resources/rtp/system/graphics/charachip/"
 
@@ -55,6 +57,8 @@ static func list_face_graphic_paths(game_id: String = "") -> PackedStringArray:
 		res_root + "Graphics/CharaPic/",
 		RTP_STANDARD_CHARAPIC_DIR,
 		"res://resources/rtp/standard/Graphics/CharaPic/",
+		RTP_KEMOPLE_CHARAPIC_DIR,
+		"res://resources/rtp/kemople/Graphics/CharaPic/",
 		RTP_NOTPRODACT_CHARAPIC_DIR,
 		RTP_SYSTEM_CHARAPIC_DIR,
 		# Graphics/CharaChip
@@ -64,6 +68,8 @@ static func list_face_graphic_paths(game_id: String = "") -> PackedStringArray:
 		res_root + "Graphics/CharaChip/",
 		RTP_STANDARD_CHARACHIP_DIR,
 		"res://resources/rtp/standard/Graphics/CharaChip/",
+		RTP_KEMOPLE_CHARACHIP_DIR,
+		"res://resources/rtp/kemople/Graphics/CharaChip/",
 		RTP_NOTPRODACT_CHARACHIP_DIR,
 		RTP_SYSTEM_CHARACHIP_DIR,
 	]
@@ -98,6 +104,8 @@ static func format_asset_display_name(asset_path: String, game_id: String = "") 
 		return "[%s(res)/%s] %s" % [gid, cat, base]
 	if lower.contains("/rtp/standard/"):
 		return "[rtp/standard/%s] %s" % [cat, base]
+	if lower.contains("/rtp/kemople/"):
+		return "[rtp/kemople/%s] %s" % [cat, base]
 	if lower.contains("/rtp/system/"):
 		return "[rtp/system/%s] %s" % [cat, base]
 	if lower.contains("/rtp/notprodact/"):

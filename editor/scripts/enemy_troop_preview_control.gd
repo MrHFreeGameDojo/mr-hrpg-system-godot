@@ -19,7 +19,7 @@ var _slot_nodes_initialized: bool = false
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(640.0, 220.0)
+	custom_minimum_size = Vector2(0.0, 220.0)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	clip_contents = true
 	_ensure_slot_nodes()

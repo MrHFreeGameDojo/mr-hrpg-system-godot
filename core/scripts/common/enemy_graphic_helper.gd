@@ -4,6 +4,7 @@ class_name EnemyGraphicHelper
 ## 敵画像のパス列挙・プレビュー読込・色調整 (色相/彩度/明度/R/G/B) シェーダーを統一管理するヘルパー。
 
 const RTP_STANDARD_CHARAPIC_DIR := "res://resources/rtp/standard/graphics/charapic/"
+const RTP_KEMOPLE_CHARAPIC_DIR := "res://resources/rtp/kemople/graphics/charapic/"
 const RTP_NOTPRODACT_CHARAPIC_DIR := "res://resources/rtp/notprodact/graphics/charapic/"
 const RTP_SYSTEM_CHARAPIC_DIR := "res://resources/rtp/system/graphics/charapic/"
 const RTP_STANDARD_ENEMY_DIR := "res://resources/rtp/standard/graphics/enemy/"
@@ -198,6 +199,7 @@ static func list_enemy_graphic_paths(category: String = "all", game_id: String =
 		dirs.append(DatabaseStorage.get_user_charapic_dir(gid))
 		dirs.append(DatabaseStorage.get_res_charapic_dir(gid))
 		dirs.append(RTP_STANDARD_CHARAPIC_DIR)
+		dirs.append(RTP_KEMOPLE_CHARAPIC_DIR)
 		dirs.append(RTP_NOTPRODACT_CHARAPIC_DIR)
 		dirs.append(RTP_SYSTEM_CHARAPIC_DIR)
 	if category == "all" or category == "enemy":
@@ -232,6 +234,8 @@ static func format_asset_display_name(asset_path: String, game_id: String = "") 
 		return "[%s (res)/charapic] %s" % [gid, base]
 	if asset_path.begins_with(RTP_STANDARD_CHARAPIC_DIR):
 		return "[rtp/standard/charapic] %s" % base
+	if asset_path.begins_with(RTP_KEMOPLE_CHARAPIC_DIR):
+		return "[rtp/kemople/charapic] %s" % base
 	if asset_path.begins_with(RTP_NOTPRODACT_CHARAPIC_DIR):
 		return "[rtp/charapic] %s" % base
 	if asset_path.begins_with(RTP_SYSTEM_CHARAPIC_DIR):

@@ -36,6 +36,17 @@ audio_id = "se_savedelete001"
 display_name = "セーブ削除"
 file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion06.ogg"
 
+[sub_resource type="AudioEntryData" id="AudioEntryData_qd1u6"]
+audio_id = "se_menuitem001"
+display_name = "メニューアイテム使用"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System46.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_egjg6"]
+audio_id = "se_menuskill001"
+display_name = "メニュースキル使用"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System46.ogg"
+frequency = 110
+
 [sub_resource type="AudioEntryData" id="AudioEntryData_a2u7e"]
 audio_id = "se_equip001"
 display_name = "装備"
@@ -46,6 +57,145 @@ audio_id = "se_shop001"
 display_name = "ショップ"
 file_path = "res://resources/rtp/maoudamasii/audios/se/System23.ogg"
 
+[sub_resource type="AudioEntryData" id="AudioEntryData_6xdwa"]
+audio_id = "se_battlestart001"
+display_name = "戦闘開始音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/System01.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_t0i5o"]
+audio_id = "se_run001"
+display_name = "逃走音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle19.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_08gok"]
+audio_id = "se_levelup001"
+display_name = "レベルアップ音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Onepoint12.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_m7lt6"]
+audio_id = "se_action001"
+display_name = "行動音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro03.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_c57pn"]
+audio_id = "se_enemydamage001"
+display_name = "敵ダメージ音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle09.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_expdi"]
+audio_id = "se_actordamage001"
+display_name = "味方ダメージ音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle09.ogg"
+frequency = 120
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_syju5"]
+audio_id = "se_enemycritical001"
+display_name = "敵クリティカル音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro22.ogg"
+frequency = 120
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_qskf5"]
+audio_id = "se_actorcritical001"
+display_name = "味方クリティカル音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro22.ogg"
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_hc7tm"]
+audio_id = "se_recovery001"
+display_name = "回復音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Magical01.ogg"
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_hgcau"]
+audio_id = "se_skillmiss001"
+display_name = "スキルミス音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Wind02.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_v0tlo"]
+audio_id = "se_skillguard001"
+display_name = "スキルガード音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle10.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_ihgrq"]
+audio_id = "se_phigicrefrect001"
+display_name = "物理反射音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle05.ogg"
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_usgwe"]
+audio_id = "se_magicrefrect001"
+display_name = "魔法反射音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro25.ogg"
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_8irxx"]
+audio_id = "se_skillrefrect001"
+display_name = "その他反射音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro25.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_a2n0p"]
+audio_id = "se_weakelement001"
+display_name = "弱点属性音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro12.ogg"
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_pp1rs"]
+audio_id = "se_weakelement002"
+display_name = "大弱点属性音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro12.ogg"
+frequency = 200
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_pjigf"]
+audio_id = "se_resistelement001"
+display_name = "耐性属性音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro12.ogg"
+frequency = 75
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_4jiik"]
+audio_id = "se_resistelement002"
+display_name = "大耐性属性音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro12.ogg"
+frequency = 50
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_bd27c"]
+audio_id = "se_blockelement001"
+display_name = "無効属性音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro12.ogg"
+frequency = 25
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_c3poi"]
+audio_id = "se_absorbelement001"
+display_name = "吸収属性音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Magical21.ogg"
+frequency = 200
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_wr1f6"]
+audio_id = "se_enemydead001"
+display_name = "敵戦闘不能音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro28.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_f0uoo"]
+audio_id = "se_actordead001"
+display_name = "味方戦闘不能音"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro12.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_7fs7v"]
+audio_id = "se_bossdead001"
+display_name = "ボス撃破音フラッシュ"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Fire11.ogg"
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_dtbp5"]
+audio_id = "se_bossdead002"
+display_name = "ボス撃破音崩落開始"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion05.ogg"
+frequency = 75
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_jta3v"]
+audio_id = "se_bossdead003"
+display_name = "ボス撃破音崩落中"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro20.ogg"
+
 [sub_resource type="AudioEntryData" id="AudioEntryData_hp21u"]
 audio_id = "se_fire001"
 display_name = "炎1"
@@ -53,4 +203,4 @@ file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion06.ogg"
 frequency = 150
 
 [resource]
-entries = Array[AudioEntryData]([SubResource("AudioEntryData_0reif"), SubResource("AudioEntryData_wbhwc"), SubResource("AudioEntryData_xt6xv"), SubResource("AudioEntryData_r6a2s"), SubResource("AudioEntryData_yy0b6"), SubResource("AudioEntryData_gnnbu"), SubResource("AudioEntryData_8av80"), SubResource("AudioEntryData_a2u7e"), SubResource("AudioEntryData_fgkpi"), SubResource("AudioEntryData_hp21u")])
+entries = Array[AudioEntryData]([SubResource("AudioEntryData_0reif"), SubResource("AudioEntryData_wbhwc"), SubResource("AudioEntryData_xt6xv"), SubResource("AudioEntryData_r6a2s"), SubResource("AudioEntryData_yy0b6"), SubResource("AudioEntryData_gnnbu"), SubResource("AudioEntryData_8av80"), SubResource("AudioEntryData_qd1u6"), SubResource("AudioEntryData_egjg6"), SubResource("AudioEntryData_a2u7e"), SubResource("AudioEntryData_fgkpi"), SubResource("AudioEntryData_6xdwa"), SubResource("AudioEntryData_t0i5o"), SubResource("AudioEntryData_08gok"), SubResource("AudioEntryData_m7lt6"), SubResource("AudioEntryData_c57pn"), SubResource("AudioEntryData_expdi"), SubResource("AudioEntryData_syju5"), SubResource("AudioEntryData_qskf5"), SubResource("AudioEntryData_hc7tm"), SubResource("AudioEntryData_hgcau"), SubResource("AudioEntryData_v0tlo"), SubResource("AudioEntryData_ihgrq"), SubResource("AudioEntryData_usgwe"), SubResource("AudioEntryData_8irxx"), SubResource("AudioEntryData_a2n0p"), SubResource("AudioEntryData_pp1rs"), SubResource("AudioEntryData_pjigf"), SubResource("AudioEntryData_4jiik"), SubResource("AudioEntryData_bd27c"), SubResource("AudioEntryData_c3poi"), SubResource("AudioEntryData_wr1f6"), SubResource("AudioEntryData_f0uoo"), SubResource("AudioEntryData_7fs7v"), SubResource("AudioEntryData_dtbp5"), SubResource("AudioEntryData_jta3v"), SubResource("AudioEntryData_hp21u")])

@@ -101,6 +101,9 @@ var timer_seconds: float = 0.0
 
 ## テレポート・エスケープ制御（イベントコマンド・スキルで切替・セーブ対象）
 var escape_location_id: String = ""
+var escape_map_id: String = ""
+var escape_pos_x: int = 0
+var escape_pos_y: int = 0
 var escape_permission: int = ESCAPE_PERMISSION_DENY
 var teleport_allowed: bool = true
 var _test_play_override: Variant = null
@@ -268,7 +271,7 @@ func initialize_from_databases(grant_all_items_and_equips: bool = true) -> void:
 	followers_enabled = false
 	timer_active = false
 	timer_seconds = 0.0
-	escape_location_id = ""
+	clear_escape_location()
 	escape_permission = ESCAPE_PERMISSION_DENY
 	teleport_allowed = true
 	reset_vehicles_from_system_db()
@@ -1740,6 +1743,23 @@ func set_test_play_override_for_test(enabled: Variant) -> void:
 
 func set_escape_location_id(loc_id: String) -> void:
 	escape_location_id = loc_id.strip_edges()
+	escape_map_id = ""
+	escape_pos_x = 0
+	escape_pos_y = 0
+
+
+func set_escape_location_point(map_id: String, x: int, y: int) -> void:
+	escape_location_id = ""
+	escape_map_id = map_id.strip_edges()
+	escape_pos_x = maxi(0, x)
+	escape_pos_y = maxi(0, y)
+
+
+func clear_escape_location() -> void:
+	escape_location_id = ""
+	escape_map_id = ""
+	escape_pos_x = 0
+	escape_pos_y = 0
 
 
 func set_escape_permission(perm: int) -> void:
@@ -1752,7 +1772,7 @@ func set_teleport_allowed(allowed: bool) -> void:
 
 ## テレポート／エスケープ実行後の初期化処理（エスケープ位置=未設定 / エスケープ許可=禁止）
 func reset_escape_state_after_travel() -> void:
-	escape_location_id = ""
+	clear_escape_location()
 	escape_permission = ESCAPE_PERMISSION_DENY
 
 
@@ -1763,6 +1783,15 @@ func can_use_teleport() -> bool:
 
 ## エスケープ先の LocationData を返す（未設定・無効なら null）
 func get_escape_location_data() -> LocationData:
+	if not escape_map_id.is_empty():
+		var loc := LocationData.new()
+		loc.location_id = "__escape_point__"
+		loc.display_name = "エスケープ位置"
+		loc.map_id = escape_map_id
+		loc.pos_x = escape_pos_x
+		loc.pos_y = escape_pos_y
+		loc.direction = -1
+		return loc
 	if escape_location_id.is_empty() or location_db == null:
 		return null
 	return location_db.get_location_by_id(escape_location_id)
@@ -2784,6 +2813,7 @@ func sync_shared_levels(preferred_actor_id: String = "") -> void:
 
 func change_level_targets(target_scope: String, actor_id: String, delta: int) -> void:
 	var seen_roots: Dictionary = {}
+	var any_leveled_up := false
 	for m: BattlerState in _resolve_target_members(target_scope, actor_id):
 		var bid := m.get_source_data().battler_id if m.get_source_data() != null else ""
 		var root_id := get_effective_level_reference_id(bid)
@@ -2792,13 +2822,18 @@ func change_level_targets(target_scope: String, actor_id: String, delta: int) ->
 		if not root_id.is_empty():
 			seen_roots[root_id] = true
 		var diff := m.change_level(delta, true)
+		if diff > 0:
+			any_leveled_up = true
 		if diff != 0:
 			refresh_member_skills(m, false)
 		sync_shared_levels(bid)
+	if any_leveled_up:
+		AudioManager.play_system_level_up_me(system_db, me_db)
 
 
 func change_exp_targets(target_scope: String, actor_id: String, delta: int) -> void:
 	var seen_roots: Dictionary = {}
+	var any_leveled_up := false
 	for m: BattlerState in _resolve_target_members(target_scope, actor_id):
 		var bid := m.get_source_data().battler_id if m.get_source_data() != null else ""
 		var root_id := get_effective_level_reference_id(bid)
@@ -2807,9 +2842,13 @@ func change_exp_targets(target_scope: String, actor_id: String, delta: int) -> v
 		if not root_id.is_empty():
 			seen_roots[root_id] = true
 		var lv_diff := m.gain_experience(delta)
+		if lv_diff > 0:
+			any_leveled_up = true
 		if lv_diff != 0:
 			refresh_member_skills(m, false)
 		sync_shared_levels(bid)
+	if any_leveled_up:
+		AudioManager.play_system_level_up_me(system_db, me_db)
 
 
 func change_skill_targets(target_scope: String, actor_id: String, skill_id: String, operation: String = "add") -> void:
@@ -3828,6 +3867,9 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 		"timer_active": timer_active,
 		"timer_seconds": timer_seconds,
 		"escape_location_id": escape_location_id,
+		"escape_map_id": escape_map_id,
+		"escape_pos_x": escape_pos_x,
+		"escape_pos_y": escape_pos_y,
 		"escape_permission": escape_permission,
 		"teleport_allowed": teleport_allowed,
 		"current_vehicle": current_vehicle,
@@ -3955,6 +3997,9 @@ func load_from_slot(slot_idx: int) -> Dictionary:
 	timer_active = bool(summary.get("timer_active", false))
 	timer_seconds = clampf(float(summary.get("timer_seconds", 0.0)), 0.0, float(99 * 60 + 59))
 	escape_location_id = str(summary.get("escape_location_id", "")).strip_edges()
+	escape_map_id = str(summary.get("escape_map_id", "")).strip_edges()
+	escape_pos_x = maxi(0, int(summary.get("escape_pos_x", 0)))
+	escape_pos_y = maxi(0, int(summary.get("escape_pos_y", 0)))
 	escape_permission = clampi(int(summary.get("escape_permission", ESCAPE_PERMISSION_DENY)), ESCAPE_PERMISSION_DENY, ESCAPE_PERMISSION_ALLOW)
 	teleport_allowed = bool(summary.get("teleport_allowed", true))
 	_restore_vehicles_from_save(summary)
@@ -6164,7 +6209,7 @@ func execute_new_game_plus_reset() -> Dictionary:
 	followers_enabled = false
 	timer_active = false
 	timer_seconds = 0.0
-	escape_location_id = ""
+	clear_escape_location()
 	escape_permission = ESCAPE_PERMISSION_DENY
 	teleport_allowed = true
 	reset_vehicles_from_system_db()

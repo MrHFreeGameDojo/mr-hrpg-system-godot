@@ -99,6 +99,9 @@ private:
 	// 仲間呼びタグごとの召喚済み回数（現ウェーブ内・タグ無しは "" キー）
 	std::unordered_map<std::string, int32_t> summon_count_by_tag;
 
+	// 仲間呼びによるスロット上書きで置換・消滅した戦闘不能敵（勝利時の報酬・ドロップ精算のみ保持し、蘇生・対象選択からは完全除外）
+	std::vector<godot::Ref<BattlerState>> overwritten_defeated_enemies;
+
 	// 敵グループ連戦管理＆連戦報酬のまとめ蓄積バッファ
 	static constexpr int32_t MAX_CHAIN_BATTLES = 100;
 	godot::String current_troop_id;
@@ -328,6 +331,7 @@ private:
 	void accumulate_current_wave_rewards();
 	void clear_chain_reward_buffers();
 	bool can_summon_enemy_data(const godot::Ref<BattlerData> &p_summon_data) const;
+	void remove_ko_enemies_in_slot_for_overwrite(int32_t p_slot_index);
 	void finalize_victory();
 	void finalize_battle_end_state(int32_t p_end_state);
 	void apply_battle_field_from_action(const godot::Ref<BattleAction> &p_action, ActionExecutionResult &r_exec_result);

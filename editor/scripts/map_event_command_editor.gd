@@ -2331,19 +2331,198 @@ func _build_battle_force_action_detail(cmd: Dictionary) -> void:
 
 
 func _build_set_escape_location_detail(cmd: Dictionary) -> void:
-	var opts: Array[Dictionary] = [{ "id": "", "label": "なし（未設定）" }]
-	if _location_db != null:
-		for loc: LocationData in _location_db.entries:
-			if loc != null and not loc.location_id.strip_edges().is_empty():
-				opts.append({ "id": loc.location_id, "label": "%s (%s)" % [loc.display_name, loc.location_id] })
-	_add_labeled_option("エスケープ位置:", opts, str(cmd.get("location_id", "")), func(val: String) -> void:
-		cmd["location_id"] = val
+	# 旧形式（location_id のみ）から編集を開いた場合の後方互換フォールバック
+	if not cmd.has("mode") and cmd.has("location_id"):
+		var legacy_id := str(cmd.get("location_id", "")).strip_edges()
+		if legacy_id.is_empty():
+			cmd["mode"] = "remove"
+		else:
+			cmd["mode"] = "direct"
+			if _location_db != null:
+				var legacy_loc := _location_db.get_location_by_id(legacy_id)
+				if legacy_loc != null:
+					cmd["map_id"] = legacy_loc.map_id
+					cmd["map_id_int"] = maxi(1, DatabaseStorage.get_map_numeric_id(legacy_loc.map_id))
+					cmd["target_x"] = maxi(0, legacy_loc.pos_x)
+					cmd["target_y"] = maxi(0, legacy_loc.pos_y)
+		cmd.erase("location_id")
+
+	var mode := str(cmd.get("mode", "direct")).strip_edges()
+	if not mode in ["direct", "variable", "remove"]:
+		mode = "direct"
+		cmd["mode"] = mode
+	_add_labeled_option("設定モード:", MapEventCommand.ESCAPE_LOCATION_MODE_OPTIONS, mode, func(val: String) -> void:
+		cmd["mode"] = val
+		cmd.erase("location_id")
+		_rebuild_detail()
 	)
-	var note := Label.new()
-	note.text = "位置設定DBからエスケープスキルの戻り先を選択します（「なし」で未設定に戻します）。"
-	note.modulate = Color(0.80, 0.88, 0.96)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_box.add_child(note)
+
+	match mode:
+		"remove":
+			var note := Label.new()
+			note.text = "現在設定されているエスケープ位置を解除（未設定状態）にします。"
+			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			note.modulate = Color(0.82, 0.90, 0.98)
+			_detail_box.add_child(note)
+
+		"variable":
+			_add_named_db_key_option("マップID (通常変数):", _int_var_name_db, "通常変数名DB", str(cmd.get("map_id_var_key", "1")), func(val: String) -> void:
+				cmd["map_id_var_key"] = val
+			)
+			_add_named_db_key_option("X座標 (通常変数):", _int_var_name_db, "通常変数名DB", str(cmd.get("x_var_key", "1")), func(val: String) -> void:
+				cmd["x_var_key"] = val
+			)
+			_add_named_db_key_option("Y座標 (通常変数):", _int_var_name_db, "通常変数名DB", str(cmd.get("y_var_key", "1")), func(val: String) -> void:
+				cmd["y_var_key"] = val
+			)
+			var entries := DatabaseStorage.list_map_entries()
+			var map_ref_lines := PackedStringArray()
+			for i in range(entries.size()):
+				var me := entries[i]
+				map_ref_lines.push_back("%d: %s [%s]" % [i + 1, str(me.get("map_name", "")), str(me.get("map_id", ""))])
+			var vnote := Label.new()
+			vnote.text = "※マップID変数には1始まりの整数を指定してください。\n現在のマップ番号一覧: %s" % " / ".join(map_ref_lines)
+			vnote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vnote.modulate = Color(0.75, 0.88, 0.98)
+			_detail_box.add_child(vnote)
+
+		_: # "direct"
+			var entries := DatabaseStorage.list_map_entries()
+			var cur_mid_int := int(cmd.get("map_id_int", 1))
+			if cur_mid_int <= 0 and not str(cmd.get("map_id", "")).strip_edges().is_empty():
+				cur_mid_int = DatabaseStorage.get_map_numeric_id(str(cmd.get("map_id", "")))
+			cur_mid_int = maxi(1, cur_mid_int)
+			cmd["map_id_int"] = cur_mid_int
+			if str(cmd.get("map_id", "")).strip_edges().is_empty():
+				cmd["map_id"] = DatabaseStorage.resolve_map_id_from_numeric_id(cur_mid_int)
+
+			# マップ選択ドロップダウン（整数マップIDと連動）
+			var map_opts: Array = []
+			for i in range(entries.size()):
+				var me := entries[i]
+				var num_id := i + 1
+				var mid := str(me.get("map_id", ""))
+				var mname := str(me.get("map_name", mid))
+				map_opts.append({ "id": str(num_id), "label": "%d: %s [%s]" % [num_id, mname, mid] })
+			if cur_mid_int > entries.size():
+				map_opts.append({ "id": str(cur_mid_int), "label": "%d: (未登録マップID)" % cur_mid_int })
+			_add_labeled_option("対象マップ (参照):", map_opts, str(cur_mid_int), func(val: String) -> void:
+				var nid := maxi(1, int(val))
+				cmd["map_id_int"] = nid
+				cmd["map_id"] = DatabaseStorage.resolve_map_id_from_numeric_id(nid)
+				_rebuild_detail()
+			)
+
+			var coord_section := HBoxContainer.new()
+			coord_section.add_theme_constant_override("separation", 10)
+			_detail_box.add_child(coord_section)
+
+			var coord_inputs := VBoxContainer.new()
+			coord_inputs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			coord_inputs.add_theme_constant_override("separation", 6)
+			coord_section.add_child(coord_inputs)
+
+			var m_row := HBoxContainer.new()
+			m_row.add_theme_constant_override("separation", 8)
+			coord_inputs.add_child(m_row)
+			var m_lbl := Label.new()
+			m_lbl.text = "マップID (整数):"
+			m_lbl.custom_minimum_size = Vector2(140, 0)
+			m_row.add_child(m_lbl)
+			var m_spin := SpinBox.new()
+			m_spin.min_value = 1.0
+			m_spin.max_value = 9999.0
+			m_spin.step = 1.0
+			m_spin.value = float(cur_mid_int)
+			m_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			m_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				var nid := maxi(1, int(v))
+				cmd["map_id_int"] = nid
+				cmd["map_id"] = DatabaseStorage.resolve_map_id_from_numeric_id(nid)
+				_mark_changed()
+				_refresh_list()
+			)
+			m_row.add_child(m_spin)
+
+			var x_row := HBoxContainer.new()
+			x_row.add_theme_constant_override("separation", 8)
+			coord_inputs.add_child(x_row)
+			var x_lbl := Label.new()
+			x_lbl.text = "X座標 (整数):"
+			x_lbl.custom_minimum_size = Vector2(140, 0)
+			x_row.add_child(x_lbl)
+			var x_spin := SpinBox.new()
+			x_spin.min_value = 0.0
+			x_spin.max_value = 999.0
+			x_spin.step = 1.0
+			x_spin.value = float(maxi(0, int(cmd.get("target_x", 0))))
+			x_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			x_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				cmd["target_x"] = maxi(0, int(v))
+				_mark_changed()
+				_refresh_list()
+			)
+			x_row.add_child(x_spin)
+
+			var y_row := HBoxContainer.new()
+			y_row.add_theme_constant_override("separation", 8)
+			coord_inputs.add_child(y_row)
+			var y_lbl := Label.new()
+			y_lbl.text = "Y座標 (整数):"
+			y_lbl.custom_minimum_size = Vector2(140, 0)
+			y_row.add_child(y_lbl)
+			var y_spin := SpinBox.new()
+			y_spin.min_value = 0.0
+			y_spin.max_value = 999.0
+			y_spin.step = 1.0
+			y_spin.value = float(maxi(0, int(cmd.get("target_y", 0))))
+			y_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			y_spin.value_changed.connect(func(v: float) -> void:
+				if _is_rebuilding:
+					return
+				cmd["target_y"] = maxi(0, int(v))
+				_mark_changed()
+				_refresh_list()
+			)
+			y_row.add_child(y_spin)
+
+			var pick_btn := Button.new()
+			pick_btn.text = "マップを見ながら指定..."
+			pick_btn.custom_minimum_size = Vector2(176, 68)
+			pick_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			pick_btn.pressed.connect(func() -> void:
+				if _map_pos_picker == null:
+					return
+				var init_mid := DatabaseStorage.resolve_map_id_from_numeric_id(int(cmd.get("map_id_int", 1)))
+				if init_mid.is_empty():
+					init_mid = str(cmd.get("map_id", "")).strip_edges()
+				if init_mid.is_empty():
+					init_mid = DatabaseStorage.get_default_start_map_id()
+				var init_pos := Vector2i(maxi(0, int(cmd.get("target_x", 0))), maxi(0, int(cmd.get("target_y", 0))))
+				var ctx := {
+					"dialog_title": "エスケープ位置をマップから指定",
+					"map_label": "エスケープ先マップ:",
+					"allow_same_map_option": false,
+					"current_map_id": _current_map_id,
+					"current_map_data": _current_map_data,
+					"current_tileset_data": _current_tileset_data,
+					"tileset_db": _tileset_db,
+				}
+				_map_pos_picker.open_picker(init_mid, init_pos, func(picked_map_id: String, picked_pos: Vector2i) -> void:
+					cmd["map_id"] = picked_map_id
+					cmd["map_id_int"] = maxi(1, DatabaseStorage.get_map_numeric_id(picked_map_id))
+					cmd["target_x"] = picked_pos.x
+					cmd["target_y"] = picked_pos.y
+					_mark_changed()
+					_refresh_list()
+					_rebuild_detail()
+				, ctx)
+			)
+			coord_section.add_child(pick_btn)
 
 
 func _build_change_escape_access_detail(cmd: Dictionary) -> void:

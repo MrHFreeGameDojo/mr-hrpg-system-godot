@@ -342,6 +342,7 @@ void BattlerState::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("is_alive"), &BattlerState::is_alive);
 	ClassDB::bind_method(D_METHOD("is_escaped"), &BattlerState::is_escaped);
+	ClassDB::bind_method(D_METHOD("is_overwritten_by_summon"), &BattlerState::is_overwritten_by_summon);
 	ClassDB::bind_method(D_METHOD("is_knocked_out"), &BattlerState::is_knocked_out);
 	ClassDB::bind_method(D_METHOD("get_reward_multiplier"), &BattlerState::get_reward_multiplier);
 	ClassDB::bind_method(D_METHOD("get_exp_reward_multiplier"), &BattlerState::get_exp_reward_multiplier);
@@ -356,6 +357,7 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_in_wipe_state"), &BattlerState::is_in_wipe_state);
 	ClassDB::bind_method(D_METHOD("is_defeated_or_wiped"), &BattlerState::is_defeated_or_wiped);
 	ClassDB::bind_method(D_METHOD("is_effective_guarding"), &BattlerState::is_effective_guarding);
+	ClassDB::bind_method(D_METHOD("get_effective_guard_se_override_id"), &BattlerState::get_effective_guard_se_override_id);
 	ClassDB::bind_method(D_METHOD("get_effective_evasion_coefficient", "damage_type"), &BattlerState::get_effective_evasion_coefficient);
 	ClassDB::bind_method(D_METHOD("get_is_guarding"), &BattlerState::get_is_guarding);
 	ClassDB::bind_method(D_METHOD("set_auto_battle_tactic", "tactic"), &BattlerState::set_auto_battle_tactic);
@@ -364,6 +366,7 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_auto_battle_enabled", "enabled"), &BattlerState::set_auto_battle_enabled);
 	ClassDB::bind_method(D_METHOD("get_auto_battle_enabled"), &BattlerState::get_auto_battle_enabled);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_battle_enabled"), "set_auto_battle_enabled", "get_auto_battle_enabled");
+	ClassDB::bind_method(D_METHOD("is_always_auto_battle"), &BattlerState::is_always_auto_battle);
 	ClassDB::bind_method(D_METHOD("get_has_acted_this_turn"), &BattlerState::get_has_acted_this_turn);
 	ClassDB::bind_method(D_METHOD("get_atb_gauge"), &BattlerState::get_atb_gauge);
 	ClassDB::bind_method(D_METHOD("get_atb_ratio"), &BattlerState::get_atb_ratio);
@@ -705,10 +708,13 @@ void BattlerState::initialize_from_data(const godot::Ref<BattlerData> &p_data, i
 
 	atb_gauge = 0.0;
 	is_guarding = false;
-	auto_battle_enabled = source_data.is_valid() ? source_data->get_auto_battle_ai() : false;
+	auto_battle_enabled = (team == BATTLE_TEAM_PLAYER && source_data.is_valid())
+			? (source_data->get_auto_battle_ai() || (source_data->get_is_ally() && source_data->get_always_auto_battle()))
+			: false;
 	auto_battle_tactic = AUTO_TACTIC_BALANCED;
 	has_acted_this_turn = false;
 	escaped_from_battle = false;
+	overwritten_by_summon = false;
 	reward_multiplier = 1.0;
 	exp_reward_multiplier = 1.0;
 	gold_reward_multiplier = 1.0;
@@ -2536,10 +2542,13 @@ void BattlerState::prepare_for_battle_start(int32_t p_instance_id) {
 	instance_id = p_instance_id;
 	atb_gauge = 0.0;
 	is_guarding = false;
-	auto_battle_enabled = source_data.is_valid() ? source_data->get_auto_battle_ai() : false;
+	auto_battle_enabled = (team == BATTLE_TEAM_PLAYER && source_data.is_valid())
+			? (source_data->get_auto_battle_ai() || (source_data->get_is_ally() && source_data->get_always_auto_battle()))
+			: false;
 	auto_battle_tactic = AUTO_TACTIC_BALANCED;
 	has_acted_this_turn = false;
 	escaped_from_battle = false;
+	overwritten_by_summon = false;
 	reward_multiplier = 1.0;
 	exp_reward_multiplier = 1.0;
 	gold_reward_multiplier = 1.0;
@@ -4682,7 +4691,8 @@ void BattlerState::add_or_refresh_status_effect_snapshots(
 	}
 
 	const godot::String id = p_status->get_status_id();
-	for (auto &existing : active_status_effects) {
+	for (size_t idx = 0; idx < active_status_effects.size(); ++idx) {
+		auto &existing = active_status_effects[idx];
 		if (existing.data.is_valid() && existing.data->get_status_id() == id) {
 			existing.data = p_status;
 			if (p_status->get_duration_calc_mode() == STATUS_DURATION_ADD &&
@@ -4718,6 +4728,12 @@ void BattlerState::add_or_refresh_status_effect_snapshots(
 						}
 					}
 				}
+			}
+			// 再付与された状態異常を末尾（最新適用）へ移動し、ガード時SE上書き等で後から適用されたものが優先されるようにする
+			if (idx + 1 < active_status_effects.size()) {
+				ActiveStatusEffect refreshed = existing;
+				active_status_effects.erase(active_status_effects.begin() + static_cast<std::ptrdiff_t>(idx));
+				active_status_effects.push_back(refreshed);
 			}
 			clamp_resources_to_max();
 			return;
@@ -4887,6 +4903,70 @@ double BattlerState::get_effective_guard_damage_multiplier() const {
 		}
 	});
 	return std::clamp(1.0 - max_reduction, 0.0, 1.0);
+}
+
+godot::String BattlerState::get_effective_guard_se_override_id() const {
+	godot::String resolved;
+	auto consider = [&resolved](const godot::Ref<StatModifierProfile> &p) {
+		if (!p.is_valid()) {
+			return;
+		}
+		const godot::String se_id = p->get_guard_se_override_id().strip_edges();
+		if (!se_id.is_empty()) {
+			resolved = se_id;
+		}
+	};
+
+	// 適用・補正順（恒常パッシブ -> 装備・補助プロファイル -> 後列 -> 自動付与状態 -> 戦闘フィールド -> 戦闘中付与状態異常）で
+	// 重複時は後から補正・適用されたもので上書きする
+	for (int64_t i = 0; i < resolved_skills.size(); ++i) {
+		const godot::Ref<SkillData> skill = resolved_skills[i];
+		if (skill.is_valid() && skill->get_action_type() == ACTION_TYPE_PASSIVE && is_passive_skill_active(skill)) {
+			consider(skill->get_stat_changes());
+		}
+	}
+	const auto ordered_equips = get_ordered_equipped_entries();
+	for (const auto &kv : ordered_equips) {
+		if (!kv.second.is_valid()) {
+			continue;
+		}
+		consider(kv.second->get_stat_changes());
+		const godot::TypedArray<StatModifierProfile> extras = kv.second->get_extra_stat_profiles();
+		for (int64_t ei = 0; ei < extras.size(); ++ei) {
+			consider(extras[ei]);
+		}
+	}
+	for (const auto &profile : equipment_profiles) {
+		consider(profile);
+	}
+	if (back_row_flag && system_db_ctx.is_valid()) {
+		consider(system_db_ctx->get_back_row_stat_changes());
+	}
+	const std::vector<godot::Ref<StatusEffectData>> auto_statuses = get_active_auto_status_data_list();
+	for (const auto &st : auto_statuses) {
+		if (!st.is_valid()) {
+			continue;
+		}
+		bool already_in_active = false;
+		for (const auto &as : active_status_effects) {
+			if (as.remaining_turns != 0 && as.data.is_valid() && as.data->get_status_id() == st->get_status_id()) {
+				already_in_active = true;
+				break;
+			}
+		}
+		if (!already_in_active) {
+			consider(st->get_stat_changes());
+		}
+	}
+	if (battle_field_status_ctx.is_valid()) {
+		consider(battle_field_status_ctx->get_stat_changes());
+	}
+	for (const auto &status : active_status_effects) {
+		if (status.remaining_turns != 0 && status.data.is_valid()) {
+			consider(status.data->get_stat_changes());
+		}
+	}
+	return resolved;
 }
 
 int32_t BattlerState::get_effective_evasion_coefficient(int32_t p_damage_type) const {
@@ -5615,7 +5695,7 @@ void BattlerState::apply_on_hit_recovery(
 	}
 }
 
-bool BattlerState::is_alive() const { return current_hp > 0 && !escaped_from_battle; }
+bool BattlerState::is_alive() const { return current_hp > 0 && !escaped_from_battle && !overwritten_by_summon; }
 bool BattlerState::is_escaped() const { return escaped_from_battle; }
 void BattlerState::set_escaped_from_battle(bool p_escaped) {
 	escaped_from_battle = p_escaped;
@@ -5624,7 +5704,15 @@ void BattlerState::set_escaped_from_battle(bool p_escaped) {
 		atb_gauge = 0.0;
 	}
 }
-bool BattlerState::is_knocked_out() const { return current_hp <= 0 && !escaped_from_battle; }
+bool BattlerState::is_overwritten_by_summon() const { return overwritten_by_summon; }
+void BattlerState::set_overwritten_by_summon(bool p_overwritten) {
+	overwritten_by_summon = p_overwritten;
+	if (overwritten_by_summon) {
+		is_guarding = false;
+		atb_gauge = 0.0;
+	}
+}
+bool BattlerState::is_knocked_out() const { return current_hp <= 0 && !escaped_from_battle && !overwritten_by_summon; }
 void BattlerState::set_reward_multiplier(double p_mult) {
 	const double clamped = std::clamp(p_mult, 0.0, 1.0);
 	reward_multiplier = clamped;
@@ -5779,6 +5867,9 @@ void BattlerState::set_auto_battle_tactic(int32_t p_tactic) {
 int32_t BattlerState::get_auto_battle_tactic() const { return auto_battle_tactic; }
 void BattlerState::set_auto_battle_enabled(bool p_enabled) { auto_battle_enabled = p_enabled; }
 bool BattlerState::get_auto_battle_enabled() const { return auto_battle_enabled; }
+bool BattlerState::is_always_auto_battle() const {
+	return team == BATTLE_TEAM_PLAYER && source_data.is_valid() && source_data->get_is_ally() && source_data->get_always_auto_battle();
+}
 bool BattlerState::get_has_acted_this_turn() const { return has_acted_this_turn; }
 void BattlerState::set_has_acted_this_turn(bool p_acted) { has_acted_this_turn = p_acted; }
 
@@ -6024,7 +6115,7 @@ int32_t BattlerState::apply_heal_ex(int32_t p_amount, bool p_allow_overheal) {
 }
 
 int32_t BattlerState::revive(int32_t p_hp_amount) {
-	if (is_alive() || escaped_from_battle) {
+	if (is_alive() || escaped_from_battle || overwritten_by_summon) {
 		return 0;
 	}
 	current_hp = std::clamp(std::max(1, p_hp_amount), 1, get_max_hp());

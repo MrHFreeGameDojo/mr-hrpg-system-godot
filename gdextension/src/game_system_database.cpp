@@ -303,6 +303,43 @@ void GameSystemDatabase::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_shop_se_id"), &GameSystemDatabase::get_shop_se_id);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "shop_se_id"), "set_shop_se_id", "get_shop_se_id");
 
+#define BIND_SYS_STR_PROP(name)                                                                  \
+	ClassDB::bind_method(D_METHOD("set_" #name, "val"), &GameSystemDatabase::set_##name);        \
+	ClassDB::bind_method(D_METHOD("get_" #name), &GameSystemDatabase::get_##name);               \
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, #name), "set_" #name, "get_" #name)
+
+	BIND_SYS_STR_PROP(level_up_me_id);
+	BIND_SYS_STR_PROP(logo_image_path);
+	BIND_SYS_STR_PROP(logo_se_id);
+	BIND_SYS_STR_PROP(map_item_use_se_id);
+	BIND_SYS_STR_PROP(map_skill_use_se_id);
+	BIND_SYS_STR_PROP(battle_start_se_id);
+	BIND_SYS_STR_PROP(escape_se_id);
+	BIND_SYS_STR_PROP(level_up_se_id);
+	BIND_SYS_STR_PROP(action_se_id);
+	BIND_SYS_STR_PROP(enemy_damage_se_id);
+	BIND_SYS_STR_PROP(ally_damage_se_id);
+	BIND_SYS_STR_PROP(enemy_critical_se_id);
+	BIND_SYS_STR_PROP(ally_critical_se_id);
+	BIND_SYS_STR_PROP(heal_se_id);
+	BIND_SYS_STR_PROP(skill_miss_se_id);
+	BIND_SYS_STR_PROP(skill_guard_se_id);
+	BIND_SYS_STR_PROP(physical_reflect_se_id);
+	BIND_SYS_STR_PROP(magic_reflect_se_id);
+	BIND_SYS_STR_PROP(other_reflect_se_id);
+	BIND_SYS_STR_PROP(element_super_weak_se_id);
+	BIND_SYS_STR_PROP(element_weak_se_id);
+	BIND_SYS_STR_PROP(element_resist_se_id);
+	BIND_SYS_STR_PROP(element_super_resist_se_id);
+	BIND_SYS_STR_PROP(element_null_se_id);
+	BIND_SYS_STR_PROP(element_absorb_se_id);
+	BIND_SYS_STR_PROP(enemy_ko_se_id);
+	BIND_SYS_STR_PROP(ally_ko_se_id);
+	BIND_SYS_STR_PROP(boss_defeat_flash_se_id);
+	BIND_SYS_STR_PROP(boss_defeat_collapse_start_se_id);
+	BIND_SYS_STR_PROP(boss_defeat_collapse_loop_se_id);
+#undef BIND_SYS_STR_PROP
+
 	ADD_GROUP("Window / UI", "");
 
 	ClassDB::bind_method(D_METHOD("set_window_skin_path", "path"), &GameSystemDatabase::set_window_skin_path);
@@ -972,6 +1009,42 @@ void GameSystemDatabase::set_shop_se_id(const godot::String &p_id) {
 godot::String GameSystemDatabase::get_shop_se_id() const {
 	return shop_se_id;
 }
+
+#define IMPL_SYS_STR_PROP(name)                                                                  \
+	void GameSystemDatabase::set_##name(const godot::String &p_val) { name = p_val.strip_edges(); } \
+	godot::String GameSystemDatabase::get_##name() const { return name; }
+
+IMPL_SYS_STR_PROP(level_up_me_id)
+IMPL_SYS_STR_PROP(logo_image_path)
+IMPL_SYS_STR_PROP(logo_se_id)
+IMPL_SYS_STR_PROP(map_item_use_se_id)
+IMPL_SYS_STR_PROP(map_skill_use_se_id)
+IMPL_SYS_STR_PROP(battle_start_se_id)
+IMPL_SYS_STR_PROP(escape_se_id)
+IMPL_SYS_STR_PROP(level_up_se_id)
+IMPL_SYS_STR_PROP(action_se_id)
+IMPL_SYS_STR_PROP(enemy_damage_se_id)
+IMPL_SYS_STR_PROP(ally_damage_se_id)
+IMPL_SYS_STR_PROP(enemy_critical_se_id)
+IMPL_SYS_STR_PROP(ally_critical_se_id)
+IMPL_SYS_STR_PROP(heal_se_id)
+IMPL_SYS_STR_PROP(skill_miss_se_id)
+IMPL_SYS_STR_PROP(skill_guard_se_id)
+IMPL_SYS_STR_PROP(physical_reflect_se_id)
+IMPL_SYS_STR_PROP(magic_reflect_se_id)
+IMPL_SYS_STR_PROP(other_reflect_se_id)
+IMPL_SYS_STR_PROP(element_super_weak_se_id)
+IMPL_SYS_STR_PROP(element_weak_se_id)
+IMPL_SYS_STR_PROP(element_resist_se_id)
+IMPL_SYS_STR_PROP(element_super_resist_se_id)
+IMPL_SYS_STR_PROP(element_null_se_id)
+IMPL_SYS_STR_PROP(element_absorb_se_id)
+IMPL_SYS_STR_PROP(enemy_ko_se_id)
+IMPL_SYS_STR_PROP(ally_ko_se_id)
+IMPL_SYS_STR_PROP(boss_defeat_flash_se_id)
+IMPL_SYS_STR_PROP(boss_defeat_collapse_start_se_id)
+IMPL_SYS_STR_PROP(boss_defeat_collapse_loop_se_id)
+#undef IMPL_SYS_STR_PROP
 
 void GameSystemDatabase::set_window_skin_path(const godot::String &p_path) {
 	window_skin_path = p_path;

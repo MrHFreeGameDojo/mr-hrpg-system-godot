@@ -260,6 +260,7 @@ script = ExtResource("2_2joac")
 charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_PinkeyRobo.png"
 direction = 1
 move_type = 1
+move_frequency = 4
 commands = [{
 "position": 0,
 "speaker": "ピンキーロボ",
@@ -290,6 +291,7 @@ script = ExtResource("2_2joac")
 charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_JijiTrent.png"
 direction = 3
 move_type = 1
+move_frequency = 1
 commands = [{
 "speaker": "ジジトレント",
 "text": "「大きいサイズのキャラチップ(48x48/1コマ)でも足元揃えで動くぞ！
@@ -760,6 +762,8 @@ pages = Array[ExtResource("2_2joac")]([SubResource("Resource_eyj2f")])
 [sub_resource type="Resource" id="Resource_2nr5m"]
 script = ExtResource("2_2joac")
 charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_People_Bear_M.png"
+move_type = 1
+move_speed = 5
 commands = [{
 "position": 0,
 "speaker": "クマ",
@@ -775,6 +779,7 @@ event_id = "event_8"
 event_name = "クマ"
 grid_pos = Vector2i(1, 6)
 charachip_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_People_Bear_M.png"
+move_type = 1
 commands = [{
 "position": 0,
 "speaker": "クマ",
@@ -881,3 +886,4 @@ fog_layers = [{
 "scroll_x": 0.0,
 "scroll_y": 0.0
 }]
+weather_type = 0

@@ -276,3 +276,4 @@ fog_layers = [{
 "scroll_x": 0.0,
 "scroll_y": 0.0
 }]
+weather_type = 0

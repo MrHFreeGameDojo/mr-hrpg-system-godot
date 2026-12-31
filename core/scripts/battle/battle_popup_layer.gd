@@ -11,6 +11,10 @@ const COLOR_HP_HEAL := Color(0.38, 0.96, 0.56, 1.0)
 const COLOR_MP_DAMAGE := Color(0.36, 0.78, 1.0, 1.0)
 const COLOR_MP_HEAL := Color(0.50, 0.96, 1.0, 1.0)
 const COLOR_MISS := Color(0.82, 0.85, 0.90, 1.0)
+const COLOR_ELEM_WEAK := Color(1.0, 0.78, 0.22, 1.0)
+const COLOR_ELEM_RESIST := Color(0.55, 0.82, 1.0, 1.0)
+const COLOR_ELEM_BLOCK := Color(0.76, 0.80, 0.86, 1.0)
+const COLOR_ELEM_ABSORB := Color(0.42, 0.98, 0.62, 1.0)
 const COLOR_BUFF_APPLY := Color(1.0, 0.90, 0.52, 1.0)
 const COLOR_DEBUFF_APPLY := Color(1.0, 0.62, 0.72, 1.0)
 const COLOR_STATUS_REMOVE := Color(0.72, 0.80, 0.90, 1.0)
@@ -160,6 +164,28 @@ func _instantiate_popup(spec: Dictionary) -> void:
 	})
 
 
+const ELEMENT_POPUP_EPSILON := 1e-6
+
+
+## 属性倍率から属性相性ポップアップの表示テキストと色を解決する。
+## （元の効果が回復効果、または無敵で無効化された場合は表示しない）
+static func resolve_element_affinity_popup(
+		element_multiplier: float,
+		is_original_heal: bool = false,
+		invincible_blocked: bool = false) -> Dictionary:
+	if is_original_heal or invincible_blocked:
+		return { "show": false, "text": "", "color": COLOR_MISS }
+	if element_multiplier < -ELEMENT_POPUP_EPSILON:
+		return { "show": true, "text": "RESIST！", "color": COLOR_ELEM_ABSORB }
+	if absf(element_multiplier) <= ELEMENT_POPUP_EPSILON:
+		return { "show": true, "text": "Block！", "color": COLOR_ELEM_BLOCK }
+	if element_multiplier < 1.0 - ELEMENT_POPUP_EPSILON:
+		return { "show": true, "text": "RESIST!", "color": COLOR_ELEM_RESIST }
+	if element_multiplier > 1.0 + ELEMENT_POPUP_EPSILON:
+		return { "show": true, "text": "WAKE！", "color": COLOR_ELEM_WEAK }
+	return { "show": false, "text": "", "color": COLOR_MISS }
+
+
 ## StatusEffectDatabase から状態異常のポップアップ可否と表示名を解決する。
 static func resolve_status_popup(raw_name: String, status_db: StatusEffectDatabase) -> Dictionary:
 	var clean_name := raw_name.strip_edges()
@@ -254,17 +280,38 @@ func spawn_for_action_result(
 					spawned += 1
 			continue
 
-		# HPダメージ / HP回復 / 蘇生 / 無敵
+		# 属性相性ポップアップ（弱点/大弱点="WAKE！" 耐性/大耐性="RESIST!" 無効="Block！" 吸収="RESIST！"）
+		if bool(entry.get("is_element_damage_evaluated", false)):
+			var elem_info := resolve_element_affinity_popup(
+				float(entry.get("element_multiplier", 1.0)),
+				bool(entry.get("is_original_heal", false)),
+				bool(entry.get("invincible_blocked", false))
+			)
+			if bool(elem_info["show"]):
+				enqueue_popup(
+					tid,
+					str(elem_info["text"]),
+					elem_info["color"] as Color,
+					anchor_resolver,
+					next_stack.call(tid),
+					false,
+					FONT_SIZE_STATUS
+				)
+				spawned += 1
+
+		# HPダメージ / HP回復 / 蘇生 / 無敵（表示値はHP上下限で丸める前の本来の算出値を優先）
 		var hp_delta: int = int(entry.get("hp_delta", 0))
+		var raw_hp_delta: int = int(entry.get("raw_hp_delta", 0))
+		var disp_hp_delta: int = raw_hp_delta if raw_hp_delta != 0 else hp_delta
 		var is_crit: bool = bool(entry.get("is_critical", false))
 		if bool(entry.get("invincible_blocked", false)):
 			enqueue_popup(tid, "0", COLOR_MISS, anchor_resolver, next_stack.call(tid), false, FONT_SIZE_NORMAL)
 			spawned += 1
-		elif bool(entry.get("revived", false)) and hp_delta > 0:
-			enqueue_popup(tid, "+%d" % hp_delta, COLOR_HP_HEAL, anchor_resolver, next_stack.call(tid), false, FONT_SIZE_NORMAL)
+		elif bool(entry.get("revived", false)) and disp_hp_delta > 0:
+			enqueue_popup(tid, "+%d" % disp_hp_delta, COLOR_HP_HEAL, anchor_resolver, next_stack.call(tid), false, FONT_SIZE_NORMAL)
 			spawned += 1
-		elif hp_delta < 0:
-			var dmg_txt := ("%d!" % (-hp_delta)) if is_crit else ("%d" % (-hp_delta))
+		elif disp_hp_delta < 0:
+			var dmg_txt := ("%d!" % (-disp_hp_delta)) if is_crit else ("%d" % (-disp_hp_delta))
 			enqueue_popup(
 				tid,
 				dmg_txt,
@@ -276,8 +323,8 @@ func spawn_for_action_result(
 				OUTLINE_CRIT if is_crit else OUTLINE_DARK
 			)
 			spawned += 1
-		elif hp_delta > 0:
-			enqueue_popup(tid, "+%d" % hp_delta, COLOR_HP_HEAL, anchor_resolver, next_stack.call(tid), false, FONT_SIZE_NORMAL)
+		elif disp_hp_delta > 0:
+			enqueue_popup(tid, "+%d" % disp_hp_delta, COLOR_HP_HEAL, anchor_resolver, next_stack.call(tid), false, FONT_SIZE_NORMAL)
 			spawned += 1
 
 		# MPダメージ / MP回復
@@ -349,8 +396,22 @@ func spawn_for_action_result(
 				enqueue_popup(tid, "+%s" % str(info["label"]), col, anchor_resolver, next_stack.call(tid), false, FONT_SIZE_STATUS)
 				spawned += 1
 
-	# 発動者自身の状態解除・付与
+	# 発動者自身の状態解除・付与・スリップダメージ/自動回復
 	if actor_id >= 0:
+		var regen_hp: int = int(result.get("actor_regen_hp_delta", 0))
+		if regen_hp < 0:
+			enqueue_popup(actor_id, "%d" % (-regen_hp), COLOR_HP_DAMAGE, anchor_resolver, next_stack.call(actor_id), false, FONT_SIZE_NORMAL)
+			spawned += 1
+		elif regen_hp > 0:
+			enqueue_popup(actor_id, "+%d" % regen_hp, COLOR_HP_HEAL, anchor_resolver, next_stack.call(actor_id), false, FONT_SIZE_NORMAL)
+			spawned += 1
+		var regen_mp: int = int(result.get("actor_regen_mp_delta", 0))
+		if regen_mp < 0:
+			enqueue_popup(actor_id, "MP %d" % regen_mp, COLOR_MP_DAMAGE, anchor_resolver, next_stack.call(actor_id), false, FONT_SIZE_NORMAL)
+			spawned += 1
+		elif regen_mp > 0:
+			enqueue_popup(actor_id, "MP +%d" % regen_mp, COLOR_MP_HEAL, anchor_resolver, next_stack.call(actor_id), false, FONT_SIZE_NORMAL)
+			spawned += 1
 		for rem_name in result.get("self_removed_statuses", []):
 			var info := resolve_status_popup(str(rem_name), status_db)
 			if bool(info["show"]):

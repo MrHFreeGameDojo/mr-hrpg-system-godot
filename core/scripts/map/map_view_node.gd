@@ -10,6 +10,7 @@ const AUTOTILE_DIR := "res://resources/rtp/notprodact/graphics/autotile/"
 const RTP_STANDARD_CHARACHIP_DIR := "res://resources/rtp/standard/graphics/charachip/"
 const RTP_STANDARD_TILESET_DIR := "res://resources/rtp/standard/graphics/tileset/"
 const RTP_STANDARD_AUTOTILE_DIR := "res://resources/rtp/standard/graphics/autotile/"
+const RTP_KEMOPLE_CHARACHIP_DIR := "res://resources/rtp/kemople/graphics/charachip/"
 const RTP_SYSTEM_CHARACHIP_DIR := "res://resources/rtp/system/graphics/charachip/"
 const RTP_SYSTEM_TILESET_DIR := "res://resources/rtp/system/graphics/tileset/"
 const RTP_SYSTEM_AUTOTILE_DIR := "res://resources/rtp/system/graphics/autotile/"
@@ -50,6 +51,10 @@ var _mark_allow_texture: Texture2D = null
 var _autotile_anim_timer: float = 0.0
 var _autotile_anim_frame: int = 0
 var _has_animated_autotile: bool = false
+var _loop_rx_min: int = 0
+var _loop_rx_max: int = 0
+var _loop_ry_min: int = 0
+var _loop_ry_max: int = 0
 
 
 func _ready() -> void:
@@ -73,6 +78,17 @@ func _process(delta: float) -> void:
 				(_layer_overs[i] as MapLayerCanvas).set_autotile_anim_frame(_autotile_anim_frame)
 
 
+func _apply_backdrop_sprite_region(sp: Sprite2D, off: Vector2, map_px: Vector2) -> void:
+	if sp == null:
+		return
+	var span_x := float(_loop_rx_max - _loop_rx_min + 1) * map_px.x
+	var span_y := float(_loop_ry_max - _loop_ry_min + 1) * map_px.y
+	var origin_x := float(_loop_rx_min) * map_px.x
+	var origin_y := float(_loop_ry_min) * map_px.y
+	sp.position = Vector2(origin_x, origin_y)
+	sp.region_rect = Rect2(-off.x + origin_x, -off.y + origin_y, span_x, span_y)
+
+
 func _update_backdrop_scroll(delta: float) -> void:
 	var map_px := _get_map_pixel_size()
 	for i in range(_panorama_sprites.size()):
@@ -90,7 +106,7 @@ func _update_backdrop_scroll(delta: float) -> void:
 			off.x = fposmod(off.x, tw)
 			off.y = fposmod(off.y, th)
 			_panorama_offsets[i] = off
-		sp.region_rect = Rect2(-off.x, -off.y, map_px.x, map_px.y)
+		_apply_backdrop_sprite_region(sp, off, map_px)
 
 	for i in range(_fog_sprites.size()):
 		var sp := _fog_sprites[i]
@@ -107,7 +123,94 @@ func _update_backdrop_scroll(delta: float) -> void:
 			off.x = fposmod(off.x, tw)
 			off.y = fposmod(off.y, th)
 			_fog_offsets[i] = off
-		sp.region_rect = Rect2(-off.x, -off.y, map_px.x, map_px.y)
+		_apply_backdrop_sprite_region(sp, off, map_px)
+
+
+## カメラ位置とビューポート実サイズに応じて、ループマップのタイル・遠景/フォグ・キャラ描画オフセットを同期する。
+func sync_loop_render_for_camera(camera_world_pos: Vector2, viewport_world_size: Vector2) -> void:
+	var loop_h := (not is_editor_preview) and map_data != null and map_data.loop_horizontal
+	var loop_v := (not is_editor_preview) and map_data != null and map_data.loop_vertical
+	var map_px := _get_map_pixel_size()
+	var ts := float(tileset_data.tile_size if tileset_data != null else 32)
+	var vp_w := maxf(ts * 4.0, viewport_world_size.x)
+	var vp_h := maxf(ts * 4.0, viewport_world_size.y)
+
+	var rx_min := 0
+	var rx_max := 0
+	if loop_h and map_px.x > 0.0:
+		var need_x := clampi(int(ceil((vp_w * 0.5 + ts * 2.0) / map_px.x)) + 1, 1, 8)
+		rx_min = -need_x
+		rx_max = need_x
+
+	var ry_min := 0
+	var ry_max := 0
+	if loop_v and map_px.y > 0.0:
+		var need_y := clampi(int(ceil((vp_h * 0.5 + ts * 2.0) / map_px.y)) + 1, 1, 8)
+		ry_min = -need_y
+		ry_max = need_y
+
+	var bounds_changed := (rx_min != _loop_rx_min or rx_max != _loop_rx_max or ry_min != _loop_ry_min or ry_max != _loop_ry_max)
+	if bounds_changed:
+		_loop_rx_min = rx_min
+		_loop_rx_max = rx_max
+		_loop_ry_min = ry_min
+		_loop_ry_max = ry_max
+		for i in [1, 2, 3]:
+			if _layer_bases.has(i):
+				(_layer_bases[i] as MapLayerCanvas).set_loop_repeat_bounds(rx_min, rx_max, ry_min, ry_max)
+			if _layer_overs.has(i):
+				(_layer_overs[i] as MapLayerCanvas).set_loop_repeat_bounds(rx_min, rx_max, ry_min, ry_max)
+		for i in range(_panorama_sprites.size()):
+			if _panorama_sprites[i] != null and _panorama_sprites[i].visible and i < _panorama_offsets.size():
+				_apply_backdrop_sprite_region(_panorama_sprites[i], _panorama_offsets[i], map_px)
+		for i in range(_fog_sprites.size()):
+			if _fog_sprites[i] != null and _fog_sprites[i].visible and i < _fog_offsets.size():
+				_apply_backdrop_sprite_region(_fog_sprites[i], _fog_offsets[i], map_px)
+
+	# プレイヤー以外のキャラクター（イベント・乗り物・フォロワー）をカメラ最近接のループコピー座標へ配置し、
+	# 小さいループマップで同一キャラが画面内に複数回映る場合はゴースト描画オフセットを設定する
+	var small_gx := 0
+	if loop_h and map_px.x > 0.0 and map_px.x < vp_w + ts * 2.0:
+		small_gx = clampi(int(ceil((vp_w + ts * 2.0) / map_px.x)), 1, 6)
+	var small_gy := 0
+	if loop_v and map_px.y > 0.0 and map_px.y < vp_h + ts * 2.0:
+		small_gy = clampi(int(ceil((vp_h + ts * 2.0) / map_px.y)), 1, 6)
+
+	var ghost_offsets: Array[Vector2] = []
+	if small_gx > 0 or small_gy > 0:
+		for gy in range(-small_gy, small_gy + 1):
+			for gx in range(-small_gx, small_gx + 1):
+				if gx == 0 and gy == 0:
+					continue
+				ghost_offsets.append(Vector2(float(gx) * map_px.x, float(gy) * map_px.y))
+
+	if _player_node != null and is_instance_valid(_player_node):
+		_player_node.set_loop_render_state(Vector2.ZERO, ghost_offsets)
+
+	var wrapped_chars: Array[MapCharacterNode] = []
+	for ev_node: MapCharacterNode in _event_nodes:
+		wrapped_chars.append(ev_node)
+	for f_node: MapCharacterNode in _follower_nodes:
+		wrapped_chars.append(f_node)
+	if _ship_node != null:
+		wrapped_chars.append(_ship_node)
+	if _airship_node != null:
+		wrapped_chars.append(_airship_node)
+
+	for ch: MapCharacterNode in wrapped_chars:
+		if ch == null or not is_instance_valid(ch):
+			continue
+		if not loop_h and not loop_v:
+			ch.set_loop_render_state(Vector2.ZERO, [])
+			continue
+		var lpos := ch.get_logical_pixel_pos()
+		var ox := 0.0
+		if loop_h and map_px.x > 0.0:
+			ox = round((camera_world_pos.x - (lpos.x + ts * 0.5)) / map_px.x) * map_px.x
+		var oy := 0.0
+		if loop_v and map_px.y > 0.0:
+			oy = round((camera_world_pos.y - (lpos.y + ts * 0.5)) / map_px.y) * map_px.y
+		ch.set_loop_render_state(Vector2(ox, oy), ghost_offsets)
 
 
 func _get_map_pixel_size() -> Vector2:
@@ -210,7 +313,7 @@ func apply_panorama_layer(layer_index: int, config: Dictionary) -> void:
 	if tex != null:
 		var map_px := _get_map_pixel_size()
 		var off := _panorama_offsets[idx]
-		sp.region_rect = Rect2(-off.x, -off.y, map_px.x, map_px.y)
+		_apply_backdrop_sprite_region(sp, off, map_px)
 
 
 func apply_fog_layer(layer_index: int, config: Dictionary) -> void:
@@ -237,7 +340,7 @@ func apply_fog_layer(layer_index: int, config: Dictionary) -> void:
 	if tex != null:
 		var map_px := _get_map_pixel_size()
 		var off := _fog_offsets[idx]
-		sp.region_rect = Rect2(-off.x, -off.y, map_px.x, map_px.y)
+		_apply_backdrop_sprite_region(sp, off, map_px)
 
 
 func sync_backdrop_from_map_and_session(session: MapRuntimeSession = null) -> void:
@@ -288,7 +391,14 @@ func load_map(p_map: MapData, p_tileset: MapTilesetData, spawn_characters: bool 
 	else:
 		tileset_texture = null
 
+	_loop_rx_min = 0
+	_loop_rx_max = 0
+	_loop_ry_min = 0
+	_loop_ry_max = 0
 	refresh_tile_layers()
+	for i in [1, 2, 3]:
+		(_layer_bases[i] as MapLayerCanvas).set_loop_repeat_bounds(0, 0, 0, 0)
+		(_layer_overs[i] as MapLayerCanvas).set_loop_repeat_bounds(0, 0, 0, 0)
 	sync_backdrop_from_map_and_session(null)
 	if spawn_characters:
 		rebuild_characters()
@@ -420,6 +530,7 @@ func rebuild_characters(
 
 	_player_node = MapCharacterNode.new()
 	_player_node.name = "Player"
+	_player_node.map_data_ref = map_data
 	_characters_root.add_child(_player_node)
 	var player_chip := resolve_effective_player_walk_graphic(session)
 	var start_pos := session.get_initial_player_start_pos(map_data) if session != null else map_data.player_start_pos
@@ -440,6 +551,7 @@ func rebuild_characters(
 		ev.ensure_pages_initialized()
 		var ev_node := MapCharacterNode.new()
 		ev_node.name = "Event_%s" % ev.event_id
+		ev_node.map_data_ref = map_data
 		_characters_root.add_child(ev_node)
 		ev_node.setup_character(
 			ev.grid_pos,
@@ -475,12 +587,14 @@ func _ensure_vehicle_node(vehicle_type: int) -> MapCharacterNode:
 		if _ship_node == null or not is_instance_valid(_ship_node):
 			_ship_node = MapCharacterNode.new()
 			_ship_node.name = "Vehicle_Ship"
+			_ship_node.map_data_ref = map_data
 			_characters_root.add_child(_ship_node)
 		return _ship_node
 	if vehicle_type == MapTilesetData.VehicleType.AIRSHIP:
 		if _airship_node == null or not is_instance_valid(_airship_node):
 			_airship_node = MapCharacterNode.new()
 			_airship_node.name = "Vehicle_Airship"
+			_airship_node.map_data_ref = map_data
 			_characters_root.add_child(_airship_node)
 			# 飛行船停泊時はプレイヤーが同座標に重なった際、プレイヤーが手前に見えるよう先頭側に配置
 			_characters_root.move_child(_airship_node, 0)
@@ -604,12 +718,15 @@ func get_vehicle_node(vehicle_type: int) -> MapCharacterNode:
 func can_vehicle_disembark_to(vehicle_type: int, target_pos: Vector2i) -> bool:
 	if map_data == null:
 		return false
-	if not map_data.is_tile_landable_for_vehicle(target_pos, tileset_data, vehicle_type):
+	var resolved_pos := map_data.wrap_pos(target_pos)
+	if not map_data.is_in_bounds(resolved_pos):
+		return false
+	if not map_data.is_tile_landable_for_vehicle(resolved_pos, tileset_data, vehicle_type):
 		return false
 	for ev_node: MapCharacterNode in _event_nodes:
 		if ev_node == null or not ev_node.is_active_on_map or ev_node.through:
 			continue
-		if ev_node.occupies_pos(target_pos):
+		if ev_node.occupies_pos(resolved_pos):
 			return false
 	return true
 
@@ -650,6 +767,7 @@ func sync_followers_from_session(session: MapRuntimeSession, force_gather: bool 
 		var f_idx := _follower_nodes.size()
 		var f_node := MapCharacterNode.new()
 		f_node.name = "Follower_%d" % (f_idx + 1)
+		f_node.map_data_ref = map_data
 		f_node.is_follower = true
 		f_node.through = true
 		f_node.move_speed_tiles = _player_node.move_speed_tiles
@@ -751,7 +869,7 @@ func _record_leader_step_and_advance_followers(prev_leader_pos: Vector2i, move_d
 			f_node.complete_current_step_immediately()
 		if _player_node != null:
 			f_node.move_speed_tiles = _player_node.move_speed_tiles
-		var diff := dst_pos - f_node.grid_pos
+		var diff := map_data.shortest_delta(f_node.grid_pos, dst_pos) if map_data != null else (dst_pos - f_node.grid_pos)
 		var manhattan: int = absi(diff.x) + absi(diff.y)
 		if manhattan == 0:
 			f_node.set_direction(dst_dir)
@@ -823,13 +941,16 @@ func get_event_nodes() -> Array[MapCharacterNode]:
 
 ## 現在のマップ上で指定マスに存在する有効イベントの数値IDを返す（見つからない・消去済みは 0）。
 func get_event_numeric_id_at(pos: Vector2i) -> int:
-	if map_data == null or not map_data.is_in_bounds(pos):
+	if map_data == null:
+		return 0
+	var wrapped := map_data.wrap_pos(pos)
+	if not map_data.is_in_bounds(wrapped):
 		return 0
 	for i in range(_event_nodes.size()):
 		var ev_node: MapCharacterNode = _event_nodes[i]
 		if ev_node == null or ev_node.event_data == null or ev_node.active_page == null:
 			continue
-		if ev_node.grid_pos == pos:
+		if map_data.wrap_pos(ev_node.grid_pos) == wrapped:
 			return MapData.parse_event_numeric_id(ev_node.event_data.event_id, i + 1)
 	return 0
 
@@ -874,9 +995,12 @@ func set_event_location_or_swap(
 func can_character_move_to(mover: MapCharacterNode, next_pos: Vector2i) -> bool:
 	if map_data == null:
 		return false
+	var target_pos := map_data.wrap_pos(next_pos)
+	if not map_data.is_in_bounds(target_pos):
+		return false
 	var is_player_mover := (mover != null and mover == _player_node)
 	var move_vehicle := _active_vehicle if is_player_mover else MapTilesetData.VehicleType.NONE
-	if not map_data.is_tile_passable_for_vehicle(next_pos, tileset_data, move_vehicle):
+	if not map_data.is_tile_passable_for_vehicle(target_pos, tileset_data, move_vehicle):
 		return false
 
 	# 基本的にプレイヤー・イベント間、およびイベント同士は互いにすり抜け不可
@@ -888,18 +1012,18 @@ func can_character_move_to(mover: MapCharacterNode, next_pos: Vector2i) -> bool:
 		return true
 
 	if _player_node != null and _player_node != mover and not _player_node.through and _active_vehicle != MapTilesetData.VehicleType.AIRSHIP:
-		if _player_node.occupies_pos(next_pos):
+		if _player_node.occupies_pos(target_pos):
 			return false
 
 	# 停泊中のすり抜け不可乗り物（海上船）との衝突判定
 	if _ship_node != null and is_instance_valid(_ship_node) and _ship_node != mover and _ship_node.is_active_on_map and not _ship_node.through:
-		if _ship_node.occupies_pos(next_pos):
+		if _ship_node.occupies_pos(target_pos):
 			return false
 
 	for ev_node: MapCharacterNode in _event_nodes:
 		if ev_node == null or ev_node == mover or not ev_node.is_active_on_map or ev_node.through:
 			continue
-		if ev_node.occupies_pos(next_pos):
+		if ev_node.occupies_pos(target_pos):
 			return false
 
 	return true
@@ -911,7 +1035,8 @@ func try_move_character(mover: MapCharacterNode, dir: int, keep_direction: bool 
 	if not keep_direction:
 		mover.set_direction(dir)
 	var prev_pos := mover.grid_pos
-	var next_pos := prev_pos + MapCharacterNode.dir_to_vec(dir)
+	var raw_next := prev_pos + MapCharacterNode.dir_to_vec(dir)
+	var next_pos := map_data.wrap_pos(raw_next) if map_data != null else raw_next
 	if not can_character_move_to(mover, next_pos):
 		return false
 	mover.start_step_to(next_pos, dir, keep_direction)
@@ -1035,7 +1160,7 @@ func _resolve_toward_player_dirs(character: MapCharacterNode, away: bool) -> Arr
 	var dirs: Array[int] = []
 	if character == null or _player_node == null or character == _player_node:
 		return dirs
-	var delta := _player_node.grid_pos - character.grid_pos
+	var delta := map_data.shortest_delta(character.grid_pos, _player_node.grid_pos) if map_data != null else (_player_node.grid_pos - character.grid_pos)
 	if delta == Vector2i.ZERO:
 		return dirs
 	var dx := delta.x
@@ -1139,13 +1264,13 @@ func execute_move_route_step(
 			return true
 		"turn_toward_player":
 			if _player_node != null and character != _player_node:
-				var diff := _player_node.grid_pos - character.grid_pos
+				var diff := map_data.shortest_delta(character.grid_pos, _player_node.grid_pos) if map_data != null else (_player_node.grid_pos - character.grid_pos)
 				if diff != Vector2i.ZERO:
 					character.set_direction(MapCharacterNode.vec_to_dir(diff))
 			return true
 		"turn_away_from_player":
 			if _player_node != null and character != _player_node:
-				var diff := _player_node.grid_pos - character.grid_pos
+				var diff := map_data.shortest_delta(character.grid_pos, _player_node.grid_pos) if map_data != null else (_player_node.grid_pos - character.grid_pos)
 				if diff != Vector2i.ZERO:
 					character.set_direction(MapCharacterNode.turn_180(MapCharacterNode.vec_to_dir(diff)))
 			return true
@@ -1182,46 +1307,51 @@ func execute_move_route_step(
 
 
 func get_event_at(pos: Vector2i) -> MapCharacterNode:
+	var target := map_data.wrap_pos(pos) if map_data != null else pos
 	for ev_node: MapCharacterNode in _event_nodes:
-		if ev_node != null and ev_node.is_active_on_map and ev_node.occupies_pos(pos):
+		if ev_node != null and ev_node.is_active_on_map and ev_node.occupies_pos(target):
 			return ev_node
 	return null
 
 
 func get_events_at(pos: Vector2i) -> Array[MapCharacterNode]:
+	var target := map_data.wrap_pos(pos) if map_data != null else pos
 	var out: Array[MapCharacterNode] = []
 	for ev_node: MapCharacterNode in _event_nodes:
-		if ev_node != null and ev_node.is_active_on_map and ev_node.occupies_pos(pos):
+		if ev_node != null and ev_node.is_active_on_map and ev_node.occupies_pos(target):
 			out.append(ev_node)
 	return out
 
 
 func get_touch_event_at(pos: Vector2i, allowed_triggers: Array[int]) -> MapCharacterNode:
+	var target := map_data.wrap_pos(pos) if map_data != null else pos
 	for ev_node: MapCharacterNode in _event_nodes:
 		if ev_node == null or not ev_node.is_active_on_map:
 			continue
 		if not allowed_triggers.has(ev_node.get_effective_trigger()):
 			continue
-		if ev_node.occupies_pos(pos):
+		if ev_node.occupies_pos(target):
 			return ev_node
 	return null
 
 
 ## 決定キー起動可能なイベントを取得する（足元すり抜けイベント / 目の前 / カウンター越し、接触判定拡張範囲対応）。
 func get_interactable_event(origin_pos: Vector2i, dir: int) -> MapCharacterNode:
+	var cur_pos := map_data.wrap_pos(origin_pos) if map_data != null else origin_pos
 	# 足元にすり抜け可能な決定キーイベントがあれば優先チェック
-	for ev_here: MapCharacterNode in get_events_at(origin_pos):
+	for ev_here: MapCharacterNode in get_events_at(cur_pos):
 		if ev_here.through and ev_here.get_effective_trigger() == MapEventPageData.Trigger.ACTION_BUTTON:
 			return ev_here
 
 	var dir_vec := MapCharacterNode.dir_to_vec(dir)
-	var front_pos := origin_pos + dir_vec
+	var front_pos := map_data.wrap_pos(cur_pos + dir_vec) if map_data != null else (cur_pos + dir_vec)
 	for ev_front: MapCharacterNode in get_events_at(front_pos):
 		if ev_front.get_effective_trigger() == MapEventPageData.Trigger.ACTION_BUTTON:
 			return ev_front
 
 	if map_data != null and map_data.is_counter_tile_at(front_pos, tileset_data):
-		for ev_over: MapCharacterNode in get_events_at(front_pos + dir_vec):
+		var over_pos := map_data.wrap_pos(front_pos + dir_vec)
+		for ev_over: MapCharacterNode in get_events_at(over_pos):
 			if ev_over.get_effective_trigger() == MapEventPageData.Trigger.ACTION_BUTTON:
 				return ev_over
 	return null
@@ -1233,6 +1363,7 @@ static func list_charachip_paths(game_id: String = "") -> PackedStringArray:
 		DatabaseStorage.get_user_charachip_dir(gid),
 		DatabaseStorage.get_res_charachip_dir(gid),
 		RTP_STANDARD_CHARACHIP_DIR,
+		RTP_KEMOPLE_CHARACHIP_DIR,
 		RTP_SYSTEM_CHARACHIP_DIR,
 		CHARACHIP_DIR,
 	]
@@ -1280,6 +1411,8 @@ static func format_asset_display_name(asset_path: String, game_id: String = "") 
 		return "[%s (res)] %s" % [gid, base]
 	if asset_path.begins_with("res://resources/rtp/standard/"):
 		return "[rtp/standard] %s" % base
+	if asset_path.begins_with("res://resources/rtp/kemople/"):
+		return "[rtp/kemople] %s" % base
 	if asset_path.begins_with("res://resources/rtp/notprodact/"):
 		return "[rtp/notprodact] %s" % base
 	if asset_path.begins_with("res://resources/rtp/system/"):

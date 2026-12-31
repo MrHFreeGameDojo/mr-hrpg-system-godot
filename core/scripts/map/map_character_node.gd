@@ -37,6 +37,7 @@ var hit_expand_down: int = 0
 var opacity_value: int = 255
 var _move_speed_override: int = -1
 var _move_frequency_override: int = -1
+var map_data_ref: MapData = null
 
 var charachip_path: String:
 	get:
@@ -46,6 +47,9 @@ var _sprite: Sprite2D = null
 var _move_progress: float = 0.0
 var _move_from_px: Vector2 = Vector2.ZERO
 var _move_to_px: Vector2 = Vector2.ZERO
+var _logical_pos_px: Vector2 = Vector2.ZERO
+var _loop_render_offset_px: Vector2 = Vector2.ZERO
+var _loop_ghost_offsets: Array[Vector2] = []
 var _anim_timer: float = 0.0
 var _anim_seq_index: int = 0
 var _is_walking_anim: bool = false
@@ -83,6 +87,49 @@ func _get_visual_offset_px() -> Vector2:
 func _update_sprite_position() -> void:
 	if _sprite != null:
 		_sprite.position = _base_sprite_pos + _get_visual_offset_px()
+	if not _loop_ghost_offsets.is_empty():
+		queue_redraw()
+
+
+func _apply_visual_position() -> void:
+	position = _logical_pos_px + _loop_render_offset_px
+
+
+func get_logical_pixel_pos() -> Vector2:
+	return _logical_pos_px
+
+
+func set_loop_render_state(offset_px: Vector2, ghost_offsets: Array[Vector2] = []) -> void:
+	var offset_changed := not _loop_render_offset_px.is_equal_approx(offset_px)
+	var ghosts_changed := _loop_ghost_offsets.size() != ghost_offsets.size()
+	if not ghosts_changed:
+		for i in range(ghost_offsets.size()):
+			if not _loop_ghost_offsets[i].is_equal_approx(ghost_offsets[i]):
+				ghosts_changed = true
+				break
+	if offset_changed:
+		_loop_render_offset_px = offset_px
+		_apply_visual_position()
+	if ghosts_changed:
+		_loop_ghost_offsets = ghost_offsets
+		queue_redraw()
+
+
+func _draw() -> void:
+	if _loop_ghost_offsets.is_empty() or _sprite == null or not _sprite.visible or _sprite.texture == null:
+		return
+	var tex := _sprite.texture
+	var src_rect: Rect2
+	if _sprite.region_enabled:
+		src_rect = _sprite.region_rect
+	else:
+		var fw := float(tex.get_width()) / float(maxi(1, _sprite.hframes))
+		var fh := float(tex.get_height()) / float(maxi(1, _sprite.vframes))
+		var fc := _sprite.frame_coords
+		src_rect = Rect2(float(fc.x) * fw, float(fc.y) * fh, fw, fh)
+	var sp_pos := _sprite.position
+	for ghost_off: Vector2 in _loop_ghost_offsets:
+		draw_texture_rect_region(tex, Rect2(sp_pos + ghost_off, src_rect.size), src_rect)
 
 
 ## エフェクト再生用の頭上・中央・足元アンカー座標をキャンバス座標で返す（半歩ずらし・実スプライト高さ対応）。
@@ -131,7 +178,8 @@ func setup_character(
 	is_moving = false
 	_move_progress = 0.0
 	direction = clampi(dir, 0, SHEET_ROWS - 1)
-	position = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
+	_logical_pos_px = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
+	_apply_visual_position()
 	set_charachip_path(chip_path)
 	reset_to_idle_frame()
 
@@ -320,11 +368,19 @@ func set_opacity_value(val: int) -> void:
 
 
 func _pos_in_expanded_area(base_pos: Vector2i, test_pos: Vector2i) -> bool:
+	var diff: Vector2i
+	if map_data_ref != null:
+		var wrapped_test := map_data_ref.wrap_pos(test_pos)
+		if not map_data_ref.is_in_bounds(wrapped_test):
+			return false
+		diff = map_data_ref.shortest_delta(map_data_ref.wrap_pos(base_pos), wrapped_test)
+	else:
+		diff = test_pos - base_pos
 	return (
-		test_pos.x >= base_pos.x - hit_expand_left
-		and test_pos.x <= base_pos.x + hit_expand_right
-		and test_pos.y >= base_pos.y - hit_expand_up
-		and test_pos.y <= base_pos.y + hit_expand_down
+		diff.x >= -hit_expand_left
+		and diff.x <= hit_expand_right
+		and diff.y >= -hit_expand_up
+		and diff.y <= hit_expand_down
 	)
 
 
@@ -340,11 +396,14 @@ func get_hit_rect_tiles() -> Rect2i:
 func occupies_pos(pos: Vector2i) -> bool:
 	if not is_active_on_map or is_follower:
 		return false
+	var test_pos := map_data_ref.wrap_pos(pos) if map_data_ref != null else pos
 	if is_player:
-		return pos == grid_pos or (is_moving and pos == target_grid_pos)
-	if _pos_in_expanded_area(grid_pos, pos):
+		var cur_g := map_data_ref.wrap_pos(grid_pos) if map_data_ref != null else grid_pos
+		var tgt_g := map_data_ref.wrap_pos(target_grid_pos) if map_data_ref != null else target_grid_pos
+		return test_pos == cur_g or (is_moving and test_pos == tgt_g)
+	if _pos_in_expanded_area(grid_pos, test_pos):
 		return true
-	if is_moving and _pos_in_expanded_area(target_grid_pos, pos):
+	if is_moving and _pos_in_expanded_area(target_grid_pos, test_pos):
 		return true
 	return false
 
@@ -356,7 +415,8 @@ func snap_to_grid_pos(pos: Vector2i, dir: int) -> void:
 	is_moving = false
 	_move_progress = 0.0
 	direction = clampi(dir, 0, SHEET_ROWS - 1)
-	position = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
+	_logical_pos_px = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
+	_apply_visual_position()
 	reset_to_idle_frame()
 
 
@@ -365,7 +425,8 @@ func complete_current_step_immediately() -> void:
 	if not is_moving:
 		return
 	grid_pos = target_grid_pos
-	position = _move_to_px
+	_logical_pos_px = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
+	_apply_visual_position()
 	is_moving = false
 	_move_progress = 0.0
 	_idle_reset_pending = true
@@ -377,7 +438,14 @@ func start_step_to(next_pos: Vector2i, move_dir: int, keep_direction: bool = fal
 		direction = clampi(move_dir, 0, SHEET_ROWS - 1)
 	target_grid_pos = next_pos
 	_move_from_px = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
-	_move_to_px = Vector2(next_pos.x * TILE_SIZE, next_pos.y * TILE_SIZE)
+	var step_vec := dir_to_vec(move_dir)
+	if step_vec != Vector2i.ZERO and (next_pos - grid_pos) != step_vec:
+		# ループ境界をまたぐ1マス移動：移動方向へ1マス先まで滑らかに補間し、完了時にラップ後座標へ着地させる
+		_move_to_px = _move_from_px + Vector2(step_vec.x * TILE_SIZE, step_vec.y * TILE_SIZE)
+	else:
+		_move_to_px = Vector2(next_pos.x * TILE_SIZE, next_pos.y * TILE_SIZE)
+	_logical_pos_px = _move_from_px
+	_apply_visual_position()
 	_move_progress = 0.0
 	_idle_reset_pending = false
 
@@ -406,7 +474,8 @@ func _process(delta: float) -> void:
 	_move_progress += delta * move_speed_tiles
 	if _move_progress >= 1.0:
 		grid_pos = target_grid_pos
-		position = _move_to_px
+		_logical_pos_px = Vector2(grid_pos.x * TILE_SIZE, grid_pos.y * TILE_SIZE)
+		_apply_visual_position()
 		is_moving = false
 		_move_progress = 0.0
 		step_finished.emit(self)
@@ -415,7 +484,8 @@ func _process(delta: float) -> void:
 		if not is_moving:
 			_idle_reset_pending = true
 	else:
-		position = _move_from_px.lerp(_move_to_px, _move_progress)
+		_logical_pos_px = _move_from_px.lerp(_move_to_px, _move_progress)
+		_apply_visual_position()
 
 
 func _apply_sprite_frame() -> void:
@@ -425,6 +495,8 @@ func _apply_sprite_frame() -> void:
 		return
 	var col: int = STEP_SEQUENCE[_anim_seq_index] if (is_moving or _is_walking_anim) else 1
 	_sprite.frame_coords = Vector2i(col, direction)
+	if not _loop_ghost_offsets.is_empty():
+		queue_redraw()
 
 
 static func dir_to_vec(dir: int) -> Vector2i:

@@ -1748,7 +1748,7 @@ static func _load_image_texture_direct(file_path: String) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-## graphics/<subdir_name>/ 配下の画像ファイルパス一覧を返す（user -> res -> rtp/standard -> rtp/system -> rtp/notprodact）。
+## graphics/<subdir_name>/ 配下の画像ファイルパス一覧を返す（user -> res -> rtp/standard -> rtp/kemople -> rtp/system -> rtp/notprodact）。
 static func list_graphics_subdir_paths(subdir_name: String, game_id: String = "") -> PackedStringArray:
 	var sub_lower := subdir_name.strip_edges().to_lower()
 	if sub_lower.is_empty():
@@ -1766,6 +1766,8 @@ static func list_graphics_subdir_paths(subdir_name: String, game_id: String = ""
 		res_root + camel_rel,
 		RES_ROOT_DIR + "rtp/standard/" + lower_rel,
 		RES_ROOT_DIR + "rtp/standard/" + camel_rel,
+		RES_ROOT_DIR + "rtp/kemople/" + lower_rel,
+		RES_ROOT_DIR + "rtp/kemople/" + camel_rel,
 		RES_ROOT_DIR + "rtp/system/" + lower_rel,
 		RES_ROOT_DIR + "rtp/system/" + camel_rel,
 		RES_ROOT_DIR + "rtp/notprodact/" + lower_rel,
@@ -1815,6 +1817,8 @@ static func format_graphics_subdir_display_name(asset_path: String, category_lab
 	var lower := clean.to_lower()
 	if lower.contains("/rtp/standard/"):
 		return "[rtp/standard/%s] %s" % [category_label, base]
+	if lower.contains("/rtp/kemople/"):
+		return "[rtp/kemople/%s] %s" % [category_label, base]
 	if lower.contains("/rtp/system/"):
 		return "[rtp/system/%s] %s" % [category_label, base]
 	if lower.contains("/rtp/notprodact/"):
@@ -1853,6 +1857,7 @@ static func resolve_graphics_subdir_texture(path_or_name: String, subdir_name: S
 			get_user_game_dir(gid) + GRAPHICS_SUBDIR + sub_lower + "/" + file_name,
 			get_res_game_dir(gid) + GRAPHICS_SUBDIR + sub_lower + "/" + file_name,
 			RES_ROOT_DIR + "rtp/standard/" + GRAPHICS_SUBDIR + sub_lower + "/" + file_name,
+			RES_ROOT_DIR + "rtp/kemople/" + GRAPHICS_SUBDIR + sub_lower + "/" + file_name,
 		]
 		for c: String in direct_rel_candidates:
 			var t := load_texture_from_path(c)

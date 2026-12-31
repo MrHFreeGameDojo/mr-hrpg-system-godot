@@ -275,7 +275,6 @@ base_power = 5
 hp_damage_variance = 0.0
 mp_cost = 5
 tp_gain = 12.5
-metal_bonus_hp_damage = -3
 skill_critical_rate = 0.1
 extra_activation_skill_type = 1
 affected_by_weapon = true

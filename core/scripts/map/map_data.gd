@@ -8,6 +8,20 @@ const REGION_EMPTY := 0
 const REGION_MIN := 1
 const REGION_MAX := 255
 
+const WEATHER_KEEP := -1
+const WEATHER_NONE := 0
+const WEATHER_RAIN := 1
+const WEATHER_SNOW := 2
+const WEATHER_POWER_MIN := 0
+const WEATHER_POWER_MAX := 9
+
+const WEATHER_SETTING_OPTIONS: Array[Dictionary] = [
+	{ "id": WEATHER_KEEP, "label": "変更なし" },
+	{ "id": WEATHER_NONE, "label": "晴れ（なし）" },
+	{ "id": WEATHER_RAIN, "label": "雨" },
+	{ "id": WEATHER_SNOW, "label": "雪" },
+]
+
 @export var map_id: String = "prototype_map"
 @export var map_name: String = "プロトタイプマップ"
 @export var width: int = 20
@@ -35,6 +49,60 @@ const REGION_MAX := 255
 @export var panorama_layers: Array = []
 ## フォグレイヤー設定（1〜5 / 各要素: image_path, scroll_x, scroll_y, blend_mode, editor_visible）
 @export var fog_layers: Array = []
+## マップ遷移時の天候設定（-1=変更なし, 0=晴れ（なし）, 1=雨, 2=雪）
+@export var weather_type: int = WEATHER_KEEP
+## マップ遷移時の天候の強さ（0〜9）
+@export var weather_power: int = 0
+## マップループ設定（横にループ / 縦にループ）
+@export var loop_horizontal: bool = false
+@export var loop_vertical: bool = false
+
+
+func get_clamped_weather_power() -> int:
+	return clampi(weather_power, WEATHER_POWER_MIN, WEATHER_POWER_MAX)
+
+
+func get_weather_setting_label() -> String:
+	match weather_type:
+		WEATHER_NONE:
+			return "晴れ（なし）"
+		WEATHER_RAIN:
+			return "雨"
+		WEATHER_SNOW:
+			return "雪"
+		_:
+			return "変更なし"
+
+
+## ループ設定に応じて座標をラップする（ループOFFの軸はそのまま返し、範囲外判定に委ねる）。
+func wrap_pos(pos: Vector2i) -> Vector2i:
+	var x := pos.x
+	var y := pos.y
+	if loop_horizontal and width > 0:
+		x = posmod(x, width)
+	if loop_vertical and height > 0:
+		y = posmod(y, height)
+	return Vector2i(x, y)
+
+
+## ループ設定を考慮して指定座標がマップ上の有効座標かを返す。
+func is_valid_pos(pos: Vector2i) -> bool:
+	return is_in_bounds(wrap_pos(pos))
+
+
+## ループ設定を考慮した from_pos -> to_pos の最短符号付きタイル差分を返す。
+func shortest_delta(from_pos: Vector2i, to_pos: Vector2i) -> Vector2i:
+	var dx := to_pos.x - from_pos.x
+	var dy := to_pos.y - from_pos.y
+	if loop_horizontal and width > 0:
+		dx = posmod(dx, width)
+		if dx > width / 2:
+			dx -= width
+	if loop_vertical and height > 0:
+		dy = posmod(dy, height)
+		if dy > height / 2:
+			dy -= height
+	return Vector2i(dx, dy)
 
 
 ## エンカウント設定の出現リージョン指定配列を正規化する（重複排除・範囲クランプ・昇順ソート）
@@ -195,9 +263,10 @@ func _copy_resized_grid(src: PackedInt32Array, old_w: int, old_h: int, new_w: in
 
 
 func get_region(pos: Vector2i) -> int:
-	if not is_in_bounds(pos):
+	var p := wrap_pos(pos)
+	if not is_in_bounds(p):
 		return REGION_EMPTY
-	var idx := pos.y * width + pos.x
+	var idx := p.y * width + p.x
 	if idx < 0 or idx >= region_layer.size():
 		return REGION_EMPTY
 	return clampi(region_layer[idx], REGION_EMPTY, REGION_MAX)
@@ -216,9 +285,10 @@ func is_in_bounds(pos: Vector2i) -> bool:
 
 
 func get_tile(layer_index: int, pos: Vector2i) -> int:
-	if not is_in_bounds(pos):
+	var p := wrap_pos(pos)
+	if not is_in_bounds(p):
 		return EMPTY_TILE
-	var idx := pos.y * width + pos.x
+	var idx := p.y * width + p.x
 	var arr := _get_layer_array(layer_index)
 	if idx < 0 or idx >= arr.size():
 		return EMPTY_TILE
@@ -259,12 +329,13 @@ func _get_layer_array(layer_index: int) -> PackedInt32Array:
 ##   最初に見つかった非☆タイルの通行フラグ (○/✕/水/高山/森) を返す。
 ##   全レイヤーが空 (-1) の場合は -1（空マス＝通行不可・着陸不可）、全て ☆ タイルのみなら OVER を返す。
 func get_effective_passability(pos: Vector2i, tileset: MapTilesetData) -> int:
-	if not is_in_bounds(pos):
+	var wrapped_pos := wrap_pos(pos)
+	if not is_in_bounds(wrapped_pos):
 		return -1
 
 	var has_over_tile := false
 	for layer_idx in [3, 2, 1]:
-		var tid := get_tile(layer_idx, pos)
+		var tid := get_tile(layer_idx, wrapped_pos)
 		if tid == EMPTY_TILE:
 			continue
 		if tid == MapTilesetData.TRANSPARENT_BLOCK_TILE_ID:
@@ -308,12 +379,13 @@ func is_tile_passable(pos: Vector2i, tileset: MapTilesetData) -> bool:
 ## 指定マスが「カウンター属性を持つ通行不可タイル」かどうかを判定する。
 ## 通行可能なマスはカウンター越し対象外（通常通り歩けるため）。
 func is_counter_tile_at(pos: Vector2i, tileset: MapTilesetData) -> bool:
-	if not is_in_bounds(pos) or tileset == null:
+	var p := wrap_pos(pos)
+	if not is_in_bounds(p) or tileset == null:
 		return false
-	if is_tile_passable(pos, tileset):
+	if is_tile_passable(p, tileset):
 		return false
 	for layer_idx in [3, 2, 1]:
-		var tid := get_tile(layer_idx, pos)
+		var tid := get_tile(layer_idx, p)
 		if tid == EMPTY_TILE:
 			continue
 		if (tid >= 0 or MapTilesetData.is_autotile_id(tid)) and tileset.is_counter(tid):
@@ -322,10 +394,11 @@ func is_counter_tile_at(pos: Vector2i, tileset: MapTilesetData) -> bool:
 
 
 func get_terrain_tag_at(pos: Vector2i, tileset: MapTilesetData) -> int:
-	if not is_in_bounds(pos) or tileset == null:
+	var p := wrap_pos(pos)
+	if not is_in_bounds(p) or tileset == null:
 		return 0
 	for layer_idx in [3, 2, 1]:
-		var tid := get_tile(layer_idx, pos)
+		var tid := get_tile(layer_idx, p)
 		if tid == EMPTY_TILE:
 			continue
 		if tid >= 0 or MapTilesetData.is_autotile_id(tid):
@@ -336,10 +409,11 @@ func get_terrain_tag_at(pos: Vector2i, tileset: MapTilesetData) -> int:
 
 
 func get_background_tag_at(pos: Vector2i, tileset: MapTilesetData) -> int:
-	if not is_in_bounds(pos) or tileset == null:
+	var p := wrap_pos(pos)
+	if not is_in_bounds(p) or tileset == null:
 		return 0
 	for layer_idx in [3, 2, 1]:
-		var tid := get_tile(layer_idx, pos)
+		var tid := get_tile(layer_idx, p)
 		if tid == EMPTY_TILE:
 			continue
 		if tid >= 0 or MapTilesetData.is_autotile_id(tid):
@@ -370,11 +444,12 @@ static func parse_event_numeric_id(raw_event_id: String, fallback_index: int = 0
 
 ## 指定位置にあるイベントIDを数値として返す（見つからない場合は 0）。
 func get_event_numeric_id_at(pos: Vector2i) -> int:
-	if not is_in_bounds(pos):
+	var p := wrap_pos(pos)
+	if not is_in_bounds(p):
 		return 0
 	for i in range(events.size()):
 		var ev: MapEventData = events[i]
-		if ev != null and ev.grid_pos == pos:
+		if ev != null and wrap_pos(ev.grid_pos) == p:
 			return MapData.parse_event_numeric_id(ev.event_id, i + 1)
 	return 0
 

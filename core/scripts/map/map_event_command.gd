@@ -475,6 +475,12 @@ const VEHICLE_LOCATION_MODE_OPTIONS: Array[Dictionary] = [
 	{ "id": "remove", "label": "配置を削除" },
 ]
 
+const ESCAPE_LOCATION_MODE_OPTIONS: Array[Dictionary] = [
+	{ "id": "direct", "label": "直接設定" },
+	{ "id": "variable", "label": "変数設定" },
+	{ "id": "remove", "label": "設定を解除" },
+]
+
 const COMMAND_TYPE_LIST: Array[Dictionary] = [
 	{ "type": TYPE_SHOW_TEXT, "label": "文章の表示" },
 	{ "type": TYPE_SHOW_CHOICES, "label": "選択肢" },
@@ -1357,7 +1363,14 @@ static func create_default(cmd_type: String) -> Dictionary:
 		TYPE_SET_ESCAPE_LOCATION:
 			return {
 				"type": TYPE_SET_ESCAPE_LOCATION,
-				"location_id": "", # ""=なし / 位置設定DBのID
+				"mode": "direct",       # "direct" | "variable" | "remove"
+				"map_id_int": 1,        # 直接設定: マップID (1始まりの整数)
+				"map_id": "",           # 補助: マップID文字列
+				"target_x": 0,          # 直接設定: X座標 (整数)
+				"target_y": 0,          # 直接設定: Y座標 (整数)
+				"map_id_var_key": "1",  # 変数設定: マップID (通常変数)
+				"x_var_key": "1",       # 変数設定: X座標 (通常変数)
+				"y_var_key": "1",       # 変数設定: Y座標 (通常変数)
 			}
 		TYPE_CHANGE_ESCAPE_ACCESS:
 			return {
@@ -2099,12 +2112,25 @@ static func format_summary(cmd: Dictionary, db_context: Dictionary = {}) -> Stri
 		TYPE_EXECUTE_PARTY_FORMATION:
 			return "◆パーティ編成の実行"
 		TYPE_SET_ESCAPE_LOCATION:
-			var loc_id := str(cmd.get("location_id", "")).strip_edges()
-			var loc_lbl := "なし"
-			if not loc_id.is_empty():
-				var loc_db: LocationDatabase = db_context.get("location_db", null) as LocationDatabase
-				loc_lbl = loc_db.get_location_display_name(loc_id) if loc_db != null else loc_id
-			return "◆エスケープ位置の設定: %s" % loc_lbl
+			if not cmd.has("mode") and cmd.has("location_id"):
+				var legacy_loc_id := str(cmd.get("location_id", "")).strip_edges()
+				var legacy_lbl := "なし"
+				if not legacy_loc_id.is_empty():
+					var loc_db: LocationDatabase = db_context.get("location_db", null) as LocationDatabase
+					legacy_lbl = loc_db.get_location_display_name(legacy_loc_id) if loc_db != null else legacy_loc_id
+				return "◆エスケープ位置の設定: %s" % legacy_lbl
+			var emode := str(cmd.get("mode", "direct")).strip_edges()
+			if emode == "remove":
+				return "◆エスケープ位置の設定: 設定を解除"
+			if emode == "variable":
+				var m_var := _format_db_key(str(cmd.get("map_id_var_key", "1")), int_db)
+				var x_var := _format_db_key(str(cmd.get("x_var_key", "1")), int_db)
+				var y_var := _format_db_key(str(cmd.get("y_var_key", "1")), int_db)
+				return "◆エスケープ位置の設定: 変数(Map:%s, X:%s, Y:%s)" % [m_var, x_var, y_var]
+			var emid_int := int(cmd.get("map_id_int", 1))
+			var ex := int(cmd.get("target_x", 0))
+			var ey := int(cmd.get("target_y", 0))
+			return "◆エスケープ位置の設定: 直接(MapID:%d, X:%d, Y:%d)" % [emid_int, ex, ey]
 		TYPE_CHANGE_ESCAPE_ACCESS:
 			var perm := clampi(int(cmd.get("permission", 0)), 0, 2)
 			var perm_lbl := "禁止" if perm == 0 else ("許可（テレポート禁止）" if perm == 1 else "許可")
@@ -4069,7 +4095,38 @@ static func apply_state_command(
 			session.set_system_restriction("encounter", not bool(cmd.get("enabled", true)))
 
 		TYPE_SET_ESCAPE_LOCATION:
-			session.set_escape_location_id(str(cmd.get("location_id", "")))
+			if not cmd.has("mode") and cmd.has("location_id"):
+				session.set_escape_location_id(str(cmd.get("location_id", "")))
+				return
+			var emode := str(cmd.get("mode", "direct")).strip_edges()
+			if emode == "remove":
+				session.clear_escape_location()
+				return
+			var target_map_id := ""
+			var target_x := 0
+			var target_y := 0
+			if emode == "variable":
+				var m_num := session.get_int_var(str(cmd.get("map_id_var_key", "1")))
+				target_map_id = DatabaseStorage.resolve_map_id_from_numeric_id(m_num)
+				target_x = session.get_int_var(str(cmd.get("x_var_key", "1")))
+				target_y = session.get_int_var(str(cmd.get("y_var_key", "1")))
+			else:
+				var m_num := int(cmd.get("map_id_int", 0))
+				target_map_id = DatabaseStorage.resolve_map_id_from_numeric_id(m_num)
+				if target_map_id.is_empty():
+					target_map_id = str(cmd.get("map_id", "")).strip_edges()
+				target_x = int(cmd.get("target_x", 0))
+				target_y = int(cmd.get("target_y", 0))
+			if target_map_id.is_empty():
+				return
+			var mdata := DatabaseStorage.load_map_by_id(target_map_id, false)
+			if mdata != null:
+				target_x = clampi(target_x, 0, maxi(0, mdata.width - 1))
+				target_y = clampi(target_y, 0, maxi(0, mdata.height - 1))
+			else:
+				target_x = maxi(0, target_x)
+				target_y = maxi(0, target_y)
+			session.set_escape_location_point(target_map_id, target_x, target_y)
 
 		TYPE_CHANGE_ESCAPE_ACCESS:
 			session.set_escape_permission(int(cmd.get("permission", 0)))

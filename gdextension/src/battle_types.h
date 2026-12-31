@@ -66,6 +66,14 @@ enum EnemyTroopChainConditionType : int32_t {
 	CHAIN_COND_TURN_MOD = 8         // 現在ターン数が (H値 + (I値 * n)) と同じ
 };
 
+// 敵バトラー：撃破エフェクト種別
+enum EnemyDefeatEffect : int32_t {
+	DEFEAT_EFFECT_NORMAL = 0,  // 通常（一瞬真っ赤→フェードアウト消滅）
+	DEFEAT_EFFECT_BOSS = 1,    // ボス撃破（フラッシュ→下から徐々に消えながら崩落）
+	DEFEAT_EFFECT_INSTANT = 2, // 瞬間消去
+	DEFEAT_EFFECT_KEEP = 3     // 消えない
+};
+
 // 所属陣営
 enum BattleTeam : int32_t {
 	BATTLE_TEAM_PLAYER = 0,
@@ -350,7 +358,8 @@ struct StatusModifier {
 // 単一対象に対する1ヒット分の行動結果（C++内部計算用）
 struct TargetEffectResult {
 	int32_t target_id = -1;
-	int32_t hp_delta = 0;
+	int32_t hp_delta = 0;       // 負ならダメージ、正なら回復（実HP変化量）
+	int32_t raw_hp_delta = 0;   // HP上下限で丸める前の本来の算出HP変化量（ポップアップ・ログ表示用）
 	int32_t mp_delta = 0;
 	double tp_delta = 0.0;
 	double tp_damage_delta = 0.0;
@@ -371,6 +380,9 @@ struct TargetEffectResult {
 	int32_t original_target_id = -1;
 	bool is_metal_body_reduced = false;
 	double element_multiplier = 1.0;
+	bool is_original_heal = false;
+	bool is_element_damage_evaluated = false;
+	godot::String guard_se_override_id;
 	bool revived = false;
 	bool auto_revived = false;
 	bool invincible_blocked = false;
@@ -412,6 +424,7 @@ struct TargetEffectResult {
 		godot::Dictionary dict;
 		dict["target_id"] = target_id;
 		dict["hp_delta"] = hp_delta;
+		dict["raw_hp_delta"] = raw_hp_delta;
 		dict["mp_delta"] = mp_delta;
 		dict["tp_delta"] = tp_delta;
 		dict["tp_damage_delta"] = tp_damage_delta;
@@ -432,6 +445,9 @@ struct TargetEffectResult {
 		dict["original_target_id"] = original_target_id;
 		dict["is_metal_body_reduced"] = is_metal_body_reduced;
 		dict["element_multiplier"] = element_multiplier;
+		dict["is_original_heal"] = is_original_heal;
+		dict["is_element_damage_evaluated"] = is_element_damage_evaluated;
+		dict["guard_se_override_id"] = guard_se_override_id;
 		dict["revived"] = revived;
 		dict["auto_revived"] = auto_revived;
 		dict["invincible_blocked"] = invincible_blocked;
@@ -503,6 +519,7 @@ struct TargetEffectResult {
 struct ActionExecutionResult {
 	int32_t actor_id = -1;
 	int32_t action_type = ACTION_TYPE_WAIT;
+	int32_t damage_type = DAMAGE_TYPE_OTHER;
 	godot::String skill_id;
 	godot::String action_name;
 	godot::String use_message;

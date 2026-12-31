@@ -2756,6 +2756,13 @@ func _rebuild_battler_detail() -> void:
 		_add_bool_field(enemy_lv_grid, "キャラ名レベル非表示（末尾 LvN を隠す）", b, "hide_name_level")
 		_add_bool_field(enemy_lv_grid, "難易度無効（戦闘難易度のステータス割合補正を無効化）", b, "ignore_battle_difficulty")
 		_add_text_field(enemy_lv_grid, "仲間呼びタグ（空欄=タグ無し・システムDBの仲間呼び最大数と連動）", b, "summon_tag")
+		var defeat_effect_opts := [
+			{ "id": BattlerData.DEFEAT_EFFECT_NORMAL, "label": "通常（赤フラッシュ→フェードアウト）" },
+			{ "id": BattlerData.DEFEAT_EFFECT_BOSS, "label": "ボス撃破（フラッシュ→下から崩落）" },
+			{ "id": BattlerData.DEFEAT_EFFECT_INSTANT, "label": "瞬間消去" },
+			{ "id": BattlerData.DEFEAT_EFFECT_KEEP, "label": "消えない" },
+		]
+		_add_enum_field(enemy_lv_grid, "撃破エフェクト（敵のみ）", b, "defeat_effect", defeat_effect_opts)
 		_add_bool_field(enemy_lv_grid, "獲得経験値補正禁止（Lv差獲得経験値補正を適用しない）", b, "disable_exp_level_diff_correction")
 		_add_bool_field(enemy_lv_grid, "獲得金額補正禁止（Lv差獲得金額補正を適用しない）", b, "disable_gold_level_diff_correction")
 		_build_enemy_encyclopedia_section(b)
@@ -2779,6 +2786,7 @@ func _rebuild_battler_detail() -> void:
 		_add_float_field(res_grid, "1Lv職業ポイント成長値（味方のみ・小数点2桁まで）", b, "job_point_growth", 0.0, 9999.0, 0.01)
 		_add_int_field(res_grid, "最大スキルスロット数（味方のみ・スキルスロット制有効時に適用）", b, "max_skill_slots", 0, 999)
 		_add_bool_field(res_grid, "AIで自動行動（味方のみ・ON時はオートバトルAIで行動）", b, "auto_battle_ai")
+		_add_bool_field(res_grid, "常時オートバトル（味方のみ・ON時は戦闘中常にオートコマンドで行動）", b, "always_auto_battle")
 		_add_bool_field(res_grid, "作戦変更禁止（味方のみ・ON時は戦闘中に作戦変更不可）", b, "lock_auto_tactic")
 		var wslot_grid := _create_section_grid(_battler_basic_box, "武器欄装備可能スロット解放（味方のみ・二刀流用など複数選択可）", 3)
 		_add_string_array_checkboxes(wslot_grid, b, "weapon_equipable_slot_ids", _get_slot_entries(), func() -> void:
@@ -3341,7 +3349,7 @@ func _rebuild_skill_detail() -> void:
 		if s.stat_changes == null:
 			s.stat_changes = StatModifierProfile.new()
 		_skill_detail_tabs.set_tab_hidden(1, false)
-		_skill_profile_editor.bind_profile(s.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db)
+		_skill_profile_editor.bind_profile(s.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db, _se_db)
 
 		var p_meta_grid := _create_section_grid(_skill_detail_box, "パッシブ効果優先度・表示設定", 2)
 		_add_int_field(p_meta_grid, "効果優先度（高い順に計算・状態異常と統合）", s, "effect_priority", -9999, 9999)
@@ -3931,7 +3939,7 @@ func _rebuild_equipment_detail() -> void:
 
 	_build_equipment_forged_section(_equipment_basic_box, eq)
 
-	_equipment_profile_editor.bind_profile(eq.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db)
+	_equipment_profile_editor.bind_profile(eq.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db, _se_db)
 	_is_rebuilding = false
 
 
@@ -4230,7 +4238,7 @@ func _rebuild_status_detail() -> void:
 		"_rebuild_status_detail"
 	)
 
-	_status_profile_editor.bind_profile(st.stat_changes, _element_db, _status_db, false, null, _skill_db)
+	_status_profile_editor.bind_profile(st.stat_changes, _element_db, _status_db, false, null, _skill_db, _se_db)
 	_is_rebuilding = false
 
 
@@ -4641,12 +4649,13 @@ func _rebuild_troop_detail() -> void:
 	var note := Label.new()
 	note.text = "※最初に登場する敵キャラは最大 %d 体まで設定可能です（同じ敵キャラを複数回追加することも可能です）。\n「敵キャラ最大出現数」は戦闘中に同時に出現できる上限数（後続の仲間呼び機能も含む）です。" % EnemyTroopData.MAX_TROOP_ENEMIES
 	note.modulate = Color(0.72, 0.86, 0.98)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_configure_wrapping_label(note)
 	_troop_detail_box.add_child(note)
 
 	var preview_hdr := Label.new()
 	preview_hdr.text = "■ 配置プレビュー（足元(下端中央)基準 / リアルタイム反映 / 未設定の空スロットは「✕」入り「□」で表示）"
 	preview_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_configure_wrapping_label(preview_hdr)
 	_troop_detail_box.add_child(preview_hdr)
 
 	var preview_ctrl: Control = _EnemyTroopPreviewControl.new()
@@ -4656,6 +4665,7 @@ func _rebuild_troop_detail() -> void:
 	var list_hdr := Label.new()
 	list_hdr.text = "■ 初期出現敵キャラ一覧（現在 %d / %d 体）" % [tr.enemy_ids.size(), EnemyTroopData.MAX_TROOP_ENEMIES]
 	list_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_configure_wrapping_label(list_hdr)
 	_troop_detail_box.add_child(list_hdr)
 
 	var list_panel := PanelContainer.new()
@@ -4663,6 +4673,7 @@ func _rebuild_troop_detail() -> void:
 	_troop_detail_box.add_child(list_panel)
 
 	var list_vb := VBoxContainer.new()
+	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_vb.add_theme_constant_override("separation", 6)
 	list_panel.add_child(list_vb)
 
@@ -4689,10 +4700,12 @@ func _rebuild_troop_detail() -> void:
 		var empty_lbl := Label.new()
 		empty_lbl.text = "（敵キャラが設定されていません。下の「+ 敵キャラを追加」から追加してください）"
 		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
+		_configure_wrapping_label(empty_lbl)
 		list_vb.add_child(empty_lbl)
 	else:
 		for i in range(cur_ids.size()):
 			var row := HBoxContainer.new()
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_theme_constant_override("separation", 6)
 			list_vb.add_child(row)
 
@@ -4861,6 +4874,7 @@ func _rebuild_troop_detail() -> void:
 
 			# 敵レベル指定サブ行（固定値 / 通常変数上書き）
 			var lv_row := HBoxContainer.new()
+			lv_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			lv_row.add_theme_constant_override("separation", 8)
 			list_vb.add_child(lv_row)
 
@@ -4925,6 +4939,7 @@ func _rebuild_troop_detail() -> void:
 
 	# 敵追加行
 	var add_row := HBoxContainer.new()
+	add_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_row.add_theme_constant_override("separation", 8)
 	list_vb.add_child(add_row)
 
@@ -4963,6 +4978,7 @@ func _rebuild_troop_detail() -> void:
 	var pos_hdr := Label.new()
 	pos_hdr.text = "■ 敵1～10 配置座標設定（足元(下端中央)基準 X, Y / 0,0=自動整列、変更は上プレビューにリアルタイム反映）"
 	pos_hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_configure_wrapping_label(pos_hdr)
 	_troop_detail_box.add_child(pos_hdr)
 
 	var pos_panel := PanelContainer.new()
@@ -4970,11 +4986,14 @@ func _rebuild_troop_detail() -> void:
 	_troop_detail_box.add_child(pos_panel)
 
 	var pos_vb := VBoxContainer.new()
+	pos_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pos_vb.add_theme_constant_override("separation", 6)
 	pos_panel.add_child(pos_vb)
 
-	var pos_btn_row := HBoxContainer.new()
-	pos_btn_row.add_theme_constant_override("separation", 8)
+	var pos_btn_row := HFlowContainer.new()
+	pos_btn_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pos_btn_row.add_theme_constant_override("h_separation", 8)
+	pos_btn_row.add_theme_constant_override("v_separation", 6)
 	pos_vb.add_child(pos_btn_row)
 
 	var apply_default_pos_btn := Button.new()
@@ -5016,13 +5035,18 @@ func _rebuild_troop_detail() -> void:
 	)
 	pos_btn_row.add_child(reset_form_btn)
 
-	var tol_row := HBoxContainer.new()
-	tol_row.add_theme_constant_override("separation", 14)
+	var tol_row := HFlowContainer.new()
+	tol_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tol_row.add_theme_constant_override("h_separation", 12)
+	tol_row.add_theme_constant_override("v_separation", 4)
 	pos_vb.add_child(tol_row)
 
+	var ry_box := HBoxContainer.new()
+	ry_box.add_theme_constant_override("separation", 6)
+	tol_row.add_child(ry_box)
 	var ry_lbl := Label.new()
 	ry_lbl.text = "横列自動判定 Y許容幅(px):"
-	tol_row.add_child(ry_lbl)
+	ry_box.add_child(ry_lbl)
 	var ry_spin := SpinBox.new()
 	ry_spin.min_value = 0.0
 	ry_spin.max_value = 500.0
@@ -5036,11 +5060,14 @@ func _rebuild_troop_detail() -> void:
 		_mark_dirty()
 		preview_ctrl.queue_redraw()
 	)
-	tol_row.add_child(ry_spin)
+	ry_box.add_child(ry_spin)
 
+	var cx_box := HBoxContainer.new()
+	cx_box.add_theme_constant_override("separation", 6)
+	tol_row.add_child(cx_box)
 	var cx_lbl := Label.new()
 	cx_lbl.text = "縦列自動判定 X許容幅(px / 千鳥配置吸収):"
-	tol_row.add_child(cx_lbl)
+	cx_box.add_child(cx_lbl)
 	var cx_spin := SpinBox.new()
 	cx_spin.min_value = 0.0
 	cx_spin.max_value = 500.0
@@ -5054,24 +5081,26 @@ func _rebuild_troop_detail() -> void:
 		_mark_dirty()
 		preview_ctrl.queue_redraw()
 	)
-	tol_row.add_child(cx_spin)
+	cx_box.add_child(cx_spin)
 
 	var form_note := Label.new()
 	form_note.text = "※ 3〜4体: 横2×縦2 / 5〜6体: 横3×縦2 / 7〜8体: 横4×縦2 / 9〜10体: 横5×縦2。横列・縦列を個別設定すると座標自動判定より優先されます。"
 	form_note.modulate = Color(0.75, 0.88, 0.96)
-	form_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_configure_wrapping_label(form_note)
 	pos_vb.add_child(form_note)
 
 	var pos_grid := GridContainer.new()
-	pos_grid.columns = 2
+	pos_grid.columns = 1
 	pos_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pos_grid.add_theme_constant_override("h_separation", 18)
+	pos_grid.add_theme_constant_override("h_separation", 12)
 	pos_grid.add_theme_constant_override("v_separation", 4)
 	pos_vb.add_child(pos_grid)
 
 	for si in range(EnemyTroopData.MAX_TROOP_ENEMIES):
-		var prow := HBoxContainer.new()
-		prow.add_theme_constant_override("separation", 6)
+		var prow := HFlowContainer.new()
+		prow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		prow.add_theme_constant_override("h_separation", 6)
+		prow.add_theme_constant_override("v_separation", 4)
 		pos_grid.add_child(prow)
 
 		var eid_for_slot := cur_ids[si].strip_edges() if si < cur_ids.size() else ""
@@ -5182,6 +5211,7 @@ func _rebuild_troop_detail() -> void:
 	for vs_i in range(EnemyTroopData.MAX_TROOP_ENEMIES):
 		var cb := CheckBox.new()
 		cb.text = "敵%d" % (vs_i + 1)
+		_configure_wrapping_checkbox(cb)
 		cb.button_pressed = cur_vslots.has(vs_i)
 		var slot_idx := vs_i
 		cb.toggled.connect(func(pressed: bool) -> void:
@@ -5228,9 +5258,12 @@ func _get_troop_entries() -> Array:
 	if _enemy_troop_db != null:
 		for t: EnemyTroopData in _enemy_troop_db.troops:
 			if t != null:
+				var tid := t.troop_id.strip_edges()
+				var tname := t.display_name.strip_edges()
 				out.append({
-					"id": t.troop_id,
-					"label": "%s (%s)" % [t.display_name, t.troop_id],
+					"id": tid,
+					"name": tname,
+					"label": "%s (%s)" % [tname, tid] if not tname.is_empty() else tid,
 				})
 	return out
 
@@ -5248,6 +5281,7 @@ func _build_troop_chain_section(tr: EnemyTroopData, ce_entries: Array) -> void:
 	_troop_detail_box.add_child(panel)
 
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 8)
 	panel.add_child(vb)
 
@@ -5270,6 +5304,7 @@ func _build_troop_chain_section(tr: EnemyTroopData, ce_entries: Array) -> void:
 		var empty_lbl := Label.new()
 		empty_lbl.text = "（連戦設定は登録されていません。下の「+ 連戦設定を追加」から追加できます）"
 		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
+		_configure_wrapping_label(empty_lbl)
 		vb.add_child(empty_lbl)
 	else:
 		for ei in range(entries.size()):
@@ -5280,6 +5315,7 @@ func _build_troop_chain_section(tr: EnemyTroopData, ce_entries: Array) -> void:
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			vb.add_child(card)
 			var cvb := VBoxContainer.new()
+			cvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cvb.add_theme_constant_override("separation", 6)
 			card.add_child(cvb)
 
@@ -5321,6 +5357,7 @@ func _build_troop_chain_section(tr: EnemyTroopData, ce_entries: Array) -> void:
 			cond_hdr.text = "連戦条件（すべて満たす時に発動 / 0件なら無条件発動）"
 			cond_hdr.add_theme_font_size_override("font_size", 12)
 			cond_hdr.add_theme_color_override("font_color", Color(0.75, 0.90, 0.98))
+			_configure_wrapping_label(cond_hdr)
 			cvb.add_child(cond_hdr)
 
 			var conds: Array = entry.conditions
@@ -5329,11 +5366,13 @@ func _build_troop_chain_section(tr: EnemyTroopData, ce_entries: Array) -> void:
 				if cond == null:
 					continue
 				var crow := HBoxContainer.new()
+				crow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				crow.add_theme_constant_override("separation", 6)
 				cvb.add_child(crow)
 
 				var ctype_opt := OptionButton.new()
-				ctype_opt.custom_minimum_size = Vector2(230, 0)
+				_configure_wrapping_option_button(ctype_opt, true)
+				ctype_opt.custom_minimum_size = Vector2(180, 0)
 				var sel_ct := 0
 				for oi in range(cond_type_opts.size()):
 					ctype_opt.add_item(str(cond_type_opts[oi]["label"]), int(cond_type_opts[oi]["id"]))
@@ -5415,7 +5454,7 @@ func _build_troop_chain_section(tr: EnemyTroopData, ce_entries: Array) -> void:
 						crow.add_child(espin)
 					BattleManager.CHAIN_COND_FLAG_ON, BattleManager.CHAIN_COND_FLAG_OFF:
 						var fopt := OptionButton.new()
-						fopt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+						_configure_wrapping_option_button(fopt, true)
 						fopt.add_item("（フラグ未指定）", 0)
 						var sel_fi := 0
 						for fi in range(flag_entries.size()):
@@ -5489,6 +5528,7 @@ func _build_troop_random_group_section(
 	var hdr := Label.new()
 	hdr.text = "■ %s（重み付きランダム抽選リスト）" % EnemyTroopData.get_random_group_display_name(group_index)
 	hdr.add_theme_color_override("font_color", Color(0.45, 0.78, 0.98))
+	_configure_wrapping_label(hdr)
 	_troop_detail_box.add_child(hdr)
 
 	var panel := PanelContainer.new()
@@ -5496,6 +5536,7 @@ func _build_troop_random_group_section(
 	_troop_detail_box.add_child(panel)
 
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
 
@@ -5504,6 +5545,7 @@ func _build_troop_random_group_section(
 		var empty_lbl := Label.new()
 		empty_lbl.text = "（候補が登録されていません。下の「+ 候補を追加」から敵キャラを追加してください）"
 		empty_lbl.modulate = Color(0.75, 0.78, 0.85)
+		_configure_wrapping_label(empty_lbl)
 		vb.add_child(empty_lbl)
 	else:
 		for i in range(entries.size()):
@@ -5511,6 +5553,7 @@ func _build_troop_random_group_section(
 			if entry == null:
 				continue
 			var row := HBoxContainer.new()
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_theme_constant_override("separation", 6)
 			vb.add_child(row)
 
@@ -5574,6 +5617,7 @@ func _build_troop_random_group_section(
 			row.add_child(del_btn)
 
 	var add_row := HBoxContainer.new()
+	add_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_row.add_theme_constant_override("separation", 8)
 	vb.add_child(add_row)
 
@@ -5863,6 +5907,15 @@ func _rebuild_system_detail() -> void:
 	_add_string_option_field(info_grid, "クレジット用スタッフロール", _system_db, "credits_staff_roll_id", staff_roll_opts, "(なし)")
 	_build_image_path_preview_field(
 		info_grid,
+		"ロゴ画像（graphics/picture から指定・ゲーム起動時タイトル直前に表示／未指定時はスキップ）",
+		_system_db,
+		"logo_image_path",
+		"picture",
+		"Logo",
+		"ファイル名または res://...（graphics/picture）"
+	)
+	_build_image_path_preview_field(
+		info_grid,
 		"ゲームオーバー画像（graphics/gameover から指定・未指定時は既定背景）",
 		_system_db,
 		"gameover_image_path",
@@ -6076,6 +6129,7 @@ func _rebuild_system_detail() -> void:
 	_add_string_option_field(audio_grid, "タイトルBGM", _system_db, "title_bgm_id", bgm_opts, "(なし)")
 	_add_string_option_field(audio_grid, "戦闘BGM（デフォルト時）", _system_db, "battle_bgm_id", bgm_opts, "(なし)")
 	_add_string_option_field(audio_grid, "勝利ME（デフォルト時）", _system_db, "victory_me_id", me_opts, "(なし)")
+	_add_string_option_field(audio_grid, "レベルアップME", _system_db, "level_up_me_id", me_opts, "(なし)")
 	_add_string_option_field(audio_grid, "勝利BGM（デフォルト時）", _system_db, "victory_bgm_id", bgm_opts, "(なし)")
 	_add_string_option_field(audio_grid, "ゲームオーバーME", _system_db, "gameover_me_id", me_opts, "(なし)")
 	_add_string_option_field(audio_grid, "ゲームオーバーBGM", _system_db, "gameover_bgm_id", bgm_opts, "(なし)")
@@ -6091,6 +6145,40 @@ func _rebuild_system_detail() -> void:
 	_add_string_option_field(sys_se_grid, "セーブ削除音", _system_db, "save_delete_se_id", se_opts, "(なし)")
 	_add_string_option_field(sys_se_grid, "装備音", _system_db, "equip_se_id", se_opts, "(なし)")
 	_add_string_option_field(sys_se_grid, "ショップ音", _system_db, "shop_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "ロゴ音", _system_db, "logo_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "アイテム使用音（移動時）", _system_db, "map_item_use_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "スキル使用音（移動時）", _system_db, "map_skill_use_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "戦闘開始音", _system_db, "battle_start_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "逃走音", _system_db, "escape_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "レベルアップ音（戦闘終了後）", _system_db, "level_up_se_id", se_opts, "(なし)")
+	_add_string_option_field(sys_se_grid, "行動音（戦闘行動前）", _system_db, "action_se_id", se_opts, "(なし)")
+
+	var battle_se_grid := _create_section_grid(_system_detail_box, "戦闘ダメージ・判定・反射SE設定 (SE)", 2)
+	_add_string_option_field(battle_se_grid, "敵ダメージ音", _system_db, "enemy_damage_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "味方ダメージ音", _system_db, "ally_damage_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "敵クリティカル音", _system_db, "enemy_critical_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "味方クリティカル音", _system_db, "ally_critical_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "回復音", _system_db, "heal_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "スキルミス音", _system_db, "skill_miss_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "スキルガード音", _system_db, "skill_guard_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "物理反射音", _system_db, "physical_reflect_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "魔法反射音", _system_db, "magic_reflect_se_id", se_opts, "(なし)")
+	_add_string_option_field(battle_se_grid, "その他反射音", _system_db, "other_reflect_se_id", se_opts, "(なし)")
+
+	var elem_se_grid := _create_section_grid(_system_detail_box, "属性相性SE設定 (SE / 元の効果が回復の時は鳴らない)", 2)
+	_add_string_option_field(elem_se_grid, "大弱点属性音（1.5より大きい）", _system_db, "element_super_weak_se_id", se_opts, "(なし)")
+	_add_string_option_field(elem_se_grid, "弱点属性音（1.0より大きく1.5以下）", _system_db, "element_weak_se_id", se_opts, "(なし)")
+	_add_string_option_field(elem_se_grid, "耐性属性音（0.5以上1.0未満）", _system_db, "element_resist_se_id", se_opts, "(なし)")
+	_add_string_option_field(elem_se_grid, "大耐性属性音（0.0より大きく0.5未満）", _system_db, "element_super_resist_se_id", se_opts, "(なし)")
+	_add_string_option_field(elem_se_grid, "無効属性音（0.0）", _system_db, "element_null_se_id", se_opts, "(なし)")
+	_add_string_option_field(elem_se_grid, "吸収属性音（0.0未満）", _system_db, "element_absorb_se_id", se_opts, "(なし)")
+
+	var ko_se_grid := _create_section_grid(_system_detail_box, "戦闘不能・撃破演出SE設定 (SE)", 2)
+	_add_string_option_field(ko_se_grid, "敵戦闘不能音（撃破エフェクト「通常」のみ）", _system_db, "enemy_ko_se_id", se_opts, "(なし)")
+	_add_string_option_field(ko_se_grid, "味方戦闘不能音", _system_db, "ally_ko_se_id", se_opts, "(なし)")
+	_add_string_option_field(ko_se_grid, "ボス撃破音フラッシュ（崩落前）", _system_db, "boss_defeat_flash_se_id", se_opts, "(なし)")
+	_add_string_option_field(ko_se_grid, "ボス撃破音崩落開始", _system_db, "boss_defeat_collapse_start_se_id", se_opts, "(なし)")
+	_add_string_option_field(ko_se_grid, "ボス撃破音崩落中（1秒おき）", _system_db, "boss_defeat_collapse_loop_se_id", se_opts, "(なし)")
 
 	_build_system_party_formation_section()
 	_build_system_initial_position_section()
@@ -6099,7 +6187,7 @@ func _rebuild_system_detail() -> void:
 	if _system_back_row_profile_editor != null and _system_db != null:
 		if _system_db.back_row_stat_changes == null:
 			_system_db.back_row_stat_changes = StatModifierProfile.new()
-		_system_back_row_profile_editor.bind_profile(_system_db.back_row_stat_changes, _element_db, _status_db, false, _equipment_slot_db, _skill_db)
+		_system_back_row_profile_editor.bind_profile(_system_db.back_row_stat_changes, _element_db, _status_db, false, _equipment_slot_db, _skill_db, _se_db)
 
 	var note := Label.new()
 	note.text = "※ATB制ではコマンド入力中、ATBゲージの増加は自動的に停止します。保存後に「スタート（戦闘）」または「保存して戦闘テスト」で反映されます。"
@@ -6123,6 +6211,7 @@ func _build_system_party_formation_section() -> void:
 	_system_detail_box.add_child(panel)
 
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 8)
 	panel.add_child(vb)
 
@@ -9734,9 +9823,12 @@ func _add_string_option_field_stacked(
 			sel = next_idx
 		next_idx += 1
 	for i in range(entries.size()):
-		var eid: String = entries[i]["id"]
+		var eid: String = str(entries[i].get("id", ""))
+		var raw_name: Variant = entries[i].get("name", entries[i].get("label", ""))
+		var ename: String = "" if raw_name == null else str(raw_name).strip_edges()
 		ids.push_back(eid)
-		opt.add_item("%s (%s)" % [entries[i]["name"], eid], next_idx)
+		var item_label: String = "%s (%s)" % [ename, eid] if not ename.is_empty() else (eid if not eid.is_empty() else empty_label)
+		opt.add_item(item_label, next_idx)
 		if eid == current_id:
 			sel = next_idx
 		next_idx += 1
@@ -16317,5 +16409,5 @@ func _rebuild_forged_effect_detail() -> void:
 	_add_float_field(lv_grid, "Lv依存カスタム5", e, "level_custom_stat_5", -100000.0, 100000.0, 0.01)
 
 	if _forged_effect_profile_editor != null:
-		_forged_effect_profile_editor.bind_profile(e.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db)
+		_forged_effect_profile_editor.bind_profile(e.stat_changes, _element_db, _status_db, true, _equipment_slot_db, _skill_db, _se_db)
 	_is_rebuilding = false

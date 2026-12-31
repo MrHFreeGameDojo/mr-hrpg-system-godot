@@ -75,6 +75,7 @@ private:
 	godot::Array encyclopedia_extra_descriptions; // [{ "flag_key": "1", "text": "..." }]
 	godot::String encyclopedia_category_tag;
 	godot::String encyclopedia_category_display_name;
+	int32_t defeat_effect = DEFEAT_EFFECT_NORMAL; // 敵専用：撃破エフェクト (0=通常, 1=ボス撃破, 2=瞬間消去, 3=消えない)
 
 	// 味方バトラー専用：装備固定スロット・顔画像設定DB参照・最大アイテムスロット数
 	godot::PackedStringArray locked_equipment_slot_ids;
@@ -82,6 +83,7 @@ private:
 	godot::String battle_face_id;
 	int32_t max_item_slots = 0;
 	bool auto_battle_ai = false;
+	bool always_auto_battle = false;
 	bool lock_auto_tactic = false;
 
 	// 敵撃破時の獲得経験値・金額（基本値 + 係数A * Lv^2 + 係数B * Lv）
@@ -447,12 +449,16 @@ public:
 	int32_t get_max_item_slots() const;
 	void set_auto_battle_ai(bool p_v);
 	bool get_auto_battle_ai() const;
+	void set_always_auto_battle(bool p_v);
+	bool get_always_auto_battle() const;
 	void set_lock_auto_tactic(bool p_v);
 	bool get_lock_auto_tactic() const;
 
 	// 敵専用：Lv0動的レベル補正・名前表示制御・難易度無効・仲間呼びタグ・報酬Lv差補正禁止
 	void set_summon_tag(const godot::String &p_tag);
 	godot::String get_summon_tag() const;
+	void set_defeat_effect(int32_t p_effect);
+	int32_t get_defeat_effect() const;
 	void set_encyclopedia_display_name(const godot::String &p_name);
 	godot::String get_encyclopedia_display_name() const;
 	void set_encyclopedia_shared_battler_id(const godot::String &p_id);

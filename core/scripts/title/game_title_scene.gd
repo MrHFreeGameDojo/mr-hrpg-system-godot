@@ -70,6 +70,9 @@ var _credits_effekseer_line: int = 0
 var _credits_mplus_line: int = 0
 var _credits_mit_line: int = 0
 var _credits_copyright_line: int = 0
+var _logo_overlay: Control = null
+var _logo_tween: Tween = null
+var _is_showing_logo: bool = false
 
 
 func _ready() -> void:
@@ -81,7 +84,6 @@ func _ready() -> void:
 	GameSessionManager.launched_from_game_title = true
 
 	_refresh_game_title_header()
-	_play_title_bgm()
 	_setup_options_ui()
 	_setup_credits_ui()
 	_setup_dialogs()
@@ -96,6 +98,10 @@ func _ready() -> void:
 	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
 	preload("res://core/scripts/common/system_se_ui_helper.gd").attach_to_scene(self)
 
+	if _try_start_boot_logo():
+		return
+
+	_play_title_bgm()
 	new_game_button.grab_focus()
 
 
@@ -114,6 +120,18 @@ func _refresh_save_status_label() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _is_showing_logo:
+		var skip := false
+		if event.is_action_pressed("ui_accept", false) or GameOptionsManager.is_cancel_pressed_event(event, false):
+			skip = true
+		elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+			skip = true
+		elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			skip = true
+		if skip:
+			_finish_boot_logo()
+			get_viewport().set_input_as_handled()
+		return
 	if _credits_overlay != null and _credits_overlay.visible:
 		if event.is_action_pressed("ui_down", true):
 			_scroll_credits_by(48.0)
@@ -126,6 +144,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _is_showing_logo:
+		return
 	if _options_overlay != null and _options_overlay.visible:
 		return
 	if not GameOptionsManager.is_cancel_pressed_event(event, false):
@@ -196,6 +216,88 @@ func _play_title_bgm() -> void:
 		AudioManager.stop_bgm()
 	else:
 		AudioManager.play_bgm(title_bgm_id, true)
+
+
+## ゲーム初回起動時のみシステムDBのロゴ画像・ロゴ音をタイトル画面の直前に演出表示する
+func _try_start_boot_logo(
+		sys_db_override: GameSystemDatabase = null,
+		se_db_override: AudioDatabase = null) -> bool:
+	if GameSessionManager.boot_logo_shown:
+		return false
+	GameSessionManager.boot_logo_shown = true
+
+	var sys_db := sys_db_override if sys_db_override != null else (DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase)
+	if sys_db == null:
+		return false
+	var logo_path := sys_db.logo_image_path.strip_edges()
+	if logo_path.is_empty():
+		return false
+	var logo_tex := DatabaseStorage.resolve_graphics_subdir_texture(logo_path, "picture")
+	if logo_tex == null:
+		return false
+
+	_is_showing_logo = true
+	AudioManager.invalidate_database_caches()
+	AudioManager.stop_bgm()
+	AudioManager.stop_bgs()
+	AudioManager.stop_me(false)
+
+	_logo_overlay = Control.new()
+	_logo_overlay.name = "BootLogoOverlay"
+	_logo_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_logo_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_logo_overlay.z_index = 200
+	add_child(_logo_overlay)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.0, 1.0)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_logo_overlay.add_child(bg)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 48)
+	margin.add_theme_constant_override("margin_right", 48)
+	margin.add_theme_constant_override("margin_top", 48)
+	margin.add_theme_constant_override("margin_bottom", 48)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_logo_overlay.add_child(margin)
+
+	var tex_rect := TextureRect.new()
+	tex_rect.name = "BootLogoTexture"
+	tex_rect.texture = logo_tex
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex_rect.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	margin.add_child(tex_rect)
+
+	AudioManager.play_system_se_direct(&"logo_se_id", sys_db, se_db_override)
+
+	_logo_tween = create_tween()
+	_logo_tween.tween_property(tex_rect, "modulate:a", 1.0, 0.45)
+	_logo_tween.tween_interval(1.20)
+	_logo_tween.tween_property(tex_rect, "modulate:a", 0.0, 0.45)
+	_logo_tween.tween_callback(_finish_boot_logo)
+	return true
+
+
+func _finish_boot_logo() -> void:
+	if not _is_showing_logo:
+		return
+	_is_showing_logo = false
+	if _logo_tween != null and _logo_tween.is_valid():
+		_logo_tween.kill()
+	_logo_tween = null
+	if _logo_overlay != null and is_instance_valid(_logo_overlay):
+		_logo_overlay.queue_free()
+	_logo_overlay = null
+	_play_title_bgm()
+	if new_game_button != null and is_instance_valid(new_game_button):
+		new_game_button.grab_focus()
 
 
 func _count_existing_saves(session: MapRuntimeSession) -> int:

@@ -138,6 +138,37 @@ private:
 	godot::String save_delete_se_id;          // セーブ削除SE（SE DBの audio_id）
 	godot::String equip_se_id;                // 装備SE（SE DBの audio_id）
 	godot::String shop_se_id;                 // ショップSE（SE DBの audio_id）
+	// 追加ME・ロゴ画像・基本SE・戦闘SE・属性相性SE・戦闘不能/撃破SE
+	godot::String level_up_me_id;                  // レベルアップME（ME DB）
+	godot::String logo_image_path;                 // ロゴ画像（graphics/picture）
+	godot::String logo_se_id;                      // ロゴ音（SE DB）
+	godot::String map_item_use_se_id;              // 移動時アイテム使用音（SE DB）
+	godot::String map_skill_use_se_id;             // 移動時スキル使用音（SE DB）
+	godot::String battle_start_se_id;              // 戦闘開始音（SE DB）
+	godot::String escape_se_id;                    // 逃走音（SE DB）
+	godot::String level_up_se_id;                  // 戦闘終了後レベルアップ音（SE DB）
+	godot::String action_se_id;                    // 行動音（SE DB）
+	godot::String enemy_damage_se_id;              // 敵ダメージ音（SE DB）
+	godot::String ally_damage_se_id;               // 味方ダメージ音（SE DB）
+	godot::String enemy_critical_se_id;            // 敵クリティカル音（SE DB）
+	godot::String ally_critical_se_id;             // 味方クリティカル音（SE DB）
+	godot::String heal_se_id;                      // 回復音（SE DB）
+	godot::String skill_miss_se_id;                // スキルミス音（SE DB）
+	godot::String skill_guard_se_id;               // スキルガード音（SE DB）
+	godot::String physical_reflect_se_id;          // 物理反射音（SE DB）
+	godot::String magic_reflect_se_id;             // 魔法反射音（SE DB）
+	godot::String other_reflect_se_id;             // その他反射音（SE DB）
+	godot::String element_super_weak_se_id;        // 大弱点属性音（> 1.5）
+	godot::String element_weak_se_id;              // 弱点属性音（1.0 < x <= 1.5）
+	godot::String element_resist_se_id;            // 耐性属性音（0.5 <= x < 1.0）
+	godot::String element_super_resist_se_id;      // 大耐性属性音（0.0 < x < 0.5）
+	godot::String element_null_se_id;              // 無効属性音（0.0）
+	godot::String element_absorb_se_id;            // 吸収属性音（< 0.0）
+	godot::String enemy_ko_se_id;                  // 敵戦闘不能音（撃破エフェクト=通常のみ）
+	godot::String ally_ko_se_id;                   // 味方戦闘不能音
+	godot::String boss_defeat_flash_se_id;         // ボス撃破音フラッシュ
+	godot::String boss_defeat_collapse_start_se_id;// ボス撃破音崩落開始
+	godot::String boss_defeat_collapse_loop_se_id; // ボス撃破音崩落中（1秒おき）
 	godot::String window_skin_path;           // ゲーム本編で使用するウィンドウスキン画像パス（128x128）
 	godot::String credits_staff_roll_id;      // タイトル画面「クレジット」で表示するスタッフロールID（空欄=表示なし）
 
@@ -560,6 +591,67 @@ public:
 	int32_t get_battle_start_fade_color_g() const;
 	void set_battle_start_fade_color_b(int32_t p_b);
 	int32_t get_battle_start_fade_color_b() const;
+
+	void set_level_up_me_id(const godot::String &p_id);
+	godot::String get_level_up_me_id() const;
+	void set_logo_image_path(const godot::String &p_path);
+	godot::String get_logo_image_path() const;
+	void set_logo_se_id(const godot::String &p_id);
+	godot::String get_logo_se_id() const;
+	void set_map_item_use_se_id(const godot::String &p_id);
+	godot::String get_map_item_use_se_id() const;
+	void set_map_skill_use_se_id(const godot::String &p_id);
+	godot::String get_map_skill_use_se_id() const;
+	void set_battle_start_se_id(const godot::String &p_id);
+	godot::String get_battle_start_se_id() const;
+	void set_escape_se_id(const godot::String &p_id);
+	godot::String get_escape_se_id() const;
+	void set_level_up_se_id(const godot::String &p_id);
+	godot::String get_level_up_se_id() const;
+	void set_action_se_id(const godot::String &p_id);
+	godot::String get_action_se_id() const;
+	void set_enemy_damage_se_id(const godot::String &p_id);
+	godot::String get_enemy_damage_se_id() const;
+	void set_ally_damage_se_id(const godot::String &p_id);
+	godot::String get_ally_damage_se_id() const;
+	void set_enemy_critical_se_id(const godot::String &p_id);
+	godot::String get_enemy_critical_se_id() const;
+	void set_ally_critical_se_id(const godot::String &p_id);
+	godot::String get_ally_critical_se_id() const;
+	void set_heal_se_id(const godot::String &p_id);
+	godot::String get_heal_se_id() const;
+	void set_skill_miss_se_id(const godot::String &p_id);
+	godot::String get_skill_miss_se_id() const;
+	void set_skill_guard_se_id(const godot::String &p_id);
+	godot::String get_skill_guard_se_id() const;
+	void set_physical_reflect_se_id(const godot::String &p_id);
+	godot::String get_physical_reflect_se_id() const;
+	void set_magic_reflect_se_id(const godot::String &p_id);
+	godot::String get_magic_reflect_se_id() const;
+	void set_other_reflect_se_id(const godot::String &p_id);
+	godot::String get_other_reflect_se_id() const;
+	void set_element_super_weak_se_id(const godot::String &p_id);
+	godot::String get_element_super_weak_se_id() const;
+	void set_element_weak_se_id(const godot::String &p_id);
+	godot::String get_element_weak_se_id() const;
+	void set_element_resist_se_id(const godot::String &p_id);
+	godot::String get_element_resist_se_id() const;
+	void set_element_super_resist_se_id(const godot::String &p_id);
+	godot::String get_element_super_resist_se_id() const;
+	void set_element_null_se_id(const godot::String &p_id);
+	godot::String get_element_null_se_id() const;
+	void set_element_absorb_se_id(const godot::String &p_id);
+	godot::String get_element_absorb_se_id() const;
+	void set_enemy_ko_se_id(const godot::String &p_id);
+	godot::String get_enemy_ko_se_id() const;
+	void set_ally_ko_se_id(const godot::String &p_id);
+	godot::String get_ally_ko_se_id() const;
+	void set_boss_defeat_flash_se_id(const godot::String &p_id);
+	godot::String get_boss_defeat_flash_se_id() const;
+	void set_boss_defeat_collapse_start_se_id(const godot::String &p_id);
+	godot::String get_boss_defeat_collapse_start_se_id() const;
+	void set_boss_defeat_collapse_loop_se_id(const godot::String &p_id);
+	godot::String get_boss_defeat_collapse_loop_se_id() const;
 };
 
 } // namespace hrpg

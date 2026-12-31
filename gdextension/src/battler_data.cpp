@@ -96,6 +96,13 @@ void BattlerData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_summon_tag", "tag"), &BattlerData::set_summon_tag);
 	ClassDB::bind_method(D_METHOD("get_summon_tag"), &BattlerData::get_summon_tag);
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "summon_tag"), "set_summon_tag", "get_summon_tag");
+	ClassDB::bind_method(D_METHOD("set_defeat_effect", "effect"), &BattlerData::set_defeat_effect);
+	ClassDB::bind_method(D_METHOD("get_defeat_effect"), &BattlerData::get_defeat_effect);
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "defeat_effect", PROPERTY_HINT_ENUM, "Normal:0,Boss:1,Instant:2,Keep:3"), "set_defeat_effect", "get_defeat_effect");
+	BIND_CONSTANT(DEFEAT_EFFECT_NORMAL);
+	BIND_CONSTANT(DEFEAT_EFFECT_BOSS);
+	BIND_CONSTANT(DEFEAT_EFFECT_INSTANT);
+	BIND_CONSTANT(DEFEAT_EFFECT_KEEP);
 
 	ClassDB::bind_method(D_METHOD("set_encyclopedia_display_name", "name"), &BattlerData::set_encyclopedia_display_name);
 	ClassDB::bind_method(D_METHOD("get_encyclopedia_display_name"), &BattlerData::get_encyclopedia_display_name);
@@ -260,6 +267,9 @@ void BattlerData::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_auto_battle_ai", "enabled"), &BattlerData::set_auto_battle_ai);
 	ClassDB::bind_method(D_METHOD("get_auto_battle_ai"), &BattlerData::get_auto_battle_ai);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_battle_ai"), "set_auto_battle_ai", "get_auto_battle_ai");
+	ClassDB::bind_method(D_METHOD("set_always_auto_battle", "enabled"), &BattlerData::set_always_auto_battle);
+	ClassDB::bind_method(D_METHOD("get_always_auto_battle"), &BattlerData::get_always_auto_battle);
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "always_auto_battle"), "set_always_auto_battle", "get_always_auto_battle");
 	ClassDB::bind_method(D_METHOD("set_lock_auto_tactic", "locked"), &BattlerData::set_lock_auto_tactic);
 	ClassDB::bind_method(D_METHOD("get_lock_auto_tactic"), &BattlerData::get_lock_auto_tactic);
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lock_auto_tactic"), "set_lock_auto_tactic", "get_lock_auto_tactic");
@@ -641,11 +651,17 @@ void BattlerData::set_max_item_slots(int32_t p_slots) { max_item_slots = std::cl
 int32_t BattlerData::get_max_item_slots() const { return max_item_slots; }
 void BattlerData::set_auto_battle_ai(bool p_v) { auto_battle_ai = p_v; }
 bool BattlerData::get_auto_battle_ai() const { return auto_battle_ai; }
+void BattlerData::set_always_auto_battle(bool p_v) { always_auto_battle = p_v; }
+bool BattlerData::get_always_auto_battle() const { return always_auto_battle; }
 void BattlerData::set_lock_auto_tactic(bool p_v) { lock_auto_tactic = p_v; }
 bool BattlerData::get_lock_auto_tactic() const { return lock_auto_tactic; }
 
 void BattlerData::set_summon_tag(const godot::String &p_tag) { summon_tag = p_tag.strip_edges(); }
 godot::String BattlerData::get_summon_tag() const { return summon_tag; }
+void BattlerData::set_defeat_effect(int32_t p_effect) {
+	defeat_effect = std::clamp(p_effect, static_cast<int32_t>(DEFEAT_EFFECT_NORMAL), static_cast<int32_t>(DEFEAT_EFFECT_KEEP));
+}
+int32_t BattlerData::get_defeat_effect() const { return defeat_effect; }
 void BattlerData::set_encyclopedia_display_name(const godot::String &p_name) { encyclopedia_display_name = p_name; }
 godot::String BattlerData::get_encyclopedia_display_name() const { return encyclopedia_display_name; }
 void BattlerData::set_encyclopedia_shared_battler_id(const godot::String &p_id) { encyclopedia_shared_battler_id = p_id.strip_edges(); }

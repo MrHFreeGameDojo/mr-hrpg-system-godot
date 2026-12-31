@@ -324,6 +324,7 @@ func _ready() -> void:
 		_apply_map_bgm_on_enter(_map_data)
 		if _weather_layer != null and _runtime_session != null:
 			_weather_layer.apply_weather_state(_runtime_session.get_weather_state())
+		_apply_map_weather_on_enter(_map_data)
 		_restore_screen_effects_from_session()
 
 	_setup_charachip_selector()
@@ -618,7 +619,8 @@ func _process(delta: float) -> void:
 			var moved := map_view.try_move_character(player, req_dir)
 			if not moved:
 				# 移動先マスに「プレイヤーから接触」「イベントから接触」のイベントがいれば起動
-				var front_pos := player.grid_pos + MapCharacterNode.dir_to_vec(req_dir)
+				var raw_front := player.grid_pos + MapCharacterNode.dir_to_vec(req_dir)
+				var front_pos := _map_data.wrap_pos(raw_front) if _map_data != null else raw_front
 				var touch_ev := map_view.get_touch_event_at(front_pos, [
 					MapEventPageData.Trigger.PLAYER_TOUCH,
 					MapEventPageData.Trigger.EVENT_TOUCH,
@@ -645,7 +647,8 @@ func _process(delta: float) -> void:
 			var wait_base := MapEventPageData.move_frequency_to_wait_sec(freq)
 			_event_move_timers[ev_node] = 0.0 if wait_base <= 0.0 else wait_base * randf_range(0.8, 1.2)
 			if not ev_moved and player != null and ev_node.get_effective_trigger() == MapEventPageData.Trigger.EVENT_TOUCH:
-				var next_ev_pos := ev_node.grid_pos + MapCharacterNode.dir_to_vec(rand_dir)
+				var raw_ev_next := ev_node.grid_pos + MapCharacterNode.dir_to_vec(rand_dir)
+				var next_ev_pos := _map_data.wrap_pos(raw_ev_next) if _map_data != null else raw_ev_next
 				if player.occupies_pos(next_ev_pos):
 					_trigger_event_node(ev_node, player)
 					_sync_camera_immediately()
@@ -690,7 +693,7 @@ func _trigger_event_node(ev_node: MapCharacterNode, player: MapCharacterNode, fa
 	if ev_node == null or ev_node.event_data == null or not ev_node.is_active_on_map:
 		return
 	if face_player and player != null and ev_node.graphic_type == MapEventPageData.GraphicType.CHARACHIP:
-		var diff := player.grid_pos - ev_node.grid_pos
+		var diff := _map_data.shortest_delta(ev_node.grid_pos, player.grid_pos) if _map_data != null else (player.grid_pos - ev_node.grid_pos)
 		if diff != Vector2i.ZERO:
 			ev_node.set_direction(MapCharacterNode.vec_to_dir(diff))
 
@@ -852,7 +855,8 @@ func _on_interact_pressed() -> void:
 				_trigger_event_node(ship_ev, player, true)
 				return
 			# 目の前1マスが着陸可なら降船
-			var land_pos := player.grid_pos + MapCharacterNode.dir_to_vec(player.direction)
+			var raw_land := player.grid_pos + MapCharacterNode.dir_to_vec(player.direction)
+			var land_pos := _map_data.wrap_pos(raw_land) if _map_data != null else raw_land
 			if map_view.can_vehicle_disembark_to(MapRuntimeSession.VEHICLE_SHIP, land_pos):
 				_start_disembark_ship(land_pos, false)
 			return
@@ -876,7 +880,7 @@ func _on_interact_pressed() -> void:
 				_board_airship_immediately()
 				return
 		if _runtime_session.is_vehicle_placed_on_map(MapRuntimeSession.VEHICLE_SHIP, mid):
-			var front_pos := player.grid_pos + MapCharacterNode.dir_to_vec(player.direction)
+			var front_pos := _map_data.wrap_pos(player.grid_pos + MapCharacterNode.dir_to_vec(player.direction))
 			if _runtime_session.get_vehicle_pos(MapRuntimeSession.VEHICLE_SHIP) == front_pos:
 				_start_board_ship(front_pos, false)
 				return
@@ -966,7 +970,7 @@ func _on_event_vehicle_boarding_requested(vehicle_key: String) -> void:
 	if _runtime_session.current_vehicle == MapRuntimeSession.VEHICLE_NONE:
 		# 未乗船時（強制乗船）
 		if target_vtype == MapRuntimeSession.VEHICLE_SHIP:
-			var front_pos := player.grid_pos + MapCharacterNode.dir_to_vec(player.direction)
+			var front_pos := _map_data.wrap_pos(player.grid_pos + MapCharacterNode.dir_to_vec(player.direction))
 			if _map_data.get_effective_passability(front_pos, _tileset_data) == MapTilesetData.Passability.WATER:
 				_start_board_ship(front_pos, true)
 				return
@@ -976,7 +980,7 @@ func _on_event_vehicle_boarding_requested(vehicle_key: String) -> void:
 	elif _runtime_session.current_vehicle == target_vtype:
 		# 乗船中（降船）
 		if target_vtype == MapRuntimeSession.VEHICLE_SHIP:
-			var front_pos := player.grid_pos + MapCharacterNode.dir_to_vec(player.direction)
+			var front_pos := _map_data.wrap_pos(player.grid_pos + MapCharacterNode.dir_to_vec(player.direction))
 			if map_view.can_vehicle_disembark_to(MapRuntimeSession.VEHICLE_SHIP, front_pos):
 				_start_disembark_ship(front_pos, true)
 				return
@@ -1290,6 +1294,8 @@ func _on_event_new_game_plus_reset_requested() -> void:
 
 		# ③ ゲーム開始位置（初期マップ・初期座標）へ移動
 		_load_map_and_tileset(start_map_id)
+		_apply_map_bgm_on_enter(_map_data)
+		_apply_map_weather_on_enter(_map_data)
 		var player := map_view.get_player_node()
 		if player != null and _runtime_session.system_db != null:
 			var sx := int(_runtime_session.system_db.start_pos_x)
@@ -1419,6 +1425,7 @@ func _execute_transfer(config: Dictionary, mark_auto_save: bool = false) -> void
 		if not is_same_map:
 			_load_map_and_tileset(target_map_id)
 			_apply_map_bgm_on_enter(_map_data)
+			_apply_map_weather_on_enter(_map_data)
 			if _runtime_session != null:
 				_runtime_session.encounter_step_counter = 0
 		var p := map_view.get_player_node()
@@ -1896,6 +1903,9 @@ func _start_event_battle(
 	_pre_battle_bgm_snapshot = AudioManager.capture_bgm_state()
 	resolved_cfg["resolved_battle_background_id"] = _resolve_effective_battle_background_id(resolved_cfg)
 	var sys_db: GameSystemDatabase = _runtime_session.system_db if _runtime_session != null else null
+	var se_db: AudioDatabase = _runtime_session.se_db if _runtime_session != null else null
+	if sys_db != null and AudioManager.play_system_se_direct(&"battle_start_se_id", sys_db, se_db):
+		resolved_cfg["battle_start_se_played"] = true
 	var battle_tr := _ScreenTransitionHelper.resolve_battle_transition(resolved_cfg, sys_db)
 	var b_tr_type := int(battle_tr["transition_type"])
 	var b_fade_col: Color = battle_tr["color"]
@@ -1955,6 +1965,9 @@ func _start_encounter_battle(
 			audio_cfg["turn_limit_turns"] = enc_troop.turn_limit_turns
 	audio_cfg["resolved_battle_background_id"] = _resolve_effective_battle_background_id({ "battle_background_mode": "map" })
 	var sys_db: GameSystemDatabase = _runtime_session.system_db if _runtime_session != null else null
+	var se_db: AudioDatabase = _runtime_session.se_db if _runtime_session != null else null
+	if sys_db != null and AudioManager.play_system_se_direct(&"battle_start_se_id", sys_db, se_db):
+		audio_cfg["battle_start_se_played"] = true
 	var battle_tr := _ScreenTransitionHelper.resolve_battle_transition({}, sys_db)
 	var b_tr_type := int(battle_tr["transition_type"])
 	var b_fade_col: Color = battle_tr["color"]
@@ -1995,6 +2008,7 @@ func _return_to_game_title() -> void:
 		return
 	_is_returning_to_title = true
 	_held_pad_dir = -1
+	GameSessionManager.boot_logo_shown = true
 	var tree := get_tree()
 	if tree != null:
 		tree.change_scene_to_file.call_deferred(GAME_TITLE_SCENE_PATH)
@@ -2933,13 +2947,31 @@ func _apply_map_bgm_on_enter(m_data: MapData) -> void:
 	AudioManager.play_bgm(target_bgm, false, bgm_db)
 
 
+func _apply_map_weather_on_enter(m_data: MapData) -> void:
+	if m_data == null or _weather_layer == null:
+		return
+	if m_data.weather_type == MapData.WEATHER_KEEP:
+		return
+	var w_type := clampi(m_data.weather_type, MapWeatherLayer.WEATHER_NONE, MapWeatherLayer.WEATHER_SNOW)
+	var w_pow := m_data.get_clamped_weather_power()
+	_weather_layer.set_weather(w_type, w_pow, 0)
+	if _runtime_session != null:
+		_runtime_session.set_weather_state(_weather_layer.get_weather_state())
+
+
 func _sync_camera_immediately() -> void:
 	var player := map_view.get_player_node()
 	if player == null or _map_data == null:
 		return
 	var ts := _tileset_data.tile_size if _tileset_data != null else 32
-	var center := player.position + Vector2(ts * 0.5, ts * 0.5) + _map_scroll_offset + _shake_offset
+	var center := player.get_logical_pixel_pos() + Vector2(ts * 0.5, ts * 0.5) + _map_scroll_offset + _shake_offset
 	camera.position = center
+	var vp_size := get_viewport_rect().size
+	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
+		vp_size = Vector2(1280.0, 720.0)
+	var zoom_x := maxf(0.1, camera.zoom.x)
+	var zoom_y := maxf(0.1, camera.zoom.y)
+	map_view.sync_loop_render_for_camera(center, Vector2(vp_size.x / zoom_x, vp_size.y / zoom_y))
 
 
 func _update_status_label() -> void:

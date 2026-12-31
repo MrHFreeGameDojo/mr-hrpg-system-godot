@@ -11,6 +11,7 @@ var _element_db: ElementDatabase = null
 var _status_db: StatusEffectDatabase = null
 var _slot_db: EquipmentSlotDatabase = null
 var _skill_db: SkillDatabase = null
+var _se_db: AudioDatabase = null
 var _root_vbox: VBoxContainer = null
 var _action_preview_label: Label = null
 var _allow_auto_status: bool = false
@@ -32,13 +33,15 @@ func bind_profile(
 		status_db: StatusEffectDatabase,
 		allow_auto_status: bool = false,
 		slot_db: EquipmentSlotDatabase = null,
-		skill_db: SkillDatabase = null) -> void:
+		skill_db: SkillDatabase = null,
+		se_db: AudioDatabase = null) -> void:
 	_profile = profile
 	_element_db = element_db
 	_status_db = status_db
 	_allow_auto_status = allow_auto_status
 	_slot_db = slot_db
 	_skill_db = skill_db
+	_se_db = se_db
 	_rebuild_ui()
 
 
@@ -207,6 +210,7 @@ func _rebuild_ui() -> void:
 	var spec_grid := _create_section_grid("防御フラグ・回避係数（回避率より優先）・無敵フラグ", 2)
 	_add_bool_field(spec_grid, "防御フラグ（防御状態として扱う）", "is_guard_state")
 	_add_float_field(spec_grid, "防御時ダメージ減少率 (0.0～1.0)", "guard_damage_reduction_rate", 0.0, 1.0, 0.05)
+	_add_se_select_field(spec_grid, "ガード時SE上書き（SEDB参照・重複時は後から適用したもので上書き）", "guard_se_override_id")
 	_add_int_field(spec_grid, "回避係数（1以上=確定回避, -1以下=確定命中）", "evasion_coefficient", -10, 10)
 	_add_bool_field(spec_grid, "無敵フラグ（ダメージ・不利状態・即死を完全無効）", "is_invincible")
 	_add_bool_field(spec_grid, "回避係数オプション: 物理に適用", "evasion_coeff_physical")
@@ -491,6 +495,58 @@ func _add_element_select_field(parent_grid: GridContainer, label_text: String, p
 		if eid == current_id:
 			selected_idx = i + 1
 	opt.select(selected_idx)
+	opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding or _profile == null:
+			return
+		if idx >= 0 and idx < ids.size():
+			_profile.set(prop_name, ids[idx])
+			modified.emit()
+	)
+	row.add_child(opt)
+
+
+func _add_se_select_field(parent_grid: GridContainer, label_text: String, prop_name: String) -> void:
+	var row := VBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 3)
+	parent_grid.add_child(row)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(lbl)
+
+	var opt := OptionButton.new()
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt.fit_to_longest_item = false
+	opt.clip_text = false
+	opt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	var ids := PackedStringArray([""])
+	opt.add_item("なし（システムDB参照）", 0)
+	var current_id := str(_profile.get(prop_name)).strip_edges()
+	var sel_idx := 0
+	var se_db := _se_db if _se_db != null else DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_SE)
+	if se_db != null:
+		for entry in se_db.entries:
+			if entry == null:
+				continue
+			var aid := str(entry.audio_id).strip_edges()
+			if aid.is_empty():
+				continue
+			var dname := str(entry.display_name).strip_edges()
+			var label := "%s (%s)" % [dname, aid] if not dname.is_empty() else aid
+			ids.push_back(aid)
+			var item_idx := ids.size() - 1
+			opt.add_item(label, item_idx)
+			if aid == current_id:
+				sel_idx = item_idx
+	if not current_id.is_empty() and sel_idx == 0:
+		ids.push_back(current_id)
+		sel_idx = ids.size() - 1
+		opt.add_item("(未登録) %s" % current_id, sel_idx)
+	opt.select(sel_idx)
 	opt.item_selected.connect(func(idx: int) -> void:
 		if _is_rebuilding or _profile == null:
 			return

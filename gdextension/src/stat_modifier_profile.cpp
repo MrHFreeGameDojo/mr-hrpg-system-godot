@@ -240,6 +240,9 @@ void StatModifierProfile::_bind_methods() {
 	BIND_FLOAT_PROP(surprise_reduction_rate, "-10.0,10.0,0.01");
 	BIND_FLOAT_PROP(preemptive_bonus_rate, "-10.0,10.0,0.01");
 	BIND_BOOL_PROP(reverse_damage);
+	ClassDB::bind_method(D_METHOD("set_guard_se_override_id", "id"), &StatModifierProfile::set_guard_se_override_id);
+	ClassDB::bind_method(D_METHOD("get_guard_se_override_id"), &StatModifierProfile::get_guard_se_override_id);
+	ADD_PROPERTY(PropertyInfo(Variant::STRING, "guard_se_override_id"), "set_guard_se_override_id", "get_guard_se_override_id");
 
 #undef BIND_FLOAT_PROP
 #undef BIND_INT_PROP
@@ -520,5 +523,7 @@ void StatModifierProfile::set_surprise_reduction_rate(double p_v) { surprise_red
 double StatModifierProfile::get_surprise_reduction_rate() const { return surprise_reduction_rate; }
 void StatModifierProfile::set_preemptive_bonus_rate(double p_v) { preemptive_bonus_rate = std::clamp(p_v, -10.0, 10.0); }
 double StatModifierProfile::get_preemptive_bonus_rate() const { return preemptive_bonus_rate; }
+void StatModifierProfile::set_guard_se_override_id(const godot::String &p_id) { guard_se_override_id = p_id.strip_edges(); }
+godot::String StatModifierProfile::get_guard_se_override_id() const { return guard_se_override_id; }
 
 } // namespace hrpg

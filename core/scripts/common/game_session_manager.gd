@@ -9,6 +9,7 @@ class_name GameSessionManager
 static var current_session: MapRuntimeSession = null
 static var session_generation_id: int = 0
 static var launched_from_game_title: bool = false
+static var boot_logo_shown: bool = false
 static var pending_load_map_context: Dictionary = {}
 
 

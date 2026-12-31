@@ -140,9 +140,10 @@ private:
 	godot::String on_hit_tp_element_id;
 	int32_t on_hit_tp_absorb_mode = 0;
 
-	// --- 防御フラグ・ダメージ減少率 ---
+	// --- 防御フラグ・ダメージ減少率・ガード時SE上書き ---
 	bool is_guard_state = false;
 	double guard_damage_reduction_rate = 0.5;
+	godot::String guard_se_override_id;
 
 	// --- 回避係数（1以上で確定回避、-1以下で確定命中、回避率より優先）& 対象オプション ---
 	int32_t evasion_coefficient = 0;
@@ -465,6 +466,8 @@ public:
 	double get_surprise_reduction_rate() const;
 	void set_preemptive_bonus_rate(double p_v);
 	double get_preemptive_bonus_rate() const;
+	void set_guard_se_override_id(const godot::String &p_id);
+	godot::String get_guard_se_override_id() const;
 };
 
 } // namespace hrpg

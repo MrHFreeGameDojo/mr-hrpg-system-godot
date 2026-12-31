@@ -114,9 +114,20 @@ var _pending_event_outcome: String = ""
 var _battle_audio_config: Dictionary = {}
 var _battle_audio_seq_id: int = 0
 var _current_troop_id: String = ""
+var _had_post_battle_level_up: bool = false
+
+const DEFEAT_NORMAL_FLASH_SEC := BattleSceneController.DEFEAT_NORMAL_FLASH_SEC
+const DEFEAT_NORMAL_FADE_SEC := BattleSceneController.DEFEAT_NORMAL_FADE_SEC
+const DEFEAT_BOSS_FLASH_SEC := BattleSceneController.DEFEAT_BOSS_FLASH_SEC
+const DEFEAT_BOSS_COLLAPSE_SEC := BattleSceneController.DEFEAT_BOSS_COLLAPSE_SEC
+const DEFEAT_BOSS_LOOP_SE_INTERVAL_SEC := BattleSceneController.DEFEAT_BOSS_LOOP_SE_INTERVAL_SEC
+var _enemy_defeat_anim_states: Dictionary = {} # battler_id -> Dictionary
 
 # バトラーID -> UI 参照キャッシュ
 var _battler_cards: Dictionary = {}
+var _cached_ally_card_rects: Dictionary = {} # battler_id -> Rect2（再構築直後の同一フレーム座標ズレ防止）
+var _cached_status_entries: Dictionary = {} # battler_id -> Array[Dictionary]（アニメーション中の状態アイコン維持）
+var _party_grid_layout_frame: int = -1
 var _enemy_nodes: Dictionary = {}
 var _turn_order_nodes: Dictionary = {}
 var _enemy_suffix_map: Dictionary = {} # battler_id -> String ("A", "B", ... or "")
@@ -195,6 +206,9 @@ func _ready() -> void:
 	controller.chain_battle_requested.connect(_on_chain_battle_requested)
 	controller.chain_battle_ended_notified.connect(_on_chain_battle_ended_notified)
 	controller.cutin_requested.connect(_on_cutin_requested)
+	controller.level_ups_awarded.connect(_on_level_ups_awarded)
+	controller.defer_level_up_me_to_victory_sequence = true
+	controller.boss_defeat_handled_by_ui = true
 
 	_animation_player = _BattleAnimationPlayer.new()
 	_animation_player.name = "BattleAnimationPlayer"
@@ -222,6 +236,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	_update_enemy_defeat_animations(delta)
 	_status_rotate_timer += delta
 	if _status_rotate_timer >= STATUS_ROTATE_INTERVAL_SEC:
 		_status_rotate_timer = fmod(_status_rotate_timer, STATUS_ROTATE_INTERVAL_SEC)
@@ -266,6 +281,15 @@ func start_event_battle(
 	_battle_audio_config = audio_config.duplicate(true)
 	_current_troop_id = str(audio_config.get("troop_id", ""))
 	_battle_audio_seq_id += 1
+	_had_post_battle_level_up = false
+	_enemy_defeat_anim_states.clear()
+	_cached_ally_card_rects.clear()
+	_cached_status_entries.clear()
+	_party_grid_layout_frame = -1
+	if controller != null:
+		controller.se_db_override = session.se_db if session != null else null
+		controller.me_db_override = session.me_db if session != null else null
+		controller.skip_next_battle_start_se = bool(audio_config.get("battle_start_se_played", false))
 	_active_player_id = -1
 	_active_player_state = null
 	_auto_battle_enabled = false
@@ -358,6 +382,7 @@ func _on_reward_exp_earned(total_exp: int) -> void:
 	if reserve_exp <= 0:
 		return
 	var any_awarded := false
+	var any_reserve_level_up := false
 	for aid in _event_session.reserve_actors.keys():
 		var rm = _event_session.reserve_actors[aid]
 		if rm is BattlerState:
@@ -366,8 +391,16 @@ func _on_reward_exp_earned(total_exp: int) -> void:
 			var gained_lv := bst.gain_experience(reserve_exp)
 			any_awarded = true
 			if gained_lv > 0:
+				any_reserve_level_up = true
 				_event_session.refresh_member_skills(bst, false)
 				_append_log("  [控え LEVEL UP!] %s は Lv.%d に上がった！" % [bst.get_display_name(), bst.get_level()])
+	if any_reserve_level_up:
+		var was_lv := _had_post_battle_level_up
+		_had_post_battle_level_up = true
+		if not was_lv:
+			var sys_db := _get_battle_system_db()
+			if sys_db != null:
+				AudioManager.play_system_se_direct(&"level_up_se_id", sys_db, _get_battle_se_db())
 	if any_awarded:
 		_append_log("[控え報酬] 控えメンバーは %d EXP を獲得した！" % reserve_exp)
 
@@ -429,6 +462,7 @@ func _on_restart_pressed() -> void:
 func _on_back_to_title_pressed() -> void:
 	_battle_audio_seq_id += 1
 	AudioManager.stop_all_audio()
+	GameSessionManager.boot_logo_shown = true
 	get_tree().change_scene_to_file(BuildMode.get_entry_scene_path())
 
 
@@ -444,7 +478,7 @@ func _on_player_command_opened(actor_id: int, actor_state: BattlerState) -> void
 	_ensure_valid_targets()
 	_refresh_all_ui()
 	if controller != null and controller.battle_manager != null and actor_state != null:
-		if _auto_battle_enabled or bool(actor_state.auto_battle_enabled):
+		if _auto_battle_enabled or bool(actor_state.auto_battle_enabled) or actor_state.is_always_auto_battle():
 			var auto_act := controller.battle_manager.choose_auto_battle_action(actor_state)
 			if auto_act != null:
 				controller.battle_manager.submit_action(auto_act)
@@ -556,6 +590,11 @@ func _finish_event_battle_overlay() -> void:
 	if _is_running_battle_common_events:
 		return
 	_battle_audio_seq_id += 1
+	_had_post_battle_level_up = false
+	_enemy_defeat_anim_states.clear()
+	_cached_ally_card_rects.clear()
+	_cached_status_entries.clear()
+	_party_grid_layout_frame = -1
 	AudioManager.stop_me(false)
 	var outcome := _pending_event_outcome if not _pending_event_outcome.is_empty() else "win"
 	_is_event_battle = false
@@ -602,18 +641,46 @@ func _play_battle_start_bgm() -> void:
 		AudioManager.play_bgm(b_bgm, true, bgm_db)
 
 
+func _on_level_ups_awarded(level_ups: Array) -> void:
+	if not level_ups.is_empty():
+		_had_post_battle_level_up = true
+
+
+func _get_battle_system_db() -> GameSystemDatabase:
+	if controller != null and controller.battle_manager != null and controller.battle_manager.game_system_database != null:
+		return controller.battle_manager.game_system_database
+	if _event_session != null and _event_session.system_db != null:
+		return _event_session.system_db
+	return DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
+
+
+func _get_battle_se_db() -> AudioDatabase:
+	if _event_session != null and _event_session.se_db != null:
+		return _event_session.se_db
+	if controller != null and controller.se_db_override != null:
+		return controller.se_db_override
+	return _cached_se_db
+
+
 func _play_victory_audio_sequence(seq_id: int) -> void:
 	AudioManager.stop_me(false)
 	AudioManager.stop_bgm()
 	var v_me := str(_battle_audio_config.get("victory_me_id", "")).strip_edges()
 	var v_bgm := str(_battle_audio_config.get("victory_bgm_id", "")).strip_edges()
-	var me_db: AudioDatabase = _event_session.me_db if _event_session != null else null
+	var me_db: AudioDatabase = _event_session.me_db if _event_session != null else (controller.me_db_override if controller != null else null)
 	var bgm_db: AudioDatabase = _event_session.bgm_db if _event_session != null else null
 
 	if not v_me.is_empty() and v_me != AudioManager.NONE_AUDIO_ID:
 		await AudioManager.play_me_and_wait(v_me, false, me_db)
 	if seq_id != _battle_audio_seq_id:
 		return
+	if _had_post_battle_level_up:
+		var sys_db := _get_battle_system_db()
+		var lv_me := sys_db.level_up_me_id.strip_edges() if sys_db != null else ""
+		if not lv_me.is_empty() and lv_me != AudioManager.NONE_AUDIO_ID:
+			await AudioManager.play_me_and_wait(lv_me, false, me_db)
+		if seq_id != _battle_audio_seq_id:
+			return
 	if not v_bgm.is_empty() and v_bgm == AudioManager.NONE_AUDIO_ID:
 		return
 	if not v_bgm.is_empty():
@@ -1019,6 +1086,10 @@ func _create_turn_order_icon(state: BattlerState, is_next_actor: bool) -> PanelC
 func _rebuild_enemy_field() -> void:
 	if enemy_field_area == null:
 		return
+	for id_var in _enemy_nodes.keys():
+		var prev_en: Control = _enemy_nodes[id_var] as Control
+		if prev_en != null and is_instance_valid(prev_en) and prev_en.has_meta("status_entries"):
+			_cached_status_entries[int(id_var)] = prev_en.get_meta("status_entries")
 	for child in enemy_field_area.get_children():
 		enemy_field_area.remove_child(child)
 		child.queue_free()
@@ -1324,8 +1395,9 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 		visual_node = placeholder
 
 	# 状態アイコン（敵スプライト左下）
+	var enemy_status_entries: Array = _resolve_displayable_status_entries_for_ui(state)
 	var badge_sz := STATUS_ICON_DISPLAY_SIZE + STATUS_BADGE_BORDER * 2
-	var status_badge := _create_status_badge_widget(state)
+	var status_badge := _create_status_badge_widget(state, enemy_status_entries)
 	status_badge.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	status_badge.offset_left = 0
 	status_badge.offset_bottom = 0
@@ -1345,10 +1417,16 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 	foot_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	foot_center.add_child(foot_vb)
 
+	var ui_snap: Dictionary = controller.get_ui_display_snapshot(id) if controller != null else {}
+	var disp_alive: bool = bool(ui_snap.get("alive", alive))
+	var disp_hp: int = int(ui_snap.get("hp", state.get_current_hp()))
+	var disp_max_hp: int = int(ui_snap.get("max_hp", state.get_max_hp()))
+	var disp_shield: int = int(ui_snap.get("shield", state.get_current_shield()))
+	var disp_max_shield: int = int(ui_snap.get("max_shield", state.get_max_shield()))
 	var hp_bar := ProgressBar.new()
 	hp_bar.min_value = 0
-	hp_bar.max_value = max(1, state.get_max_hp())
-	hp_bar.value = state.get_current_hp()
+	hp_bar.max_value = max(1, disp_max_hp)
+	hp_bar.value = disp_hp
 	hp_bar.show_percentage = false
 	hp_bar.custom_minimum_size = Vector2(0, 6)
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1363,11 +1441,11 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 	foot_vb.add_child(hp_bar)
 
 	var foot_lbl := Label.new()
-	var shield_val := _get_battler_shield_value(state)
-	var hp_text := "HP %d" % state.get_current_hp()
-	if shield_val > 0:
+	var shield_val := disp_shield if not ui_snap.is_empty() else _get_battler_shield_value(state)
+	var hp_text := "HP %d" % disp_hp
+	if shield_val > 0 and disp_max_shield > 0:
 		hp_text += " | 盾:%d" % shield_val
-	if not alive:
+	if not disp_alive:
 		hp_text = "[撃破]"
 	foot_lbl.text = hp_text
 	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1379,13 +1457,231 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 
 	root_ctrl.set_meta("sprite_box", sprite_box)
 	root_ctrl.set_meta("status_badge", status_badge)
-	root_ctrl.set_meta("status_entries", _get_displayable_status_entries(state))
+	root_ctrl.set_meta("status_entries", enemy_status_entries)
 	root_ctrl.set_meta("foot_lbl", foot_lbl)
 	root_ctrl.set_meta("name_pill_style", pill_style)
 	root_ctrl.set_meta("name_lbl", name_lbl)
 	root_ctrl.set_meta("base_name", base_name)
 	root_ctrl.set_meta("visual_node", visual_node)
+	if visual_node is Control:
+		var vc := visual_node as Control
+		root_ctrl.set_meta("base_visual_offsets", Vector4(vc.offset_left, vc.offset_top, vc.offset_right, vc.offset_bottom))
+	root_ctrl.set_meta("sprite_height", sprite_size.y)
+
+	if state.is_escaped():
+		_enemy_defeat_anim_states.erase(id)
+		root_ctrl.visible = false
+	elif alive or (controller != null and controller.is_ko_visual_deferred(id)):
+		# 生存中、またはダメージポップアップ待ち（撃破演出の開始前）は通常表示を維持する
+		_enemy_defeat_anim_states.erase(id)
+		_reset_enemy_node_visual_to_alive(root_ctrl)
+	else:
+		var anim_state: Dictionary = _enemy_defeat_anim_states.get(id, {})
+		if anim_state.is_empty():
+			var src_data: BattlerData = state.get_source_data()
+			var eff: int = src_data.defeat_effect if src_data != null else BattlerData.DEFEAT_EFFECT_NORMAL
+			anim_state = {
+				"effect": eff,
+				"elapsed": 999.0,
+				"finished": true,
+				"collapse_started": true,
+				"next_loop_se_time": 999.0,
+			}
+		_apply_enemy_defeat_visual_to_node(root_ctrl, anim_state)
 	return root_ctrl
+
+
+func _reset_enemy_node_visual_to_alive(enode: Control) -> void:
+	if enode == null or not is_instance_valid(enode):
+		return
+	enode.visible = true
+	enode.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	var sprite_box: Control = enode.get_meta("sprite_box", null) as Control
+	if sprite_box != null and is_instance_valid(sprite_box):
+		sprite_box.clip_contents = false
+	var visual_node: CanvasItem = enode.get_meta("visual_node", null) as CanvasItem
+	if visual_node != null and is_instance_valid(visual_node):
+		visual_node.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		if visual_node is Control and enode.has_meta("base_visual_offsets"):
+			var vc := visual_node as Control
+			var offs: Vector4 = enode.get_meta("base_visual_offsets")
+			vc.offset_left = offs.x
+			vc.offset_top = offs.y
+			vc.offset_right = offs.z
+			vc.offset_bottom = offs.w
+
+
+func _start_enemy_defeat_animation(battler_id: int, state: BattlerState) -> void:
+	if state == null or state.get_team() != BattleManager.BATTLE_TEAM_ENEMY or state.is_escaped():
+		return
+	var src: BattlerData = state.get_source_data()
+	var eff: int = src.defeat_effect if src != null else BattlerData.DEFEAT_EFFECT_NORMAL
+	var anim_state := {
+		"effect": eff,
+		"elapsed": 0.0,
+		"finished": (eff == BattlerData.DEFEAT_EFFECT_INSTANT or eff == BattlerData.DEFEAT_EFFECT_KEEP),
+		"collapse_started": false,
+		"next_loop_se_time": DEFEAT_BOSS_FLASH_SEC + DEFEAT_BOSS_LOOP_SE_INTERVAL_SEC,
+	}
+	_enemy_defeat_anim_states[battler_id] = anim_state
+	if eff == BattlerData.DEFEAT_EFFECT_BOSS:
+		var sys_db := _get_battle_system_db()
+		if sys_db != null:
+			AudioManager.play_system_se_direct(&"boss_defeat_flash_se_id", sys_db, _get_battle_se_db())
+	if _enemy_nodes.has(battler_id):
+		_apply_enemy_defeat_visual_to_node(_enemy_nodes[battler_id] as Control, anim_state)
+
+
+func _update_enemy_defeat_animations(delta: float) -> void:
+	if _enemy_defeat_anim_states.is_empty():
+		return
+	var bm: BattleManager = controller.battle_manager if controller != null else null
+	var to_erase: Array[int] = []
+	for id_var in _enemy_defeat_anim_states.keys():
+		var bid: int = int(id_var)
+		var st: BattlerState = bm.get_battler_state(bid) if bm != null else null
+		if st == null or st.is_alive() or st.is_escaped():
+			to_erase.append(bid)
+			if _enemy_nodes.has(bid):
+				var enode_alive: Control = _enemy_nodes[bid] as Control
+				if st != null and st.is_alive():
+					_reset_enemy_node_visual_to_alive(enode_alive)
+				elif enode_alive != null and is_instance_valid(enode_alive):
+					enode_alive.visible = false
+			continue
+		var anim_state: Dictionary = _enemy_defeat_anim_states[bid]
+		if bool(anim_state.get("finished", false)):
+			continue
+		var eff: int = int(anim_state.get("effect", BattlerData.DEFEAT_EFFECT_NORMAL))
+		var elapsed: float = float(anim_state.get("elapsed", 0.0)) + delta
+		anim_state["elapsed"] = elapsed
+		if eff == BattlerData.DEFEAT_EFFECT_NORMAL:
+			if elapsed >= DEFEAT_NORMAL_FLASH_SEC + DEFEAT_NORMAL_FADE_SEC:
+				anim_state["finished"] = true
+		elif eff == BattlerData.DEFEAT_EFFECT_BOSS:
+			var sys_db := _get_battle_system_db()
+			var se_db := _get_battle_se_db()
+			if not bool(anim_state.get("collapse_started", false)) and elapsed >= DEFEAT_BOSS_FLASH_SEC:
+				anim_state["collapse_started"] = true
+				anim_state["next_loop_se_time"] = DEFEAT_BOSS_FLASH_SEC + DEFEAT_BOSS_LOOP_SE_INTERVAL_SEC
+				if sys_db != null:
+					AudioManager.play_system_se_direct(&"boss_defeat_collapse_start_se_id", sys_db, se_db)
+					AudioManager.play_system_se_direct(&"boss_defeat_collapse_loop_se_id", sys_db, se_db)
+			var total_boss_sec := DEFEAT_BOSS_FLASH_SEC + DEFEAT_BOSS_COLLAPSE_SEC
+			if bool(anim_state.get("collapse_started", false)) and elapsed < total_boss_sec:
+				var next_loop_t: float = float(anim_state.get("next_loop_se_time", total_boss_sec))
+				while elapsed >= next_loop_t and next_loop_t < total_boss_sec:
+					if sys_db != null:
+						AudioManager.play_system_se_direct(&"boss_defeat_collapse_loop_se_id", sys_db, se_db)
+					next_loop_t += DEFEAT_BOSS_LOOP_SE_INTERVAL_SEC
+				anim_state["next_loop_se_time"] = next_loop_t
+			if elapsed >= total_boss_sec:
+				anim_state["finished"] = true
+		else:
+			anim_state["finished"] = true
+
+		if _enemy_nodes.has(bid):
+			_apply_enemy_defeat_visual_to_node(_enemy_nodes[bid] as Control, anim_state)
+
+	for bid in to_erase:
+		_enemy_defeat_anim_states.erase(bid)
+
+
+func _apply_enemy_defeat_visual_to_node(enode: Control, anim_state: Dictionary) -> void:
+	if enode == null or not is_instance_valid(enode):
+		return
+	var eff: int = int(anim_state.get("effect", BattlerData.DEFEAT_EFFECT_NORMAL))
+	var elapsed: float = float(anim_state.get("elapsed", 0.0))
+	var finished: bool = bool(anim_state.get("finished", false))
+	var sprite_box: Control = enode.get_meta("sprite_box", null) as Control
+	var visual_node: CanvasItem = enode.get_meta("visual_node", null) as CanvasItem
+	var offs: Vector4 = enode.get_meta("base_visual_offsets", Vector4.ZERO)
+	var sprite_h: float = maxf(32.0, float(enode.get_meta("sprite_height", 64.0)))
+	if sprite_box != null and is_instance_valid(sprite_box) and sprite_box.size.y > 8.0:
+		sprite_h = sprite_box.size.y
+
+	match eff:
+		BattlerData.DEFEAT_EFFECT_INSTANT:
+			enode.visible = false
+			enode.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		BattlerData.DEFEAT_EFFECT_KEEP:
+			enode.visible = true
+			enode.modulate = Color(0.55, 0.55, 0.60, 0.85)
+			if sprite_box != null and is_instance_valid(sprite_box):
+				sprite_box.clip_contents = false
+			if visual_node != null and is_instance_valid(visual_node):
+				visual_node.modulate = Color(1.0, 1.0, 1.0, 1.0)
+				if visual_node is Control:
+					var vc_k := visual_node as Control
+					vc_k.offset_left = offs.x
+					vc_k.offset_top = offs.y
+					vc_k.offset_right = offs.z
+					vc_k.offset_bottom = offs.w
+		BattlerData.DEFEAT_EFFECT_BOSS:
+			if finished:
+				enode.visible = false
+				enode.modulate = Color(1.0, 1.0, 1.0, 0.0)
+				if sprite_box != null and is_instance_valid(sprite_box):
+					sprite_box.clip_contents = true
+				return
+			enode.visible = true
+			if elapsed < DEFEAT_BOSS_FLASH_SEC:
+				enode.modulate = Color(1.0, 1.0, 1.0, 1.0)
+				if sprite_box != null and is_instance_valid(sprite_box):
+					sprite_box.clip_contents = false
+				if visual_node != null and is_instance_valid(visual_node):
+					var flash_on := sin(elapsed * 42.0) >= 0.0
+					visual_node.modulate = Color(3.2, 3.2, 3.2, 1.0) if flash_on else Color(2.4, 0.40, 0.40, 1.0)
+					if visual_node is Control:
+						var vc_bf := visual_node as Control
+						var shake_x := sin(elapsed * 65.0) * 4.0
+						vc_bf.offset_left = offs.x + shake_x
+						vc_bf.offset_right = offs.z + shake_x
+						vc_bf.offset_top = offs.y
+						vc_bf.offset_bottom = offs.w
+			else:
+				var progress := clampf((elapsed - DEFEAT_BOSS_FLASH_SEC) / DEFEAT_BOSS_COLLAPSE_SEC, 0.0, 1.0)
+				enode.modulate = Color(1.0, 1.0, 1.0, 1.0 - progress * 0.25)
+				if sprite_box != null and is_instance_valid(sprite_box):
+					sprite_box.clip_contents = true
+				if visual_node != null and is_instance_valid(visual_node):
+					visual_node.modulate = Color(
+						lerpf(1.6, 0.9, progress),
+						lerpf(0.7, 0.35, progress),
+						lerpf(0.7, 0.35, progress),
+						1.0
+					)
+					if visual_node is Control:
+						var vc_bc := visual_node as Control
+						var sink_y := progress * sprite_h
+						var shake_x := sin(elapsed * 55.0) * 5.0 * (1.0 - progress * 0.4)
+						vc_bc.offset_left = offs.x + shake_x
+						vc_bc.offset_right = offs.z + shake_x
+						vc_bc.offset_top = offs.y + sink_y
+						vc_bc.offset_bottom = offs.w + sink_y
+		_:
+			# DEFEAT_EFFECT_NORMAL: 一瞬真っ赤 → フェードアウト → 消滅
+			if finished:
+				enode.visible = false
+				enode.modulate = Color(1.0, 1.0, 1.0, 0.0)
+				return
+			enode.visible = true
+			if sprite_box != null and is_instance_valid(sprite_box):
+				sprite_box.clip_contents = false
+			if elapsed < DEFEAT_NORMAL_FLASH_SEC:
+				enode.modulate = Color(1.0, 1.0, 1.0, 1.0)
+				if visual_node != null and is_instance_valid(visual_node):
+					visual_node.modulate = Color(3.0, 0.12, 0.12, 1.0)
+			else:
+				var fade_t := clampf((elapsed - DEFEAT_NORMAL_FLASH_SEC) / DEFEAT_NORMAL_FADE_SEC, 0.0, 1.0)
+				enode.modulate = Color(1.0, 1.0, 1.0, 1.0 - fade_t)
+				if visual_node != null and is_instance_valid(visual_node):
+					visual_node.modulate = Color(
+						lerpf(2.2, 1.0, fade_t),
+						lerpf(0.25, 0.45, fade_t),
+						lerpf(0.25, 0.45, fade_t),
+						1.0
+					)
 
 
 # ============================================================================
@@ -1395,6 +1691,20 @@ func _create_enemy_field_node(state: BattlerState, sprite_size: Vector2, node_si
 func _rebuild_party_grid() -> void:
 	if party_grid == null:
 		return
+	# 再構築前の確定済みグローバル矩形・状態アイコン一覧を退避
+	var cur_frame := Engine.get_process_frames()
+	for id_var in _battler_cards.keys():
+		var prev_entry: Dictionary = _battler_cards[id_var]
+		if prev_entry.has("status_entries"):
+			_cached_status_entries[int(id_var)] = prev_entry["status_entries"]
+	if _party_grid_layout_frame != cur_frame:
+		for id_var in _battler_cards.keys():
+			var prev_card: Control = _battler_cards[id_var].get("wrapper", null) as Control
+			if prev_card != null and is_instance_valid(prev_card):
+				var pr := prev_card.get_global_rect()
+				if pr.size.x > 10.0 and pr.size.y > 10.0:
+					_cached_ally_card_rects[int(id_var)] = pr
+	_party_grid_layout_frame = cur_frame
 	for child in party_grid.get_children():
 		party_grid.remove_child(child)
 		child.queue_free()
@@ -1602,12 +1912,19 @@ func _create_ally_status_window(state: BattlerState) -> Control:
 		atb_val_lbl.add_theme_font_size_override("font_size", 12)
 	right_pane.add_child(atb_block["container"])
 
+	var ally_snap: Dictionary = controller.get_ui_display_snapshot(id) if controller != null else {}
+	var a_hp: int = int(ally_snap.get("hp", state.get_current_hp()))
+	var a_mhp: int = int(ally_snap.get("max_hp", state.get_max_hp()))
+	var a_mp: int = int(ally_snap.get("mp", state.get_current_mp()))
+	var a_mmp: int = int(ally_snap.get("max_mp", state.get_max_mp()))
+	var a_tp: float = float(ally_snap.get("tp", state.get_current_tp()))
+	var a_mtp: float = float(ally_snap.get("max_tp", state.get_max_tp()))
 	# 3段目：HPゲージ（現在値右詰め）
 	var hp_block := _create_compact_gauge_block(
 		"HP",
-		str(state.get_current_hp()),
-		float(state.get_current_hp()),
-		float(max(1, state.get_max_hp())),
+		str(a_hp),
+		float(a_hp),
+		float(max(1, a_mhp)),
 		Color(0.20, 0.78, 0.46),
 		true
 	)
@@ -1616,22 +1933,21 @@ func _create_ally_status_window(state: BattlerState) -> Control:
 	# 4段目：MPゲージ（現在値右詰め）
 	var mp_block := _create_compact_gauge_block(
 		"MP",
-		str(state.get_current_mp()),
-		float(state.get_current_mp()),
-		float(max(1, state.get_max_mp())),
+		str(a_mp),
+		float(a_mp),
+		float(max(1, a_mmp)),
 		Color(0.28, 0.56, 0.96),
 		true
 	)
 	right_pane.add_child(mp_block["container"])
 
 	# 5段目：TPゲージ（現在値右詰め）
-	var tp_cur := state.get_current_tp()
-	var tp_str := ("%.1f" % tp_cur) if absf(tp_cur - roundf(tp_cur)) >= 0.05 else ("%d" % int(roundf(tp_cur)))
+	var tp_str := ("%.1f" % a_tp) if absf(a_tp - roundf(a_tp)) >= 0.05 else ("%d" % int(roundf(a_tp)))
 	var tp_block := _create_compact_gauge_block(
 		"TP",
 		tp_str,
-		tp_cur,
-		float(max(1, state.get_max_tp())),
+		a_tp,
+		float(max(1, a_mtp)),
 		Color(0.95, 0.62, 0.18),
 		true
 	)
@@ -1644,7 +1960,7 @@ func _create_ally_status_window(state: BattlerState) -> Control:
 		"atb_bar": atb_bar,
 		"atb_val_lbl": atb_val_lbl,
 		"status_badge": status_badge,
-		"status_entries": _get_displayable_status_entries(state),
+		"status_entries": _resolve_displayable_status_entries_for_ui(state),
 	}
 	return wrapper
 
@@ -1749,7 +2065,18 @@ func _sync_battler_status_loop_index(battler_id: int, entry_count: int) -> int:
 	return cur
 
 
-func _create_status_badge_widget(state: BattlerState) -> PanelContainer:
+func _resolve_displayable_status_entries_for_ui(state: BattlerState) -> Array:
+	if state == null:
+		return []
+	var bid := state.get_instance_id()
+	if controller != null and controller.is_ui_snapshot_held() and _cached_status_entries.has(bid):
+		return _cached_status_entries[bid] as Array
+	var fresh := _get_displayable_status_entries(state)
+	_cached_status_entries[bid] = fresh
+	return fresh
+
+
+func _create_status_badge_widget(state: BattlerState, entries_override: Variant = null) -> PanelContainer:
 	var badge := PanelContainer.new()
 	var badge_sz := STATUS_ICON_DISPLAY_SIZE + STATUS_BADGE_BORDER * 2
 	badge.custom_minimum_size = Vector2(badge_sz, badge_sz)
@@ -1790,7 +2117,7 @@ func _create_status_badge_widget(state: BattlerState) -> PanelContainer:
 	badge.set_meta("text_lbl", lbl)
 	badge.set_meta("battler_id", battler_id)
 
-	var entries := _get_displayable_status_entries(state)
+	var entries: Array = (entries_override as Array) if (entries_override is Array) else _resolve_displayable_status_entries_for_ui(state)
 	_apply_status_badge_entry(badge, entries, battler_id)
 	return badge
 
@@ -1949,6 +2276,9 @@ func _refresh_highlight_states() -> void:
 		var enode: Control = _enemy_nodes[id] as Control
 		if enode == null or not is_instance_valid(enode):
 			continue
+		var enemy_st := bm.get_battler_state(id) if bm != null else null
+		if enemy_st != null and not enemy_st.is_alive() and not (controller != null and controller.is_ko_visual_deferred(id)):
+			continue
 		var pill_style: StyleBoxFlat = enode.get_meta("name_pill_style", null)
 		var name_lbl: Label = enode.get_meta("name_lbl", null)
 		var base_name: String = str(enode.get_meta("base_name", ""))
@@ -2063,7 +2393,16 @@ func _resolve_battler_animation_anchor(battler_id: int, anchor_pos: int) -> Vect
 		if target_ctrl == null:
 			target_ctrl = enode
 	elif _battler_cards.has(battler_id):
-		target_ctrl = _battler_cards[battler_id].get("wrapper", null) as Control
+		var grect_ally := _resolve_ally_card_global_rect(battler_id)
+		if grect_ally.size.x > 1.0 and grect_ally.size.y > 1.0:
+			var cx_a := grect_ally.position.x + grect_ally.size.x * 0.5
+			match anchor_pos:
+				AnimationPartData.ANIM_ANCHOR_HEAD:
+					return Vector2(cx_a, grect_ally.position.y + 8.0)
+				AnimationPartData.ANIM_ANCHOR_FEET:
+					return Vector2(cx_a, grect_ally.end.y - 8.0)
+				_:
+					return grect_ally.position + grect_ally.size * 0.5
 	if target_ctrl == null or not is_instance_valid(target_ctrl):
 		var vp := get_viewport_rect().size
 		return vp * 0.5
@@ -2115,6 +2454,22 @@ func _on_action_animation_requested(result: Dictionary) -> void:
 	)
 
 
+func _resolve_ally_card_global_rect(battler_id: int) -> Rect2:
+	# 同一フレームで party_grid を再構築した直後はレイアウト未確定のため退避済みの確定矩形を使う
+	if _party_grid_layout_frame == Engine.get_process_frames() and _cached_ally_card_rects.has(battler_id):
+		return _cached_ally_card_rects[battler_id] as Rect2
+	if _battler_cards.has(battler_id):
+		var card: Control = _battler_cards[battler_id].get("wrapper", null) as Control
+		if card != null and is_instance_valid(card):
+			var crect := card.get_global_rect()
+			if crect.size.x > 10.0 and crect.size.y > 10.0:
+				_cached_ally_card_rects[battler_id] = crect
+				return crect
+	if _cached_ally_card_rects.has(battler_id):
+		return _cached_ally_card_rects[battler_id] as Rect2
+	return Rect2()
+
+
 func _resolve_battler_popup_anchor(battler_id: int) -> Vector2:
 	if _enemy_nodes.has(battler_id):
 		var enode: Control = _enemy_nodes[battler_id] as Control
@@ -2127,10 +2482,9 @@ func _resolve_battler_popup_anchor(battler_id: int) -> Vector2:
 					return Vector2(srect.position.x + srect.size.x * 0.5, srect.position.y + srect.size.y * 0.38)
 			var erect := enode.get_global_rect()
 			return Vector2(erect.position.x + erect.size.x * 0.5, erect.position.y + erect.size.y * 0.38)
-	elif _battler_cards.has(battler_id):
-		var card: Control = _battler_cards[battler_id].get("wrapper", null) as Control
-		if card != null and is_instance_valid(card):
-			var crect := card.get_global_rect()
+	elif _battler_cards.has(battler_id) or _cached_ally_card_rects.has(battler_id):
+		var crect := _resolve_ally_card_global_rect(battler_id)
+		if crect.size.x > 1.0 and crect.size.y > 1.0:
 			return Vector2(crect.position.x + crect.size.x * 0.5, crect.position.y + crect.size.y * 0.35)
 	return get_viewport_rect().size * 0.5
 
@@ -3151,6 +3505,15 @@ func _launch_configured_test_battle() -> void:
 			turn_limit_res = tr.turn_limit_result
 			turn_limit_turns = tr.turn_limit_turns
 
+	_had_post_battle_level_up = false
+	_enemy_defeat_anim_states.clear()
+	_cached_ally_card_rects.clear()
+	_cached_status_entries.clear()
+	_party_grid_layout_frame = -1
+	if controller != null:
+		controller.se_db_override = null
+		controller.me_db_override = null
+		controller.skip_next_battle_start_se = false
 	controller.start_custom_test_encounter(party_states, enemy_ids, max_enemies, esc_rate, esc_lv_affected, slot_indices, lv_ov_fixed, lv_ov_vars, victory_cond, victory_slots, turn_limit_res, turn_limit_turns, _current_troop_id)
 	_apply_battle_background_by_id(str(_saved_test_config.get("battle_background_id", "")))
 	for st: BattlerState in bm.get_all_battler_states():
@@ -4400,7 +4763,9 @@ func _on_action_executed_notified(result: Dictionary) -> void:
 		_enqueue_battle_common_events(ids)
 
 
-func _on_battler_knocked_out_notified(_battler_id: int, _state: BattlerState) -> void:
+func _on_battler_knocked_out_notified(battler_id: int, state: BattlerState) -> void:
+	if state != null and state.get_team() == BattleManager.BATTLE_TEAM_ENEMY:
+		_start_enemy_defeat_animation(battler_id, state)
 	var tr := _get_current_troop_data()
 	if tr != null and not tr.common_event_ko.strip_edges().is_empty():
 		_enqueue_battle_common_events(PackedStringArray([tr.common_event_ko.strip_edges()]))
@@ -4442,6 +4807,7 @@ func _on_chain_battle_requested(chain_info: Dictionary) -> void:
 		await _run_battle_common_event_blocking(pre_ce)
 
 	_current_troop_id = next_tid
+	_enemy_defeat_anim_states.clear()
 	bm.proceed_to_chain_battle(next_tid)
 	_selected_enemy_id = -1
 	_ensure_valid_targets()

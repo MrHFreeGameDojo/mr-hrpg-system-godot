@@ -43,12 +43,32 @@ signal battler_knocked_out_notified(battler_id: int, state: BattlerState)
 signal chain_battle_requested(chain_info: Dictionary)
 signal chain_battle_ended_notified(chain_end_common_event_id: String)
 signal cutin_requested(actor_state: BattlerState, action_name: String, cutin_texture: Texture2D)
+## 戦闘終了後のレベルアップ通知シグナル（UI側の勝利ME/レベルアップME連携用）
+signal level_ups_awarded(level_ups: Array)
 
 const ANIM_WAIT_FPS := 60.0
 const CUTIN_MIN_WAIT_SEC := 0.45
+const DEFEAT_NORMAL_FLASH_SEC := 0.14
+const DEFEAT_NORMAL_FADE_SEC := 0.50
+const DEFEAT_BOSS_FLASH_SEC := 0.55
+const DEFEAT_BOSS_COLLAPSE_SEC := 2.50
+const DEFEAT_BOSS_LOOP_SE_INTERVAL_SEC := 1.0
 
 var _pending_action_followups: Array[Dictionary] = []
+var _is_inside_action_execution: bool = false
+var _pending_action_kos: Array[Dictionary] = []
+var _deferred_ko_ids: Dictionary = {} # battler_id -> true（ダメージポップアップ後に撃破演出を開始するための一時保留）
+var _pre_action_ui_snapshots: Dictionary = {} # 行動開始直前に退避した HP/MP/TP/状態表示スナップショット
+var _held_ui_snapshots: Dictionary = {} # アニメーション表示中に維持する HP/MP/TP/状態表示スナップショット
 var _cached_face_graphic_db: FaceGraphicDatabase = null
+## BattleTestUI が勝利ME直後にレベルアップMEを順次再生する場合は true に設定する
+var defer_level_up_me_to_victory_sequence: bool = false
+## BattleTestUI がボス撃破演出（フラッシュ・崩落開始・崩落中1秒間隔SE）を駆動する場合は true に設定する
+var boss_defeat_handled_by_ui: bool = false
+## マップ側で暗転直前に戦闘開始音（battle_start_se_id）を再生済みの場合は true に設定し二重再生を防ぐ
+var skip_next_battle_start_se: bool = false
+var se_db_override: AudioDatabase = null
+var me_db_override: AudioDatabase = null
 
 @export var battle_manager: BattleManager
 @export var use_all_battlers_from_database: bool = true
@@ -378,8 +398,20 @@ func finish_presentation() -> void:
 
 
 func _on_battle_started(mode: int) -> void:
+	_pending_action_followups.clear()
+	_pending_action_kos.clear()
+	_deferred_ko_ids.clear()
+	_pre_action_ui_snapshots.clear()
+	_held_ui_snapshots.clear()
+	_is_inside_action_execution = false
 	var mode_label := "ATB" if mode == BattleManager.BATTLE_MODE_ATB else "ターン制"
 	battle_log_emitted.emit("========== 戦闘開始（モード: %s） ==========" % mode_label)
+	if skip_next_battle_start_se:
+		skip_next_battle_start_se = false
+	else:
+		var sys_db := _get_system_db()
+		if sys_db != null:
+			_play_battle_se_id(sys_db.battle_start_se_id)
 	battle_started_notified.emit(mode)
 	battle_ui_refresh_requested.emit()
 
@@ -411,10 +443,114 @@ func _on_turn_ended(turn_number: int) -> void:
 
 
 func _on_action_starting(action_info: Dictionary) -> void:
+	_is_inside_action_execution = true
+	_capture_pre_action_ui_snapshots()
+	var sys_db := _get_system_db()
+	if sys_db != null:
+		_play_battle_se_id(sys_db.action_se_id)
 	action_starting_notified.emit(action_info)
 
 
+func _capture_pre_action_ui_snapshots() -> void:
+	_pre_action_ui_snapshots.clear()
+	if battle_manager == null:
+		return
+	for st: BattlerState in battle_manager.get_all_battler_states():
+		if st == null:
+			continue
+		var bid: int = st.get_instance_id()
+		var st_entries: Array = []
+		if st.has_method(&"get_active_status_entries"):
+			st_entries = st.get_active_status_entries()
+		_pre_action_ui_snapshots[bid] = {
+			"hp": st.get_current_hp(),
+			"max_hp": st.get_max_hp(),
+			"mp": st.get_current_mp(),
+			"max_mp": st.get_max_mp(),
+			"tp": st.get_current_tp(),
+			"max_tp": st.get_max_tp(),
+			"shield": st.get_current_shield(),
+			"max_shield": st.get_max_shield(),
+			"alive": st.is_alive(),
+			"status_entries": st_entries.duplicate(true),
+		}
+
+
+## アニメーション表示中に維持すべき HP/MP/TP/状態表示スナップショットを返す（未保留時は空辞書）
+func get_ui_display_snapshot(battler_id: int) -> Dictionary:
+	return _held_ui_snapshots.get(battler_id, {}) as Dictionary
+
+
+## 現在アニメーション待機中で UI 表示スナップショットを維持中かどうかを返す
+func is_ui_snapshot_held() -> bool:
+	return not _held_ui_snapshots.is_empty()
+
+
+func is_ko_visual_deferred(battler_id: int) -> bool:
+	return _deferred_ko_ids.has(battler_id)
+
+
 func _on_battler_knocked_out(battler_id: int, state: BattlerState) -> void:
+	# 行動実行中の戦闘不能はアニメーション再生・ダメージポップアップ完了後まで保留する
+	if state != null and not state.is_escaped():
+		if _is_inside_action_execution:
+			_deferred_ko_ids[battler_id] = true
+			_pending_action_kos.append({
+				"battler_id": battler_id,
+				"state": state,
+			})
+			return
+		# BattleManager が action_executed の直後に battler_knocked_out を発火するケースに対応
+		if not _pending_action_followups.is_empty():
+			for i in range(_pending_action_followups.size() - 1, -1, -1):
+				var fu: Dictionary = _pending_action_followups[i]
+				var res_d: Dictionary = fu.get("result", {})
+				var matched_target := false
+				if int(res_d.get("actor_id", -1)) == battler_id:
+					matched_target = true
+				else:
+					for raw_t in res_d.get("targets", []):
+						if typeof(raw_t) == TYPE_DICTIONARY and int((raw_t as Dictionary).get("target_id", -1)) == battler_id:
+							matched_target = true
+							break
+				if matched_target:
+					var fu_kos: Array = fu.get("kos", [])
+					fu_kos.append({
+						"battler_id": battler_id,
+						"state": state,
+					})
+					fu["kos"] = fu_kos
+					_pending_action_followups[i] = fu
+					_deferred_ko_ids[battler_id] = true
+					return
+	_flush_single_ko(battler_id, state)
+
+
+func _flush_ko_batch(ko_batch: Array) -> void:
+	for entry in ko_batch:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var bid: int = int(entry.get("battler_id", -1))
+		var st: BattlerState = entry.get("state", null) as BattlerState
+		_deferred_ko_ids.erase(bid)
+		if st != null and st.is_alive():
+			continue
+		_flush_single_ko(bid, st)
+
+
+func _flush_single_ko(battler_id: int, state: BattlerState) -> void:
+	_deferred_ko_ids.erase(battler_id)
+	var sys_db := _get_system_db()
+	if sys_db != null and state != null and not state.is_escaped():
+		if state.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
+			_play_battle_se_id(sys_db.ally_ko_se_id)
+		elif state.get_team() == BattleManager.BATTLE_TEAM_ENEMY:
+			var src: BattlerData = state.get_source_data()
+			var defeat_eff: int = src.defeat_effect if src != null else BattlerData.DEFEAT_EFFECT_NORMAL
+			if defeat_eff == BattlerData.DEFEAT_EFFECT_NORMAL:
+				_play_battle_se_id(sys_db.enemy_ko_se_id)
+			elif defeat_eff == BattlerData.DEFEAT_EFFECT_BOSS and not boss_defeat_handled_by_ui:
+				_play_battle_se_id(sys_db.boss_defeat_flash_se_id)
 	battler_knocked_out_notified.emit(battler_id, state)
 
 
@@ -432,6 +568,12 @@ func _on_command_requested(actor_id: int, actor_state: BattlerState) -> void:
 	battle_ui_refresh_requested.emit()
 
 	if actor_state.get_team() == BattleManager.BATTLE_TEAM_PLAYER:
+		# 常時オートバトルONの味方は常に個別オートコマンドで行動する
+		if actor_state.is_always_auto_battle() and battle_manager != null:
+			var auto_act := battle_manager.choose_auto_battle_action(actor_state)
+			if auto_act != null:
+				battle_manager.submit_action(auto_act)
+				return
 		# プレイヤー側：UI へコマンド入力開始を通知
 		player_command_opened.emit(actor_id, actor_state)
 	else:
@@ -476,8 +618,13 @@ func _process(delta: float) -> void:
 			var logs: PackedStringArray = item["logs"]
 			for msg: String in logs:
 				battle_log_emitted.emit(msg)
-			action_popup_ready.emit(item["result"] as Dictionary)
+			var res_dict := item["result"] as Dictionary
+			# アニメーション表示後 〜 ダメージ/回復ポップアップ前に HP/MP/TP/状態ゲージを更新する
+			_held_ui_snapshots.clear()
 			battle_ui_refresh_requested.emit()
+			_play_action_result_ses(res_dict)
+			action_popup_ready.emit(res_dict)
+			_flush_ko_batch(item.get("kos", []))
 		else:
 			item["remaining_sec"] = rem
 			next_list.append(item)
@@ -694,7 +841,9 @@ func _on_action_executed(result: Dictionary) -> void:
 			var target_id: int = entry.get("target_id", -1)
 			var target_state: BattlerState = battle_manager.get_battler_state(target_id)
 			var target_name := target_state.get_display_name() if target_state != null else "Unknown"
-			var hp_delta: int = entry.get("hp_delta", 0)
+			var hp_delta: int = int(entry.get("hp_delta", 0))
+			var raw_hp_delta: int = int(entry.get("raw_hp_delta", 0))
+			var disp_hp_delta: int = raw_hp_delta if raw_hp_delta != 0 else hp_delta
 
 			if entry.get("is_covered", false):
 				var orig_state: BattlerState = battle_manager.get_battler_state(entry.get("original_target_id", -1))
@@ -720,10 +869,10 @@ func _on_action_executed(result: Dictionary) -> void:
 			if entry.get("invincible_blocked", false):
 				emit_target_log.call("  [無敵!] %s はダメージを完全に無効化した！" % target_name)
 			elif entry.get("revived", false):
-				emit_target_log.call("  [蘇生!] %s は HP %d で蘇生した！" % [target_name, hp_delta])
+				emit_target_log.call("  [蘇生!] %s は HP %d で蘇生した！" % [target_name, disp_hp_delta])
 			else:
 				var elem_mult: float = entry.get("element_multiplier", 1.0)
-				if hp_delta < 0:
+				if disp_hp_delta < 0:
 					var tags := ""
 					if elem_mult > 1.01:
 						tags += " [弱点 x%.2f]" % elem_mult
@@ -737,10 +886,10 @@ func _on_action_executed(result: Dictionary) -> void:
 						tags += " [ガード!]"
 					elif entry.get("is_guarded", false):
 						tags += " [防御軽減]"
-					emit_target_log.call("  %s に %d のダメージ！%s" % [target_name, -hp_delta, tags])
-				elif hp_delta > 0:
+					emit_target_log.call("  %s に %d のダメージ！%s" % [target_name, -disp_hp_delta, tags])
+				elif disp_hp_delta > 0:
 					var heal_tag := " [属性吸収]" if elem_mult < 0.0 else ""
-					emit_target_log.call("  %s の HP が %d 回復！%s" % [target_name, hp_delta, heal_tag])
+					emit_target_log.call("  %s の HP が %d 回復！%s" % [target_name, disp_hp_delta, heal_tag])
 				elif elem_mult == 0.0:
 					emit_target_log.call("  %s は攻撃を無効化した！" % target_name)
 				elif entry.get("is_passive_guard", false):
@@ -935,27 +1084,95 @@ func _on_action_executed(result: Dictionary) -> void:
 		elif bool(result.get("enemy_full_heal_blocked", false)):
 			battle_log_emitted.emit("  [全回復阻止!] %s の HP自動全回復を阻止した！" % actor_name)
 
+	_is_inside_action_execution = false
+	var ko_batch := _pending_action_kos.duplicate()
+	_pending_action_kos.clear()
+
+	var need_trailing_refresh := true
 	if result.get("succeeded", false):
 		if wait_frames > 0:
+			# アニメーション再生中は行動前の HP/MP/TP/状態ゲージを維持する
+			if not _pre_action_ui_snapshots.is_empty():
+				_held_ui_snapshots = _pre_action_ui_snapshots.duplicate(true)
 			_pending_action_followups.append({
 				"remaining_sec": float(wait_frames) / ANIM_WAIT_FPS,
 				"logs": delayed_logs,
 				"result": result,
+				"kos": ko_batch,
 			})
 		else:
+			# アニメーション待機なしでも「UI更新 → SE・ポップアップ → 撃破演出」の順を守る
+			_held_ui_snapshots.clear()
+			battle_ui_refresh_requested.emit()
+			_play_action_result_ses(result)
 			action_popup_ready.emit(result)
+			_flush_ko_batch(ko_batch)
+			need_trailing_refresh = false
+	else:
+		_held_ui_snapshots.clear()
+		_flush_ko_batch(ko_batch)
 
+	_pre_action_ui_snapshots.clear()
 	action_executed_notified.emit(result)
-	battle_ui_refresh_requested.emit()
+	if need_trailing_refresh:
+		battle_ui_refresh_requested.emit()
 
-	# 演出自動完了が無効な場合は仮ウェイトまたはアニメセットウェイト後に C++ コアへ演出完了を通知
+	# 演出自動完了が無効な場合はアニメセットウェイト＋撃破エフェクト完了まで待ってから C++ コアへ通知
 	if not battle_manager.auto_finish_presentation:
-		var pres_wait := maxf(fallback_presentation_duration, float(wait_frames) / ANIM_WAIT_FPS)
+		var anim_wait := float(wait_frames) / ANIM_WAIT_FPS
+		var ko_wait := compute_action_ko_effect_wait_sec(result, ko_batch)
+		var pres_wait := maxf(fallback_presentation_duration, anim_wait + ko_wait)
 		if use_cutin:
 			pres_wait = maxf(pres_wait, CUTIN_MIN_WAIT_SEC)
 		if pres_wait > 0.0:
 			await get_tree().create_timer(pres_wait).timeout
 		finish_presentation()
+
+
+## 行動で撃破された敵の撃破エフェクト（通常・ボス撃破）が最後まで完了するまでの待機秒数を算出する
+func compute_action_ko_effect_wait_sec(result: Dictionary, ko_batch: Array = []) -> float:
+	var max_wait := 0.0
+	var seen_ids: Dictionary = {}
+
+	for entry in ko_batch:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var ed := entry as Dictionary
+		var bid: int = int(ed.get("battler_id", -1))
+		if bid < 0 or seen_ids.has(bid):
+			continue
+		seen_ids[bid] = true
+		var st: BattlerState = ed.get("state", null) as BattlerState
+		if st == null and battle_manager != null:
+			st = battle_manager.get_battler_state(bid)
+		max_wait = maxf(max_wait, _get_ko_effect_wait_for_state(st))
+
+	if bool(result.get("succeeded", false)):
+		for raw_t in result.get("targets", []):
+			if typeof(raw_t) != TYPE_DICTIONARY:
+				continue
+			var td := raw_t as Dictionary
+			if not bool(td.get("defeated", false)):
+				continue
+			var bid: int = int(td.get("target_id", -1))
+			if bid < 0 or seen_ids.has(bid):
+				continue
+			seen_ids[bid] = true
+			var st: BattlerState = battle_manager.get_battler_state(bid) if battle_manager != null else null
+			max_wait = maxf(max_wait, _get_ko_effect_wait_for_state(st))
+	return max_wait
+
+
+func _get_ko_effect_wait_for_state(st: BattlerState) -> float:
+	if st == null or st.get_team() != BattleManager.BATTLE_TEAM_ENEMY or st.is_escaped():
+		return 0.0
+	var src: BattlerData = st.get_source_data()
+	var eff: int = src.defeat_effect if src != null else BattlerData.DEFEAT_EFFECT_NORMAL
+	if eff == BattlerData.DEFEAT_EFFECT_NORMAL:
+		return DEFEAT_NORMAL_FLASH_SEC + DEFEAT_NORMAL_FADE_SEC
+	if eff == BattlerData.DEFEAT_EFFECT_BOSS:
+		return DEFEAT_BOSS_FLASH_SEC + DEFEAT_BOSS_COLLAPSE_SEC
+	return 0.0
 
 
 static func resolve_cutin_texture(battler_data: BattlerData, face_db: FaceGraphicDatabase = null) -> Texture2D:
@@ -1037,6 +1254,86 @@ func _on_experience_awarded(summary: Dictionary) -> void:
 	var level_ups: Array = summary.get("level_ups", [])
 	for lv_info in level_ups:
 		battle_log_emitted.emit("  [LEVEL UP!] %s は Lv.%d に上がった！" % [lv_info.get("display_name", ""), lv_info.get("new_level", 1)])
+	if not level_ups.is_empty():
+		var sys_db := _get_system_db()
+		if sys_db != null:
+			_play_battle_se_id(sys_db.level_up_se_id)
+			if not defer_level_up_me_to_victory_sequence:
+				AudioManager.play_system_level_up_me(sys_db, me_db_override)
+		level_ups_awarded.emit(level_ups)
+
+
+func _get_system_db() -> GameSystemDatabase:
+	if battle_manager != null and battle_manager.game_system_database != null:
+		return battle_manager.game_system_database
+	return DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
+
+
+func _play_battle_se_id(se_id: String) -> bool:
+	var aid := se_id.strip_edges()
+	if aid.is_empty() or aid == AudioManager.NONE_AUDIO_ID:
+		return false
+	return AudioManager.play_se(aid, se_db_override)
+
+
+func _play_action_result_ses(result: Dictionary) -> void:
+	var sys_db := _get_system_db()
+	if sys_db == null or not bool(result.get("succeeded", false)):
+		return
+
+	var played_ids: Dictionary = {}
+	var play_once := func(se_id: String) -> void:
+		var aid := se_id.strip_edges()
+		if aid.is_empty() or aid == AudioManager.NONE_AUDIO_ID or played_ids.has(aid):
+			return
+		played_ids[aid] = true
+		_play_battle_se_id(aid)
+
+	if bool(result.get("actor_escaped", false)):
+		play_once.call(sys_db.escape_se_id)
+
+	var damage_type: int = int(result.get("damage_type", -1))
+	var action_type: int = int(result.get("action_type", -1))
+	var targets: Array = result.get("targets", [])
+	for raw_entry in targets:
+		if typeof(raw_entry) != TYPE_DICTIONARY:
+			continue
+		var entry := raw_entry as Dictionary
+		if bool(entry.get("is_skill_reflected", false)):
+			play_once.call(AudioManager.resolve_reflect_se_id(sys_db, damage_type, action_type))
+
+		if bool(entry.get("is_missed", false)) or bool(entry.get("is_evaded", false)):
+			play_once.call(sys_db.skill_miss_se_id)
+			continue
+
+		if (bool(entry.get("is_guarded", false)) or bool(entry.get("is_passive_guard", false))) and action_type != BattleAction.ACTION_TYPE_GUARD:
+			play_once.call(AudioManager.resolve_guard_se_id(sys_db, str(entry.get("guard_se_override_id", ""))))
+
+		if bool(entry.get("is_element_damage_evaluated", false)) and not bool(entry.get("is_original_heal", false)) and not bool(entry.get("invincible_blocked", false)):
+			var elem_mult: float = float(entry.get("element_multiplier", 1.0))
+			play_once.call(AudioManager.resolve_element_affinity_se_id(sys_db, elem_mult, false))
+
+		var target_id: int = int(entry.get("target_id", -1))
+		var target_state: BattlerState = battle_manager.get_battler_state(target_id) if battle_manager != null else null
+		var is_enemy_target := (target_state != null and target_state.get_team() == BattleManager.BATTLE_TEAM_ENEMY)
+		var is_ally_target := (target_state != null and target_state.get_team() == BattleManager.BATTLE_TEAM_PLAYER)
+		var hp_delta: int = int(entry.get("hp_delta", 0))
+		var raw_hp_delta: int = int(entry.get("raw_hp_delta", 0))
+		var disp_hp_delta: int = raw_hp_delta if raw_hp_delta != 0 else hp_delta
+		var mp_delta: int = int(entry.get("mp_delta", 0))
+		var tp_dmg_delta: float = float(entry.get("tp_damage_delta", 0.0))
+		if bool(entry.get("is_original_heal", false)) and (disp_hp_delta > 0 or mp_delta > 0 or tp_dmg_delta > 0.0 or bool(entry.get("revived", false))):
+			play_once.call(sys_db.heal_se_id)
+		if disp_hp_delta < 0:
+			if is_enemy_target:
+				play_once.call(sys_db.enemy_damage_se_id)
+			elif is_ally_target:
+				play_once.call(sys_db.ally_damage_se_id)
+		if bool(entry.get("is_critical", false)):
+			if is_enemy_target:
+				play_once.call(sys_db.enemy_critical_se_id)
+			elif is_ally_target:
+				play_once.call(sys_db.ally_critical_se_id)
 
 
 func _get_currency_unit() -> String:
@@ -1048,9 +1345,20 @@ func _get_currency_unit() -> String:
 
 
 func _on_battle_ended(result_state: int) -> void:
+	_is_inside_action_execution = false
+	if _pending_action_followups.is_empty():
+		_held_ui_snapshots.clear()
+		_pre_action_ui_snapshots.clear()
+	if not _pending_action_kos.is_empty():
+		var stray_kos := _pending_action_kos.duplicate()
+		_pending_action_kos.clear()
+		_flush_ko_batch(stray_kos)
 	if result_state == BattleManager.BATTLE_STATE_VICTORY:
 		battle_log_emitted.emit("========== 戦闘に勝利した！ ==========")
 	elif result_state == BattleManager.BATTLE_STATE_ESCAPED:
+		var sys_db := _get_system_db()
+		if sys_db != null:
+			_play_battle_se_id(sys_db.escape_se_id)
 		battle_log_emitted.emit("========== 戦闘から逃げ出した！ ==========")
 	elif result_state == BattleManager.BATTLE_STATE_DRAW:
 		battle_log_emitted.emit("========== 相打ち（引き分け）になった…… ==========")
