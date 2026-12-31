@@ -9,6 +9,9 @@ const BATTLE_SCENE_PATH := "res://core/scenes/battle/battle_test_scene.tscn"
 const EDITOR_SCENE_PATH := "res://editor/scenes/database_editor_scene.tscn"
 const MAP_TEST_SCENE_PATH := "res://core/scenes/map/map_prototype_scene.tscn"
 const MAP_EDITOR_SCENE_PATH := "res://editor/scenes/map_editor_scene.tscn"
+const _DisplayWindowHelper := preload("res://core/scripts/common/display_window_helper.gd")
+const _EditorUiThemeHelper := preload("res://editor/scripts/editor_ui_theme_helper.gd")
+const _EditorTouchAndKeyboardHelper := preload("res://editor/scripts/editor_touch_and_keyboard_helper.gd")
 const MRH_LICENSE_PATH := "res://resources/license_MrH/MrHRPGSystem_License.txt"
 const MRH_CREDIT_PATH := "res://resources/license_MrH/MrHRPGSystem_Credit.txt"
 const EFFEKSEER_LICENSE_PATH := "res://resources/license_MrH/Effekseer_LICENSE.txt"
@@ -57,7 +60,24 @@ var _credits_loaded: bool = false
 
 
 func _ready() -> void:
+	_DisplayWindowHelper.apply_editor_window_mode(get_tree())
+	_EditorUiThemeHelper.apply_editor_theme(self)
+	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
+	_EditorTouchAndKeyboardHelper.attach_to(self)
 	GameOptionsManager.set_runtime_input_enabled(false)
+	var title_panel := get_node_or_null("CenterContainer/PanelContainer") as PanelContainer
+	if title_panel != null:
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.11, 0.14, 0.21, 0.96)
+		st.border_color = Color(0.28, 0.36, 0.50, 0.85)
+		st.set_border_width_all(1)
+		st.set_corner_radius_all(8)
+		st.content_margin_left = 18.0
+		st.content_margin_right = 18.0
+		st.content_margin_top = 10.0
+		st.content_margin_bottom = 10.0
+		title_panel.add_theme_stylebox_override("panel", st)
+	resized.connect(_apply_responsive_title_layout)
 	start_button.pressed.connect(_on_start_pressed)
 	editor_button.pressed.connect(_on_editor_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -79,6 +99,27 @@ func _ready() -> void:
 		start_button.grab_focus()
 
 	_setup_credits_ui()
+	call_deferred("_apply_responsive_title_layout")
+
+
+func _apply_responsive_title_layout() -> void:
+	var title_panel := get_node_or_null("CenterContainer/PanelContainer") as PanelContainer
+	if title_panel == null:
+		return
+	var vp_size := size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		var vp := get_viewport()
+		if vp != null:
+			vp_size = vp.get_visible_rect().size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		return
+	# Android や広めの画面では操作ボタン群が1行に収まる幅にし、狭画面でははみ出さないよう縮小
+	var desired_w := 680.0 if preload("res://core/scripts/common/touch_ui_helper.gd").is_android_environment() else 560.0
+	var max_w := maxf(320.0, vp_size.x - 32.0)
+	title_panel.custom_minimum_size = Vector2(minf(desired_w, max_w), 0.0)
+	if menu_vbox != null:
+		var sep := 5 if vp_size.y <= 680.0 else 6
+		menu_vbox.add_theme_constant_override("separation", sep)
 
 
 func _setup_version_label() -> void:
@@ -111,7 +152,7 @@ func _setup_map_menu_buttons() -> void:
 	battle_test_btn.name = "BattleTestButton"
 	battle_test_btn.text = "戦闘テスト"
 	battle_test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	battle_test_btn.custom_minimum_size = Vector2(0, 42)
+	battle_test_btn.custom_minimum_size = Vector2(0, 38)
 	battle_test_btn.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 	)
@@ -120,7 +161,7 @@ func _setup_map_menu_buttons() -> void:
 	var map_test_btn := Button.new()
 	map_test_btn.text = "マップテスト（プロトタイプ）"
 	map_test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_test_btn.custom_minimum_size = Vector2(0, 42)
+	map_test_btn.custom_minimum_size = Vector2(0, 38)
 	map_test_btn.pressed.connect(func() -> void:
 		GameSessionManager.launched_from_game_title = false
 		GameSessionManager.recreate_game_session()
@@ -134,7 +175,7 @@ func _setup_map_menu_buttons() -> void:
 	var map_editor_btn := Button.new()
 	map_editor_btn.text = "マップ・通行エディター"
 	map_editor_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_editor_btn.custom_minimum_size = Vector2(0, 42)
+	map_editor_btn.custom_minimum_size = Vector2(0, 38)
 	map_editor_btn.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file(MAP_EDITOR_SCENE_PATH)
 	)
@@ -146,7 +187,7 @@ func _setup_map_menu_buttons() -> void:
 	game_export_btn.text = "ゲーム出力"
 	game_export_btn.tooltip_text = "プレイヤー用ランタイムと現在のゲームデータから配布用パッケージ (.zip / .apk) を出力します。"
 	game_export_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	game_export_btn.custom_minimum_size = Vector2(0, 42)
+	game_export_btn.custom_minimum_size = Vector2(0, 38)
 	game_export_btn.pressed.connect(_on_game_export_pressed)
 	menu_vbox.add_child(game_export_btn)
 	menu_vbox.move_child(game_export_btn, quit_button.get_index())
@@ -154,7 +195,7 @@ func _setup_map_menu_buttons() -> void:
 
 func _setup_game_profile_section() -> void:
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 5)
 
 	var select_row := HBoxContainer.new()
 	select_row.add_theme_constant_override("separation", 8)
@@ -177,7 +218,7 @@ func _setup_game_profile_section() -> void:
 
 	var actions_flow := HFlowContainer.new()
 	actions_flow.add_theme_constant_override("h_separation", 6)
-	actions_flow.add_theme_constant_override("v_separation", 6)
+	actions_flow.add_theme_constant_override("v_separation", 4)
 
 	var new_btn := Button.new()
 	new_btn.text = "新規作成"
@@ -678,7 +719,7 @@ func _setup_credits_ui() -> void:
 		var credits_btn := Button.new()
 		credits_btn.name = "CreditsButton"
 		credits_btn.text = "クレジット"
-		credits_btn.custom_minimum_size = Vector2(0, 38)
+		credits_btn.custom_minimum_size = Vector2(0, 34)
 		credits_btn.pressed.connect(_on_credits_pressed)
 		menu_vbox.add_child(credits_btn)
 		menu_vbox.move_child(credits_btn, quit_button.get_index())
@@ -688,12 +729,14 @@ func _setup_credits_ui() -> void:
 	_credits_dialog.ok_button_text = "閉じる"
 
 	var vb := VBoxContainer.new()
-	vb.custom_minimum_size = Vector2(760, 460)
-	vb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	vb.custom_minimum_size = Vector2(560, 340)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 8)
 
-	var jump_row := HBoxContainer.new()
-	jump_row.add_theme_constant_override("separation", 6)
+	var jump_row := HFlowContainer.new()
+	jump_row.add_theme_constant_override("h_separation", 6)
+	jump_row.add_theme_constant_override("v_separation", 6)
 
 	var jump_mrh_btn := Button.new()
 	jump_mrh_btn.text = "MrHRPGSystem (先頭)"
@@ -866,8 +909,7 @@ func _on_credits_pressed() -> void:
 	if _credits_text_view != null:
 		_credits_text_view.scroll_to_line(0)
 	if _credits_dialog != null:
-		_credits_dialog.reset_size()
-		_credits_dialog.popup_centered()
+		_DisplayWindowHelper.popup_dialog_responsive(_credits_dialog, 0.82, Vector2i(660, 420))
 
 
 func _on_game_export_pressed() -> void:

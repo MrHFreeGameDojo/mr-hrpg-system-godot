@@ -41,6 +41,8 @@ const WEATHER_SETTING_OPTIONS: Array[Dictionary] = [
 @export var encounter_entries: Array = []
 ## マップ進入時に再生するBGM ID（"" = 変更しない、AudioManager.NONE_AUDIO_ID = BGMを停止）
 @export var bgm_id: String = ""
+## マップ進入時に再生するBGS ID（"" = 変更しない、AudioManager.NONE_AUDIO_ID = BGSを停止）
+@export var bgs_id: String = ""
 ## マップ全体の戦闘背景ID（戦闘背景DB参照、"" = 未設定）
 @export var default_battle_background_id: String = ""
 ## 背景タグごとの戦闘背景設定（"1".."99" -> 戦闘背景ID）

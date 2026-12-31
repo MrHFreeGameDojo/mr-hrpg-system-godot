@@ -453,9 +453,15 @@ party_level_mode = 1
 level_diff_rate = 8.0
 
 [sub_resource type="EnemyActionPattern" id="EnemyActionPattern_nbvmv"]
-action_kind = 4
+action_kind = 5
+summon_battler_id = "enemy_goblin"
+summon_exp_reduction_rate = 0.75
+summon_gold_reduction_rate = 0.75
+summon_disable_drop = true
+summon_disable_steal = true
+summon_disable_item_morph = true
 conditions = Array[EnemyActionCondition]([SubResource("EnemyActionCondition_vx0nr")])
-priority = 8
+priority = 18
 
 [sub_resource type="StatusInflictEntry" id="Inflict_goblin_poison"]
 status_id = "debuff_poison"

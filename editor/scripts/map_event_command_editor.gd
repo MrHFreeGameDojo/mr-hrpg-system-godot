@@ -2,11 +2,14 @@ extends AcceptDialog
 class_name MapEventCommandEditor
 
 const _ScreenTransitionHelper := preload("res://core/scripts/common/screen_transition_helper.gd")
+const _DisplayWindowHelper := preload("res://core/scripts/common/display_window_helper.gd")
+const _EditorUiThemeHelper := preload("res://editor/scripts/editor_ui_theme_helper.gd")
+const _EditorTouchAndKeyboardHelper := preload("res://editor/scripts/editor_touch_and_keyboard_helper.gd")
 
 ## マップイベントおよびゲーム開始時イベント用のイベントコマンド編集ダイアログ。
-## 全20種類のイベントコマンドの追加・編集・並び替え・複製・削除および、
-## 選択肢・条件分岐（真/偽）・バトル（勝利/逃走/敗北）のネスト分岐編集に対応する。
-## フラグ・通常変数・小数点変数・文字列変数は各名称データベースを参照して選択できる。
+## 条件分岐・ループ・選択肢分岐・バトル分岐等のネスト構造を同一リスト内で
+## ツクール・ウディタ形式のインデント付きツリーとして展開表示し、
+## 既存ネスト配列データ構造と完全互換のまま追加・編集・削除・並び替えを行える。
 
 signal commands_modified()
 
@@ -42,8 +45,13 @@ var _current_tileset_data: MapTilesetData = null
 var _tileset_db: TilesetDatabase = null
 var _animation_set_db: AnimationSetDatabase = null
 
-# 編集中の階層スタック: 各要素 { "label": String, "list": Array }
+# 編集中のルートコマンド配列（既存ネスト配列をそのまま参照・直接編集する）
+var _root_commands: Array = []
+var _root_title: String = ""
+# 後方互換用（常にルート1要素を保持）
 var _scope_stack: Array[Dictionary] = []
+# ネスト展開された表示行リスト: 各要素 { "kind", "depth", "parent_list", "index_in_list", "cmd", "owner_cmd", ... }
+var _display_rows: Array[Dictionary] = []
 var _selected_idx: int = -1
 var _move_route_selected_idx: int = -1
 var _move_route_owner_cmd: Dictionary = {}
@@ -53,6 +61,12 @@ var _breadcrumb_label: Label = null
 var _up_level_btn: Button = null
 var _cmd_list: ItemList = null
 var _add_type_opt: OptionButton = null
+var _insert_before_btn: Button = null
+var _add_btn: Button = null
+var _up_btn: Button = null
+var _down_btn: Button = null
+var _dup_btn: Button = null
+var _del_btn: Button = null
 var _detail_box: VBoxContainer = null
 var _map_pos_picker: MapPositionPickerDialog = null
 var _charachip_picker_dialog: CharachipPickerDialog = null
@@ -61,11 +75,13 @@ var _charachip_picker_dialog: CharachipPickerDialog = null
 func _init() -> void:
 	title = "イベントコマンド編集"
 	ok_button_text = "閉じる"
-	min_size = Vector2(1000, 660)
+	min_size = Vector2(820, 540)
 
 
 func _ready() -> void:
+	_EditorUiThemeHelper.apply_editor_theme(self)
 	_build_ui()
+	_EditorTouchAndKeyboardHelper.attach_to(self)
 
 
 func _load_editor_databases(overrides: Dictionary = {}) -> void:
@@ -138,13 +154,18 @@ func open_for_event(ev: MapEventData) -> void:
 	_scope_stack.clear()
 	if _event_data != null:
 		title = "イベントコマンド編集 — %s (%s)" % [_event_data.event_name, _event_data.event_id]
+		_root_title = "ルート (%s)" % _event_data.event_name
+		_root_commands = _event_data.commands
 		_scope_stack.append({
-			"label": "ルート (%s)" % _event_data.event_name,
-			"list": _event_data.commands,
+			"label": _root_title,
+			"list": _root_commands,
 		})
-	_selected_idx = 0 if (_event_data != null and not _event_data.commands.is_empty()) else -1
+	else:
+		_root_title = "ルート"
+		_root_commands = []
+	_selected_idx = 0
 	_refresh_all()
-	popup_centered_ratio(0.86)
+	_DisplayWindowHelper.popup_dialog_responsive(self, 0.88, Vector2i(860, 560))
 
 
 ## 任意のコマンド配列（ゲーム開始時自動実行イベント等）を直接編集するエントリポイント
@@ -159,37 +180,75 @@ func open_for_command_list(
 
 	_scope_stack.clear()
 	title = "イベントコマンド編集 — %s" % root_title
+	_root_title = root_title
+	_root_commands = command_list
 	_scope_stack.append({
 		"label": root_title,
-		"list": command_list,
+		"list": _root_commands,
 	})
-	_selected_idx = 0 if not command_list.is_empty() else -1
+	_selected_idx = 0
 	_refresh_all()
-	popup_centered_ratio(0.86)
+	_DisplayWindowHelper.popup_dialog_responsive(self, 0.88, Vector2i(860, 560))
 
 
 func _get_current_list() -> Array:
-	if _scope_stack.is_empty():
-		return []
-	return _scope_stack[_scope_stack.size() - 1]["list"]
+	var row := _get_selected_row()
+	if not row.is_empty():
+		var plist = row.get("parent_list", null)
+		if typeof(plist) == TYPE_ARRAY:
+			return plist
+	return _root_commands
 
 
-func _enter_sub_list(label: String, target_list: Array) -> void:
-	_scope_stack.append({
-		"label": label,
-		"list": target_list,
-	})
-	_selected_idx = 0 if not target_list.is_empty() else -1
-	_refresh_all()
+func _get_selected_row() -> Dictionary:
+	if _selected_idx >= 0 and _selected_idx < _display_rows.size():
+		return _display_rows[_selected_idx]
+	return {}
+
+
+## 分岐先ボタンから呼ばれた際に、別画面へ移動せず同一リスト内の該当ブロックへ選択移動する
+func _enter_sub_list(_label: String, target_list: Array) -> void:
+	_focus_sub_list(target_list)
+
+
+func _focus_sub_list(target_list: Array) -> void:
+	var target_row_idx := -1
+	for i in range(_display_rows.size()):
+		var row: Dictionary = _display_rows[i]
+		var plist = row.get("parent_list", null)
+		if typeof(plist) == TYPE_ARRAY and is_same(plist, target_list):
+			var kind := str(row.get("kind", ""))
+			if kind == "command" or kind == "placeholder":
+				target_row_idx = i
+				break
+			if target_row_idx < 0 and kind == "branch_header":
+				target_row_idx = i
+	if target_row_idx >= 0:
+		_selected_idx = target_row_idx
+		if _cmd_list != null:
+			_cmd_list.select(_selected_idx)
+			_cmd_list.ensure_current_is_visible()
+		_refresh_nav()
+		_update_op_buttons_state()
+		_rebuild_detail()
 
 
 func _leave_sub_list() -> void:
-	if _scope_stack.size() <= 1:
+	# 同一リスト表示のため、親ブロックコマンドへカーソルを戻す
+	var row := _get_selected_row()
+	if row.is_empty():
 		return
-	_scope_stack.pop_back()
-	var cur := _get_current_list()
-	_selected_idx = clampi(_selected_idx, 0, cur.size() - 1) if not cur.is_empty() else -1
-	_refresh_all()
+	var owner_cmd = row.get("owner_cmd", null)
+	if typeof(owner_cmd) == TYPE_DICTIONARY and not (owner_cmd as Dictionary).is_empty():
+		var parent_idx := _find_command_row_index(owner_cmd as Dictionary)
+		if parent_idx >= 0:
+			_selected_idx = parent_idx
+			if _cmd_list != null:
+				_cmd_list.select(_selected_idx)
+				_cmd_list.ensure_current_is_visible()
+			_refresh_nav()
+			_update_op_buttons_state()
+			_rebuild_detail()
 
 
 func _mark_changed() -> void:
@@ -203,18 +262,21 @@ func _build_ui() -> void:
 	root.add_theme_constant_override("separation", 8)
 	add_child(root)
 
-	# 階層パンくずバー
+	# 選択位置・階層ガイドバー
 	var nav_row := HBoxContainer.new()
 	nav_row.add_theme_constant_override("separation", 8)
 	root.add_child(nav_row)
 
 	_up_level_btn = Button.new()
-	_up_level_btn.text = "← 親階層へ戻る"
+	_up_level_btn.text = "↑ 親ブロックへ"
+	_up_level_btn.tooltip_text = "現在選択している行の親ブロックコマンド（条件分岐・ループ・選択肢等）へカーソルを移動します"
 	_up_level_btn.pressed.connect(_leave_sub_list)
 	nav_row.add_child(_up_level_btn)
 
 	_breadcrumb_label = Label.new()
 	_breadcrumb_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_breadcrumb_label.clip_text = true
+	_breadcrumb_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_breadcrumb_label.add_theme_color_override("font_color", Color(0.72, 0.90, 1.0))
 	nav_row.add_child(_breadcrumb_label)
 
@@ -222,22 +284,29 @@ func _build_ui() -> void:
 	var split := HSplitContainer.new()
 	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.split_offset = 430
+	split.split_offset = 460
 	root.add_child(split)
 
-	# 左ペイン: コマンド一覧＋操作ボタン
+	# 左ペイン: ネスト展開コマンド一覧＋操作ボタン
 	var left_vb := VBoxContainer.new()
-	left_vb.custom_minimum_size = Vector2(370, 0)
+	left_vb.custom_minimum_size = Vector2(320, 0)
+	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_vb.add_theme_constant_override("separation", 6)
 	split.add_child(left_vb)
 
 	_cmd_list = ItemList.new()
 	_cmd_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cmd_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_cmd_list.same_column_width = false
+	_cmd_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_cmd_list.item_selected.connect(func(idx: int) -> void:
 		_selected_idx = idx
+		_refresh_nav()
+		_update_op_buttons_state()
 		_rebuild_detail()
 	)
+	_cmd_list.gui_input.connect(_on_cmd_list_gui_input)
 	left_vb.add_child(_cmd_list)
 
 	var add_row := HBoxContainer.new()
@@ -252,41 +321,49 @@ func _build_ui() -> void:
 		_add_type_opt.add_item(str(entry["label"]), i)
 	add_row.add_child(_add_type_opt)
 
-	var add_btn := Button.new()
-	add_btn.text = "+ 追加"
-	add_btn.pressed.connect(_on_add_command)
-	add_row.add_child(add_btn)
+	_insert_before_btn = Button.new()
+	_insert_before_btn.text = "+ 前に挿入"
+	_insert_before_btn.tooltip_text = "選択行の直前（または選択中ブロック内）にコマンドを挿入します"
+	_insert_before_btn.pressed.connect(func() -> void: _on_add_command(true))
+	add_row.add_child(_insert_before_btn)
+
+	_add_btn = Button.new()
+	_add_btn.text = "+ 追加"
+	_add_btn.tooltip_text = "選択行の直後（◆行・分岐見出し選択時はその分岐内）にコマンドを追加します"
+	_add_btn.pressed.connect(func() -> void: _on_add_command(false))
+	add_row.add_child(_add_btn)
 
 	var ops_row := HBoxContainer.new()
 	ops_row.add_theme_constant_override("separation", 6)
 	left_vb.add_child(ops_row)
 
-	var up_btn := Button.new()
-	up_btn.text = "▲ 上へ"
-	up_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	up_btn.pressed.connect(func() -> void: _move_command(-1))
-	ops_row.add_child(up_btn)
+	_up_btn = Button.new()
+	_up_btn.text = "▲ 上へ"
+	_up_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_up_btn.pressed.connect(func() -> void: _move_command(-1))
+	ops_row.add_child(_up_btn)
 
-	var down_btn := Button.new()
-	down_btn.text = "▼ 下へ"
-	down_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	down_btn.pressed.connect(func() -> void: _move_command(1))
-	ops_row.add_child(down_btn)
+	_down_btn = Button.new()
+	_down_btn.text = "▼ 下へ"
+	_down_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_down_btn.pressed.connect(func() -> void: _move_command(1))
+	ops_row.add_child(_down_btn)
 
-	var dup_btn := Button.new()
-	dup_btn.text = "複製"
-	dup_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dup_btn.pressed.connect(_on_dup_command)
-	ops_row.add_child(dup_btn)
+	_dup_btn = Button.new()
+	_dup_btn.text = "複製"
+	_dup_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dup_btn.pressed.connect(_on_dup_command)
+	ops_row.add_child(_dup_btn)
 
-	var del_btn := Button.new()
-	del_btn.text = "削除"
-	del_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	del_btn.pressed.connect(_on_del_command)
-	ops_row.add_child(del_btn)
+	_del_btn = Button.new()
+	_del_btn.text = "削除"
+	_del_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_del_btn.pressed.connect(_on_del_command)
+	ops_row.add_child(_del_btn)
 
 	# 右ペイン: コマンド詳細エディター
 	var right_panel := PanelContainer.new()
+	right_panel.custom_minimum_size = Vector2(320, 0)
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_child(right_panel)
@@ -313,42 +390,422 @@ func _build_ui() -> void:
 	add_child(_map_pos_picker)
 
 
+func _on_cmd_list_gui_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kev := event as InputEventKey
+		if kev.keycode == KEY_DELETE:
+			_on_del_command()
+			_cmd_list.accept_event()
+		elif kev.ctrl_pressed and kev.keycode == KEY_D:
+			_on_dup_command()
+			_cmd_list.accept_event()
+		elif kev.alt_pressed and kev.keycode == KEY_UP:
+			_move_command(-1)
+			_cmd_list.accept_event()
+		elif kev.alt_pressed and kev.keycode == KEY_DOWN:
+			_move_command(1)
+			_cmd_list.accept_event()
+
+
 func _refresh_all() -> void:
-	_refresh_nav()
 	_refresh_list()
+	_refresh_nav()
+	_update_op_buttons_state()
 	_rebuild_detail()
 
 
+func _make_indent(depth: int) -> String:
+	if depth <= 0:
+		return ""
+	var s := ""
+	for _i in range(depth):
+		s += "│  "
+	return s
+
+
+func _get_depth_bg_color(depth: int) -> Color:
+	if depth <= 0:
+		return Color(0, 0, 0, 0)
+	match (depth - 1) % 3:
+		0:
+			return Color(0.14, 0.22, 0.34, 0.22)
+		1:
+			return Color(0.18, 0.28, 0.24, 0.22)
+		_:
+			return Color(0.26, 0.20, 0.32, 0.22)
+
+
+func _get_command_fg_color(cmd_type: String) -> Color:
+	match cmd_type:
+		MapEventCommand.TYPE_CONDITIONAL_BRANCH, MapEventCommand.TYPE_LOOP, \
+		MapEventCommand.TYPE_BREAK_LOOP, MapEventCommand.TYPE_EXIT_EVENT, \
+		MapEventCommand.TYPE_LABEL, MapEventCommand.TYPE_JUMP_TO_LABEL, \
+		MapEventCommand.TYPE_SHOW_CHOICES, MapEventCommand.TYPE_CALL_COMMON_EVENT:
+			return Color(0.58, 0.86, 1.0)
+		MapEventCommand.TYPE_COMMENT:
+			return Color(0.56, 0.80, 0.62)
+		MapEventCommand.TYPE_SET_FLAG, MapEventCommand.TYPE_SET_INT_VAR, \
+		MapEventCommand.TYPE_SET_FLOAT_VAR, MapEventCommand.TYPE_SET_STRING_VAR, \
+		MapEventCommand.TYPE_SET_SELF_FLAG, MapEventCommand.TYPE_SET_SELF_INT_VAR, \
+		MapEventCommand.TYPE_SET_INT_VAR_PLUS, MapEventCommand.TYPE_SET_FLOAT_VAR_PLUS, \
+		MapEventCommand.TYPE_SET_STRING_VAR_PLUS:
+			return Color(0.68, 0.93, 0.75)
+		MapEventCommand.TYPE_BATTLE, MapEventCommand.TYPE_SHOP, \
+		MapEventCommand.TYPE_BANK, MapEventCommand.TYPE_ITEM_STORAGE, \
+		MapEventCommand.TYPE_STAFF_ROLL, MapEventCommand.TYPE_GAME_OVER, \
+		MapEventCommand.TYPE_RETURN_TO_TITLE, MapEventCommand.TYPE_TRANSFER_PLAYER:
+			return Color(1.0, 0.82, 0.58)
+		MapEventCommand.TYPE_PLAY_BGM, MapEventCommand.TYPE_PLAY_BGS, \
+		MapEventCommand.TYPE_PLAY_ME, MapEventCommand.TYPE_PLAY_SE, \
+		MapEventCommand.TYPE_PLAY_MAP_BGM, MapEventCommand.TYPE_STOP_SE, \
+		MapEventCommand.TYPE_FADEOUT_BGM, MapEventCommand.TYPE_FADEOUT_BGS, \
+		MapEventCommand.TYPE_SHOW_PICTURE, MapEventCommand.TYPE_MOVE_PICTURE, \
+		MapEventCommand.TYPE_ROTATE_PICTURE, MapEventCommand.TYPE_TINT_PICTURE, \
+		MapEventCommand.TYPE_ERASE_PICTURE, MapEventCommand.TYPE_SHOW_ANIMATION, \
+		MapEventCommand.TYPE_BATTLE_SHOW_ANIMATION, MapEventCommand.TYPE_FADEOUT_SCREEN, \
+		MapEventCommand.TYPE_FADEIN_SCREEN, MapEventCommand.TYPE_TINT_SCREEN, \
+		MapEventCommand.TYPE_FLASH_SCREEN, MapEventCommand.TYPE_SHAKE_SCREEN, \
+		MapEventCommand.TYPE_SET_WEATHER:
+			return Color(0.86, 0.76, 1.0)
+		_:
+			return Color(0.93, 0.94, 0.96)
+
+
+func _format_nested_command_line(cmd: Dictionary, ctx: Dictionary) -> String:
+	var t := str(cmd.get("type", ""))
+	if t == MapEventCommand.TYPE_CONDITIONAL_BRANCH:
+		return "◆もし：%s" % MapEventCommand.format_condition_summary(cmd, ctx)
+	if t == MapEventCommand.TYPE_LOOP:
+		return "◆ループ"
+	var summary := MapEventCommand.format_summary(cmd, ctx)
+	if not summary.begins_with("◆"):
+		summary = "◆" + summary
+	return summary
+
+
+func _ensure_array_field(dict: Dictionary, key: String) -> Array:
+	if not dict.has(key) or typeof(dict[key]) != TYPE_ARRAY:
+		dict[key] = []
+	return dict[key] as Array
+
+
+func _rebuild_display_rows() -> void:
+	_display_rows.clear()
+	var ctx := _get_db_context()
+	_append_list_rows(_root_commands, 0, {}, _root_title, ctx)
+	# ルート末尾の挿入位置行（空イベントでも追加先が一目で分かる）
+	_display_rows.append({
+		"kind": "placeholder",
+		"depth": 0,
+		"parent_list": _root_commands,
+		"index_in_list": _root_commands.size(),
+		"cmd": {},
+		"owner_cmd": {},
+		"owner_parent_list": _root_commands,
+		"owner_index": -1,
+		"path_label": "%s（末尾）" % _root_title,
+		"text": "◆",
+		"fg_color": Color(0.55, 0.62, 0.72),
+		"bg_color": Color(0, 0, 0, 0),
+		"tooltip": "ルート末尾へのコマンド追加位置",
+	})
+
+
+func _append_list_rows(
+		cmd_list: Array,
+		depth: int,
+		owner_cmd: Dictionary,
+		path_label: String,
+		ctx: Dictionary) -> void:
+	var indent := _make_indent(depth)
+	var bg := _get_depth_bg_color(depth)
+	for i in range(cmd_list.size()):
+		var raw_c = cmd_list[i]
+		if typeof(raw_c) != TYPE_DICTIONARY:
+			_display_rows.append({
+				"kind": "command",
+				"depth": depth,
+				"parent_list": cmd_list,
+				"index_in_list": i,
+				"cmd": {},
+				"owner_cmd": owner_cmd,
+				"owner_parent_list": cmd_list,
+				"owner_index": i,
+				"path_label": path_label,
+				"text": "%s◆(不正なコマンド)" % indent,
+				"fg_color": Color(1.0, 0.5, 0.5),
+				"bg_color": bg,
+				"tooltip": "(不正なコマンド)",
+			})
+			continue
+
+		var cmd: Dictionary = raw_c
+		var cmd_type := str(cmd.get("type", ""))
+		var line_text := _format_nested_command_line(cmd, ctx)
+		_display_rows.append({
+			"kind": "command",
+			"depth": depth,
+			"parent_list": cmd_list,
+			"index_in_list": i,
+			"cmd": cmd,
+			"owner_cmd": owner_cmd,
+			"owner_parent_list": cmd_list,
+			"owner_index": i,
+			"path_label": path_label,
+			"text": "%s%s" % [indent, line_text],
+			"fg_color": _get_command_fg_color(cmd_type),
+			"bg_color": bg,
+			"tooltip": "[階層 %d] %s\n%s" % [depth, path_label, line_text],
+		})
+
+		# ネスト構造を持つコマンドの子コマンド群を同一リスト内へ展開
+		match cmd_type:
+			MapEventCommand.TYPE_CONDITIONAL_BRANCH:
+				var then_cmds := _ensure_array_field(cmd, "then_commands")
+				var else_cmds := _ensure_array_field(cmd, "else_commands")
+				var cond_short := MapEventCommand.format_condition_summary(cmd, ctx)
+				var then_path := "%s > 条件成立 (%s)" % [path_label, cond_short]
+				_append_list_rows(then_cmds, depth + 1, cmd, then_path, ctx)
+				_append_placeholder_row(then_cmds, depth + 1, cmd, then_path)
+
+				var else_path := "%s > それ以外の場合" % path_label
+				_append_branch_header_row(else_cmds, depth, cmd, "%s├ それ以外の場合" % indent, else_path, Color(0.50, 0.78, 0.94))
+				_append_list_rows(else_cmds, depth + 1, cmd, else_path, ctx)
+				_append_placeholder_row(else_cmds, depth + 1, cmd, else_path)
+
+				_append_block_end_row(cmd, cmd_list, i, depth, "%s└ 分岐終了" % indent, path_label)
+
+			MapEventCommand.TYPE_LOOP:
+				var loop_cmds := _ensure_array_field(cmd, "commands")
+				var loop_path := "%s > ループ" % path_label
+				_append_list_rows(loop_cmds, depth + 1, cmd, loop_path, ctx)
+				_append_placeholder_row(loop_cmds, depth + 1, cmd, loop_path)
+				_append_block_end_row(cmd, cmd_list, i, depth, "%s└ 以上繰り返し" % indent, path_label)
+
+			MapEventCommand.TYPE_SHOW_CHOICES:
+				var choices := _ensure_array_field(cmd, "choices")
+				for ch_i in range(choices.size()):
+					if typeof(choices[ch_i]) != TYPE_DICTIONARY:
+						choices[ch_i] = { "label": "選択肢%d" % (ch_i + 1), "commands": [] }
+					var ch: Dictionary = choices[ch_i]
+					var ch_cmds := _ensure_array_field(ch, "commands")
+					var ch_label := str(ch.get("label", "選択肢%d" % (ch_i + 1)))
+					var ch_path := "%s > 選択肢「%s」" % [path_label, ch_label]
+					_append_branch_header_row(ch_cmds, depth, cmd, "%s├ 選択肢「%s」のとき" % [indent, ch_label], ch_path, Color(0.50, 0.78, 0.94))
+					_append_list_rows(ch_cmds, depth + 1, cmd, ch_path, ctx)
+					_append_placeholder_row(ch_cmds, depth + 1, cmd, ch_path)
+
+				var cancel_type := int(cmd.get("cancel_type", -1))
+				var has_cancel_cmds := cmd.has("cancel_commands") and typeof(cmd["cancel_commands"]) == TYPE_ARRAY and not (cmd["cancel_commands"] as Array).is_empty()
+				if cancel_type == -2 or has_cancel_cmds:
+					var cancel_cmds := _ensure_array_field(cmd, "cancel_commands")
+					var c_path := "%s > キャンセルのとき" % path_label
+					_append_branch_header_row(cancel_cmds, depth, cmd, "%s├ キャンセルのとき" % indent, c_path, Color(0.50, 0.78, 0.94))
+					_append_list_rows(cancel_cmds, depth + 1, cmd, c_path, ctx)
+					_append_placeholder_row(cancel_cmds, depth + 1, cmd, c_path)
+
+				_append_block_end_row(cmd, cmd_list, i, depth, "%s└ 分岐終了" % indent, path_label)
+
+			MapEventCommand.TYPE_BATTLE:
+				var win_cmds := _ensure_array_field(cmd, "win_commands")
+				var esc_cmds := _ensure_array_field(cmd, "escape_commands")
+				var lose_cmds := _ensure_array_field(cmd, "lose_commands")
+
+				var w_path := "%s > 勝ったとき" % path_label
+				_append_branch_header_row(win_cmds, depth, cmd, "%s├ 勝ったとき" % indent, w_path, Color(0.95, 0.78, 0.54))
+				_append_list_rows(win_cmds, depth + 1, cmd, w_path, ctx)
+				_append_placeholder_row(win_cmds, depth + 1, cmd, w_path)
+
+				if bool(cmd.get("can_escape", true)) or not esc_cmds.is_empty():
+					var e_path := "%s > 逃げたとき" % path_label
+					_append_branch_header_row(esc_cmds, depth, cmd, "%s├ 逃げたとき" % indent, e_path, Color(0.95, 0.78, 0.54))
+					_append_list_rows(esc_cmds, depth + 1, cmd, e_path, ctx)
+					_append_placeholder_row(esc_cmds, depth + 1, cmd, e_path)
+
+				if bool(cmd.get("continue_on_lose", false)) or not lose_cmds.is_empty():
+					var l_path := "%s > 負けたとき" % path_label
+					_append_branch_header_row(lose_cmds, depth, cmd, "%s├ 負けたとき" % indent, l_path, Color(0.95, 0.78, 0.54))
+					_append_list_rows(lose_cmds, depth + 1, cmd, l_path, ctx)
+					_append_placeholder_row(lose_cmds, depth + 1, cmd, l_path)
+
+				_append_block_end_row(cmd, cmd_list, i, depth, "%s└ 分岐終了" % indent, path_label)
+
+			MapEventCommand.TYPE_STAFF_ROLL:
+				var post_cmds := _ensure_array_field(cmd, "post_commands")
+				var p_path := "%s > スタッフロール終了後" % path_label
+				_append_branch_header_row(post_cmds, depth, cmd, "%s├ スタッフロール終了後の処理" % indent, p_path, Color(0.95, 0.78, 0.54))
+				_append_list_rows(post_cmds, depth + 1, cmd, p_path, ctx)
+				_append_placeholder_row(post_cmds, depth + 1, cmd, p_path)
+				_append_block_end_row(cmd, cmd_list, i, depth, "%s└ 処理終了" % indent, path_label)
+
+
+func _append_branch_header_row(
+		branch_list: Array,
+		depth: int,
+		owner_cmd: Dictionary,
+		text: String,
+		path_label: String,
+		fg_color: Color) -> void:
+	_display_rows.append({
+		"kind": "branch_header",
+		"depth": depth,
+		"parent_list": branch_list,
+		"index_in_list": 0,
+		"cmd": {},
+		"owner_cmd": owner_cmd,
+		"owner_parent_list": branch_list,
+		"owner_index": -1,
+		"path_label": path_label,
+		"text": text,
+		"fg_color": fg_color,
+		"bg_color": _get_depth_bg_color(depth),
+		"tooltip": "%s\n（ここで「+ 追加」するとこの分岐の先頭にコマンドを追加します）" % path_label,
+	})
+
+
+func _append_placeholder_row(
+		target_list: Array,
+		depth: int,
+		owner_cmd: Dictionary,
+		path_label: String) -> void:
+	var indent := _make_indent(depth)
+	_display_rows.append({
+		"kind": "placeholder",
+		"depth": depth,
+		"parent_list": target_list,
+		"index_in_list": target_list.size(),
+		"cmd": {},
+		"owner_cmd": owner_cmd,
+		"owner_parent_list": target_list,
+		"owner_index": -1,
+		"path_label": path_label,
+		"text": "%s◆" % indent,
+		"fg_color": Color(0.52, 0.60, 0.70),
+		"bg_color": _get_depth_bg_color(depth),
+		"tooltip": "%s 内のコマンド追加位置" % path_label,
+	})
+
+
+func _append_block_end_row(
+		owner_cmd: Dictionary,
+		owner_parent_list: Array,
+		owner_index: int,
+		depth: int,
+		text: String,
+		path_label: String) -> void:
+	_display_rows.append({
+		"kind": "block_end",
+		"depth": depth,
+		"parent_list": owner_parent_list,
+		"index_in_list": owner_index + 1,
+		"cmd": {},
+		"owner_cmd": owner_cmd,
+		"owner_parent_list": owner_parent_list,
+		"owner_index": owner_index,
+		"path_label": path_label,
+		"text": text,
+		"fg_color": Color(0.55, 0.66, 0.78),
+		"bg_color": _get_depth_bg_color(depth),
+		"tooltip": "%s\n（ここで「+ 追加」するとこのブロックの直後にコマンドを追加します）" % text.strip_edges(),
+	})
+
+
+func _find_command_row_index(target_cmd: Dictionary) -> int:
+	for i in range(_display_rows.size()):
+		var row: Dictionary = _display_rows[i]
+		if str(row.get("kind", "")) == "command" and is_same(row.get("cmd", null), target_cmd):
+			return i
+	return -1
+
+
+func _count_total_commands_recursive(cmd_list: Array) -> int:
+	var count := 0
+	for raw_c in cmd_list:
+		if typeof(raw_c) != TYPE_DICTIONARY:
+			continue
+		count += 1
+		var c: Dictionary = raw_c
+		for entry: Dictionary in MapEventCommand.get_child_command_entries(c):
+			count += _count_total_commands_recursive(entry["commands"])
+	return count
+
+
 func _refresh_nav() -> void:
+	var row := _get_selected_row()
+	var has_parent := false
+	var path_txt := _root_title
+	var depth := 0
+	if not row.is_empty():
+		path_txt = str(row.get("path_label", _root_title))
+		depth = int(row.get("depth", 0))
+		var owner_cmd = row.get("owner_cmd", null)
+		has_parent = (typeof(owner_cmd) == TYPE_DICTIONARY and not (owner_cmd as Dictionary).is_empty())
 	if _up_level_btn != null:
-		_up_level_btn.disabled = (_scope_stack.size() <= 1)
+		_up_level_btn.disabled = not has_parent
 	if _breadcrumb_label != null:
-		var parts := PackedStringArray()
-		for s in _scope_stack:
-			parts.push_back(str(s["label"]))
+		var total := _count_total_commands_recursive(_root_commands)
 		var note := " [※ゲーム開始時イベント: セルフフラグ/セルフ変数は無効]" if _is_game_start_event else ""
-		_breadcrumb_label.text = "現在の編集階層: " + " > ".join(parts) + note
+		_breadcrumb_label.text = "選択階層(深さ%d): %s  [総コマンド:%d件]%s" % [depth, path_txt, total, note]
 
 
-func _refresh_list() -> void:
+func _update_op_buttons_state() -> void:
+	var row := _get_selected_row()
+	var is_cmd := (not row.is_empty() and str(row.get("kind", "")) == "command")
+	var can_up := false
+	var can_down := false
+	if is_cmd:
+		var plist: Array = row["parent_list"]
+		var idx := int(row["index_in_list"])
+		can_up = (idx > 0)
+		can_down = (idx >= 0 and idx < plist.size() - 1)
+	if _up_btn != null:
+		_up_btn.disabled = not can_up
+	if _down_btn != null:
+		_down_btn.disabled = not can_down
+	if _dup_btn != null:
+		_dup_btn.disabled = not is_cmd
+	if _del_btn != null:
+		_del_btn.disabled = not is_cmd
+
+
+func _refresh_list(preserve_cmd: Variant = null, keep_row_index_only: bool = false) -> void:
 	if _cmd_list == null:
 		return
+	var vscroll := _cmd_list.get_v_scroll_bar()
+	var prev_scroll := vscroll.value if vscroll != null else 0.0
+	var prev_cmd: Variant = preserve_cmd
+	if not keep_row_index_only and prev_cmd == null and _selected_idx >= 0 and _selected_idx < _display_rows.size():
+		var prev_row: Dictionary = _display_rows[_selected_idx]
+		if str(prev_row.get("kind", "")) == "command":
+			prev_cmd = prev_row.get("cmd", null)
+
+	_rebuild_display_rows()
 	_cmd_list.clear()
-	var list := _get_current_list()
-	var ctx := _get_db_context()
-	for i in range(list.size()):
-		var c = list[i]
-		var summary := MapEventCommand.format_summary(c, ctx) if typeof(c) == TYPE_DICTIONARY else "(不正)"
-		_cmd_list.add_item("%02d: %s" % [i + 1, summary])
-	if list.is_empty():
+	for i in range(_display_rows.size()):
+		var row: Dictionary = _display_rows[i]
+		_cmd_list.add_item(str(row["text"]))
+		_cmd_list.set_item_custom_fg_color(i, row["fg_color"] as Color)
+		var bg: Color = row["bg_color"] as Color
+		if bg.a > 0.0:
+			_cmd_list.set_item_custom_bg_color(i, bg)
+		_cmd_list.set_item_tooltip(i, str(row.get("tooltip", "")))
+
+	if _display_rows.is_empty():
 		_selected_idx = -1
 	else:
-		_selected_idx = clampi(_selected_idx, 0, list.size() - 1)
+		if typeof(prev_cmd) == TYPE_DICTIONARY and not (prev_cmd as Dictionary).is_empty():
+			var found := _find_command_row_index(prev_cmd as Dictionary)
+			if found >= 0:
+				_selected_idx = found
+		_selected_idx = clampi(_selected_idx, 0, _display_rows.size() - 1)
 		_cmd_list.select(_selected_idx)
 
+	if vscroll != null:
+		vscroll.value = clampf(prev_scroll, 0.0, vscroll.max_value)
+	_update_op_buttons_state()
 
-func _on_add_command() -> void:
-	var list := _get_current_list()
+
+func _on_add_command(insert_before: bool = false) -> void:
 	var idx := _add_type_opt.get_selected_id()
 	if idx < 0 or idx >= MapEventCommand.COMMAND_TYPE_LIST.size():
 		return
@@ -356,11 +813,36 @@ func _on_add_command() -> void:
 	var cmd := MapEventCommand.create_default(cmd_type)
 	# 新規作成時の初期キーを各データベースの先頭項目に合わせる
 	_apply_initial_db_defaults(cmd)
-	var insert_at := list.size() if _selected_idx < 0 else (_selected_idx + 1)
-	list.insert(insert_at, cmd)
-	_selected_idx = insert_at
+
+	var target_list: Array = _root_commands
+	var insert_at: int = _root_commands.size()
+	var row := _get_selected_row()
+	if not row.is_empty():
+		var kind := str(row.get("kind", ""))
+		match kind:
+			"command":
+				target_list = row["parent_list"]
+				var cur_i := int(row["index_in_list"])
+				insert_at = cur_i if insert_before else (cur_i + 1)
+			"placeholder":
+				target_list = row["parent_list"]
+				insert_at = target_list.size()
+			"branch_header":
+				target_list = row["parent_list"]
+				insert_at = 0
+			"block_end":
+				target_list = row["owner_parent_list"]
+				insert_at = int(row["owner_index"]) + 1
+
+	insert_at = clampi(insert_at, 0, target_list.size())
+	target_list.insert(insert_at, cmd)
 	_mark_changed()
-	_refresh_all()
+	_refresh_list(cmd)
+	if _cmd_list != null and _selected_idx >= 0:
+		_cmd_list.ensure_current_is_visible()
+	_refresh_nav()
+	_update_op_buttons_state()
+	_rebuild_detail()
 
 
 func _get_first_named_key(db_obj: Object, fallback: String = "1") -> String:
@@ -462,39 +944,66 @@ func _apply_initial_db_defaults(cmd: Dictionary) -> void:
 
 
 func _move_command(delta: int) -> void:
-	var list := _get_current_list()
-	if _selected_idx < 0 or _selected_idx >= list.size():
+	var row := _get_selected_row()
+	if row.is_empty() or str(row.get("kind", "")) != "command":
 		return
-	var next_idx := _selected_idx + delta
-	if next_idx < 0 or next_idx >= list.size():
+	var list: Array = row["parent_list"]
+	var cur_idx := int(row["index_in_list"])
+	var next_idx := cur_idx + delta
+	if cur_idx < 0 or cur_idx >= list.size() or next_idx < 0 or next_idx >= list.size():
 		return
-	var item = list[_selected_idx]
-	list.remove_at(_selected_idx)
+	var item = list[cur_idx]
+	list.remove_at(cur_idx)
 	list.insert(next_idx, item)
-	_selected_idx = next_idx
 	_mark_changed()
-	_refresh_all()
+	_refresh_list(item)
+	if _cmd_list != null and _selected_idx >= 0:
+		_cmd_list.ensure_current_is_visible()
+	_refresh_nav()
+	_update_op_buttons_state()
+	_rebuild_detail()
 
 
 func _on_dup_command() -> void:
-	var list := _get_current_list()
-	if _selected_idx < 0 or _selected_idx >= list.size():
+	var row := _get_selected_row()
+	if row.is_empty() or str(row.get("kind", "")) != "command":
 		return
-	var copy = list[_selected_idx].duplicate(true)
-	list.insert(_selected_idx + 1, copy)
-	_selected_idx += 1
+	var list: Array = row["parent_list"]
+	var cur_idx := int(row["index_in_list"])
+	if cur_idx < 0 or cur_idx >= list.size():
+		return
+	var copy = list[cur_idx].duplicate(true)
+	list.insert(cur_idx + 1, copy)
 	_mark_changed()
-	_refresh_all()
+	_refresh_list(copy)
+	if _cmd_list != null and _selected_idx >= 0:
+		_cmd_list.ensure_current_is_visible()
+	_refresh_nav()
+	_update_op_buttons_state()
+	_rebuild_detail()
 
 
 func _on_del_command() -> void:
-	var list := _get_current_list()
-	if _selected_idx < 0 or _selected_idx >= list.size():
+	var row := _get_selected_row()
+	if row.is_empty() or str(row.get("kind", "")) != "command":
 		return
-	list.remove_at(_selected_idx)
-	_selected_idx = mini(_selected_idx, list.size() - 1)
+	var list: Array = row["parent_list"]
+	var cur_idx := int(row["index_in_list"])
+	if cur_idx < 0 or cur_idx >= list.size():
+		return
+	var prev_row_idx := _selected_idx
+	list.remove_at(cur_idx)
 	_mark_changed()
-	_refresh_all()
+	_selected_idx = prev_row_idx
+	_refresh_list(null, true)
+	if _selected_idx >= _display_rows.size():
+		_selected_idx = _display_rows.size() - 1
+	if _cmd_list != null and _selected_idx >= 0:
+		_cmd_list.select(_selected_idx)
+		_cmd_list.ensure_current_is_visible()
+	_refresh_nav()
+	_update_op_buttons_state()
+	_rebuild_detail()
 
 
 func _rebuild_detail() -> void:
@@ -504,16 +1013,55 @@ func _rebuild_detail() -> void:
 	for child in _detail_box.get_children():
 		child.queue_free()
 
-	var list := _get_current_list()
-	if _selected_idx < 0 or _selected_idx >= list.size():
+	var row := _get_selected_row()
+	if row.is_empty():
 		var hint := Label.new()
-		hint.text = "左の一覧からコマンドを選択するか、下部の「+ 追加」で新しいイベントコマンドを追加してください。"
+		hint.text = "左の一覧からコマンドまたは追加位置 (◆) を選択し、下部の「+ 追加」でイベントコマンドを追加してください。"
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_detail_box.add_child(hint)
 		_is_rebuilding = false
 		return
 
-	var cmd: Dictionary = list[_selected_idx]
+	var kind := str(row.get("kind", ""))
+	if kind == "placeholder":
+		var ph_hdr := Label.new()
+		ph_hdr.text = "■ コマンド追加位置 (◆)"
+		ph_hdr.add_theme_font_size_override("font_size", 17)
+		ph_hdr.add_theme_color_override("font_color", Color(0.75, 0.88, 1.0))
+		_detail_box.add_child(ph_hdr)
+		_detail_box.add_child(HSeparator.new())
+		var ph_lbl := Label.new()
+		ph_lbl.text = "現在の挿入先: %s\n\n左下からコマンド種別を選んで「+ 追加」を押すと、このインデント階層に直接コマンドが追加されます。" % str(row.get("path_label", _root_title))
+		ph_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_detail_box.add_child(ph_lbl)
+		_is_rebuilding = false
+		return
+
+	var cmd: Dictionary = {}
+	if kind == "command":
+		cmd = row.get("cmd", {}) as Dictionary
+	else:
+		# 分岐見出し（それ以外の場合・選択肢「〜」・勝ったとき等）や終端行を選択したときは親ブロックコマンドの設定を表示
+		cmd = row.get("owner_cmd", {}) as Dictionary
+		if not cmd.is_empty():
+			var banner := Label.new()
+			if kind == "branch_header":
+				banner.text = "※ 分岐見出し「%s」を選択中（この状態で「+ 追加」すると分岐先頭へコマンドを追加できます。下は親コマンドの設定です）" % str(row.get("text", "")).strip_edges()
+			else:
+				banner.text = "※ ブロック終端「%s」を選択中（この状態で「+ 追加」するとブロック直後へコマンドを追加できます。下は親コマンドの設定です）" % str(row.get("text", "")).strip_edges()
+			banner.add_theme_color_override("font_color", Color(0.72, 0.88, 1.0))
+			banner.add_theme_font_size_override("font_size", 12)
+			banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_detail_box.add_child(banner)
+
+	if cmd.is_empty():
+		var hint2 := Label.new()
+		hint2.text = "左の一覧からコマンドを選択してください。"
+		hint2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_detail_box.add_child(hint2)
+		_is_rebuilding = false
+		return
+
 	var cmd_type := str(cmd.get("type", ""))
 
 	var hdr := Label.new()
@@ -1684,10 +2232,10 @@ func _build_staff_roll_detail(cmd: Dictionary) -> void:
 		cmd["post_commands"] = []
 	var post_cmds: Array = cmd["post_commands"]
 	var post_btn := Button.new()
-	post_btn.text = "スタッフロール終了後の挿入イベントを編集... (%d件)" % post_cmds.size()
-	post_btn.custom_minimum_size = Vector2(0, 38)
+	post_btn.text = "一覧の「スタッフロール終了後の処理」行へ移動 (%d件)" % post_cmds.size()
+	post_btn.custom_minimum_size = Vector2(0, 36)
 	post_btn.pressed.connect(func() -> void:
-		_enter_sub_list("スタッフロール後の挿入イベント", post_cmds)
+		_focus_sub_list(post_cmds)
 	)
 	_detail_box.add_child(post_btn)
 
@@ -2769,16 +3317,23 @@ func _build_show_choices_detail(cmd: Dictionary) -> void:
 		cmd["choices"] = []
 	var choices: Array = cmd["choices"]
 
-	var cancel_opts: Array = [{ "id": "-1", "label": "キャンセル不可" }]
+	var cancel_opts: Array = [
+		{ "id": "-1", "label": "キャンセル不可" },
+		{ "id": "-2", "label": "キャンセル時に分岐" },
+	]
 	for i in range(choices.size()):
 		cancel_opts.append({ "id": str(i), "label": "選択肢 %d 扱い" % (i + 1) })
 	_add_labeled_option("Escキャンセル時:", cancel_opts, str(int(cmd.get("cancel_type", -1))), func(val: String) -> void:
 		cmd["cancel_type"] = int(val)
+		if int(val) == -2:
+			_ensure_array_field(cmd, "cancel_commands")
+		_refresh_all()
 	)
 
 	var hdr := Label.new()
-	hdr.text = "選択肢一覧（各選択肢の分岐コマンドを個別に編集できます）:"
+	hdr.text = "選択肢一覧（各選択肢の分岐は左の一覧にインデント展開されます）:"
 	hdr.add_theme_color_override("font_color", Color(0.68, 0.88, 1.0))
+	hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_box.add_child(hdr)
 
 	for i in range(choices.size()):
@@ -2810,10 +3365,10 @@ func _build_show_choices_detail(cmd: Dictionary) -> void:
 		row.add_child(le)
 
 		var sub_btn := Button.new()
-		sub_btn.text = "中身編集 (%d件) →" % (ch["commands"] as Array).size()
+		sub_btn.text = "行へ移動 (%d件)" % (ch["commands"] as Array).size()
 		var idx := i
 		sub_btn.pressed.connect(func() -> void:
-			_enter_sub_list("選択肢「%s」" % str(ch_ref.get("label", str(idx + 1))), ch_ref["commands"])
+			_focus_sub_list(ch_ref["commands"])
 		)
 		row.add_child(sub_btn)
 
@@ -3088,18 +3643,24 @@ func _build_battle_detail(cmd: Dictionary) -> void:
 		add_erow.add_child(add_ebtn)
 
 	_detail_box.add_child(HSeparator.new())
+	var branch_hint := Label.new()
+	branch_hint.text = "※ 勝利・逃走・敗北時の分岐は左の一覧にインデント展開されています。下のボタンで該当箇所へ移動できます。"
+	branch_hint.add_theme_font_size_override("font_size", 12)
+	branch_hint.modulate = Color(0.75, 0.86, 0.96)
+	branch_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(branch_hint)
 	for pair in [
-		{ "key": "win_commands", "label": "勝利時のイベント処理" },
-		{ "key": "escape_commands", "label": "逃走時のイベント処理" },
-		{ "key": "lose_commands", "label": "敗北続行時のイベント処理" },
+		{ "key": "win_commands", "label": "勝ったとき" },
+		{ "key": "escape_commands", "label": "逃げたとき" },
+		{ "key": "lose_commands", "label": "負けたとき" },
 	]:
 		var k := str(pair["key"])
 		if not cmd.has(k) or typeof(cmd[k]) != TYPE_ARRAY:
 			cmd[k] = []
 		var b := Button.new()
-		b.text = "%sを編集 (%d件) →" % [str(pair["label"]), (cmd[k] as Array).size()]
+		b.text = "一覧の「%s」行へ移動 (%d件)" % [str(pair["label"]), (cmd[k] as Array).size()]
 		b.pressed.connect(func() -> void:
-			_enter_sub_list(str(pair["label"]), cmd[k])
+			_focus_sub_list(cmd[k])
 		)
 		_detail_box.add_child(b)
 
@@ -5072,19 +5633,26 @@ func _build_conditional_branch_detail(cmd: Dictionary) -> void:
 	if not cmd.has("else_commands") or typeof(cmd["else_commands"]) != TYPE_ARRAY:
 		cmd["else_commands"] = []
 
+	var cb_hint := Label.new()
+	cb_hint.text = "※ 条件成立時・それ以外の場合のコマンドは左の一覧に直接インデント展開されています。"
+	cb_hint.add_theme_font_size_override("font_size", 12)
+	cb_hint.modulate = Color(0.75, 0.86, 0.96)
+	cb_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_box.add_child(cb_hint)
+
 	var then_btn := Button.new()
-	then_btn.text = "条件を満たした時のコマンドを編集 (%d件) →" % (cmd["then_commands"] as Array).size()
-	then_btn.custom_minimum_size = Vector2(0, 38)
+	then_btn.text = "一覧の「条件成立時」行へ移動 (%d件)" % (cmd["then_commands"] as Array).size()
+	then_btn.custom_minimum_size = Vector2(0, 36)
 	then_btn.pressed.connect(func() -> void:
-		_enter_sub_list("条件成立時 (%s)" % MapEventCommand.format_condition_summary(cmd, _get_db_context()), cmd["then_commands"])
+		_focus_sub_list(cmd["then_commands"])
 	)
 	_detail_box.add_child(then_btn)
 
 	var else_btn := Button.new()
-	else_btn.text = "条件を満たさなかった時のコマンドを編集 (%d件) →" % (cmd["else_commands"] as Array).size()
-	else_btn.custom_minimum_size = Vector2(0, 38)
+	else_btn.text = "一覧の「それ以外の場合」行へ移動 (%d件)" % (cmd["else_commands"] as Array).size()
+	else_btn.custom_minimum_size = Vector2(0, 36)
 	else_btn.pressed.connect(func() -> void:
-		_enter_sub_list("条件不成立時 (%s)" % MapEventCommand.format_condition_summary(cmd, _get_db_context()), cmd["else_commands"])
+		_focus_sub_list(cmd["else_commands"])
 	)
 	_detail_box.add_child(else_btn)
 
@@ -5231,9 +5799,7 @@ func _build_cond_battle_battler_detail(cmd: Dictionary) -> void:
 
 
 func _get_root_command_list() -> Array:
-	if _scope_stack.is_empty():
-		return []
-	return _scope_stack[0]["list"]
+	return _root_commands
 
 
 func _build_loop_detail(cmd: Dictionary) -> void:
@@ -5241,17 +5807,17 @@ func _build_loop_detail(cmd: Dictionary) -> void:
 		cmd["commands"] = []
 
 	var note := Label.new()
-	note.text = "ループ内のコマンドを先頭から繰り返し実行します。\n「ループの中断」「イベント処理の中断」「ループ外へのラベルジャンプ」のいずれかが実行されるまで繰り返します。"
+	note.text = "ループ内のコマンドを先頭から繰り返し実行します。\n「ループの中断」「イベント処理の中断」「ループ外へのラベルジャンプ」のいずれかが実行されるまで繰り返します。\n※ ループ内のコマンドは左の一覧に直接インデント展開されています。"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_box.add_child(note)
 
 	_detail_box.add_child(HSeparator.new())
 
 	var loop_btn := Button.new()
-	loop_btn.text = "ループ内のコマンドを編集 (%d件) →" % (cmd["commands"] as Array).size()
-	loop_btn.custom_minimum_size = Vector2(0, 38)
+	loop_btn.text = "一覧の「ループ内」行へ移動 (%d件)" % (cmd["commands"] as Array).size()
+	loop_btn.custom_minimum_size = Vector2(0, 36)
 	loop_btn.pressed.connect(func() -> void:
-		_enter_sub_list("ループ内", cmd["commands"])
+		_focus_sub_list(cmd["commands"])
 	)
 	_detail_box.add_child(loop_btn)
 

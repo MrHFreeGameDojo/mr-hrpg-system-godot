@@ -13,6 +13,7 @@ const _EnemyGraphicHelper := preload("res://core/scripts/common/enemy_graphic_he
 const _IconGraphicHelper := preload("res://core/scripts/common/icon_graphic_helper.gd")
 const _PagedSkillItemListView := preload("res://core/scripts/common/paged_skill_item_list_view.gd")
 const _TwoStepButtonList := preload("res://core/scripts/common/two_step_button_list.gd")
+const _DisplayWindowHelper := preload("res://core/scripts/common/display_window_helper.gd")
 
 const CHARACHIP_COLS := 3
 const CHARACHIP_ROWS := 4
@@ -175,6 +176,7 @@ const _BattlePopupLayer := preload("res://core/scripts/battle/battle_popup_layer
 
 
 func _ready() -> void:
+	_DisplayWindowHelper.apply_game_window_mode(get_tree())
 	GameOptionsManager.ensure_initialized(true)
 	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
 	preload("res://core/scripts/common/system_se_ui_helper.gd").attach_to_scene(self)

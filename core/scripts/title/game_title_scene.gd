@@ -7,6 +7,7 @@ extends Control
 ## プレイヤー用ビルド時は開発用確認ダイアログ（全アイテム入手確認）やエディター復帰選択肢を非表示にする。
 
 const MAP_SCENE_PATH := "res://core/scenes/map/map_prototype_scene.tscn"
+const _DisplayWindowHelper := preload("res://core/scripts/common/display_window_helper.gd")
 const MRH_CREDIT_PATH := "res://resources/license_MrH/MrHRPGSystem_Credit.txt"
 const EFFEKSEER_LICENSE_PATH := "res://resources/license_MrH/Effekseer_LICENSE.txt"
 const MPLUS_LICENSE_PATH := "res://resources/license_MrH/Mplus_OFL.txt"
@@ -76,6 +77,7 @@ var _is_showing_logo: bool = false
 
 
 func _ready() -> void:
+	_DisplayWindowHelper.apply_game_window_mode(get_tree())
 	VirtualGameDataLoader.initialize_if_needed()
 	GameOptionsManager.ensure_initialized(true)
 

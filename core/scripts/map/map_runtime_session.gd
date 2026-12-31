@@ -6105,7 +6105,9 @@ func execute_new_game_plus_reset() -> Dictionary:
 		if eq_data != null and not eq_data.is_forged_equipment and not eq_data.reset_on_new_game_plus:
 			ng_plus_stash_equipments[eid] = cnt
 
-	# 3. 味方バトラー（party + reserve_actors）の処理と、引き継ぎ味方が装備中の錬成装備ID記録
+	# 3. イベントコマンドによる味方画像変更を全員分リセットしてから味方バトラー処理を実施
+	restore_actor_original_graphics()
+	actor_graphic_overrides.clear()
 	var kept_forged_ids: Dictionary = {}
 	var next_party: Array[BattlerState] = []
 	for m: BattlerState in party:
@@ -6213,6 +6215,35 @@ func execute_new_game_plus_reset() -> Dictionary:
 	escape_permission = ESCAPE_PERMISSION_DENY
 	teleport_allowed = true
 	reset_vehicles_from_system_db()
+	vehicle_graphic_overrides.clear()
+	current_difficulty_id = ""
+	current_battle_background_override_id = ""
+	clear_backdrop_overrides()
+	weather_state = {
+		"weather_type": MapWeatherLayer.WEATHER_NONE,
+		"target_type": MapWeatherLayer.WEATHER_NONE,
+		"target_power": 0,
+		"current_strength": 0.0,
+		"remaining_frames": 0,
+	}
+	screen_tone_state = {
+		"red": 0.0,
+		"green": 0.0,
+		"blue": 0.0,
+		"gray": 0.0,
+	}
+	screen_faded_out = false
+	screen_fade_color = { "r": 0, "g": 0, "b": 0 }
+	picture_states.clear()
+	mask_layer_states.clear()
+	recollection_effect_enabled = false
+	letterbox_effect_enabled = false
+	reset_map_light_state()
+	window_skin_path_override = ""
+	WindowSkinHelper.set_runtime_window_skin_override("")
+	current_battle_bgm_id = system_db.battle_bgm_id if system_db != null else ""
+	current_victory_me_id = system_db.victory_me_id if system_db != null else ""
+	current_victory_bgm_id = system_db.victory_bgm_id if system_db != null else ""
 
 	return {
 		"ok": true,

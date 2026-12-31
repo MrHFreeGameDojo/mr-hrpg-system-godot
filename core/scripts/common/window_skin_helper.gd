@@ -851,7 +851,7 @@ static func ensure_control_visible_in_scroll_safe(
 	var tree := scroll.get_tree()
 	if tree == null:
 		return
-	tree.process_frame.connect(func() -> void:
+	var retry_cb := func() -> void:
 		if scroll == null or not is_instance_valid(scroll) or target == null or not is_instance_valid(target):
 			return
 		if not scroll.is_visible_in_tree():
@@ -862,10 +862,15 @@ static func ensure_control_visible_in_scroll_safe(
 			if cur_focus != focus_scope and not focus_scope.is_ancestor_of(cur_focus):
 				return
 		ensure_control_visible_in_scroll(scroll, target, top_margin, bottom_margin, align_top_to_zero)
+	# ScrollContainer内の子要素再構築直後は1フレーム目で位置が確定していない場合があるため2フレーム目にも追従する
+	tree.process_frame.connect(func() -> void:
+		retry_cb.call()
+		if is_instance_valid(tree):
+			tree.process_frame.connect(retry_cb, CONNECT_ONE_SHOT)
 	, CONNECT_ONE_SHOT)
 
 
-static func bind_vertical_button_neighbors(buttons: Array[Button], wrap: bool = false) -> void:
+static func bind_vertical_button_neighbors(buttons: Array[Button], allow_wrap: bool = false) -> void:
 	var enabled: Array[Button] = []
 	for btn: Button in buttons:
 		if btn != null and btn.visible and not btn.disabled and btn.focus_mode != Control.FOCUS_NONE:
@@ -879,8 +884,8 @@ static func bind_vertical_button_neighbors(buttons: Array[Button], wrap: bool = 
 	var cnt := enabled.size()
 	for i in range(cnt):
 		var btn := enabled[i]
-		var prev_idx := (i - 1 + cnt) % cnt if wrap else maxi(0, i - 1)
-		var next_idx := (i + 1) % cnt if wrap else mini(cnt - 1, i + 1)
+		var prev_idx := (i - 1 + cnt) % cnt if allow_wrap else maxi(0, i - 1)
+		var next_idx := (i + 1) % cnt if allow_wrap else mini(cnt - 1, i + 1)
 		btn.focus_neighbor_top = btn.get_path_to(enabled[prev_idx])
 		btn.focus_neighbor_bottom = btn.get_path_to(enabled[next_idx])
 		btn.focus_neighbor_left = btn.get_path_to(btn)

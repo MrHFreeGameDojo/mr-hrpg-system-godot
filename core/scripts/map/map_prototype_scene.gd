@@ -159,6 +159,7 @@ var _message_pause_sign: Control = null
 
 
 func _ready() -> void:
+	preload("res://core/scripts/common/display_window_helper.gd").apply_game_window_mode(get_tree())
 	GameOptionsManager.ensure_initialized(true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	camera.zoom = MAP_ZOOM
@@ -322,6 +323,7 @@ func _ready() -> void:
 		_on_save_loaded(pending_ctx)
 	else:
 		_apply_map_bgm_on_enter(_map_data)
+		_apply_map_bgs_on_enter(_map_data)
 		if _weather_layer != null and _runtime_session != null:
 			_weather_layer.apply_weather_state(_runtime_session.get_weather_state())
 		_apply_map_weather_on_enter(_map_data)
@@ -1292,10 +1294,20 @@ func _on_event_new_game_plus_reset_requested() -> void:
 		var res := _runtime_session.execute_new_game_plus_reset()
 		var start_map_id := str(res.get("start_map_id", _runtime_session.resolve_initial_start_map_id()))
 
+		# 周回前のBGM・BGS・画面演出・ウィンドウ画像を初期状態へリセット（初期マップのBGM/BGS適用より先に停止する）
+		AudioManager.stop_bgm()
+		AudioManager.stop_bgs()
+		if get_tree() != null and get_tree().root != null:
+			WindowSkinHelper.refresh_window_skins_in_tree(get_tree().root)
+
 		# ③ ゲーム開始位置（初期マップ・初期座標）へ移動
 		_load_map_and_tileset(start_map_id)
 		_apply_map_bgm_on_enter(_map_data)
+		_apply_map_bgs_on_enter(_map_data)
+		if _weather_layer != null:
+			_weather_layer.apply_weather_state(_runtime_session.get_weather_state())
 		_apply_map_weather_on_enter(_map_data)
+		_restore_screen_effects_from_session()
 		var player := map_view.get_player_node()
 		if player != null and _runtime_session.system_db != null:
 			var sx := int(_runtime_session.system_db.start_pos_x)
@@ -1306,6 +1318,7 @@ func _on_event_new_game_plus_reset_requested() -> void:
 			var pchip := map_view.resolve_default_player_walk_graphic(_runtime_session)
 			player.setup_character(Vector2i(sx, sy), pchip, MapEventData.Direction.DOWN, false, true, null)
 			map_view.sync_followers_from_session(_runtime_session, true)
+			map_view.sync_vehicles_from_session(_runtime_session)
 		_refresh_after_state_change(true)
 		_sync_camera_immediately()
 
@@ -1425,6 +1438,7 @@ func _execute_transfer(config: Dictionary, mark_auto_save: bool = false) -> void
 		if not is_same_map:
 			_load_map_and_tileset(target_map_id)
 			_apply_map_bgm_on_enter(_map_data)
+			_apply_map_bgs_on_enter(_map_data)
 			_apply_map_weather_on_enter(_map_data)
 			if _runtime_session != null:
 				_runtime_session.encounter_step_counter = 0
@@ -2945,6 +2959,19 @@ func _apply_map_bgm_on_enter(m_data: MapData) -> void:
 		return
 	var bgm_db: AudioDatabase = _runtime_session.bgm_db if _runtime_session != null else null
 	AudioManager.play_bgm(target_bgm, false, bgm_db)
+
+
+func _apply_map_bgs_on_enter(m_data: MapData) -> void:
+	if m_data == null:
+		return
+	var target_bgs := m_data.bgs_id.strip_edges()
+	if target_bgs.is_empty():
+		return
+	if target_bgs == AudioManager.NONE_AUDIO_ID:
+		AudioManager.stop_bgs()
+		return
+	var bgs_db: AudioDatabase = _runtime_session.bgs_db if _runtime_session != null else null
+	AudioManager.play_bgs(target_bgs, false, bgs_db)
 
 
 func _apply_map_weather_on_enter(m_data: MapData) -> void:

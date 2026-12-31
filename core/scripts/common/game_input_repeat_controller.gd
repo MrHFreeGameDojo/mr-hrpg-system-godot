@@ -71,11 +71,11 @@ static func _attach_instance_to_root(inst: Node, tree: SceneTree) -> void:
 	if tree == null or tree.root == null:
 		return
 	if tree.root.is_node_ready():
-		inst.set("_queued_tree_attach", false)
+		inst._queued_tree_attach = false
 		tree.root.add_child(inst)
 		tree.root.move_child(inst, tree.root.get_child_count() - 1)
-	elif not bool(inst.get("_queued_tree_attach")):
-		inst.set("_queued_tree_attach", true)
+	elif not inst._queued_tree_attach:
+		inst._queued_tree_attach = true
 		tree.root.add_child.call_deferred(inst)
 		inst.call_deferred("_ensure_last_in_root")
 

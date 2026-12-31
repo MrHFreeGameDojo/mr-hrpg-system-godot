@@ -200,6 +200,7 @@ file_path = "res://resources/rtp/maoudamasii/audios/se/Retro20.ogg"
 audio_id = "se_fire001"
 display_name = "炎1"
 file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion06.ogg"
+volume = 80
 frequency = 150
 
 [resource]

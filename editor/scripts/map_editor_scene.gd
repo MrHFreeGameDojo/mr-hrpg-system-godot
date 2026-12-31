@@ -5,6 +5,12 @@ extends Control
 
 const TITLE_SCENE_PATH := "res://editor/scenes/title_scene.tscn"
 const MAP_TEST_SCENE_PATH := "res://core/scenes/map/map_prototype_scene.tscn"
+const _DisplayWindowHelper := preload("res://core/scripts/common/display_window_helper.gd")
+const _EditorUiThemeHelper := preload("res://editor/scripts/editor_ui_theme_helper.gd")
+const _TouchUiHelper := preload("res://core/scripts/common/touch_ui_helper.gd")
+const _EditorTouchAndKeyboardHelper := preload("res://editor/scripts/editor_touch_and_keyboard_helper.gd")
+const ZOOM_LEVELS: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0]
+const UNIFIED_SIDE_PANEL_WIDTH := 300
 
 enum EditMode {
 	LAYER1 = 1,
@@ -156,8 +162,9 @@ var _encounter_dialog: AcceptDialog = null
 var _encounter_steps_spin: SpinBox = null
 var _encounter_list_box: VBoxContainer = null
 var _enemy_troop_db: EnemyTroopDatabase = null
-# マップ BGM 設定 UI
+# マップ BGM / BGS 設定 UI
 var _bgm_db: AudioDatabase = null
+var _bgs_db: AudioDatabase = null
 var _map_bgm_btn: Button = null
 var _map_battle_bg_btn: Button = null
 var _map_battle_bg_dialog: AcceptDialog = null
@@ -170,14 +177,19 @@ var _battle_bg_db: BattleBackgroundDatabase = null
 var _map_bgm_dialog: AcceptDialog = null
 var _map_bgm_opt: OptionButton = null
 var _map_bgm_opt_ids: PackedStringArray = PackedStringArray()
+var _map_bgs_mode_opt: OptionButton = null
+var _map_bgs_db_row: HBoxContainer = null
+var _map_bgs_opt: OptionButton = null
+var _map_bgs_opt_ids: PackedStringArray = PackedStringArray()
 # マップ 遠景・フォグ設定 UI
 var _map_backdrop_btn: Button = null
 var _map_backdrop_dialog: AcceptDialog = null
 var _map_backdrop_tab: TabContainer = null
 var _backdrop_rows: Dictionary = {} # "panorama" | "fog" -> Array[Dictionary]
-# マップ設定（天候・ループ）UI
+# マップ設定（統合ダイアログ：天候・ループ / BGM / 遠景・フォグ / エンカウント / 戦闘背景）UI
 var _map_settings_btn: Button = null
 var _map_settings_dialog: AcceptDialog = null
+var _map_settings_tabs: TabContainer = null
 var _map_weather_opt: OptionButton = null
 var _map_weather_power_spin: SpinBox = null
 var _map_loop_h_check: CheckBox = null
@@ -206,17 +218,31 @@ var _ev_cond_list_box: VBoxContainer = null
 var _ev_cond_add_opt: OptionButton = null
 var _cond_db_cache: Dictionary = {}
 var _zoom_150: bool = true
+var _zoom_index: int = 5 # ZOOM_LEVELS[5] == 1.5
 var _is_painting: bool = false
 var _is_rect_dragging: bool = false
 var _rect_start_pos: Vector2i = Vector2i.ZERO
 var _rect_end_pos: Vector2i = Vector2i.ZERO
 var _paint_erase: bool = false
 var _is_panning: bool = false
+var _space_pan_held: bool = false
 var _last_pan_mouse: Vector2 = Vector2.ZERO
+var _side_split: VSplitContainer = null
+var _map_list_panel: PanelContainer = null
+var _toggle_side_btn: Button = null
+var _toggle_map_list_btn: Button = null
+var _toggle_toolbar_btn: Button = null
+var _tileset_source_toggle_btn: Button = null
+var _viewport_hscroll: HScrollBar = null
+var _viewport_vscroll: VScrollBar = null
+var _is_syncing_scrollbars: bool = false
 
 
 func _ready() -> void:
-	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
+	_DisplayWindowHelper.apply_editor_window_mode(get_tree())
+	_EditorUiThemeHelper.apply_editor_theme(self)
+	_TouchUiHelper.apply_scrollbar_theme(self)
+	_EditorTouchAndKeyboardHelper.attach_to(self)
 	scan_ref_btn.pressed.connect(_on_scan_ref_pressed)
 	save_btn.pressed.connect(_save_all)
 	test_btn.pressed.connect(func() -> void:
@@ -278,6 +304,7 @@ func _ready() -> void:
 	_setup_tileset_controls()
 	_setup_entity_controls()
 	_setup_canvas_toolbar()
+	_setup_viewport_scrollbars()
 	_setup_auxiliary_dialogs()
 	_setup_unsaved_confirm_dialog()
 	map_view.show_editor_special_tiles = true
@@ -285,15 +312,23 @@ func _ready() -> void:
 	viewport_container.gui_input.connect(_on_viewport_gui_input)
 
 	_load_data()
+	_sync_unified_side_panel_width()
 	_set_edit_mode(EditMode.LAYER1)
 	_center_camera()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.ctrl_pressed and event.keycode == KEY_S:
-			_save_all()
-			get_viewport().set_input_as_handled()
+	if event is InputEventKey:
+		var kev := event as InputEventKey
+		if kev.keycode == KEY_SPACE:
+			var focus_owner := get_viewport().gui_get_focus_owner()
+			var typing := (focus_owner is LineEdit or focus_owner is TextEdit)
+			if not typing:
+				_space_pan_held = kev.pressed
+		if kev.pressed and not kev.echo:
+			if kev.ctrl_pressed and kev.keycode == KEY_S:
+				_save_all()
+				get_viewport().set_input_as_handled()
 
 
 func _setup_tileset_controls() -> void:
@@ -368,7 +403,7 @@ func _setup_auxiliary_dialogs() -> void:
 	_tileset_db_dialog = AcceptDialog.new()
 	_tileset_db_dialog.title = "タイルセット設定データベース (ベース画像 0以上 / オートタイル -8〜-79)"
 	_tileset_db_dialog.ok_button_text = "閉じる"
-	_tileset_db_dialog.min_size = Vector2(960, 620)
+	_tileset_db_dialog.min_size = Vector2(760, 500)
 	_tileset_db_panel = TilesetDatabaseEditorPanel.new()
 	_tileset_db_panel.modified.connect(_on_tileset_db_modified)
 	_tileset_db_dialog.add_child(_tileset_db_panel)
@@ -389,10 +424,6 @@ func _setup_auxiliary_dialogs() -> void:
 	_charachip_picker_dialog = CharachipPickerDialog.new()
 	add_child(_charachip_picker_dialog)
 
-	_setup_encounter_dialog()
-	_setup_map_bgm_dialog()
-	_setup_map_battle_bg_dialog()
-	_setup_map_backdrop_dialog()
 	_setup_map_settings_dialog()
 	_setup_event_condition_dialog()
 
@@ -482,7 +513,7 @@ func _setup_entity_controls() -> void:
 		if _is_rebuilding_ui or ev == null:
 			return
 		ev.event_name = t
-		_refresh_event_list(false)
+		_update_selected_event_list_item_text()
 		_mark_dirty()
 	)
 	ev_chip_opt.item_selected.connect(func(idx: int) -> void:
@@ -553,35 +584,17 @@ func _setup_canvas_toolbar() -> void:
 	)
 	var toolbar := map_name_edit.get_parent() as Container
 	if toolbar != null:
-		_encounter_btn = Button.new()
-		_encounter_btn.text = "エンカウント: なし"
-		_encounter_btn.tooltip_text = "このマップのエンカウント歩数と出現敵グループ（優先度重み）を設定します。"
-		_encounter_btn.pressed.connect(_open_encounter_dialog)
-		toolbar.add_child(_encounter_btn)
-		_map_bgm_btn = Button.new()
-		_map_bgm_btn.text = "BGM: 未設定"
-		_map_bgm_btn.tooltip_text = "このマップに入った時に再生するBGMを設定します。"
-		_map_bgm_btn.pressed.connect(_open_map_bgm_dialog)
-		toolbar.add_child(_map_bgm_btn)
-
-		_map_battle_bg_btn = Button.new()
-		_map_battle_bg_btn.text = "戦闘背景: 未設定"
-		_map_battle_bg_btn.tooltip_text = "マップ全体の戦闘背景および背景タグ(1〜99)ごとの戦闘背景を設定します。"
-		_map_battle_bg_btn.pressed.connect(_open_map_battle_bg_dialog)
-		toolbar.add_child(_map_battle_bg_btn)
-
-		_map_backdrop_btn = Button.new()
-		_map_backdrop_btn.text = "遠景/フォグ: 0/0"
-		_map_backdrop_btn.tooltip_text = "遠景（背面1〜5）・フォグ（前面1〜5）の画像・スクロール速度・合成方法・エディタ表示を設定します。"
-		_map_backdrop_btn.pressed.connect(_open_map_backdrop_dialog)
-		toolbar.add_child(_map_backdrop_btn)
-
 		_map_settings_btn = Button.new()
 		_map_settings_btn.name = "MapSettingsButton"
-		_map_settings_btn.text = "マップ設定"
-		_map_settings_btn.tooltip_text = "このマップの天候設定および横・縦ループ設定を編集します。"
-		_map_settings_btn.pressed.connect(_open_map_settings_dialog)
+		_map_settings_btn.text = "マップ設定..."
+		_map_settings_btn.tooltip_text = "このマップの基本設定（天候・ループ）、BGM、遠景・フォグ、エンカウント、戦闘背景をまとめて設定します。"
+		_map_settings_btn.pressed.connect(func() -> void: _open_map_settings_dialog(0))
 		toolbar.add_child(_map_settings_btn)
+		# 後方互換用エイリアス（ツールバー上には重複ボタンを配置せず統合ボタン1つのみ表示）
+		_map_bgm_btn = _map_settings_btn
+		_encounter_btn = null
+		_map_battle_bg_btn = null
+		_map_backdrop_btn = null
 	map_tileset_opt.item_selected.connect(func(idx: int) -> void:
 		if _is_rebuilding_ui or _map_data == null or _tileset_db == null:
 			return
@@ -599,7 +612,7 @@ func _setup_canvas_toolbar() -> void:
 			return
 		var cur_id := _map_data.tileset_id if _map_data != null else ""
 		_tileset_db_panel.set_database(_tileset_db, cur_id)
-		_tileset_db_dialog.popup_centered_ratio(0.88)
+		_DisplayWindowHelper.popup_dialog_responsive(_tileset_db_dialog, 0.88, Vector2i(780, 520))
 	)
 	resize_btn.pressed.connect(func() -> void:
 		if _map_data == null:
@@ -607,11 +620,17 @@ func _setup_canvas_toolbar() -> void:
 		_map_data.resize_map(int(width_spin.value), int(height_spin.value))
 		map_view.load_map(_map_data, _tileset_data, true)
 		editor_overlay.queue_redraw()
+		_sync_viewport_scrollbars()
 		_mark_dirty()
 	)
+	zoom_btn.tooltip_text = "クリックで標準ズーム (100% / 150% / 200%) を切り替えます（キャンバス上でマウスホイールでも拡縮可能）"
 	zoom_btn.pressed.connect(func() -> void:
-		_zoom_150 = not _zoom_150
-		_apply_zoom()
+		if _zoom_index == 3:
+			_set_zoom_index(5) # 150%
+		elif _zoom_index == 5:
+			_set_zoom_index(6) # 200%
+		else:
+			_set_zoom_index(3) # 100%
 	)
 	pass_overlay_check.toggled.connect(func(pressed: bool) -> void:
 		editor_overlay.show_passability_overlay = pressed
@@ -619,6 +638,31 @@ func _setup_canvas_toolbar() -> void:
 	)
 	var tb2 := pass_overlay_check.get_parent() as Container
 	if tb2 != null:
+		var zoom_out_btn := Button.new()
+		zoom_out_btn.text = "－"
+		zoom_out_btn.tooltip_text = "マップ表示を縮小します"
+		zoom_out_btn.pressed.connect(func() -> void:
+			_set_zoom_index(_zoom_index - 1)
+		)
+		tb2.add_child(zoom_out_btn)
+		tb2.move_child(zoom_out_btn, zoom_btn.get_index())
+
+		var zoom_in_btn := Button.new()
+		zoom_in_btn.text = "＋"
+		zoom_in_btn.tooltip_text = "マップ表示を拡大します"
+		zoom_in_btn.pressed.connect(func() -> void:
+			_set_zoom_index(_zoom_index + 1)
+		)
+		tb2.add_child(zoom_in_btn)
+		tb2.move_child(zoom_in_btn, zoom_btn.get_index() + 1)
+
+		var fit_btn := Button.new()
+		fit_btn.text = "全体表示"
+		fit_btn.tooltip_text = "マップ全体が表示領域に収まるようにズームとカメラ位置を調整します"
+		fit_btn.pressed.connect(_fit_map_to_viewport)
+		tb2.add_child(fit_btn)
+		tb2.move_child(fit_btn, zoom_in_btn.get_index() + 1)
+
 		_region_overlay_check = CheckBox.new()
 		_region_overlay_check.text = "リージョン表示"
 		_region_overlay_check.tooltip_text = "設定済みのリージョン番号を半透明カラーで重ね表示します（リージョン編集時は常時表示）"
@@ -627,6 +671,41 @@ func _setup_canvas_toolbar() -> void:
 		)
 		tb2.add_child(_region_overlay_check)
 		tb2.move_child(_region_overlay_check, pass_overlay_check.get_index() + 1)
+
+		_toggle_side_btn = Button.new()
+		_toggle_side_btn.text = "◀ サイドパネル"
+		_toggle_side_btn.toggle_mode = true
+		_toggle_side_btn.button_pressed = true
+		_toggle_side_btn.tooltip_text = "左側のパレット・マップ一覧パネルの表示/非表示を切り替えて編集領域を最大化します"
+		_toggle_side_btn.toggled.connect(func(shown: bool) -> void:
+			if _side_split != null:
+				_side_split.visible = shown
+			_toggle_side_btn.text = "◀ サイドパネル" if shown else "▶ サイドパネル"
+		)
+		tb2.add_child(_toggle_side_btn)
+
+		_toggle_map_list_btn = Button.new()
+		_toggle_map_list_btn.text = "マップ一覧"
+		_toggle_map_list_btn.toggle_mode = true
+		_toggle_map_list_btn.button_pressed = true
+		_toggle_map_list_btn.tooltip_text = "左下のマップ一覧パネルの表示/非表示を切り替えます"
+		_toggle_map_list_btn.toggled.connect(func(shown: bool) -> void:
+			if _map_list_panel != null:
+				_map_list_panel.visible = shown
+		)
+		tb2.add_child(_toggle_map_list_btn)
+
+		_toggle_toolbar_btn = Button.new()
+		_toggle_toolbar_btn.text = "マップ設定バー"
+		_toggle_toolbar_btn.toggle_mode = true
+		_toggle_toolbar_btn.button_pressed = true
+		_toggle_toolbar_btn.tooltip_text = "上部のマップ名・タイルセット・BGM等の設定バーを折りたたんでマップ領域を広げます"
+		_toggle_toolbar_btn.toggled.connect(func(shown: bool) -> void:
+			var tb1 := map_name_edit.get_parent() as Control
+			if tb1 != null:
+				tb1.visible = shown
+		)
+		tb2.add_child(_toggle_toolbar_btn)
 
 
 func _load_data(target_map_id: String = "") -> void:
@@ -1054,6 +1133,30 @@ func _sync_region_overlay_visibility() -> void:
 	editor_overlay.queue_redraw()
 
 
+func _sync_unified_side_panel_width() -> void:
+	if _side_split == null:
+		return
+	var left_panel := _side_split.get_node_or_null("LeftPanel") as PanelContainer
+	if left_panel == null:
+		return
+	# 「キャラ/イベント」表示時の必要幅を基準に全モードでサイドパネル幅を統一する
+	var prev_tile_vis := tile_tools_box.visible
+	var prev_ent_vis := entity_tools_box.visible
+	tile_tools_box.visible = false
+	entity_tools_box.visible = true
+	var target_w := maxf(float(UNIFIED_SIDE_PANEL_WIDTH), left_panel.get_combined_minimum_size().x)
+	tile_tools_box.visible = prev_tile_vis
+	entity_tools_box.visible = prev_ent_vis
+
+	_side_split.custom_minimum_size = Vector2(target_w, _side_split.custom_minimum_size.y)
+	left_panel.custom_minimum_size = Vector2(target_w, left_panel.custom_minimum_size.y)
+	if _map_list_panel != null:
+		_map_list_panel.custom_minimum_size = Vector2(target_w, _map_list_panel.custom_minimum_size.y)
+	var main_split := $MarginContainer/RootVBox/MainHBox as HSplitContainer
+	if main_split != null:
+		main_split.split_offset = 0
+
+
 func _set_edit_mode(mode: int) -> void:
 	_edit_mode = mode
 	mode_layer1_btn.button_pressed = (mode == EditMode.LAYER1)
@@ -1072,8 +1175,10 @@ func _set_edit_mode(mode: int) -> void:
 	tile_tools_box.visible = is_tile_or_region
 	entity_tools_box.visible = not is_tile_or_region
 
+	if _tileset_source_toggle_btn != null:
+		_tileset_source_toggle_btn.visible = not is_region_mode
 	if tileset_source_box != null:
-		tileset_source_box.visible = not is_region_mode
+		tileset_source_box.visible = (not is_region_mode) and (_tileset_source_toggle_btn == null or _tileset_source_toggle_btn.button_pressed)
 	tileset_palette.passability_edit_mode = is_pass_mode
 	tileset_palette.queue_redraw()
 	palette_scroll.visible = not is_region_mode
@@ -1189,9 +1294,51 @@ func _get_draw_tool_name() -> String:
 			return "鉛筆"
 
 
+func _set_zoom_index(new_idx: int, anchor_vp_pos: Variant = null) -> void:
+	var clamped := clampi(new_idx, 0, ZOOM_LEVELS.size() - 1)
+	if clamped == _zoom_index and canvas_camera != null and is_equal_approx(canvas_camera.zoom.x, ZOOM_LEVELS[clamped]):
+		return
+	var old_zoom := canvas_camera.zoom.x if canvas_camera != null else 1.0
+	var vp_size := Vector2(sub_viewport.size) if sub_viewport != null else Vector2.ZERO
+	var world_anchor := Vector2.ZERO
+	if anchor_vp_pos != null and vp_size.x > 0.0 and vp_size.y > 0.0 and old_zoom > 0.0:
+		var ap := anchor_vp_pos as Vector2
+		world_anchor = (ap - vp_size * 0.5) / old_zoom + canvas_camera.position
+
+	_zoom_index = clamped
+	_apply_zoom()
+
+	if anchor_vp_pos != null and vp_size.x > 0.0 and vp_size.y > 0.0:
+		var ap := anchor_vp_pos as Vector2
+		var new_zoom := canvas_camera.zoom.x
+		if new_zoom > 0.0:
+			canvas_camera.position = world_anchor - (ap - vp_size * 0.5) / new_zoom
+	_sync_viewport_scrollbars()
+
+
 func _apply_zoom() -> void:
-	canvas_camera.zoom = Vector2(1.5, 1.5) if _zoom_150 else Vector2(1.0, 1.0)
-	zoom_btn.text = "ズーム: 150%" if _zoom_150 else "ズーム: 100%"
+	var z: float = ZOOM_LEVELS[clampi(_zoom_index, 0, ZOOM_LEVELS.size() - 1)]
+	_zoom_150 = is_equal_approx(z, 1.5)
+	canvas_camera.zoom = Vector2(z, z)
+	zoom_btn.text = "ズーム: %d%%" % int(round(z * 100.0))
+	_sync_viewport_scrollbars()
+
+
+func _fit_map_to_viewport() -> void:
+	if _map_data == null or sub_viewport == null:
+		return
+	var ts := float(_tileset_data.tile_size if _tileset_data != null else 32)
+	var map_px := Vector2(float(_map_data.width) * ts, float(_map_data.height) * ts)
+	var vp_size := Vector2(sub_viewport.size)
+	if map_px.x > 0.0 and map_px.y > 0.0 and vp_size.x > 32.0 and vp_size.y > 32.0:
+		var ideal := minf((vp_size.x - 24.0) / map_px.x, (vp_size.y - 24.0) / map_px.y)
+		var best_idx := 0
+		for i in range(ZOOM_LEVELS.size()):
+			if ZOOM_LEVELS[i] <= ideal + 0.02:
+				best_idx = i
+		_zoom_index = best_idx
+		_apply_zoom()
+	_center_camera()
 
 
 func _center_camera() -> void:
@@ -1199,6 +1346,81 @@ func _center_camera() -> void:
 		return
 	var ts := _tileset_data.tile_size if _tileset_data != null else 32
 	canvas_camera.position = Vector2(_map_data.width * ts * 0.5, _map_data.height * ts * 0.5)
+	_sync_viewport_scrollbars()
+
+
+func _setup_viewport_scrollbars() -> void:
+	if viewport_container == null:
+		return
+	var vp_panel := viewport_container.get_parent() as PanelContainer
+	if vp_panel == null:
+		return
+	var grid := GridContainer.new()
+	grid.name = "ViewportScrollGrid"
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
+
+	vp_panel.remove_child(viewport_container)
+	vp_panel.add_child(grid)
+	viewport_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	viewport_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_child(viewport_container)
+
+	_viewport_vscroll = VScrollBar.new()
+	_viewport_vscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_viewport_vscroll.value_changed.connect(_on_viewport_scrollbar_changed)
+	grid.add_child(_viewport_vscroll)
+
+	_viewport_hscroll = HScrollBar.new()
+	_viewport_hscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_viewport_hscroll.value_changed.connect(_on_viewport_scrollbar_changed)
+	grid.add_child(_viewport_hscroll)
+
+	var corner := Control.new()
+	corner.custom_minimum_size = Vector2(12, 12)
+	grid.add_child(corner)
+
+	viewport_container.resized.connect(_sync_viewport_scrollbars)
+
+
+func _on_viewport_scrollbar_changed(_val: float) -> void:
+	if _is_syncing_scrollbars or canvas_camera == null or _viewport_hscroll == null or _viewport_vscroll == null:
+		return
+	canvas_camera.position = Vector2(
+		_viewport_hscroll.value + _viewport_hscroll.page * 0.5,
+		_viewport_vscroll.value + _viewport_vscroll.page * 0.5
+	)
+
+
+func _sync_viewport_scrollbars() -> void:
+	if _viewport_hscroll == null or _viewport_vscroll == null or _map_data == null or canvas_camera == null or sub_viewport == null:
+		return
+	var ts := float(_tileset_data.tile_size if _tileset_data != null else 32)
+	var map_w := maxf(ts, float(_map_data.width) * ts)
+	var map_h := maxf(ts, float(_map_data.height) * ts)
+	var z := maxf(0.1, canvas_camera.zoom.x)
+	var vp_size := Vector2(sub_viewport.size)
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		return
+	var view_w := vp_size.x / z
+	var view_h := vp_size.y / z
+	var pad_x := maxf(ts * 4.0, view_w * 0.25)
+	var pad_y := maxf(ts * 4.0, view_h * 0.25)
+
+	_is_syncing_scrollbars = true
+	_viewport_hscroll.min_value = -pad_x
+	_viewport_hscroll.max_value = map_w + pad_x
+	_viewport_hscroll.page = minf(view_w, _viewport_hscroll.max_value - _viewport_hscroll.min_value)
+	_viewport_hscroll.value = clampf(canvas_camera.position.x - view_w * 0.5, _viewport_hscroll.min_value, _viewport_hscroll.max_value - _viewport_hscroll.page)
+
+	_viewport_vscroll.min_value = -pad_y
+	_viewport_vscroll.max_value = map_h + pad_y
+	_viewport_vscroll.page = minf(view_h, _viewport_vscroll.max_value - _viewport_vscroll.min_value)
+	_viewport_vscroll.value = clampf(canvas_camera.position.y - view_h * 0.5, _viewport_vscroll.min_value, _viewport_vscroll.max_value - _viewport_vscroll.page)
+	_is_syncing_scrollbars = false
 
 
 func _viewport_pos_to_tile(vp_pos: Vector2) -> Vector2i:
@@ -1213,7 +1435,14 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_LEFT and pan_mode_check.button_pressed):
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			_set_zoom_index(_zoom_index + 1, event.position)
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			_set_zoom_index(_zoom_index - 1, event.position)
+			return
+
+		if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_LEFT and (pan_mode_check.button_pressed or _space_pan_held)):
 			_is_panning = event.pressed
 			_last_pan_mouse = event.position
 			if event.pressed:
@@ -1274,6 +1503,7 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 			var delta_screen: Vector2 = event.position - _last_pan_mouse
 			_last_pan_mouse = event.position
 			canvas_camera.position -= delta_screen / canvas_camera.zoom
+			_sync_viewport_scrollbars()
 			return
 
 		var hover_pos := _viewport_pos_to_tile(event.position)
@@ -1509,6 +1739,22 @@ func _rebuild_map_characters_preview() -> void:
 		editor_overlay.queue_redraw()
 
 
+func _update_selected_event_list_item_text() -> void:
+	if _map_data == null or event_list == null:
+		return
+	if _selected_event_idx < 0 or _selected_event_idx >= _map_data.events.size() or _selected_event_idx >= event_list.item_count:
+		return
+	var ev := _map_data.events[_selected_event_idx]
+	if ev == null:
+		return
+	ev.ensure_pages_initialized()
+	event_list.set_item_text(
+		_selected_event_idx,
+		"E%d: %s (%d,%d) [%dP]" % [_selected_event_idx + 1, ev.event_name, ev.grid_pos.x, ev.grid_pos.y, ev.pages.size()]
+	)
+	editor_overlay.queue_redraw()
+
+
 func _refresh_event_list(reselect: bool) -> void:
 	event_list.clear()
 	if _map_data == null:
@@ -1589,7 +1835,11 @@ func _refresh_event_detail() -> void:
 				_ev_page_opt.add_item("Page %d%s" % [pi + 1, cond_tag], pi)
 			_ev_page_opt.select(_selected_page_idx)
 
-		ev_name_edit.text = ev.event_name
+		if ev_name_edit.text != ev.event_name:
+			var saved_caret := ev_name_edit.caret_column
+			ev_name_edit.text = ev.event_name
+			if ev_name_edit.has_focus():
+				ev_name_edit.caret_column = mini(saved_caret, ev_name_edit.text.length())
 		ev_pos_label.text = "ID: %s | 位置: (%d, %d) ※キャンバスクリックで移動" % [ev.event_id, ev.grid_pos.x, ev.grid_pos.y]
 
 		if _ev_graphic_type_opt != null:
@@ -1617,7 +1867,8 @@ func _refresh_event_detail() -> void:
 		if _ev_move_freq_opt != null:
 			_ev_move_freq_opt.select(clampi(page.move_frequency, 1, 5) - 1)
 		ev_through_check.button_pressed = page.through
-		ev_msg_edit.text = page.message
+		if ev_msg_edit.text != page.message:
+			ev_msg_edit.text = page.message
 
 		if _ev_half_left_check != null:
 			_ev_half_left_check.button_pressed = page.offset_half_left
@@ -1705,25 +1956,68 @@ func _update_status(msg: String) -> void:
 # ============================================================================
 
 func _setup_map_list_panel() -> void:
-	var main_hbox := $MarginContainer/RootVBox/MainHBox as HBoxContainer
-	if main_hbox == null:
+	var main_split := $MarginContainer/RootVBox/MainHBox as HSplitContainer
+	if main_split == null:
+		return
+	var left_panel := main_split.get_node_or_null("LeftPanel") as PanelContainer
+	if left_panel == null:
 		return
 
-	var map_panel := PanelContainer.new()
-	map_panel.name = "MapListPanel"
-	map_panel.custom_minimum_size = Vector2(205, 0)
-	main_hbox.add_child(map_panel)
-	main_hbox.move_child(map_panel, 0)
+	# 左ペイン（パレット/イベント）とマップ一覧を VSplitContainer に縦積みし、
+	# キャンバスとの境界を HSplitContainer で自由にドラッグ拡縮できるようにする
+	var is_android := _TouchUiHelper.is_android_environment()
+	_side_split = VSplitContainer.new()
+	_side_split.name = "SideSplit"
+	_side_split.clip_contents = true
+	_side_split.custom_minimum_size = Vector2(UNIFIED_SIDE_PANEL_WIDTH, 0)
+	_side_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side_split.split_offset = 0 if is_android else 80
+	main_split.add_child(_side_split)
+	main_split.move_child(_side_split, 0)
+
+	main_split.remove_child(left_panel)
+	left_panel.clip_contents = true
+	left_panel.custom_minimum_size = Vector2(UNIFIED_SIDE_PANEL_WIDTH, 180)
+	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side_split.add_child(left_panel)
+
+	# タイルセット画像詳細設定を折りたたみ可能にしてパレット表示領域を拡大
+	if tileset_source_box != null and tileset_source_box.get_parent() == tile_tools_box:
+		_tileset_source_toggle_btn = Button.new()
+		_tileset_source_toggle_btn.text = "▶ タイルセット画像詳細設定"
+		_tileset_source_toggle_btn.toggle_mode = true
+		_tileset_source_toggle_btn.button_pressed = false
+		_tileset_source_toggle_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_tileset_source_toggle_btn.tooltip_text = "タイルセット画像のパス・サイズ・列数の詳細設定を開閉します"
+		_tileset_source_toggle_btn.toggled.connect(func(expanded: bool) -> void:
+			tileset_source_box.visible = expanded
+			_tileset_source_toggle_btn.text = "▼ タイルセット画像詳細設定" if expanded else "▶ タイルセット画像詳細設定"
+		)
+		tileset_source_box.visible = false
+		tile_tools_box.add_child(_tileset_source_toggle_btn)
+		tile_tools_box.move_child(_tileset_source_toggle_btn, tileset_source_box.get_index())
+
+	_map_list_panel = PanelContainer.new()
+	_map_list_panel.name = "MapListPanel"
+	_map_list_panel.clip_contents = true
+	_map_list_panel.custom_minimum_size = Vector2(200, 220 if is_android else 170)
+	_map_list_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side_split.add_child(_map_list_panel)
+
+	main_split.split_offset = 60
 
 	var pad := MarginContainer.new()
-	pad.add_theme_constant_override("margin_left", 6)
-	pad.add_theme_constant_override("margin_top", 6)
-	pad.add_theme_constant_override("margin_right", 6)
-	pad.add_theme_constant_override("margin_bottom", 6)
-	map_panel.add_child(pad)
+	var pad_px := 4 if is_android else 6
+	pad.add_theme_constant_override("margin_left", pad_px)
+	pad.add_theme_constant_override("margin_top", pad_px)
+	pad.add_theme_constant_override("margin_right", pad_px)
+	pad.add_theme_constant_override("margin_bottom", pad_px)
+	_map_list_panel.add_child(pad)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 4 if is_android else 6)
 	pad.add_child(vb)
 
 	var hdr := Label.new()
@@ -1732,6 +2026,8 @@ func _setup_map_list_panel() -> void:
 	vb.add_child(hdr)
 
 	_map_list = ItemList.new()
+	_map_list.custom_minimum_size = Vector2(0, 108 if is_android else 84)
+	_map_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map_list.item_selected.connect(_on_map_list_selected)
 	vb.add_child(_map_list)
@@ -1831,7 +2127,7 @@ func _on_add_map_pressed() -> void:
 	for y in range(nm.height):
 		for x in range(nm.width):
 			nm.set_tile(1, Vector2i(x, y), 0)
-	nm.player_start_pos = Vector2i(nm.width / 2, nm.height / 2)
+	nm.player_start_pos = Vector2i(int(floor(float(nm.width) * 0.5)), int(floor(float(nm.height) * 0.5)))
 	DatabaseStorage.save_map_by_id(nm)
 	_load_data(new_id)
 	_center_camera()
@@ -1879,16 +2175,30 @@ func _on_set_start_map_pressed() -> void:
 # ============================================================================
 
 func _setup_encounter_dialog() -> void:
-	_encounter_dialog = AcceptDialog.new()
-	_encounter_dialog.title = "マップ エンカウント設定（固定歩数カウント方式）"
-	_encounter_dialog.ok_button_text = "閉じる"
-	_encounter_dialog.min_size = Vector2(620, 460)
-	_encounter_dialog.confirmed.connect(_update_encounter_button_label)
-	_encounter_dialog.canceled.connect(_update_encounter_button_label)
+	_encounter_dialog = _map_settings_dialog
+	if _map_settings_tabs == null:
+		return
+	var scroll := ScrollContainer.new()
+	scroll.name = "エンカウント"
+	scroll.clip_contents = true
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_map_settings_tabs.add_child(scroll)
+
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 10)
+	pad.add_theme_constant_override("margin_top", 10)
+	pad.add_theme_constant_override("margin_right", 10)
+	pad.add_theme_constant_override("margin_bottom", 10)
+	scroll.add_child(pad)
 
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 10)
-	_encounter_dialog.add_child(vb)
+	pad.add_child(vb)
 
 	var steps_row := HBoxContainer.new()
 	steps_row.add_theme_constant_override("separation", 8)
@@ -1944,28 +2254,25 @@ func _setup_encounter_dialog() -> void:
 	)
 	hdr_row.add_child(add_enc_btn)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(scroll)
-
 	_encounter_list_box = VBoxContainer.new()
 	_encounter_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_encounter_list_box.add_theme_constant_override("separation", 6)
-	scroll.add_child(_encounter_list_box)
+	vb.add_child(_encounter_list_box)
 
-	add_child(_encounter_dialog)
+
+func _refresh_encounter_tab_values() -> void:
+	if _map_data == null or _encounter_steps_spin == null:
+		return
+	_enemy_troop_db = DatabaseStorage.load_database(DatabaseStorage.ENEMY_TROOP_DB_FILE) as EnemyTroopDatabase
+	var prev := _is_rebuilding_ui
+	_is_rebuilding_ui = true
+	_encounter_steps_spin.value = maxi(0, _map_data.encounter_steps)
+	_is_rebuilding_ui = prev
+	_rebuild_encounter_list()
 
 
 func _open_encounter_dialog() -> void:
-	if _map_data == null or _encounter_dialog == null:
-		return
-	_enemy_troop_db = DatabaseStorage.load_database(DatabaseStorage.ENEMY_TROOP_DB_FILE) as EnemyTroopDatabase
-	_is_rebuilding_ui = true
-	_encounter_steps_spin.value = maxi(0, _map_data.encounter_steps)
-	_is_rebuilding_ui = false
-	_rebuild_encounter_list()
-	_encounter_dialog.popup_centered()
+	_open_map_settings_dialog(3)
 
 
 func _rebuild_encounter_list() -> void:
@@ -2191,8 +2498,11 @@ func _open_encounter_region_picker(entry_idx: int) -> void:
 	top_row.add_child(clear_all_btn)
 
 	var scroll := ScrollContainer.new()
+	scroll.clip_contents = true
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vb.add_child(scroll)
 
 	var grid := GridContainer.new()
@@ -2254,34 +2564,38 @@ func _open_encounter_region_picker(entry_idx: int) -> void:
 
 
 func _update_encounter_button_label() -> void:
-	if _encounter_btn == null or _map_data == null:
-		return
-	if _map_data.has_encounters():
-		_encounter_btn.text = "エンカウント: %d歩 (%d種)" % [_map_data.encounter_steps, _map_data.encounter_entries.size()]
-	elif _map_data.encounter_steps > 0:
-		_encounter_btn.text = "エンカウント: %d歩 (敵未登録)" % _map_data.encounter_steps
-	else:
-		_encounter_btn.text = "エンカウント: なし"
+	_update_map_settings_button_label()
 
 
 # ============================================================================
-# マップ BGM 設定ダイアログ
+# マップ BGM 設定タブ（マップ設定ウィンドウ内）
 # ============================================================================
 
 func _setup_map_bgm_dialog() -> void:
-	_map_bgm_dialog = AcceptDialog.new()
-	_map_bgm_dialog.title = "マップ BGM 設定"
-	_map_bgm_dialog.ok_button_text = "閉じる"
-	_map_bgm_dialog.min_size = Vector2(480, 220)
-	var on_close := func() -> void:
-		AudioManager.stop_bgm()
-		_update_map_bgm_button_label()
-	_map_bgm_dialog.confirmed.connect(on_close)
-	_map_bgm_dialog.canceled.connect(on_close)
+	_map_bgm_dialog = _map_settings_dialog
+	if _map_settings_tabs == null:
+		return
+	var bgm_scroll := ScrollContainer.new()
+	bgm_scroll.name = "マップBGM"
+	bgm_scroll.clip_contents = true
+	bgm_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bgm_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bgm_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bgm_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_map_settings_tabs.add_child(bgm_scroll)
+
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 10)
+	pad.add_theme_constant_override("margin_top", 10)
+	pad.add_theme_constant_override("margin_right", 10)
+	pad.add_theme_constant_override("margin_bottom", 10)
+	bgm_scroll.add_child(pad)
 
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 10)
-	_map_bgm_dialog.add_child(vb)
+	pad.add_child(vb)
 
 	var lbl := Label.new()
 	lbl.text = "別のマップからこのマップへ移動した時に再生するBGM:"
@@ -2329,19 +2643,114 @@ func _setup_map_bgm_dialog() -> void:
 	)
 	preview_row.add_child(stop_btn)
 
+	var sep_bgs := HSeparator.new()
+	vb.add_child(sep_bgs)
+
+	var bgs_lbl := Label.new()
+	bgs_lbl.text = "別のマップからこのマップに移動した時に再生するBGS:"
+	bgs_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(bgs_lbl)
+
+	_map_bgs_mode_opt = OptionButton.new()
+	_map_bgs_mode_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_bgs_mode_opt.clip_text = true
+	_map_bgs_mode_opt.add_item("変更しない/前のBGSを維持", 0)
+	_map_bgs_mode_opt.add_item("なし/BGSを停止", 1)
+	_map_bgs_mode_opt.add_item("BGSDBを参照", 2)
+	_map_bgs_mode_opt.item_selected.connect(func(mode_idx: int) -> void:
+		if _is_rebuilding_ui or _map_data == null:
+			return
+		var use_db := (mode_idx == 2)
+		if _map_bgs_db_row != null:
+			_map_bgs_db_row.visible = use_db
+		var next_bgs := ""
+		if mode_idx == 1:
+			next_bgs = AudioManager.NONE_AUDIO_ID
+		elif mode_idx == 2:
+			if _map_bgs_opt != null and _map_bgs_opt_ids.size() > 0:
+				var bgs_sel := _map_bgs_opt.selected
+				if bgs_sel < 0 or bgs_sel >= _map_bgs_opt_ids.size():
+					bgs_sel = 0
+					_map_bgs_opt.selected = 0
+				next_bgs = _map_bgs_opt_ids[bgs_sel]
+		if _map_data.bgs_id != next_bgs:
+			_map_data.bgs_id = next_bgs
+			_update_map_bgm_button_label()
+			_mark_dirty()
+	)
+	vb.add_child(_map_bgs_mode_opt)
+
+	_map_bgs_db_row = HBoxContainer.new()
+	_map_bgs_db_row.add_theme_constant_override("separation", 8)
+	_map_bgs_db_row.visible = false
+	vb.add_child(_map_bgs_db_row)
+
+	var bgs_db_lbl := Label.new()
+	bgs_db_lbl.text = "BGSDB:"
+	bgs_db_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_map_bgs_db_row.add_child(bgs_db_lbl)
+
+	_map_bgs_opt = OptionButton.new()
+	_map_bgs_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_bgs_opt.clip_text = true
+	_map_bgs_opt.item_selected.connect(func(idx: int) -> void:
+		if _is_rebuilding_ui or _map_data == null:
+			return
+		if _map_bgs_mode_opt == null or _map_bgs_mode_opt.selected != 2:
+			return
+		if idx < 0 or idx >= _map_bgs_opt_ids.size():
+			return
+		var chosen := _map_bgs_opt_ids[idx]
+		if _map_data.bgs_id != chosen:
+			_map_data.bgs_id = chosen
+			_update_map_bgm_button_label()
+			_mark_dirty()
+	)
+	_map_bgs_db_row.add_child(_map_bgs_opt)
+
+	var bgs_preview_row := HBoxContainer.new()
+	bgs_preview_row.add_theme_constant_override("separation", 8)
+	vb.add_child(bgs_preview_row)
+
+	var bgs_play_btn := Button.new()
+	bgs_play_btn.text = "▶ BGSテスト再生"
+	bgs_play_btn.pressed.connect(func() -> void:
+		if _map_bgs_mode_opt == null or _map_bgs_mode_opt.selected != 2:
+			AudioManager.stop_bgs()
+			return
+		if _map_bgs_opt == null:
+			return
+		var sel := _map_bgs_opt.selected
+		if sel < 0 or sel >= _map_bgs_opt_ids.size():
+			return
+		var chosen := _map_bgs_opt_ids[sel]
+		if chosen.is_empty() or chosen == AudioManager.NONE_AUDIO_ID:
+			AudioManager.stop_bgs()
+			return
+		AudioManager.play_bgs(chosen, true, _bgs_db)
+	)
+	bgs_preview_row.add_child(bgs_play_btn)
+
+	var bgs_stop_btn := Button.new()
+	bgs_stop_btn.text = "■ BGS停止"
+	bgs_stop_btn.pressed.connect(func() -> void:
+		AudioManager.stop_bgs()
+	)
+	bgs_preview_row.add_child(bgs_stop_btn)
+
 	var note := Label.new()
-	note.text = "※マップ移動時のみ再生されます（同マップ内の移動や再描画では再生し直しません）。"
+	note.text = "※BGM・BGSともマップ移動時（およびニューゲーム／周回開始時）のみ適用されます（同マップ内の移動や再描画では再生し直しません）。"
 	note.modulate = Color(0.75, 0.88, 0.98)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(note)
 
-	add_child(_map_bgm_dialog)
 
-
-func _open_map_bgm_dialog() -> void:
-	if _map_data == null or _map_bgm_dialog == null:
+func _refresh_map_bgm_tab_values() -> void:
+	if _map_data == null or _map_bgm_opt == null:
 		return
 	_bgm_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGM)
+	_bgs_db = DatabaseStorage.load_audio_database(DatabaseStorage.AUDIO_CATEGORY_BGS)
+	var prev := _is_rebuilding_ui
 	_is_rebuilding_ui = true
 	_map_bgm_opt.clear()
 	_map_bgm_opt_ids.clear()
@@ -2368,45 +2777,101 @@ func _open_map_bgm_dialog() -> void:
 		_map_bgm_opt_ids.append(cur_id)
 		sel_idx = _map_bgm_opt_ids.size() - 1
 	_map_bgm_opt.selected = sel_idx
-	_is_rebuilding_ui = false
-	_map_bgm_dialog.popup_centered()
+
+	if _map_bgs_mode_opt != null and _map_bgs_opt != null:
+		_map_bgs_opt.clear()
+		_map_bgs_opt_ids.clear()
+		var cur_bgs_id := _map_data.bgs_id.strip_edges()
+		var bgs_sel_idx := -1
+		if _bgs_db != null:
+			for entry in _bgs_db.entries:
+				if entry == null:
+					continue
+				var eid := entry.audio_id
+				var disp := entry.display_name if not entry.display_name.is_empty() else eid
+				_map_bgs_opt.add_item("%s [%s]" % [disp, eid])
+				_map_bgs_opt_ids.append(eid)
+				if not cur_bgs_id.is_empty() and cur_bgs_id != AudioManager.NONE_AUDIO_ID and eid == cur_bgs_id:
+					bgs_sel_idx = _map_bgs_opt_ids.size() - 1
+		if not cur_bgs_id.is_empty() and cur_bgs_id != AudioManager.NONE_AUDIO_ID and bgs_sel_idx < 0:
+			_map_bgs_opt.add_item("（未登録: %s）" % cur_bgs_id)
+			_map_bgs_opt_ids.append(cur_bgs_id)
+			bgs_sel_idx = _map_bgs_opt_ids.size() - 1
+		if _map_bgs_opt_ids.is_empty():
+			_map_bgs_opt.add_item("（BGSDBに未登録）")
+			_map_bgs_opt_ids.append("")
+			bgs_sel_idx = 0
+		elif bgs_sel_idx < 0:
+			bgs_sel_idx = 0
+		_map_bgs_opt.selected = bgs_sel_idx
+
+		var bgs_mode := 0
+		if cur_bgs_id == AudioManager.NONE_AUDIO_ID:
+			bgs_mode = 1
+		elif not cur_bgs_id.is_empty():
+			bgs_mode = 2
+		_map_bgs_mode_opt.selected = bgs_mode
+		if _map_bgs_db_row != null:
+			_map_bgs_db_row.visible = (bgs_mode == 2)
+
+	_is_rebuilding_ui = prev
+
+
+func _open_map_bgm_dialog() -> void:
+	_open_map_settings_dialog(1)
 
 
 func _update_map_bgm_button_label() -> void:
-	if _map_bgm_btn == null or _map_data == null:
-		return
-	var cur_id := _map_data.bgm_id
-	if cur_id.is_empty():
-		_map_bgm_btn.text = "BGM: 未設定"
-		return
-	if cur_id == AudioManager.NONE_AUDIO_ID:
-		_map_bgm_btn.text = "BGM: なし(停止)"
-		return
-	var disp := cur_id
-	if _bgm_db != null:
-		for entry in _bgm_db.entries:
-			if entry != null and entry.audio_id == cur_id:
-				disp = entry.display_name if not entry.display_name.is_empty() else cur_id
-				break
-	_map_bgm_btn.text = "BGM: %s" % disp
+	_update_map_settings_button_label()
 
 
 # ============================================================================
-# マップ設定ダイアログ（天候の設定 / マップループ設定）
+# 統合マップ設定ダイアログ（天候・ループ / マップBGM / 遠景・フォグ / エンカウント / 戦闘背景）
 # ============================================================================
 
 func _setup_map_settings_dialog() -> void:
 	_map_settings_dialog = AcceptDialog.new()
 	_map_settings_dialog.name = "MapSettingsDialog"
-	_map_settings_dialog.title = "マップ設定（天候・ループ）"
+	_map_settings_dialog.title = "マップ設定"
 	_map_settings_dialog.ok_button_text = "閉じる"
-	_map_settings_dialog.min_size = Vector2(460, 290)
-	_map_settings_dialog.confirmed.connect(_update_map_settings_button_label)
-	_map_settings_dialog.canceled.connect(_update_map_settings_button_label)
+	_map_settings_dialog.min_size = Vector2(720, 460)
+	_map_settings_dialog.wrap_controls = false
+	var on_close := func() -> void:
+		AudioManager.stop_bgm()
+		_update_map_settings_button_label()
+	_map_settings_dialog.confirmed.connect(on_close)
+	_map_settings_dialog.canceled.connect(on_close)
+	_EditorUiThemeHelper.apply_editor_theme(_map_settings_dialog)
+
+	_map_settings_tabs = TabContainer.new()
+	_map_settings_tabs.name = "MapSettingsTabs"
+	_map_settings_tabs.clip_contents = true
+	_map_settings_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_settings_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_settings_tabs.clip_tabs = true
+	_map_settings_dialog.add_child(_map_settings_tabs)
+
+	var basic_scroll := ScrollContainer.new()
+	basic_scroll.name = "基本（天候・ループ）"
+	basic_scroll.clip_contents = true
+	basic_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	basic_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	basic_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	basic_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_map_settings_tabs.add_child(basic_scroll)
+
+	var basic_pad := MarginContainer.new()
+	basic_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	basic_pad.add_theme_constant_override("margin_left", 10)
+	basic_pad.add_theme_constant_override("margin_top", 10)
+	basic_pad.add_theme_constant_override("margin_right", 10)
+	basic_pad.add_theme_constant_override("margin_bottom", 10)
+	basic_scroll.add_child(basic_pad)
 
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 12)
-	_map_settings_dialog.add_child(vb)
+	basic_pad.add_child(vb)
 
 	# 1. 天候の設定
 	var weather_hdr := Label.new()
@@ -2508,8 +2973,17 @@ func _setup_map_settings_dialog() -> void:
 
 	add_child(_map_settings_dialog)
 
+	# 統合タブ（1: マップBGM, 2: 遠景・フォグ, 3: エンカウント, 4: 戦闘背景）を構築
+	_setup_map_bgm_dialog()
+	_setup_map_backdrop_dialog()
+	_setup_encounter_dialog()
+	_setup_map_battle_bg_dialog()
 
-func _open_map_settings_dialog() -> void:
+	_TouchUiHelper.apply_tab_container_touch_style(_map_settings_tabs)
+	_EditorTouchAndKeyboardHelper.attach_to(_map_settings_dialog)
+
+
+func _open_map_settings_dialog(initial_tab: int = 0) -> void:
 	if _map_data == null or _map_settings_dialog == null:
 		return
 	_is_rebuilding_ui = true
@@ -2523,7 +2997,18 @@ func _open_map_settings_dialog() -> void:
 	_map_loop_h_check.button_pressed = _map_data.loop_horizontal
 	_map_loop_v_check.button_pressed = _map_data.loop_vertical
 	_is_rebuilding_ui = false
-	_map_settings_dialog.popup_centered()
+
+	# 全統合タブの最新DB内容・設定値を同期
+	_refresh_map_bgm_tab_values()
+	_map_data.ensure_backdrop_layers()
+	_refresh_backdrop_dialog_values(MapBackdropHelper.KIND_PANORAMA, false)
+	_refresh_backdrop_dialog_values(MapBackdropHelper.KIND_FOG, true)
+	_refresh_encounter_tab_values()
+	_refresh_map_battle_bg_tab_values()
+
+	if _map_settings_tabs != null and _map_settings_tabs.get_tab_count() > 0:
+		_map_settings_tabs.current_tab = clampi(initial_tab, 0, _map_settings_tabs.get_tab_count() - 1)
+	_DisplayWindowHelper.popup_dialog_responsive(_map_settings_dialog, 0.84, Vector2i(780, 520))
 
 
 func _update_map_settings_button_label() -> void:
@@ -2538,24 +3023,90 @@ func _update_map_settings_button_label() -> void:
 	if _map_data.loop_vertical:
 		loop_parts.append("縦")
 	var loop_txt := "".join(loop_parts) if not loop_parts.is_empty() else "なし"
-	_map_settings_btn.text = "マップ設定: %s / ループ:%s" % [w_txt, loop_txt]
+
+	var bgm_txt := "未設定"
+	if _map_data.bgm_id == AudioManager.NONE_AUDIO_ID:
+		bgm_txt = "なし(停止)"
+	elif not _map_data.bgm_id.is_empty():
+		bgm_txt = _map_data.bgm_id
+		if _bgm_db != null:
+			for entry in _bgm_db.entries:
+				if entry != null and entry.audio_id == _map_data.bgm_id:
+					bgm_txt = entry.display_name if not entry.display_name.is_empty() else _map_data.bgm_id
+					break
+
+	var bgs_txt := "維持"
+	var cur_bgs_id := _map_data.bgs_id.strip_edges()
+	if cur_bgs_id == AudioManager.NONE_AUDIO_ID:
+		bgs_txt = "なし(停止)"
+	elif not cur_bgs_id.is_empty():
+		bgs_txt = cur_bgs_id
+		if _bgs_db != null:
+			for entry in _bgs_db.entries:
+				if entry != null and entry.audio_id == cur_bgs_id:
+					bgs_txt = entry.display_name if not entry.display_name.is_empty() else cur_bgs_id
+					break
+
+	_map_data.ensure_backdrop_layers()
+	var p_cnt := 0
+	var f_cnt := 0
+	for i in range(1, MapBackdropHelper.LAYER_COUNT + 1):
+		if not str(_map_data.get_panorama_layer(i).get("image_path", "")).strip_edges().is_empty():
+			p_cnt += 1
+		if not str(_map_data.get_fog_layer(i).get("image_path", "")).strip_edges().is_empty():
+			f_cnt += 1
+
+	var enc_txt := "なし"
+	if _map_data.has_encounters():
+		enc_txt = "%d歩 (%d種)" % [_map_data.encounter_steps, _map_data.encounter_entries.size()]
+	elif _map_data.encounter_steps > 0:
+		enc_txt = "%d歩 (敵未登録)" % _map_data.encounter_steps
+
+	if _battle_bg_db == null:
+		_battle_bg_db = DatabaseStorage.load_battle_background_database()
+	var cur_def := _map_data.default_battle_background_id.strip_edges()
+	var bg_txt := "未設定"
+	if not cur_def.is_empty():
+		bg_txt = _battle_bg_db.get_background_display_name(cur_def) if _battle_bg_db != null else cur_def
+	var tag_cnt := _map_data.background_tag_battlebacks.size()
+	if tag_cnt > 0:
+		bg_txt += " (+タグ%d)" % tag_cnt
+
+	_map_settings_btn.text = "マップ設定..."
+	_map_settings_btn.tooltip_text = "マップ設定（天候:%s / ループ:%s）\nBGM: %s / BGS: %s\n遠景/フォグ: %d/%d\nエンカウント: %s\n戦闘背景: %s" % [
+		w_txt, loop_txt, bgm_txt, bgs_txt, p_cnt, f_cnt, enc_txt, bg_txt
+	]
 
 
 # ============================================================================
-# マップ 戦闘背景設定ダイアログ（マップ全体 + 背景タグ1〜99別）
+# マップ 戦闘背景設定タブ（マップ設定ウィンドウ内）
 # ============================================================================
 
 func _setup_map_battle_bg_dialog() -> void:
-	_map_battle_bg_dialog = AcceptDialog.new()
-	_map_battle_bg_dialog.title = "マップ 戦闘背景の設定"
-	_map_battle_bg_dialog.ok_button_text = "閉じる"
-	_map_battle_bg_dialog.min_size = Vector2(560, 420)
-	_map_battle_bg_dialog.confirmed.connect(_update_map_battle_bg_button_label)
-	_map_battle_bg_dialog.canceled.connect(_update_map_battle_bg_button_label)
+	_map_battle_bg_dialog = _map_settings_dialog
+	if _map_settings_tabs == null:
+		return
+	var bg_scroll := ScrollContainer.new()
+	bg_scroll.name = "戦闘背景"
+	bg_scroll.clip_contents = true
+	bg_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bg_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bg_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bg_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_map_settings_tabs.add_child(bg_scroll)
+
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 10)
+	pad.add_theme_constant_override("margin_top", 10)
+	pad.add_theme_constant_override("margin_right", 10)
+	pad.add_theme_constant_override("margin_bottom", 10)
+	bg_scroll.add_child(pad)
 
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 10)
-	_map_battle_bg_dialog.add_child(vb)
+	pad.add_child(vb)
 
 	var def_lbl := Label.new()
 	def_lbl.text = "■ マップ全体の戦闘背景（足元タイルの背景タグに一致しない場合に使用）"
@@ -2622,23 +3173,17 @@ func _setup_map_battle_bg_dialog() -> void:
 	)
 	add_row.add_child(set_btn)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, 180)
-	vb.add_child(scroll)
-
 	_map_battle_bg_tag_list_box = VBoxContainer.new()
 	_map_battle_bg_tag_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map_battle_bg_tag_list_box.add_theme_constant_override("separation", 4)
-	scroll.add_child(_map_battle_bg_tag_list_box)
-
-	add_child(_map_battle_bg_dialog)
+	vb.add_child(_map_battle_bg_tag_list_box)
 
 
-func _open_map_battle_bg_dialog() -> void:
-	if _map_data == null or _map_battle_bg_dialog == null:
+func _refresh_map_battle_bg_tab_values() -> void:
+	if _map_data == null or _map_battle_bg_default_opt == null:
 		return
 	_battle_bg_db = DatabaseStorage.load_battle_background_database()
+	var prev := _is_rebuilding_ui
 	_is_rebuilding_ui = true
 	_map_battle_bg_default_opt.clear()
 	_map_battle_bg_tag_opt.clear()
@@ -2665,9 +3210,12 @@ func _open_map_battle_bg_dialog() -> void:
 		sel_def = _map_battle_bg_opt_ids.size() - 1
 	_map_battle_bg_default_opt.select(sel_def)
 	_map_battle_bg_tag_opt.select(0)
-	_is_rebuilding_ui = false
+	_is_rebuilding_ui = prev
 	_refresh_map_battle_bg_tag_list()
-	_map_battle_bg_dialog.popup_centered()
+
+
+func _open_map_battle_bg_dialog() -> void:
+	_open_map_settings_dialog(4)
 
 
 func _refresh_map_battle_bg_tag_list() -> void:
@@ -2711,37 +3259,38 @@ func _refresh_map_battle_bg_tag_list() -> void:
 
 
 func _update_map_battle_bg_button_label() -> void:
-	if _map_battle_bg_btn == null or _map_data == null:
-		return
-	if _battle_bg_db == null:
-		_battle_bg_db = DatabaseStorage.load_battle_background_database()
-	var cur_def := _map_data.default_battle_background_id.strip_edges()
-	var tag_cnt := _map_data.background_tag_battlebacks.size()
-	var def_disp := "未設定"
-	if not cur_def.is_empty():
-		def_disp = _battle_bg_db.get_background_display_name(cur_def) if _battle_bg_db != null else cur_def
-	if tag_cnt > 0:
-		_map_battle_bg_btn.text = "戦闘背景: %s (+タグ%d)" % [def_disp, tag_cnt]
-	else:
-		_map_battle_bg_btn.text = "戦闘背景: %s" % def_disp
+	_update_map_settings_button_label()
 
 
 # ============================================================================
-# 遠景・フォグ（各5レイヤー）設定ダイアログ
+# 遠景・フォグ（各5レイヤー）設定タブ（マップ設定ウィンドウ内）
 # ============================================================================
 
 func _setup_map_backdrop_dialog() -> void:
-	_map_backdrop_dialog = AcceptDialog.new()
-	_map_backdrop_dialog.title = "遠景・フォグ設定（各5レイヤー）"
-	_map_backdrop_dialog.ok_button_text = "閉じる"
-	_map_backdrop_dialog.min_size = Vector2(920, 520)
-	_map_backdrop_dialog.confirmed.connect(_update_map_backdrop_button_label)
-	_map_backdrop_dialog.canceled.connect(_update_map_backdrop_button_label)
-	add_child(_map_backdrop_dialog)
+	_map_backdrop_dialog = _map_settings_dialog
+	if _map_settings_tabs == null:
+		return
+	var outer_scroll := ScrollContainer.new()
+	outer_scroll.name = "遠景・フォグ"
+	outer_scroll.clip_contents = true
+	outer_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_map_settings_tabs.add_child(outer_scroll)
+
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 10)
+	pad.add_theme_constant_override("margin_top", 10)
+	pad.add_theme_constant_override("margin_right", 10)
+	pad.add_theme_constant_override("margin_bottom", 10)
+	outer_scroll.add_child(pad)
 
 	var root := VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", 8)
-	_map_backdrop_dialog.add_child(root)
+	pad.add_child(root)
 
 	var desc := Label.new()
 	desc.text = "遠景はマップタイルの背面（1が最奥、5が手前）、フォグはキャラクターの手前（1が奥、5が最前面）に描画されます。\n「エディタ表示」はマップエディタ上のプレビューのみ切り替え、ゲーム本編では画像が設定されていれば常時表示されます。"
@@ -2750,8 +3299,10 @@ func _setup_map_backdrop_dialog() -> void:
 	root.add_child(desc)
 
 	_map_backdrop_tab = TabContainer.new()
+	_map_backdrop_tab.clip_contents = true
+	_map_backdrop_tab.clip_tabs = true
 	_map_backdrop_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_map_backdrop_tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_backdrop_tab.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	root.add_child(_map_backdrop_tab)
 
 	_backdrop_rows[MapBackdropHelper.KIND_PANORAMA] = _build_backdrop_tab_page(
@@ -2767,16 +3318,18 @@ func _setup_map_backdrop_dialog() -> void:
 
 
 func _build_backdrop_tab_page(kind: String, tab_title: String, is_fog: bool) -> Array:
-	var scroll := ScrollContainer.new()
-	scroll.name = tab_title
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map_backdrop_tab.add_child(scroll)
+	var hscroll := ScrollContainer.new()
+	hscroll.name = tab_title
+	hscroll.clip_contents = true
+	hscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	hscroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_map_backdrop_tab.add_child(hscroll)
 
 	var vbox := VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_theme_constant_override("separation", 8)
-	scroll.add_child(vbox)
+	hscroll.add_child(vbox)
 
 	var rows: Array = []
 	for i in range(MapBackdropHelper.LAYER_COUNT):
@@ -2878,12 +3431,7 @@ func _build_backdrop_tab_page(kind: String, tab_title: String, is_fog: bool) -> 
 
 
 func _open_map_backdrop_dialog() -> void:
-	if _map_data == null or _map_backdrop_dialog == null:
-		return
-	_map_data.ensure_backdrop_layers()
-	_refresh_backdrop_dialog_values(MapBackdropHelper.KIND_PANORAMA, false)
-	_refresh_backdrop_dialog_values(MapBackdropHelper.KIND_FOG, true)
-	_map_backdrop_dialog.popup_centered_ratio(0.76)
+	_open_map_settings_dialog(2)
 
 
 func _refresh_backdrop_dialog_values(kind: String, is_fog: bool) -> void:
@@ -2930,17 +3478,7 @@ func _refresh_backdrop_dialog_values(kind: String, is_fog: bool) -> void:
 
 
 func _update_map_backdrop_button_label() -> void:
-	if _map_backdrop_btn == null or _map_data == null:
-		return
-	_map_data.ensure_backdrop_layers()
-	var p_cnt := 0
-	var f_cnt := 0
-	for i in range(1, MapBackdropHelper.LAYER_COUNT + 1):
-		if not str(_map_data.get_panorama_layer(i).get("image_path", "")).strip_edges().is_empty():
-			p_cnt += 1
-		if not str(_map_data.get_fog_layer(i).get("image_path", "")).strip_edges().is_empty():
-			f_cnt += 1
-	_map_backdrop_btn.text = "遠景/フォグ: %d/%d" % [p_cnt, f_cnt]
+	_update_map_settings_button_label()
 
 
 # ============================================================================
@@ -3074,6 +3612,8 @@ func _setup_extended_event_controls() -> void:
 	entity_vbox.move_child(gtype_lbl, ev_chip_opt.get_index())
 
 	_ev_graphic_type_opt = OptionButton.new()
+	_ev_graphic_type_opt.clip_text = true
+	_ev_graphic_type_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ev_graphic_type_opt.add_item("キャラチップ (3x4)", MapEventPageData.GraphicType.CHARACHIP)
 	_ev_graphic_type_opt.add_item("通常タイル (タイルID 0以上)", MapEventPageData.GraphicType.TILE)
 	_ev_graphic_type_opt.add_item("表示なし", MapEventPageData.GraphicType.NONE)
@@ -3194,6 +3734,8 @@ func _setup_extended_event_controls() -> void:
 	entity_vbox.add_child(trig_lbl)
 
 	_ev_trigger_opt = OptionButton.new()
+	_ev_trigger_opt.clip_text = true
+	_ev_trigger_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ev_trigger_opt.add_item("決定キー", MapEventPageData.Trigger.ACTION_BUTTON)
 	_ev_trigger_opt.add_item("プレイヤーから接触", MapEventPageData.Trigger.PLAYER_TOUCH)
 	_ev_trigger_opt.add_item("イベントから接触", MapEventPageData.Trigger.EVENT_TOUCH)
@@ -3475,8 +4017,11 @@ func _setup_event_condition_dialog() -> void:
 	add_row.add_child(add_btn)
 
 	var scroll := ScrollContainer.new()
+	scroll.clip_contents = true
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vb.add_child(scroll)
 
 	_ev_cond_list_box = VBoxContainer.new()

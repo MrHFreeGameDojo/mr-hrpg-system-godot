@@ -5,6 +5,9 @@ extends Control
 const TITLE_SCENE_PATH := "res://editor/scenes/title_scene.tscn"
 const BATTLE_SCENE_PATH := "res://core/scenes/battle/battle_test_scene.tscn"
 const _ScreenTransitionHelper := preload("res://core/scripts/common/screen_transition_helper.gd")
+const _DisplayWindowHelper := preload("res://core/scripts/common/display_window_helper.gd")
+const _EditorUiThemeHelper := preload("res://editor/scripts/editor_ui_theme_helper.gd")
+const _EditorTouchAndKeyboardHelper := preload("res://editor/scripts/editor_touch_and_keyboard_helper.gd")
 
 const BATTLER_DB_PATH := "res://resources/defaultgame/data/database/battler_database.tres"
 const SKILL_DB_PATH := "res://resources/defaultgame/data/database/skill_database.tres"
@@ -461,6 +464,8 @@ var _db_type_opt: OptionButton = null
 
 
 func _ready() -> void:
+	_DisplayWindowHelper.apply_editor_window_mode(get_tree())
+	_EditorUiThemeHelper.apply_editor_theme(self)
 	save_button.pressed.connect(_on_save_pressed)
 	test_battle_button.pressed.connect(_on_test_battle_pressed)
 	back_button.pressed.connect(_on_back_pressed)
@@ -1298,6 +1303,8 @@ const _TouchUiHelper := preload("res://core/scripts/common/touch_ui_helper.gd")
 func _apply_touch_ui_adjustments() -> void:
 	_TouchUiHelper.apply_scrollbar_theme(self)
 	_TouchUiHelper.apply_tab_container_touch_style(main_tabs)
+	_TouchUiHelper.apply_tab_scroll_arrow_icons(main_tabs)
+	_EditorTouchAndKeyboardHelper.attach_to(self)
 
 
 func _setup_database_type_nav_bar() -> void:
@@ -1310,13 +1317,13 @@ func _setup_database_type_nav_bar() -> void:
 		return
 
 	var is_touch := _TouchUiHelper.is_touch_environment()
-	var btn_w := 72 if is_touch else 44
-	var btn_h := 52 if is_touch else 32
-	var font_sz := 18 if is_touch else 14
+	var btn_w := 76 if is_touch else 60
+	var btn_h := 48 if is_touch else 38
+	var font_sz := 22 if is_touch else 18
 
 	var nav := HBoxContainer.new()
 	nav.name = "DatabaseTypeNavBar"
-	nav.add_theme_constant_override("separation", 8 if is_touch else 6)
+	nav.add_theme_constant_override("separation", 6)
 
 	var lbl := Label.new()
 	lbl.text = "データベースタイプ:"
@@ -1338,7 +1345,7 @@ func _setup_database_type_nav_bar() -> void:
 	_db_type_opt.name = "DbTypeOption"
 	_db_type_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_db_type_opt.custom_minimum_size = Vector2(180, btn_h)
-	_db_type_opt.add_theme_font_size_override("font_size", 16 if is_touch else 13)
+	_db_type_opt.add_theme_font_size_override("font_size", 16 if is_touch else 14)
 	for i in range(main_tabs.get_tab_count()):
 		_db_type_opt.add_item(main_tabs.get_tab_title(i), i)
 	_db_type_opt.item_selected.connect(func(idx: int) -> void:
@@ -1524,7 +1531,7 @@ func _create_split_tab(tab_title: String, on_add: Callable, on_dup: Callable, on
 	main_tabs.add_child(split)
 
 	var left_vbox := VBoxContainer.new()
-	left_vbox.custom_minimum_size = Vector2(220, 0)
+	left_vbox.custom_minimum_size = Vector2(200, 0)
 	left_vbox.add_theme_constant_override("separation", 4)
 	split.add_child(left_vbox)
 
@@ -1578,6 +1585,7 @@ func _create_split_tab(tab_title: String, on_add: Callable, on_dup: Callable, on
 	left_vbox.add_child(list)
 
 	var right_root := PanelContainer.new()
+	right_root.custom_minimum_size = Vector2(360, 0)
 	right_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_child(right_root)
@@ -2665,48 +2673,60 @@ func _rebuild_battler_detail() -> void:
 		call_deferred("_rebuild_battler_detail")
 	)
 	_add_bool_field(id_grid, "メタルボディ（被ダメを1+追加ダメージへ軽減・会心無効）", b, "is_metal_body")
+
+	# グラフィック・演出設定（ファイルパス・プレビューは1列ワイド配置）
 	if b.is_ally:
-		_build_walk_graphic_field(id_grid, b)
+		var gfx_grid := _create_section_grid(_battler_basic_box, "グラフィック設定（味方）", 1)
+		_build_walk_graphic_field(gfx_grid, b)
 		var face_entries := _get_face_graphic_entries()
-		_add_string_option_field_stacked(id_grid, "顔画像マップ（メニュー・メッセージ用 / 未指定時は歩行画像）", b, "map_face_id", face_entries, "未指定（歩行画像を使用）")
-		_add_string_option_field_stacked(id_grid, "顔画像バトル（戦闘味方ステータス用 / 未指定時は歩行画像）", b, "battle_face_id", face_entries, "未指定（歩行画像を使用）")
+		var face_row_grid := _create_section_grid(_battler_basic_box, "顔画像設定（未指定時は歩行画像を使用）", 2)
+		_add_string_option_field_stacked(face_row_grid, "顔画像マップ（メニュー・メッセージ用）", b, "map_face_id", face_entries, "未指定（歩行画像を使用）")
+		_add_string_option_field_stacked(face_row_grid, "顔画像バトル（戦闘味方ステータス用）", b, "battle_face_id", face_entries, "未指定（歩行画像を使用）")
+		var portrait_grid := _create_section_grid(_battler_basic_box, "立ち絵・カットイン（graphics/charapic から指定）", 1)
 		_build_image_path_preview_field(
-			id_grid,
-			"立ち絵ステータス画面（graphics/charapic から指定・文字の背面に表示）",
+			portrait_grid,
+			"立ち絵ステータス画面（文字の背面に表示）",
 			b,
 			"status_portrait_path",
 			"charapic",
 			"CharaPic",
 			"ファイル名または res://...（graphics/charapic）"
 		)
+		_build_image_path_preview_field(
+			portrait_grid,
+			"立ち絵カットイン（未指定時は顔画像バトルを使用）",
+			b,
+			"cutin_graphic_path",
+			"charapic",
+			"CharaPic",
+			"ファイル名または res://...（graphics/charapic）"
+		)
 	else:
 		_build_enemy_graphic_section(_battler_basic_box, b)
-		var enemy_anim_grid := _create_section_grid(_battler_basic_box, "武器アニメ（敵通常攻撃のアニメーションセット）", 1)
-		_add_string_option_field_stacked(enemy_anim_grid, "武器アニメ（未設定可）", b, "weapon_animation_set_id", _get_anim_set_entries(), "なし（未設定）")
-
-	var cutin_grid := _create_section_grid(_battler_basic_box, "立ち絵カットイン（共通・graphics/charapic から指定 / 未指定時は味方=顔画像バトル・敵=敵画像）", 1)
-	_build_image_path_preview_field(
-		cutin_grid,
-		"立ち絵カットイン（graphics/charapic から指定）",
-		b,
-		"cutin_graphic_path",
-		"charapic",
-		"CharaPic",
-		"ファイル名または res://...（graphics/charapic）"
-	)
+		var enemy_anim_grid := _create_section_grid(_battler_basic_box, "敵演出・カットイン設定", 1)
+		_add_string_option_field_stacked(enemy_anim_grid, "武器アニメ（敵通常攻撃のアニメーションセット・未設定可）", b, "weapon_animation_set_id", _get_anim_set_entries(), "なし（未設定）")
+		_build_image_path_preview_field(
+			enemy_anim_grid,
+			"立ち絵カットイン（graphics/charapic / 未指定時は敵画像を使用）",
+			b,
+			"cutin_graphic_path",
+			"charapic",
+			"CharaPic",
+			"ファイル名または res://...（graphics/charapic）"
+		)
 
 	var desc_grid := _create_section_grid(_battler_basic_box, "キャラ説明（共通・味方キャラはステータス画面に表示）", 1)
 	_add_multiline_text_field_stacked(desc_grid, "キャラ説明", b, "description", "キャラクターの説明文を入力...")
 
-	var start_st_grid := _create_section_grid(_battler_basic_box, "戦闘開始時状態付与（複数選択可・永続／通常解除や自動解除フラグで解除可）", 3)
-	_add_string_array_checkboxes(start_st_grid, b, "battle_start_status_ids", _get_status_entries())
-
-	var lv_grid := _create_section_grid(_battler_basic_box, "レベル・経験値（必要EXP = 係数A×Lv² + 係数B×Lv + 係数C）", 2)
+	var lv_grid := _create_section_grid(_battler_basic_box, "レベル・経験値（必要EXP = 係数A×Lv² + 係数B×Lv + 係数C）" if b.is_ally else "レベル・獲得報酬設定（敵）", 2)
 	_add_int_field(lv_grid, "現在/基準レベル（敵は0で動的Lv補正）" if not b.is_ally else "現在/基準レベル", b, "level", 1 if b.is_ally else 0, 999, _refresh_battler_list)
 	if b.is_ally:
 		_add_int_field(lv_grid, "初期レベル（味方）", b, "initial_level", 1, 999)
 		_add_int_field(lv_grid, "最終レベル（味方）", b, "max_level", 1, 999)
 		_add_int_field(lv_grid, "現在経験値（味方）", b, "experience", 0, 99999999)
+		_add_float_field(lv_grid, "経験値 係数A", b, "exp_coeff_a", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
+		_add_float_field(lv_grid, "経験値 係数B", b, "exp_coeff_b", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
+		_add_float_field(lv_grid, "経験値 係数C", b, "exp_coeff_c", 0.0, 100000.0, 0.1, _update_exp_preview.bind(b))
 		var ally_ref_entries: Array = []
 		if _battler_db != null:
 			for other_b: BattlerData in _battler_db.battlers:
@@ -2714,15 +2734,12 @@ func _rebuild_battler_detail() -> void:
 					ally_ref_entries.append({ "id": other_b.battler_id, "name": other_b.display_name })
 		_add_string_option_field_stacked(
 			lv_grid,
-			"レベル参照（味方のみ・対象と現在レベル／経験値を共有）",
+			"レベル参照（対象と現在レベル／経験値を共有）",
 			b,
 			"level_reference_battler_id",
 			ally_ref_entries,
 			"なし（独立して管理）"
 		)
-		_add_float_field(lv_grid, "経験値 係数A", b, "exp_coeff_a", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
-		_add_float_field(lv_grid, "経験値 係数B", b, "exp_coeff_b", 0.0, 10000.0, 0.1, _update_exp_preview.bind(b))
-		_add_float_field(lv_grid, "経験値 係数C", b, "exp_coeff_c", 0.0, 100000.0, 0.1, _update_exp_preview.bind(b))
 		_exp_preview_label = Label.new()
 		_configure_wrapping_label(_exp_preview_label)
 		_exp_preview_label.modulate = Color(0.55, 0.85, 1.0)
@@ -2734,9 +2751,9 @@ func _rebuild_battler_detail() -> void:
 		_update_exp_preview(b)
 	else:
 		_add_int_field(lv_grid, "基礎獲得経験値（敵）", b, "reward_exp", 0, 999999, _update_reward_preview.bind(b))
+		_add_int_field(lv_grid, "基礎獲得金額（敵）", b, "reward_gold", 0, 999999, _update_reward_preview.bind(b))
 		_add_float_field(lv_grid, "獲得EXP 成長係数A (×Lv²)", b, "reward_exp_coeff_a", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
 		_add_float_field(lv_grid, "獲得EXP 成長係数B (×Lv)", b, "reward_exp_coeff_b", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
-		_add_int_field(lv_grid, "基礎獲得金額（敵）", b, "reward_gold", 0, 999999, _update_reward_preview.bind(b))
 		_add_float_field(lv_grid, "獲得金額 成長係数A (×Lv²)", b, "reward_gold_coeff_a", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
 		_add_float_field(lv_grid, "獲得金額 成長係数B (×Lv)", b, "reward_gold_coeff_b", 0.0, 10000.0, 0.001, _update_reward_preview.bind(b))
 		_battler_reward_preview_label = Label.new()
@@ -2745,17 +2762,14 @@ func _rebuild_battler_detail() -> void:
 		_battler_basic_box.add_child(_battler_reward_preview_label)
 		_update_reward_preview(b)
 
-		var enemy_lv_grid := _create_section_grid(_battler_basic_box, "動的レベル補正・名前表示制御（敵のみ・基準Lv=0時に補正を適用）", 2)
+		var enemy_lv_grid := _create_section_grid(_battler_basic_box, "動的レベル補正・撃破演出（敵のみ・基準Lv=0時に補正を適用）", 2)
 		_add_int_field(enemy_lv_grid, "Lv0指定時最低補正値", b, "lv0_min_offset", -999, 999)
 		_add_int_field(enemy_lv_grid, "Lv0指定時最高補正値", b, "lv0_max_offset", -999, 999)
 		_add_float_field(enemy_lv_grid, "Lv最低振れ幅 (0.0基準 / 0.1で-10%)", b, "lv_min_variance", 0.0, 10.0, 0.01)
 		_add_float_field(enemy_lv_grid, "Lv最高振れ幅 (0.0基準 / 0.1で+10%)", b, "lv_max_variance", 0.0, 10.0, 0.01)
 		_add_int_field(enemy_lv_grid, "最小Lv (1〜999)", b, "enemy_min_level", 1, 999)
 		_add_int_field(enemy_lv_grid, "最大Lv (1〜999)", b, "enemy_max_level", 1, 999)
-		_add_bool_field(enemy_lv_grid, "キャラ名判別ワード非表示（A/B/Cを隠す）", b, "hide_name_suffix")
-		_add_bool_field(enemy_lv_grid, "キャラ名レベル非表示（末尾 LvN を隠す）", b, "hide_name_level")
-		_add_bool_field(enemy_lv_grid, "難易度無効（戦闘難易度のステータス割合補正を無効化）", b, "ignore_battle_difficulty")
-		_add_text_field(enemy_lv_grid, "仲間呼びタグ（空欄=タグ無し・システムDBの仲間呼び最大数と連動）", b, "summon_tag")
+		_add_text_field(enemy_lv_grid, "仲間呼びタグ（空欄=タグ無し）", b, "summon_tag")
 		var defeat_effect_opts := [
 			{ "id": BattlerData.DEFEAT_EFFECT_NORMAL, "label": "通常（赤フラッシュ→フェードアウト）" },
 			{ "id": BattlerData.DEFEAT_EFFECT_BOSS, "label": "ボス撃破（フラッシュ→下から崩落）" },
@@ -2763,8 +2777,13 @@ func _rebuild_battler_detail() -> void:
 			{ "id": BattlerData.DEFEAT_EFFECT_KEEP, "label": "消えない" },
 		]
 		_add_enum_field(enemy_lv_grid, "撃破エフェクト（敵のみ）", b, "defeat_effect", defeat_effect_opts)
-		_add_bool_field(enemy_lv_grid, "獲得経験値補正禁止（Lv差獲得経験値補正を適用しない）", b, "disable_exp_level_diff_correction")
-		_add_bool_field(enemy_lv_grid, "獲得金額補正禁止（Lv差獲得金額補正を適用しない）", b, "disable_gold_level_diff_correction")
+
+		var enemy_flags_grid := _create_section_grid(_battler_basic_box, "名前表示・補正無効フラグ（敵のみ）", 2)
+		_add_bool_field(enemy_flags_grid, "キャラ名判別ワード非表示（A/B/Cを隠す）", b, "hide_name_suffix")
+		_add_bool_field(enemy_flags_grid, "キャラ名レベル非表示（末尾 LvN を隠す）", b, "hide_name_level")
+		_add_bool_field(enemy_flags_grid, "難易度無効（戦闘難易度のステータス割合補正を無効化）", b, "ignore_battle_difficulty")
+		_add_bool_field(enemy_flags_grid, "獲得経験値補正禁止（Lv差獲得経験値補正を適用しない）", b, "disable_exp_level_diff_correction")
+		_add_bool_field(enemy_flags_grid, "獲得金額補正禁止（Lv差獲得金額補正を適用しない）", b, "disable_gold_level_diff_correction")
 		_build_enemy_encyclopedia_section(b)
 
 	var res_grid := _create_section_grid(_battler_basic_box, "基礎リソース（Lv1基準）", 2)
@@ -2772,22 +2791,27 @@ func _rebuild_battler_detail() -> void:
 	_add_int_field(res_grid, "最大MP", b, "max_mp", 0, 99999)
 	_add_int_field(res_grid, "最大TP", b, "max_tp", 0, 9999)
 	_add_int_field(res_grid, "初期TP", b, "initial_tp", 0, 9999)
+
 	if b.is_ally:
-		_add_int_field(res_grid, "基本EP（味方装備必要ポイント上限）", b, "base_ep", 0, 9999, func() -> void:
+		var ally_pts_grid := _create_section_grid(_battler_basic_box, "EP / CP / 職業ポイント・スロット数（味方のみ）", 2)
+		_add_int_field(ally_pts_grid, "基本EP（装備必要ポイント上限）", b, "base_ep", 0, 9999, func() -> void:
 			call_deferred("_rebuild_battler_detail")
 		)
-		_add_float_field(res_grid, "1LvあたりEP成長値（小数点可）", b, "ep_growth", 0.0, 999.0, 0.05, func() -> void:
+		_add_float_field(ally_pts_grid, "1LvあたりEP成長値（小数点可）", b, "ep_growth", 0.0, 999.0, 0.05, func() -> void:
 			call_deferred("_rebuild_battler_detail")
 		)
-		_add_int_field(res_grid, "最大アイテムスロット数（味方のみ・アイテムスロット制有効時に適用）", b, "max_item_slots", 0, 99)
-		_add_int_field(res_grid, "基本CP（味方のみ・極意強化/スキルスロット共用）", b, "base_cp", 0, 99999)
-		_add_float_field(res_grid, "1LvCP成長（味方のみ・小数点可）", b, "cp_growth", 0.0, 9999.0, 0.05)
-		_add_int_field(res_grid, "職業ポイント基本値（味方のみ・整数）", b, "base_job_points", 0, 99999)
-		_add_float_field(res_grid, "1Lv職業ポイント成長値（味方のみ・小数点2桁まで）", b, "job_point_growth", 0.0, 9999.0, 0.01)
-		_add_int_field(res_grid, "最大スキルスロット数（味方のみ・スキルスロット制有効時に適用）", b, "max_skill_slots", 0, 999)
-		_add_bool_field(res_grid, "AIで自動行動（味方のみ・ON時はオートバトルAIで行動）", b, "auto_battle_ai")
-		_add_bool_field(res_grid, "常時オートバトル（味方のみ・ON時は戦闘中常にオートコマンドで行動）", b, "always_auto_battle")
-		_add_bool_field(res_grid, "作戦変更禁止（味方のみ・ON時は戦闘中に作戦変更不可）", b, "lock_auto_tactic")
+		_add_int_field(ally_pts_grid, "基本CP（極意強化/スキルスロット共用）", b, "base_cp", 0, 99999)
+		_add_float_field(ally_pts_grid, "1LvCP成長（小数点可）", b, "cp_growth", 0.0, 9999.0, 0.05)
+		_add_int_field(ally_pts_grid, "職業ポイント基本値（整数）", b, "base_job_points", 0, 99999)
+		_add_float_field(ally_pts_grid, "1Lv職業ポイント成長値（小数点2桁まで）", b, "job_point_growth", 0.0, 9999.0, 0.01)
+		_add_int_field(ally_pts_grid, "最大アイテムスロット数", b, "max_item_slots", 0, 99)
+		_add_int_field(ally_pts_grid, "最大スキルスロット数", b, "max_skill_slots", 0, 999)
+
+		var ally_ai_grid := _create_section_grid(_battler_basic_box, "オートバトル設定（味方のみ）", 3)
+		_add_bool_field(ally_ai_grid, "AIで自動行動", b, "auto_battle_ai")
+		_add_bool_field(ally_ai_grid, "常時オートバトル", b, "always_auto_battle")
+		_add_bool_field(ally_ai_grid, "作戦変更禁止", b, "lock_auto_tactic")
+
 		var wslot_grid := _create_section_grid(_battler_basic_box, "武器欄装備可能スロット解放（味方のみ・二刀流用など複数選択可）", 3)
 		_add_string_array_checkboxes(wslot_grid, b, "weapon_equipable_slot_ids", _get_slot_entries(), func() -> void:
 			call_deferred("_rebuild_battler_detail")
@@ -2795,6 +2819,9 @@ func _rebuild_battler_detail() -> void:
 		var lock_slot_grid := _create_section_grid(_battler_basic_box, "装備固定（味方のみ・ONにしたスロットはゲーム中で変更・解除不可）", 3)
 		_add_string_array_checkboxes(lock_slot_grid, b, "locked_equipment_slot_ids", _get_slot_entries())
 		_build_initial_equipment_section(_battler_basic_box, b)
+
+	var start_st_grid := _create_section_grid(_battler_basic_box, "戦闘開始時状態付与（複数選択可・永続／通常解除や自動解除フラグで解除可）", 3)
+	_add_string_array_checkboxes(start_st_grid, b, "battle_start_status_ids", _get_status_entries())
 
 	# --- サブタブ2: 能力値・成長率 ---
 	var stat_grid := _create_section_grid(_battler_stats_box, "基礎能力値（Lv1基準）", 2)
@@ -3310,15 +3337,26 @@ func _rebuild_skill_detail() -> void:
 	var id_grid := _create_section_grid(_skill_detail_box, "スキル基本情報", 2)
 	_add_text_field(id_grid, "スキルID", s, "skill_id", _refresh_skill_list)
 	_add_text_field(id_grid, "表示名", s, "display_name", _refresh_skill_list)
-	_add_multiline_text_field_stacked(id_grid, "説明文（改行で複数行設定可）", s, "description", "スキルの説明文を入力（Enterで改行）")
+	_add_enum_field(id_grid, "行動種別", s, "action_type", ACTION_TYPE_OPTIONS, func() -> void:
+		_refresh_skill_list()
+		call_deferred("_rebuild_skill_detail")
+	)
+	_add_bool_field(id_grid, "自分への状態付与の耐性無視（自身付与時は耐性・弱点倍率を1.0固定）", s, "ignore_self_status_resistance")
+
+	var text_grid := _create_section_grid(_skill_detail_box, "説明文・使用時文章", 1)
+	_add_multiline_text_field_stacked(text_grid, "説明文（改行で複数行設定可）", s, "description", "スキルの説明文を入力（Enterで改行）")
 	if not is_passive:
 		# 要望: スキルの使用時文章は1行目に項目名、2行目に入力欄の2段表示
-		_add_text_field_stacked(id_grid, "使用時文章（%1=スキル名, %2=発動者）", s, "use_message", Callable(), "例: %2 の %1！")
+		_add_text_field_stacked(text_grid, "使用時文章（%1=スキル名, %2=発動者）", s, "use_message", Callable(), "例: %2 の %1！")
+
+	_add_icon_reference_section(_skill_detail_box, s)
+
 	if s.action_type == 7:
-		_add_int_field(id_grid, "購入価格（G）", s, "price", 0, 999999999)
-		_add_int_field(id_grid, "売却価格（G） (-1以下=標準計算)", s, "sell_price", -1, 999999999)
-		_add_int_field(id_grid, "最大所持数（0以下=システムDB参照）", s, "max_possession_count", 0, 999999)
-		_add_text_field(id_grid, "アイテム最大所持数タグ（空欄=共有なし）", s, "max_possession_tag")
+		var item_meta_grid := _create_section_grid(_skill_detail_box, "アイテム価格・所持数設定", 2)
+		_add_int_field(item_meta_grid, "購入価格（G）", s, "price", 0, 999999999)
+		_add_int_field(item_meta_grid, "売却価格（G） (-1以下=標準計算)", s, "sell_price", -1, 999999999)
+		_add_int_field(item_meta_grid, "最大所持数（0以下=システムDB参照）", s, "max_possession_count", 0, 999999)
+		_add_text_field(item_meta_grid, "アイテム最大所持数タグ（空欄=共有なし）", s, "max_possession_tag")
 		var cur_price_grid := _create_section_grid(_skill_detail_box, "別通貨での購入・売却価格（システムDBの変数通貨／アイテム通貨に対応）", 2)
 		_add_int_field(cur_price_grid, "購入価格（変数1）", s, "price_var_1", 0, 999999999)
 		_add_int_field(cur_price_grid, "売却価格（変数1） (-1以下=標準計算)", s, "sell_price_var_1", -1, 999999999)
@@ -3336,14 +3374,6 @@ func _rebuild_skill_detail() -> void:
 		var learn_grid := _create_section_grid(_skill_detail_box, "使用時スキル習得（通常スキル・パッシブのみ・複数選択可）", 3)
 		_add_string_array_checkboxes(learn_grid, s, "learn_skill_ids", _get_normal_and_passive_skill_entries())
 		_build_stat_growth_list_section(_skill_detail_box, "使用時能力値変化（対象能力値・最小／最大上昇量・複数設定可）", s, "stat_change_entries", "_rebuild_skill_detail")
-	_add_bool_field(id_grid, "自分への状態付与の耐性無視（自身付与時は耐性・弱点倍率を1.0固定）", s, "ignore_self_status_resistance")
-	_add_icon_reference_section(_skill_detail_box, s)
-
-	var beh_grid := _create_section_grid(_skill_detail_box, "行動種別" if is_passive else "種別・ダメージタイプ・対象・行動優先度", 2)
-	_add_enum_field(beh_grid, "行動種別", s, "action_type", ACTION_TYPE_OPTIONS, func() -> void:
-		_refresh_skill_list()
-		call_deferred("_rebuild_skill_detail")
-	)
 
 	if is_passive:
 		if s.stat_changes == null:
@@ -3391,6 +3421,7 @@ func _rebuild_skill_detail() -> void:
 		_skill_detail_tabs.current_tab = 0
 	_skill_profile_editor.bind_profile(null, _element_db, _status_db, false, _equipment_slot_db)
 
+	var beh_grid := _create_section_grid(_skill_detail_box, "ダメージタイプ・対象・行動優先度", 2)
 	_add_enum_field(beh_grid, "ダメージタイプ", s, "damage_type", DAMAGE_TYPE_OPTIONS)
 	_add_enum_field(beh_grid, "ターゲット範囲（全18種）", s, "target_scope", TARGET_SCOPE_OPTIONS)
 	_add_int_field(beh_grid, "行動優先度（素早さより優先）", s, "action_priority", -999, 999)
@@ -3882,13 +3913,19 @@ func _rebuild_equipment_detail() -> void:
 	var grid := _create_section_grid(_equipment_basic_box, "装備 基本設定", 2)
 	_add_text_field(grid, "装備ID", eq, "equipment_id", _refresh_equipment_list)
 	_add_text_field(grid, "表示名", eq, "display_name", _refresh_equipment_list)
-	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", eq, "description", "装備の説明文を入力（Enterで改行）")
 	_add_enum_field(grid, "装備種別（武器 / 防具）", eq, "equipment_category", EQUIPMENT_CATEGORY_OPTIONS, _refresh_equipment_list)
 	_add_int_field(grid, "必要EP（不足時は装備不可）", eq, "required_ep", 0, 9999, _refresh_equipment_list)
-	_add_int_field(grid, "購入価格（G）", eq, "price", 0, 999999999, _refresh_equipment_list)
-	_add_int_field(grid, "売却価格（G） (-1以下=標準計算)", eq, "sell_price", -1, 999999999)
-	_add_int_field(grid, "最大所持数（0以下=システムDB参照）", eq, "max_possession_count", 0, 999999, _refresh_equipment_list)
-	_add_text_field(grid, "アイテム最大所持数タグ（空欄=共有なし）", eq, "max_possession_tag", _refresh_equipment_list)
+
+	var eq_desc_grid := _create_section_grid(_equipment_basic_box, "装備 説明文", 1)
+	_add_multiline_text_field_stacked(eq_desc_grid, "説明文（改行で複数行設定可）", eq, "description", "装備の説明文を入力（Enterで改行）")
+
+	_add_icon_reference_section(_equipment_basic_box, eq)
+
+	var eq_price_grid := _create_section_grid(_equipment_basic_box, "価格・所持数設定", 2)
+	_add_int_field(eq_price_grid, "購入価格（G）", eq, "price", 0, 999999999, _refresh_equipment_list)
+	_add_int_field(eq_price_grid, "売却価格（G） (-1以下=標準計算)", eq, "sell_price", -1, 999999999)
+	_add_int_field(eq_price_grid, "最大所持数（0以下=システムDB参照）", eq, "max_possession_count", 0, 999999, _refresh_equipment_list)
+	_add_text_field(eq_price_grid, "アイテム最大所持数タグ（空欄=共有なし）", eq, "max_possession_tag", _refresh_equipment_list)
 	var eq_cur_price_grid := _create_section_grid(_equipment_basic_box, "別通貨での購入・売却価格（システムDBの変数通貨／アイテム通貨に対応）", 2)
 	_add_int_field(eq_cur_price_grid, "購入価格（変数1）", eq, "price_var_1", 0, 999999999)
 	_add_int_field(eq_cur_price_grid, "売却価格（変数1） (-1以下=標準計算)", eq, "sell_price_var_1", -1, 999999999)
@@ -3902,7 +3939,6 @@ func _rebuild_equipment_detail() -> void:
 	_add_int_field(eq_cur_price_grid, "売却価格（アイテム2） (-1以下=標準計算)", eq, "sell_price_item_2", -1, 999999999)
 	_add_int_field(eq_cur_price_grid, "購入価格（アイテム3）", eq, "price_item_3", 0, 999999999)
 	_add_int_field(eq_cur_price_grid, "売却価格（アイテム3） (-1以下=標準計算)", eq, "sell_price_item_3", -1, 999999999)
-	_add_icon_reference_section(_equipment_basic_box, eq)
 
 	var eq_use_grid := _create_section_grid(_equipment_basic_box, "アイテムとして使用するか（スキル内のアイテムカテゴリのみ参照）", 1)
 	_add_string_option_field_stacked(eq_use_grid, "アイテム使用時の効果（空欄=使用不可）", eq, "use_item_skill_id", _get_item_skill_entries(), "なし（アイテムとして使用不可）")
@@ -4010,7 +4046,8 @@ func _rebuild_slot_detail() -> void:
 	var grid := _create_section_grid(_slot_detail_box, "装備スロット定義", 2)
 	_add_text_field(grid, "スロットID", sl, "slot_id", _refresh_slot_list)
 	_add_text_field(grid, "表示名", sl, "display_name", _refresh_slot_list)
-	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", sl, "description", "装備スロットの説明文を入力（Enterで改行）")
+	var sl_desc_grid := _create_section_grid(_slot_detail_box, "装備スロット 説明文", 1)
+	_add_multiline_text_field_stacked(sl_desc_grid, "説明文（改行で複数行設定可）", sl, "description", "装備スロットの説明文を入力（Enterで改行）")
 
 	_is_rebuilding = false
 
@@ -4104,35 +4141,44 @@ func _rebuild_status_detail() -> void:
 	if st.stat_changes == null:
 		st.stat_changes = StatModifierProfile.new()
 
-	var grid := _create_section_grid(_status_basic_box, "状態異常 基本設定・持続ターン", 2)
+	var grid := _create_section_grid(_status_basic_box, "状態異常 基本情報", 2)
 	_add_text_field(grid, "状態異常ID", st, "status_id", _refresh_status_list)
 	_add_text_field(grid, "表示名", st, "display_name", _refresh_status_list)
-	_add_multiline_text_field_stacked(grid, "説明文（改行で複数行設定可）", st, "description", "状態異常の説明文を入力（Enterで改行）")
-	_add_bool_field(grid, "デバフ（不利な状態異常）として扱う", st, "is_debuff", _refresh_status_list)
-	_add_bool_field(grid, "非表示フラグ（一覧・耐性表示に非表示）", st, "is_hidden")
-	_add_bool_field(grid, "ポップアップの有無（付与・解除時に表示）", st, "popup_enabled")
-	_add_text_field_stacked(grid, "ポップアップ表示名（空欄=表示名を使用）", st, "popup_display_name", Callable(), "例: 毒（空欄なら通常名）")
+	_add_text_field(grid, "ポップアップ表示名（空欄=通常名）", st, "popup_display_name", Callable(), "例: 毒")
+	_add_int_field(grid, "効果優先度（高い順に計算・パッシブと統合）", st, "effect_priority", -9999, 9999)
+
+	var st_flags_grid := _create_section_grid(_status_basic_box, "扱い・表示フラグ", 3)
+	_add_bool_field(st_flags_grid, "デバフ（不利な状態異常）として扱う", st, "is_debuff", _refresh_status_list)
+	_add_bool_field(st_flags_grid, "非表示フラグ（一覧・耐性表示に非表示）", st, "is_hidden")
+	_add_bool_field(st_flags_grid, "ポップアップの有無（付与・解除時に表示）", st, "popup_enabled")
+
+	var st_desc_grid := _create_section_grid(_status_basic_box, "状態異常 説明文", 1)
+	_add_multiline_text_field_stacked(st_desc_grid, "説明文（改行で複数行設定可）", st, "description", "状態異常の説明文を入力（Enterで改行）")
+
+	_add_icon_reference_section(_status_basic_box, st)
+
+	var dur_grid := _create_section_grid(_status_basic_box, "持続ターン・終了タイミング", 2)
+	_add_int_field(dur_grid, "最低持続ターン", st, "min_duration", 1, 99)
+	_add_int_field(dur_grid, "最大持続ターン", st, "max_duration", 1, 99)
+	_add_enum_field(dur_grid, "ターン計算方式（重複付与時）", st, "duration_calc_mode", STATUS_DURATION_CALC_MODE_OPTIONS)
+	_add_int_field(dur_grid, "持続ターン加算上限（0以下=99扱い / 最大99）", st, "duration_add_max", 0, 99)
+	_add_enum_field(dur_grid, "終了タイミング", st, "end_timing", STATUS_END_TIMING_OPTIONS)
+	_add_bool_field(dur_grid, "永久持続（付与側で1以上指定時は有限持続）", st, "is_permanent")
+
+	var share_grid := _create_section_grid(_status_basic_box, "付与先状態異常共有", 1)
 	var share_status_entries: Array = []
 	if _status_db != null:
 		for other_st: StatusEffectData in _status_db.status_effects:
 			if other_st != null and other_st.status_id != st.status_id:
 				share_status_entries.append({ "id": other_st.status_id, "name": other_st.display_name })
 	_add_string_option_field_stacked(
-		grid,
+		share_grid,
 		"付与先状態異常共有（未設定=自分自身を付与 / メッセージ・ターン・耐性・ATB初期化等は自データ参照）",
 		st,
 		"shared_target_status_id",
 		share_status_entries,
 		"なし（自分自身を付与）"
 	)
-	_add_int_field(grid, "効果優先度（高い順に計算・パッシブと統合）", st, "effect_priority", -9999, 9999)
-	_add_int_field(grid, "最低持続ターン", st, "min_duration", 1, 99)
-	_add_int_field(grid, "最大持続ターン", st, "max_duration", 1, 99)
-	_add_bool_field(grid, "永久持続（付与側で1以上指定時は有限持続）", st, "is_permanent")
-	_add_enum_field(grid, "ターン計算方式（重複付与時）", st, "duration_calc_mode", STATUS_DURATION_CALC_MODE_OPTIONS)
-	_add_int_field(grid, "持続ターン加算上限（0以下=99扱い / 最大99）", st, "duration_add_max", 0, 99)
-	_add_enum_field(grid, "終了タイミング", st, "end_timing", STATUS_END_TIMING_OPTIONS)
-	_add_icon_reference_section(_status_basic_box, st)
 
 	var msg_grid := _create_section_grid(_status_basic_box, "文章設定（%1=対象名, %2=状態名）", 2)
 	_add_text_field_stacked(msg_grid, "発生時文章（味方）", st, "apply_message_ally", Callable(), "例: %1は%2になった！")
@@ -4169,7 +4215,7 @@ func _rebuild_status_detail() -> void:
 		"_rebuild_status_detail"
 	)
 
-	var rem_grid := _create_section_grid(_status_basic_box, "解除タイミング・解除率", 2)
+	var rem_grid := _create_section_grid(_status_basic_box, "ダメージ・行動による解除率 (0.0～1.0)", 2)
 	_add_float_field(rem_grid, "物理ダメージで解除する確率", st, "remove_on_physical_damage_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "魔法ダメージで解除する確率", st, "remove_on_magic_damage_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "その他ダメージで解除する確率", st, "remove_on_other_damage_chance", 0.0, 1.0, 0.05)
@@ -4178,9 +4224,11 @@ func _rebuild_status_detail() -> void:
 	_add_float_field(rem_grid, "その他回避で解除する確率", st, "remove_on_other_evade_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "所持者の与ダメージ時解除率 (0.0～1.0)", st, "remove_on_deal_damage_chance", 0.0, 1.0, 0.05)
 	_add_float_field(rem_grid, "ガードで解除率（ガード率軽減時・防御コマンド除外）", st, "remove_on_guard_chance", 0.0, 1.0, 0.05)
-	_add_bool_field(rem_grid, "移動時解除フラグ（マップ移動で解除）", st, "remove_on_map_move")
-	_add_bool_field(rem_grid, "戦闘終了時解除フラグ（戦闘終了で解除）", st, "remove_on_battle_end")
-	_add_bool_field(rem_grid, "戦闘不能で解除する", st, "remove_on_death")
+
+	var rem_flag_grid := _create_section_grid(_status_basic_box, "自動解除フラグ", 3)
+	_add_bool_field(rem_flag_grid, "移動時解除（マップ移動で解除）", st, "remove_on_map_move")
+	_add_bool_field(rem_flag_grid, "戦闘終了時解除", st, "remove_on_battle_end")
+	_add_bool_field(rem_flag_grid, "戦闘不能で解除", st, "remove_on_death")
 
 	var apply_opt_grid := _create_section_grid(_status_basic_box, "付与時オプション", 2)
 	_add_bool_field(apply_opt_grid, "付与時ATB初期化（付与された瞬間にATBゲージを0にリセット）", st, "reset_atb_on_apply")
@@ -4643,8 +4691,10 @@ func _rebuild_troop_detail() -> void:
 		_refresh_troop_list()
 		_rebuild_troop_detail()
 	)
-	_add_float_field(basic_grid, "逃走成功率（基本逃走率: 1.0=100%）", tr, "escape_success_rate", 0.0, 1.0, 0.0001)
-	_add_bool_field(basic_grid, "敵レベルに影響するか（基本逃走率 × 味方平均Lv ÷ 敵平均Lv）", tr, "escape_affected_by_enemy_level")
+
+	var esc_grid := _create_section_grid(_troop_detail_box, "逃走設定", 2)
+	_add_float_field(esc_grid, "逃走成功率（基本逃走率: 1.0=100%）", tr, "escape_success_rate", 0.0, 1.0, 0.0001)
+	_add_bool_field(esc_grid, "敵レベルに影響するか（基本逃走率 × 味方平均Lv ÷ 敵平均Lv）", tr, "escape_affected_by_enemy_level")
 
 	var note := Label.new()
 	note.text = "※最初に登場する敵キャラは最大 %d 体まで設定可能です（同じ敵キャラを複数回追加することも可能です）。\n「敵キャラ最大出現数」は戦闘中に同時に出現できる上限数（後続の仲間呼び機能も含む）です。" % EnemyTroopData.MAX_TROOP_ENEMIES
@@ -5901,12 +5951,14 @@ func _rebuild_system_detail() -> void:
 	_is_rebuilding = true
 	_clear_children(_system_detail_box)
 
-	var info_grid := _create_section_grid(_system_detail_box, "ゲーム基本設定 (resources/defaultgame/data/database/game_system_database.tres)", 1)
+	var info_grid := _create_section_grid(_system_detail_box, "ゲーム基本情報 (resources/defaultgame/data/database/game_system_database.tres)", 2)
 	_add_text_field(info_grid, "ゲーム名", _system_db, "game_name", Callable(), "例: オリジナルRPG")
 	var staff_roll_opts := _collect_staff_roll_options_for_system()
 	_add_string_option_field(info_grid, "クレジット用スタッフロール", _system_db, "credits_staff_roll_id", staff_roll_opts, "(なし)")
+
+	var sys_img_grid := _create_section_grid(_system_detail_box, "起動ロゴ・ゲームオーバー画像", 1)
 	_build_image_path_preview_field(
-		info_grid,
+		sys_img_grid,
 		"ロゴ画像（graphics/picture から指定・ゲーム起動時タイトル直前に表示／未指定時はスキップ）",
 		_system_db,
 		"logo_image_path",
@@ -5915,7 +5967,7 @@ func _rebuild_system_detail() -> void:
 		"ファイル名または res://...（graphics/picture）"
 	)
 	_build_image_path_preview_field(
-		info_grid,
+		sys_img_grid,
 		"ゲームオーバー画像（graphics/gameover から指定・未指定時は既定背景）",
 		_system_db,
 		"gameover_image_path",
@@ -5925,27 +5977,40 @@ func _rebuild_system_detail() -> void:
 	)
 	_build_system_window_skin_section()
 
-	var save_gold_grid := _create_section_grid(_system_detail_box, "セーブ・所持金・装備EP設定", 2)
+	var save_gold_grid := _create_section_grid(_system_detail_box, "セーブ・通貨・パーティ/所持上限", 2)
 	_add_int_field(save_gold_grid, "セーブファイル数 (4〜100個)", _system_db, "save_file_count", 4, 100)
 	_add_text_field(save_gold_grid, "お金の単位（デフォルト: G）", _system_db, "currency_unit", Callable(), "G")
 	_add_int_field(save_gold_grid, "所持金上限", _system_db, "max_gold", 0, 999999999999)
-	_add_bool_field(save_gold_grid, "装備EP制有効フラグ（OFFでEPの概念を無効化）", _system_db, "use_equipment_ep")
-	_add_bool_field(save_gold_grid, "アイテムスロット制有効フラグ（ONでスロットセット済みアイテムのみ戦闘で使用可能）", _system_db, "use_item_slots")
-	_add_bool_field(save_gold_grid, "メニュー時極意強化コマンド表示（ONでメニューに「極意強化」を表示）", _system_db, "show_menu_mastery_command")
-	_add_bool_field(save_gold_grid, "スキルスロット制有効フラグ（ONでメニューに「スキル設定」を表示・スロット制限適用）", _system_db, "use_skill_slots")
-	_add_bool_field(save_gold_grid, "スキルスロット制CP有効フラグ（ONでスロットセット時に必要CPを消費）", _system_db, "use_skill_slot_cp")
+	_add_int_field(save_gold_grid, "最大所持数（アイテム・装備の既定上限）", _system_db, "max_possession_count", 1, 999999)
+	_add_int_field(save_gold_grid, "パーティメンバー最大数 (1〜10人)", _system_db, "max_party_members", 1, 10)
 	_add_int_field(save_gold_grid, "錬成装備所持個数上限 (100〜500個)", _system_db, "forged_equipment_limit", 100, 500)
-	_add_bool_field(save_gold_grid, "周回時所持金初期化（OFF=引き継ぎ / ON=初期化）", _system_db, "reset_gold_on_new_game_plus")
+
+	var sys_feature_grid := _create_section_grid(_system_detail_box, "システム機能・メニュー表示ON/OFF", 2)
+	_add_bool_field(sys_feature_grid, "装備EP制有効フラグ（OFFでEPの概念を無効化）", _system_db, "use_equipment_ep")
+	_add_bool_field(sys_feature_grid, "アイテムスロット制有効フラグ（ONでスロットセット済みアイテムのみ戦闘で使用可能）", _system_db, "use_item_slots")
+	_add_bool_field(sys_feature_grid, "スキルスロット制有効フラグ（ONでメニューに「スキル設定」を表示・スロット制限適用）", _system_db, "use_skill_slots")
+	_add_bool_field(sys_feature_grid, "スキルスロット制CP有効フラグ（ONでスロットセット時に必要CPを消費）", _system_db, "use_skill_slot_cp")
+	_add_bool_field(sys_feature_grid, "メニュー時極意強化コマンド表示（ONでメニューに「極意強化」を表示）", _system_db, "show_menu_mastery_command")
+	_add_bool_field(sys_feature_grid, "メニュー時テレポートコマンド表示（ONでメニューに表示）", _system_db, "show_menu_teleport_command")
+	_add_bool_field(sys_feature_grid, "メニュー時並び替えコマンド表示（ONでメニューに表示）", _system_db, "show_menu_formation_command")
+	_add_bool_field(sys_feature_grid, "周回時所持金初期化（OFF=引き継ぎ / ON=初期化）", _system_db, "reset_gold_on_new_game_plus")
+
+	var ng_grid := _create_section_grid(_system_detail_box, "周回プレイ設定", 1)
 	var ng_int_opts: Array = []
 	if _int_var_name_db != null:
 		for e_raw in _int_var_name_db.entries:
 			var ne := e_raw as NamedKeyData
 			if ne != null and not ne.key_id.is_empty():
 				ng_int_opts.append({ "id": ne.key_id, "name": ne.display_name })
-	_add_string_option_field_stacked(save_gold_grid, "周回プレイ数記憶通常変数（通常変数名DB参照・未指定可）", _system_db, "ng_plus_count_int_var_key", ng_int_opts, "なし（未指定）")
+	_add_string_option_field_stacked(ng_grid, "周回プレイ数記憶通常変数（通常変数名DB参照・未指定可）", _system_db, "ng_plus_count_int_var_key", ng_int_opts, "なし（未指定）")
 
-	var grid := _create_section_grid(_system_detail_box, "戦闘システム設定 (resources/defaultgame/data/database/game_system_database.tres)", 2)
+	var grid := _create_section_grid(_system_detail_box, "戦闘システム基本設定 (ターン制 / ATB / 敗北・基本ルール)", 2)
 	_add_enum_field(grid, "戦闘進行方式（ターン制 / ATB制）", _system_db, "battle_mode", BATTLE_MODE_OPTIONS)
+	var defeat_cond_opts := [
+		{ "id": BattleManager.BATTLE_DEFEAT_ALL_KO, "label": "味方全滅" },
+		{ "id": BattleManager.BATTLE_DEFEAT_LEADER_KO, "label": "リーダー戦闘不能" },
+	]
+	_add_enum_field(grid, "戦闘敗北条件", _system_db, "battle_defeat_condition", defeat_cond_opts)
 	_add_float_field(grid, "ATB ゲージ速度倍率", _system_db, "atb_speed_scale", 0.1, 10.0, 0.1)
 	_add_float_field(grid, "初期ATB（戦闘開始時の初期ゲージ 0.0〜100.0）", _system_db, "initial_atb", 0.0, 100.0, 1.0)
 	_add_float_field(grid, "敏捷性・ATB揺らぎ（既定: ±0.2 / ターン制敏捷性・ATB消費量に影響）", _system_db, "agility_atb_variance", 0.0, 1.0, 0.01)
@@ -5953,24 +6018,23 @@ func _rebuild_system_detail() -> void:
 	_add_float_field(grid, "ガード率発動時ダメージ軽減率（0.5=半減, 1.0=無効）", _system_db, "guard_damage_reduction_rate", 0.0, 1.0, 0.05)
 	_add_bool_field(grid, "クリティカル時属性耐性無視（耐性無視・弱点は影響）", _system_db, "critical_ignore_element_resist")
 	_add_bool_field(grid, "スリップダメージ戦闘不能許可（OFFでHP1生存）", _system_db, "allow_slip_damage_ko")
-	var defeat_cond_opts := [
-		{ "id": BattleManager.BATTLE_DEFEAT_ALL_KO, "label": "味方全滅" },
-		{ "id": BattleManager.BATTLE_DEFEAT_LEADER_KO, "label": "リーダー戦闘不能" },
-	]
-	_add_enum_field(grid, "戦闘敗北条件", _system_db, "battle_defeat_condition", defeat_cond_opts)
 	_add_bool_field(grid, "戦闘終了後スキルラーニング維持（ONで永続習得・セーブ対象）", _system_db, "keep_learned_skills_after_battle")
-	_add_bool_field(grid, "先制攻撃判定有効化（OFFで判定なし / ONで確率判定あり）", _system_db, "preemptive_strike_enabled")
-	_add_bool_field(grid, "不意打ち時逃走禁止有効化（不意打ちを受けた戦闘は逃走不可）", _system_db, "disable_escape_on_surprise")
-	_add_float_field(grid, "基礎先制攻撃率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_preemptive_rate", 0.0, 1.0, 0.0001)
-	_add_float_field(grid, "基礎不意打ち率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_surprise_rate", 0.0, 1.0, 0.0001)
-	_add_float_field(grid, "先制攻撃率下限（小数点4桁単位）", _system_db, "preemptive_rate_min", 0.0, 1.0, 0.0001)
-	_add_float_field(grid, "先制攻撃率上限（小数点4桁単位）", _system_db, "preemptive_rate_max", 0.0, 1.0, 0.0001)
-	_add_float_field(grid, "不意打ち率下限（小数点4桁単位）", _system_db, "surprise_rate_min", 0.0, 1.0, 0.0001)
-	_add_float_field(grid, "不意打ち率上限（小数点4桁単位）", _system_db, "surprise_rate_max", 0.0, 1.0, 0.0001)
-	_add_float_field(grid, "戦闘不能メンバーの経験値獲得率（割合 / 1.0=等倍）", _system_db, "ko_member_exp_rate", 0.0, 10.0, 0.01)
-	_add_float_field(grid, "控えメンバーの経験値獲得率（割合 / 1.0=等倍）", _system_db, "reserve_member_exp_rate", 0.0, 10.0, 0.01)
-	_add_bool_field(grid, "獲得経験値Lv差補正（パーティ平均Lvと敵Lvの差で経験値を補正）", _system_db, "enable_exp_level_diff_correction")
-	_add_bool_field(grid, "獲得金額Lv差補正（パーティ平均Lvと敵Lvの差で金額を補正）", _system_db, "enable_gold_level_diff_correction")
+
+	var preempt_grid := _create_section_grid(_system_detail_box, "先制攻撃・不意打ち設定", 2)
+	_add_bool_field(preempt_grid, "先制攻撃判定有効化（OFFで判定なし / ONで確率判定あり）", _system_db, "preemptive_strike_enabled")
+	_add_bool_field(preempt_grid, "不意打ち時逃走禁止有効化（不意打ちを受けた戦闘は逃走不可）", _system_db, "disable_escape_on_surprise")
+	_add_float_field(preempt_grid, "基礎先制攻撃率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_preemptive_rate", 0.0, 1.0, 0.0001)
+	_add_float_field(preempt_grid, "基礎不意打ち率（小数点4桁単位 / 0.0500=5%）", _system_db, "base_surprise_rate", 0.0, 1.0, 0.0001)
+	_add_float_field(preempt_grid, "先制攻撃率下限（小数点4桁単位）", _system_db, "preemptive_rate_min", 0.0, 1.0, 0.0001)
+	_add_float_field(preempt_grid, "先制攻撃率上限（小数点4桁単位）", _system_db, "preemptive_rate_max", 0.0, 1.0, 0.0001)
+	_add_float_field(preempt_grid, "不意打ち率下限（小数点4桁単位）", _system_db, "surprise_rate_min", 0.0, 1.0, 0.0001)
+	_add_float_field(preempt_grid, "不意打ち率上限（小数点4桁単位）", _system_db, "surprise_rate_max", 0.0, 1.0, 0.0001)
+
+	var reward_corr_grid := _create_section_grid(_system_detail_box, "経験値・報酬補正設定", 2)
+	_add_float_field(reward_corr_grid, "戦闘不能メンバーの経験値獲得率（割合 / 1.0=等倍）", _system_db, "ko_member_exp_rate", 0.0, 10.0, 0.01)
+	_add_float_field(reward_corr_grid, "控えメンバーの経験値獲得率（割合 / 1.0=等倍）", _system_db, "reserve_member_exp_rate", 0.0, 10.0, 0.01)
+	_add_bool_field(reward_corr_grid, "獲得経験値Lv差補正（パーティ平均Lvと敵Lvの差で経験値を補正）", _system_db, "enable_exp_level_diff_correction")
+	_add_bool_field(reward_corr_grid, "獲得金額Lv差補正（パーティ平均Lvと敵Lvの差で金額を補正）", _system_db, "enable_gold_level_diff_correction")
 
 	var battle_trans_grid := _create_section_grid(_system_detail_box, "バトル開始時の画面遷移・暗転設定", 2)
 	_add_enum_field(battle_trans_grid, "バトル開始時の演出", _system_db, "battle_start_transition_type", _ScreenTransitionHelper.TRANSITION_OPTIONS)
@@ -6052,11 +6116,7 @@ func _rebuild_system_detail() -> void:
 	_add_int_field(stat_cap_grid, "カスタム4上限", _system_db, "stat_cap_custom_4", 0, 2147483647)
 	_add_int_field(stat_cap_grid, "カスタム5上限", _system_db, "stat_cap_custom_5", 0, 2147483647)
 
-	var party_grid := _create_section_grid(_system_detail_box, "パーティ・アイテム・ゲーム開始時イベント設定", 1)
-	_add_int_field(party_grid, "パーティメンバー最大数 (1〜10人)", _system_db, "max_party_members", 1, 10)
-	_add_int_field(party_grid, "最大所持数（アイテム・装備の既定上限）", _system_db, "max_possession_count", 1, 999999)
-	_add_bool_field(party_grid, "メニュー時テレポートコマンド表示（ONでメニューに表示）", _system_db, "show_menu_teleport_command")
-	_add_bool_field(party_grid, "メニュー時並び替えコマンド表示（ONでメニューに表示）", _system_db, "show_menu_formation_command")
+	var party_grid := _create_section_grid(_system_detail_box, "図鑑・名前入力・職業・ゲーム開始時イベント設定", 1)
 	_build_system_encyclopedia_section()
 	_build_system_name_input_section()
 	_build_system_job_section()
@@ -7550,12 +7610,20 @@ func _create_section_grid(parent: VBoxContainer, title: String, columns: int) ->
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(panel)
 
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 10)
+	pad.add_theme_constant_override("margin_top", 8)
+	pad.add_theme_constant_override("margin_right", 10)
+	pad.add_theme_constant_override("margin_bottom", 8)
+	panel.add_child(pad)
+
 	var grid := GridContainer.new()
 	grid.columns = columns
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 6)
-	panel.add_child(grid)
+	grid.add_theme_constant_override("v_separation", 8)
+	pad.add_child(grid)
 	return grid
 
 
@@ -12285,17 +12353,19 @@ func _build_animation_set_tab() -> void:
 			_rebuild_anim_set_detail(),
 		"on_select_changed": func() -> void: _rebuild_anim_set_detail(),
 	})
-	var right_vbox := VBoxContainer.new()
-	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_vbox.add_theme_constant_override("separation", 6)
-	parts["right"].add_child(right_vbox)
+	# 戦闘背景DBと同様に、プレビュー欄と設定項目を同一の ScrollContainer 内へ配置し、
+	# 下へスクロールすることでプレビュー欄を隠して項目一覧を広く見られるようにする
+	var right_scroll_vbox := _create_scroll_vbox(parts["right"])
 
 	_anim_set_preview = _AnimationPreviewControl.new()
-	right_vbox.add_child(_anim_set_preview)
+	_anim_set_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_scroll_vbox.add_child(_anim_set_preview)
 	_anim_set_preview.set_set_data(null, _anim_part_db, _se_db)
 
-	_anim_set_detail_box = _create_scroll_vbox(right_vbox)
+	_anim_set_detail_box = VBoxContainer.new()
+	_anim_set_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_anim_set_detail_box.add_theme_constant_override("separation", 10)
+	right_scroll_vbox.add_child(_anim_set_detail_box)
 
 
 func _refresh_anim_set_list() -> void:
@@ -12506,17 +12576,19 @@ func _build_animation_part_tab() -> void:
 			_rebuild_anim_part_detail(),
 		"on_select_changed": func() -> void: _rebuild_anim_part_detail(),
 	})
-	var right_vbox := VBoxContainer.new()
-	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_vbox.add_theme_constant_override("separation", 6)
-	parts["right"].add_child(right_vbox)
+	# 戦闘背景DBと同様に、プレビュー欄と設定項目を同一の ScrollContainer 内へ配置し、
+	# 下へスクロールすることでプレビュー欄を隠して項目一覧を広く見られるようにする
+	var right_scroll_vbox := _create_scroll_vbox(parts["right"])
 
 	_anim_part_preview = _AnimationPreviewControl.new()
-	right_vbox.add_child(_anim_part_preview)
+	_anim_part_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_scroll_vbox.add_child(_anim_part_preview)
 	_anim_part_preview.set_part_data(null, _se_db)
 
-	_anim_part_detail_box = _create_scroll_vbox(right_vbox)
+	_anim_part_detail_box = VBoxContainer.new()
+	_anim_part_detail_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_anim_part_detail_box.add_theme_constant_override("separation", 10)
+	right_scroll_vbox.add_child(_anim_part_detail_box)
 
 
 func _refresh_anim_part_list() -> void:
@@ -13076,13 +13148,15 @@ func _rebuild_battle_difficulty_detail() -> void:
 
 	_is_rebuilding = true
 
-	var basic_grid := _create_section_grid(_battle_difficulty_detail_box, "基本情報・選択条件", 2)
+	var basic_grid := _create_section_grid(_battle_difficulty_detail_box, "基本情報", 2)
 	_add_text_field(basic_grid, "難易度ID", d, "difficulty_id", _refresh_battle_difficulty_list)
 	_add_text_field(basic_grid, "表示名", d, "display_name", _refresh_battle_difficulty_list)
-	_add_text_field(basic_grid, "説明文", d, "description")
-	_add_string_option_field_stacked(basic_grid, "選択可能フラグ（未指定時は常時選択可能）", d, "selectable_flag_key", _get_flag_entries(), "指定なし（常時選択可能）")
 
-	var rate_grid := _create_section_grid(_battle_difficulty_detail_box, "敵パラメータ割合補正（0.0基準 / 実効倍率 = max(0.0, 1.0 + 割合) 例: -0.5=0.5倍, 0.5=1.5倍）", 2)
+	var desc_cond_grid := _create_section_grid(_battle_difficulty_detail_box, "説明文・選択条件", 1)
+	_add_text_field(desc_cond_grid, "説明文", d, "description")
+	_add_string_option_field_stacked(desc_cond_grid, "選択可能フラグ（未指定時は常時選択可能）", d, "selectable_flag_key", _get_flag_entries(), "指定なし（常時選択可能）")
+
+	var rate_grid := _create_section_grid(_battle_difficulty_detail_box, "敵パラメータ割合補正（0.0基準 / 実効倍率 = max(0.0, 1.0 + 割合) 例: -0.5=0.5倍, 0.5=1.5倍）", 3)
 	_add_float_field(rate_grid, "最大HP割合", d, "max_hp_rate", -1.0, 100.0, 0.01)
 	_add_float_field(rate_grid, "最大MP割合", d, "max_mp_rate", -1.0, 100.0, 0.01)
 	_add_float_field(rate_grid, "攻撃力割合", d, "attack_rate", -1.0, 100.0, 0.01)
@@ -14716,7 +14790,8 @@ func _rebuild_mastery_detail() -> void:
 	var basic_grid := _create_section_grid(_mastery_detail_box, "極意強化 基本情報 (mastery_database.tres)", 2)
 	_add_text_field(basic_grid, "極意ID", m, "mastery_id", _refresh_mastery_list)
 	_add_text_field(basic_grid, "名前", m, "display_name", _refresh_mastery_list)
-	_add_multiline_text_field_stacked(basic_grid, "説明文", m, "description", "極意の説明文を入力")
+	var m_desc_grid := _create_section_grid(_mastery_detail_box, "極意強化 説明文", 1)
+	_add_multiline_text_field_stacked(m_desc_grid, "説明文", m, "description", "極意の説明文を入力")
 
 	# 1) 習得スキル一覧（必要ポイントの直下に累計必要ポイントを自動計算表示）
 	var sl_hdr := Label.new()
@@ -15697,10 +15772,14 @@ func _rebuild_job_detail() -> void:
 	_add_text_field(basic_grid, "短縮名", j, "short_name", Callable())
 	_add_int_field(basic_grid, "最大職業レベル (1〜999)", j, "max_job_level", 1, 999)
 	_add_text_field(basic_grid, "クラスタグ（1個のみ）", j, "class_tag", _refresh_job_list)
-	_add_bool_field(basic_grid, "割り振り専用フラグ（所属不可）", j, "allocation_only")
-	_add_bool_field(basic_grid, "常時転職可フラグ（OFF時はイベント解放）", j, "always_unlocked")
-	_add_bool_field(basic_grid, "無所属時能力値補正（Sync制では無視）", j, "apply_stats_when_unequipped")
-	_add_multiline_text_field_stacked(basic_grid, "説明文", j, "description", "職業の説明文を入力")
+
+	var job_flags_grid := _create_section_grid(_job_detail_box, "職業フラグ設定", 3)
+	_add_bool_field(job_flags_grid, "割り振り専用フラグ（所属不可）", j, "allocation_only")
+	_add_bool_field(job_flags_grid, "常時転職可フラグ（OFF時はイベント解放）", j, "always_unlocked")
+	_add_bool_field(job_flags_grid, "無所属時能力値補正（Sync制では無視）", j, "apply_stats_when_unequipped")
+
+	var job_desc_grid := _create_section_grid(_job_detail_box, "職業 説明文", 1)
+	_add_multiline_text_field_stacked(job_desc_grid, "説明文", j, "description", "職業の説明文を入力")
 
 	# 2) 能力値割合補正（12種）
 	var rate_grid := _create_section_grid(_job_detail_box, "能力値割合補正（0.0基準 / -0.5=半減, 1.0=2倍）", 3)
@@ -15733,14 +15812,15 @@ func _rebuild_job_detail() -> void:
 	_add_float_field(growth_grid, "1Lvカスタム5成長", j, "custom_stat_5_growth", -10000.0, 10000.0, 0.01)
 
 	# 4) 固定値補正・スロット・タグ
-	var fixed_grid := _create_section_grid(_job_detail_box, "固定値補正・スロット・タグ", 2)
+	var fixed_grid := _create_section_grid(_job_detail_box, "固定値補正・スロット増加", 2)
 	_add_float_field(fixed_grid, "命中率固定値", j, "hit_rate_bonus", -10.0, 10.0, 0.01)
 	_add_float_field(fixed_grid, "回避率固定値", j, "evasion_rate_bonus", -10.0, 10.0, 0.01)
 	_add_float_field(fixed_grid, "クリティカル率固定値", j, "critical_rate_bonus", -10.0, 10.0, 0.01)
 	_add_float_field(fixed_grid, "ガード率固定値", j, "guard_rate_bonus", -10.0, 10.0, 0.01)
 	_add_int_field(fixed_grid, "最大アイテムスロット数増加", j, "max_item_slots_bonus", -99, 999)
-	_add_tags_field(fixed_grid, "スキルタグ（カンマ区切り・ステータス変化のスキルタグと同書式）", j, "skill_tags")
-	_add_tags_field(fixed_grid, "装備タグ（カンマ区切り・ステータス変化の装備タグと同書式）", j, "equipment_tags")
+	var job_tags_grid := _create_section_grid(_job_detail_box, "職業タグ設定（カンマ区切り）", 1)
+	_add_tags_field(job_tags_grid, "スキルタグ（カンマ区切り・ステータス変化のスキルタグと同書式）", j, "skill_tags")
+	_add_tags_field(job_tags_grid, "装備タグ（カンマ区切り・ステータス変化の装備タグと同書式）", j, "equipment_tags")
 
 	# 5) 職業習得スキル
 	var sk_opts := _get_skill_label_entries()
@@ -16388,11 +16468,12 @@ func _rebuild_forged_effect_detail() -> void:
 	if e.stat_changes == null:
 		e.stat_changes = StatModifierProfile.new()
 
-	var basic_grid := _create_section_grid(_forged_effect_detail_box, "錬成装備効果 基本情報 (forged_equipment_effect_database.tres)", 2)
+	var basic_grid := _create_section_grid(_forged_effect_detail_box, "錬成装備効果 基本情報 (forged_equipment_effect_database.tres)", 3)
 	_add_text_field(basic_grid, "効果ID", e, "effect_id", _refresh_forged_effect_list)
 	_add_text_field(basic_grid, "表示名", e, "display_name", _refresh_forged_effect_list)
 	_add_text_field(basic_grid, "装備名付与名詞", e, "name_affix", _refresh_forged_effect_list, "例: 剛力の / 名匠の")
-	_add_multiline_text_field_stacked(basic_grid, "詳細説明文追加効果説明文", e, "detail_description", "装備詳細画面に表示する追加効果説明")
+	var fe_desc_grid := _create_section_grid(_forged_effect_detail_box, "詳細説明文・追加効果説明文", 1)
+	_add_multiline_text_field_stacked(fe_desc_grid, "詳細説明文追加効果説明文", e, "detail_description", "装備詳細画面に表示する追加効果説明")
 
 	var lv_grid := _create_section_grid(_forged_effect_detail_box, "装備レベル依存能力値（小数点2桁まで / Lvごとに加算）", 3)
 	_add_float_field(lv_grid, "Lv依存最大HP", e, "level_max_hp", -100000.0, 100000.0, 0.01)

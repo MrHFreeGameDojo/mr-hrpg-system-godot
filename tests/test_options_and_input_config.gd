@@ -267,6 +267,13 @@ func _run_all() -> void:
 	var menu_opt_ov: OptionsOverlay = menu.get("_options_overlay")
 	_assert_true(menu_opt_btn != null and menu_opt_btn.text == "オプション", "メニュー画面に「オプション」ボタンがある")
 	_assert_true(menu_opt_ov != null, "メニュー画面に OptionsOverlay が組み込まれている")
+	# サイドバーページングで「オプション」ボタンのあるページへ切り替えてフォーカス
+	var eligible_btns: Array = menu.call("_get_eligible_sidebar_buttons")
+	var opt_idx := eligible_btns.find(menu_opt_btn)
+	if opt_idx >= 0:
+		var per_page := int(MapMenuScene.SIDEBAR_COMMANDS_PER_PAGE)
+		menu.set("_sidebar_page", int(floor(float(opt_idx) / float(per_page))))
+		menu.call("_refresh_sidebar_pagination")
 	menu_opt_btn.grab_focus()
 	await process_frame
 	# カスタム決定キー(Z)の実キー入力でオプション画面を開けること

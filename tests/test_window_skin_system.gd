@@ -300,6 +300,15 @@ func _test_runtime_scenes_and_editor_isolation() -> void:
 	var orig_slots_backup: Dictionary = {}
 	var orig_ws_meta_exists := FileAccess.file_exists(t_session.get_save_meta_path())
 	var orig_ws_meta_raw := ""
+	var orig_auto_path := t_session.get_save_slot_path(MapRuntimeSession.AUTO_SAVE_SLOT_ID)
+	var orig_auto_exists := FileAccess.file_exists(orig_auto_path)
+	var orig_auto_raw := ""
+	if orig_auto_exists:
+		var arf_ws := FileAccess.open(orig_auto_path, FileAccess.READ)
+		if arf_ws != null:
+			orig_auto_raw = arf_ws.get_as_text()
+			arf_ws.close()
+		DirAccess.remove_absolute(orig_auto_path)
 	if orig_ws_meta_exists:
 		var mrf_ws := FileAccess.open(t_session.get_save_meta_path(), FileAccess.READ)
 		if mrf_ws != null:
@@ -319,6 +328,7 @@ func _test_runtime_scenes_and_editor_isolation() -> void:
 	t_session.save_to_slot(4, { "map_name": "最終セーブ4", "player_x": 4, "player_y": 4 })
 
 	(load_win_panel.find_child("LoadModeButton", true, false) as Button).pressed.emit()
+	await process_frame
 	await process_frame
 	await process_frame
 	var load_scroll: ScrollContainer = title.get("_load_slots_scroll")
@@ -375,6 +385,7 @@ func _test_runtime_scenes_and_editor_isolation() -> void:
 	(load_win_panel.find_child("LoadModeButton", true, false) as Button).pressed.emit()
 	await process_frame
 	await process_frame
+	await process_frame
 	var only5_scroll: ScrollContainer = title.get("_load_slots_scroll")
 	var only5_btn := load_win_panel.find_child("SlotActionButton_5", true, false) as Button
 	_assert_true(root.gui_get_focus_owner() == only5_btn, "スロット5のみ有効な場合、初期表示時にスロット5へフォーカスが合う")
@@ -395,6 +406,13 @@ func _test_runtime_scenes_and_editor_isolation() -> void:
 				wf_s.close()
 		elif FileAccess.file_exists(sp):
 			DirAccess.remove_absolute(sp)
+	if orig_auto_exists:
+		var awf_ws := FileAccess.open(orig_auto_path, FileAccess.WRITE)
+		if awf_ws != null:
+			awf_ws.store_string(orig_auto_raw)
+			awf_ws.close()
+	elif FileAccess.file_exists(orig_auto_path):
+		DirAccess.remove_absolute(orig_auto_path)
 	if orig_ws_meta_exists:
 		var mwf_ws := FileAccess.open(t_session.get_save_meta_path(), FileAccess.WRITE)
 		if mwf_ws != null:

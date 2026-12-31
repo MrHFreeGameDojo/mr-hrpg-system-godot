@@ -73,17 +73,21 @@ text = "保存してマップテスト"
 layout_mode = 2
 text = "タイトルへ戻る"
 
-[node name="MainHBox" type="HBoxContainer" parent="MarginContainer/RootVBox"]
+[node name="MainHBox" type="HSplitContainer" parent="MarginContainer/RootVBox"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 10
 
 [node name="LeftPanel" type="PanelContainer" parent="MarginContainer/RootVBox/MainHBox"]
-custom_minimum_size = Vector2(315, 0)
+clip_contents = true
+custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
+size_flags_vertical = 3
 
 [node name="LeftVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel"]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 theme_override_constants/separation = 8
 
 [node name="ModeGrid" type="HFlowContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox"]
@@ -118,6 +122,7 @@ text = "キャラ/イベント"
 
 [node name="TileToolsBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 6
 
@@ -270,8 +275,9 @@ text = "クリック: ◆切替"
 
 [node name="PaletteScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
-horizontal_scroll_mode = 0
+horizontal_scroll_mode = 1
 
 [node name="TilesetPalette" type="Control" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox/TileToolsBox/PaletteScroll"]
 layout_mode = 2
@@ -280,6 +286,7 @@ script = ExtResource("2_palette")
 [node name="EntityToolsScroll" type="ScrollContainer" parent="MarginContainer/RootVBox/MainHBox/LeftPanel/LeftVBox"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
@@ -392,8 +399,10 @@ layout_mode = 2
 placeholder_text = "開発用メモ（ゲーム実行時には表示されません）"
 
 [node name="RightVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/MainHBox"]
+custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 3
 theme_override_constants/separation = 6
 
 [node name="CanvasToolBar" type="HFlowContainer" parent="MarginContainer/RootVBox/MainHBox/RightVBox"]
@@ -463,10 +472,13 @@ text = "カメラ移動"
 
 [node name="ViewportPanel" type="PanelContainer" parent="MarginContainer/RootVBox/MainHBox/RightVBox"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="SubViewportContainer" type="SubViewportContainer" parent="MarginContainer/RootVBox/MainHBox/RightVBox/ViewportPanel"]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 stretch = true
 
 [node name="SubViewport" type="SubViewport" parent="MarginContainer/RootVBox/MainHBox/RightVBox/ViewportPanel/SubViewportContainer"]
