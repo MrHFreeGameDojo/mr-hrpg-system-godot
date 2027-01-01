@@ -1,10 +1,263 @@
 [gd_resource type="AnimationSetDatabase" format=3]
 
 [sub_resource type="AnimationSetData" id="AnimationSetData_th115"]
-display_name = "新規アニメセット 1"
+set_id = "anim_set_blow001"
+display_name = "打撃通常攻撃"
 initial_part_ids = PackedStringArray("")
-per_target_part_ids = PackedStringArray("anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1", "anim_part_1")
-next_set_wait_frames = 180
+per_target_part_ids = PackedStringArray("anim_part_blow001")
+next_set_wait_frames = 12
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_j8721"]
+set_id = "anim_set_slash001"
+display_name = "斬撃通常攻撃"
+per_target_part_ids = PackedStringArray("anim_part_slash001")
+next_set_wait_frames = 12
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_7td7j"]
+set_id = "anim_set_slash001_skill001"
+display_name = "斬撃強攻撃"
+per_target_part_ids = PackedStringArray("anim_part_slash001_skill001")
+next_set_wait_frames = 12
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_j7gst"]
+set_id = "anim_set_spear001"
+display_name = "刺突通常攻撃"
+per_target_part_ids = PackedStringArray("anim_part_spear001")
+next_set_wait_frames = 12
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_w7cx0"]
+set_id = "anim_set_fire001"
+display_name = "炎魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_fire001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_vrf07"]
+set_id = "anim_set_fire002"
+display_name = "炎魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_fire002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_8h7st"]
+set_id = "anim_set_fire003"
+display_name = "炎魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_fire003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_ug1fx"]
+set_id = "anim_set_ice001"
+display_name = "氷魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_ice001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_iaupo"]
+set_id = "anim_set_ice002"
+display_name = "氷魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_ice002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_nu1we"]
+set_id = "anim_set_ice003"
+display_name = "氷魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_ice003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_q4u2l"]
+set_id = "anim_set_thunder001"
+display_name = "雷魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_thunder001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_mrsob"]
+set_id = "anim_set_thunder002"
+display_name = "雷魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_thunder002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_titwi"]
+set_id = "anim_set_thunder003"
+display_name = "雷魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_thunder003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_dp025"]
+set_id = "anim_set_wind001"
+display_name = "風魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_wind001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_q7w2f"]
+set_id = "anim_set_wind002"
+display_name = "風魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_wind002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_p1kcf"]
+set_id = "anim_set_wind003"
+display_name = "風魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_wind003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_tabx7"]
+set_id = "anim_set_earth001"
+display_name = "土魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_earth001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_n8b5e"]
+set_id = "anim_set_earth002"
+display_name = "土魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_earth002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_xrmw8"]
+set_id = "anim_set_earth003"
+display_name = "土魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_earth003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_ox1ae"]
+set_id = "anim_set_water001"
+display_name = "水魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_water001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_4vbxa"]
+set_id = "anim_set_water002"
+display_name = "水魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_water002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_lnd1e"]
+set_id = "anim_set_water003"
+display_name = "水魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_water003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_kdsbi"]
+set_id = "anim_set_light001"
+display_name = "光魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_light001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_auo8w"]
+set_id = "anim_set_light002"
+display_name = "光魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_light002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_i6kpa"]
+set_id = "anim_set_light003"
+display_name = "光魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_light003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_1laaj"]
+set_id = "anim_set_dark001"
+display_name = "闇魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_dark001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_qkhs8"]
+set_id = "anim_set_dark002"
+display_name = "闇魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_dark002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_6cdpx"]
+set_id = "anim_set_dark003"
+display_name = "闇魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_dark003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_ule7g"]
+set_id = "anim_set_explosion001"
+display_name = "爆発魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_explosion001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_do2jj"]
+set_id = "anim_set_explosion002"
+display_name = "爆発魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_explosion002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_flx4q"]
+set_id = "anim_set_explosion003"
+display_name = "爆発魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_explosion003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_h1sl8"]
+set_id = "anim_set_rainbow001"
+display_name = "虹魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_rainbow001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_sue82"]
+set_id = "anim_set_rainbow002"
+display_name = "虹魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_rainbow002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_sk5m8"]
+set_id = "anim_set_rainbow003"
+display_name = "虹魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_rainbow003")
+next_set_wait_frames = 48
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_dswob"]
+set_id = "anim_set_heal001"
+display_name = "回復魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_heal001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_d6qoj"]
+set_id = "anim_set_heal002"
+display_name = "回復魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_heal002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_gknl5"]
+set_id = "anim_set_heal003"
+display_name = "回復魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_heal003")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_2q8w3"]
+set_id = "anim_set_cure001"
+display_name = "治療魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_cure001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_tinju"]
+set_id = "anim_set_cure002"
+display_name = "治療魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_cure002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_j85he"]
+set_id = "anim_set_cure003"
+display_name = "治療魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_cure003")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_as414"]
+set_id = "anim_set_revive001"
+display_name = "蘇生魔法レベル1"
+per_target_part_ids = PackedStringArray("anim_part_revive001")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_tqa3l"]
+set_id = "anim_set_revive002"
+display_name = "蘇生魔法レベル2"
+per_target_part_ids = PackedStringArray("anim_part_revive002")
+next_set_wait_frames = 32
+
+[sub_resource type="AnimationSetData" id="AnimationSetData_c17gu"]
+set_id = "anim_set_revive003"
+display_name = "蘇生魔法レベル3"
+per_target_part_ids = PackedStringArray("anim_part_revive003")
+next_set_wait_frames = 32
 
 [resource]
-sets = Array[AnimationSetData]([SubResource("AnimationSetData_th115")])
+sets = Array[AnimationSetData]([SubResource("AnimationSetData_th115"), SubResource("AnimationSetData_j8721"), SubResource("AnimationSetData_7td7j"), SubResource("AnimationSetData_j7gst"), SubResource("AnimationSetData_w7cx0"), SubResource("AnimationSetData_vrf07"), SubResource("AnimationSetData_8h7st"), SubResource("AnimationSetData_ug1fx"), SubResource("AnimationSetData_iaupo"), SubResource("AnimationSetData_nu1we"), SubResource("AnimationSetData_q4u2l"), SubResource("AnimationSetData_mrsob"), SubResource("AnimationSetData_titwi"), SubResource("AnimationSetData_dp025"), SubResource("AnimationSetData_q7w2f"), SubResource("AnimationSetData_p1kcf"), SubResource("AnimationSetData_tabx7"), SubResource("AnimationSetData_n8b5e"), SubResource("AnimationSetData_xrmw8"), SubResource("AnimationSetData_ox1ae"), SubResource("AnimationSetData_4vbxa"), SubResource("AnimationSetData_lnd1e"), SubResource("AnimationSetData_kdsbi"), SubResource("AnimationSetData_auo8w"), SubResource("AnimationSetData_i6kpa"), SubResource("AnimationSetData_1laaj"), SubResource("AnimationSetData_qkhs8"), SubResource("AnimationSetData_6cdpx"), SubResource("AnimationSetData_ule7g"), SubResource("AnimationSetData_do2jj"), SubResource("AnimationSetData_flx4q"), SubResource("AnimationSetData_h1sl8"), SubResource("AnimationSetData_sue82"), SubResource("AnimationSetData_sk5m8"), SubResource("AnimationSetData_dswob"), SubResource("AnimationSetData_d6qoj"), SubResource("AnimationSetData_gknl5"), SubResource("AnimationSetData_2q8w3"), SubResource("AnimationSetData_tinju"), SubResource("AnimationSetData_j85he"), SubResource("AnimationSetData_as414"), SubResource("AnimationSetData_tqa3l"), SubResource("AnimationSetData_c17gu")])

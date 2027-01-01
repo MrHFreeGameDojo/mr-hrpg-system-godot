@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://cdtlap0s32xom"
+path="res://.godot/imported/Magic_Fire_Lv3.efkefc-8bdd3b20ac15ca2a1992e9f8e35d4376.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Fire_Lv3.efkefc"
+dest_files=["res://.godot/imported/Magic_Fire_Lv3.efkefc-8bdd3b20ac15ca2a1992e9f8e35d4376.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

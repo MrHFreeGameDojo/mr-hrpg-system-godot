@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://cbrxrelv0nt7g"
+path="res://.godot/imported/Magic_Ice_Lv1.efkefc-3065fbeaaa03daffcefe176d14040fe4.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Ice_Lv1.efkefc"
+dest_files=["res://.godot/imported/Magic_Ice_Lv1.efkefc-3065fbeaaa03daffcefe176d14040fe4.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

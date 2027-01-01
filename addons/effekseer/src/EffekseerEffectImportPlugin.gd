@@ -24,7 +24,7 @@ func _get_import_options(path: String, preset_index : int):
 	match preset_index:
 		Presets.DEFAULT:
 			return [
-				{ "name": "scale", "default_value": 1.0 },
+				{ "name": "scale", "default_value": 25.0 },
 				{ "name": "data_type", "default_value": 0, "property_hint": PROPERTY_HINT_ENUM, "hint_string": "Runtime Only,Runtime + Editor" },
 				{ "name": "compress", "default_value": true },
 			]

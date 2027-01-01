@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://3q8aq6h8m60a"
+path="res://.godot/imported/Magic_Revive_Lv1.efkefc-eaca6bd07a810270cdcbc0247972f56e.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Revive_Lv1.efkefc"
+dest_files=["res://.godot/imported/Magic_Revive_Lv1.efkefc-eaca6bd07a810270cdcbc0247972f56e.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

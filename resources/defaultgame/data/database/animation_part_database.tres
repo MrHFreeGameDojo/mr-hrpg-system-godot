@@ -1,54 +1,782 @@
 [gd_resource type="AnimationPartDatabase" format=3]
 
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_kb8su"]
+se_id = "se_blow001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_om0of"]
+part_id = "anim_part_blow001"
+display_name = "打撃通常攻撃"
+effect_file = "Attack_Blow_001.efkefc"
+next_part_wait_frames = 12
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_kb8su")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_7pi5q"]
+se_id = "se_slash001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_a5jmg"]
+part_id = "anim_part_slash001"
+display_name = "斬撃通常攻撃"
+effect_file = "Attack_Slash_001.efkefc"
+next_part_wait_frames = 12
+start_scale_x_min = 3.0
+start_scale_x_max = 3.0
+start_scale_y_min = 3.0
+start_scale_y_max = 3.0
+end_scale_x_min = 3.0
+end_scale_x_max = 3.0
+end_scale_y_min = 3.0
+end_scale_y_max = 3.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_7pi5q")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_x38go"]
+se_id = "se_slash001_Skill001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_2v4q8"]
+part_id = "anim_part_slash001_skill001"
+display_name = "斬撃強攻撃"
+effect_file = "Attack_Slash_001.efkefc"
+next_part_wait_frames = 12
+start_scale_x_min = 4.5
+start_scale_x_max = 4.5
+start_scale_y_min = 4.5
+start_scale_y_max = 4.5
+end_scale_x_min = 4.5
+end_scale_x_max = 4.5
+end_scale_y_min = 4.5
+end_scale_y_max = 4.5
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_x38go")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_my4qm"]
+se_id = "se_spear001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_yf2xi"]
+part_id = "anim_part_spear001"
+display_name = "刺突通常攻撃"
+effect_file = "Attack_Pierce_001.efkefc"
+next_part_wait_frames = 12
+start_scale_x_min = 4.0
+start_scale_x_max = 4.0
+start_scale_y_min = 4.0
+start_scale_y_max = 4.0
+start_rot_x = 90.0
+start_rot_y = 90.0
+end_scale_x_min = 4.0
+end_scale_x_max = 4.0
+end_scale_y_min = 4.0
+end_scale_y_max = 4.0
+end_rot_x = 90.0
+end_rot_y = 90.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_my4qm")])
+
 [sub_resource type="AnimationSeEntry" id="AnimationSeEntry_om0of"]
 se_id = "se_fire001"
 
-[sub_resource type="AnimationPartData" id="AnimationPartData_om0of"]
-display_name = "新規アニメパーツ 1"
-effect_file = "Laser01.efkefc"
-next_part_wait_frames = 8
-start_target_type = 0
-start_scale_x_min = 40.0
-start_scale_x_max = 40.0
-start_scale_y_min = 40.0
-start_scale_y_max = 40.0
-mid_enabled = true
-mid_target_type = 1
-mid_offset_x_min = -48.0
-mid_offset_x_max = 48.0
-mid_offset_y_min = -48.0
-mid_offset_y_max = 48.0
-mid_scale_x_min = 40.0
-mid_scale_x_max = 40.0
-mid_scale_y_min = 40.0
-mid_scale_y_max = 40.0
-end_target_type = 4
-end_scale_x_min = 40.0
-end_scale_x_max = 40.0
-end_scale_y_min = 40.0
-end_scale_y_max = 40.0
-curve_offset_x_min = -400.0
-curve_offset_x_max = 400.0
+[sub_resource type="AnimationPartData" id="AnimationPartData_v4kxp"]
+part_id = "anim_part_fire001"
+display_name = "炎魔法レベル1"
+effect_file = "Magic_Fire_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
 se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_om0of")])
-on_end_part_id = "anim_part_2"
-end_lead_frames = 40
 
 [sub_resource type="AnimationSeEntry" id="AnimationSeEntry_a5jmg"]
-se_id = "se_fire001"
+se_id = "se_fire002"
 
-[sub_resource type="AnimationPartData" id="AnimationPartData_a5jmg"]
-part_id = "anim_part_2"
-display_name = "新規アニメパーツ 2"
-effect_file = "Simple_Sprite_Fixed.efkefc"
-start_scale_x_min = 40.0
-start_scale_x_max = 40.0
-start_scale_y_min = 40.0
-start_scale_y_max = 40.0
-end_scale_x_min = 40.0
-end_scale_x_max = 40.0
-end_scale_y_min = 40.0
-end_scale_y_max = 40.0
+[sub_resource type="AnimationPartData" id="AnimationPartData_4p7c8"]
+part_id = "anim_part_fire002"
+display_name = "炎魔法レベル2"
+effect_file = "Magic_Fire_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
 se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_a5jmg")])
 
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_yf2xi"]
+se_id = "se_fire003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_kb8su"]
+part_id = "anim_part_fire003"
+display_name = "炎魔法レベル3"
+effect_file = "Magic_Fire_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_yf2xi")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_v4kxp"]
+se_id = "se_ice001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_7pi5q"]
+part_id = "anim_part_ice001"
+display_name = "氷魔法レベル1"
+effect_file = "Magic_Ice_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_v4kxp")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_4p7c8"]
+se_id = "se_ice002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_my4qm"]
+part_id = "anim_part_ice002"
+display_name = "氷魔法レベル2"
+effect_file = "Magic_Ice_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_4p7c8")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_euetg"]
+se_id = "se_ice003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_0fluv"]
+part_id = "anim_part_ice003"
+display_name = "氷魔法レベル3"
+effect_file = "Magic_Ice_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_euetg")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_0fluv"]
+se_id = "se_thunder001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_m4qtf"]
+part_id = "anim_part_thunder001"
+display_name = "雷魔法レベル1"
+effect_file = "Magic_Thunder_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_0fluv")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_wkimy"]
+se_id = "se_thunder002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_vqnr1"]
+part_id = "anim_part_thunder002"
+display_name = "雷魔法レベル2"
+effect_file = "Magic_Thunder_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_wkimy")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_pkwv7"]
+se_id = "se_thunder003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_jnqyw"]
+part_id = "anim_part_thunder003"
+display_name = "雷魔法レベル3"
+effect_file = "Magic_Thunder_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_pkwv7")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_m4qtf"]
+se_id = "se_wind001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_qtjcp"]
+part_id = "anim_part_wind001"
+display_name = "風魔法レベル1"
+effect_file = "Magic_Wind_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_m4qtf")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_ue22r"]
+se_id = "se_wind002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_4q84t"]
+part_id = "anim_part_wind002"
+display_name = "風魔法レベル2"
+effect_file = "Magic_Wind_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_ue22r")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_jkyb1"]
+se_id = "se_wind003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_6qg1r"]
+part_id = "anim_part_wind003"
+display_name = "風魔法レベル3"
+effect_file = "Magic_Wind_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_jkyb1")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_ohp84"]
+se_id = "se_earth001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_mfcnq"]
+part_id = "anim_part_earth001"
+display_name = "土魔法レベル1"
+effect_file = "Magic_Earth_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_ohp84")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_lvg8h"]
+se_id = "se_earth002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_bwsht"]
+part_id = "anim_part_earth002"
+display_name = "土魔法レベル2"
+effect_file = "Magic_Earth_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_lvg8h")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_c13kx"]
+se_id = "se_earth003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_opcng"]
+part_id = "anim_part_earth003"
+display_name = "土魔法レベル3"
+effect_file = "Magic_Earth_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_c13kx")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_2brt2"]
+se_id = "se_water001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_xjwrg"]
+part_id = "anim_part_water001"
+display_name = "水魔法レベル1"
+effect_file = "Magic_Water_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_2brt2")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_iqkms"]
+se_id = "se_water002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_njjfa"]
+part_id = "anim_part_water002"
+display_name = "水魔法レベル2"
+effect_file = "Magic_Water_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_iqkms")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_r2kew"]
+se_id = "se_water003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_g6esv"]
+part_id = "anim_part_water003"
+display_name = "水魔法レベル3"
+effect_file = "Magic_Water_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_r2kew")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_qtjcp"]
+se_id = "se_light001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_ohp84"]
+part_id = "anim_part_light001"
+display_name = "光魔法レベル1"
+effect_file = "Magic_Light_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_qtjcp")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_qoegq"]
+se_id = "se_light002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_84kep"]
+part_id = "anim_part_light002"
+display_name = "光魔法レベル2"
+effect_file = "Magic_Light_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_qoegq")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_5khnl"]
+se_id = "se_light003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_n2dls"]
+part_id = "anim_part_light003"
+display_name = "光魔法レベル3"
+effect_file = "Magic_Light_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_5khnl")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_mfcnq"]
+se_id = "se_dark001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_2brt2"]
+part_id = "anim_part_dark001"
+display_name = "闇魔法レベル1"
+effect_file = "Magic_Dark_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_mfcnq")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_2eq06"]
+se_id = "se_dark002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_x38go"]
+part_id = "anim_part_dark002"
+display_name = "闇魔法レベル2"
+effect_file = "Magic_Dark_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_2eq06")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_2v4q8"]
+se_id = "se_dark003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_ci3i1"]
+part_id = "anim_part_dark003"
+display_name = "闇魔法レベル3"
+effect_file = "Magic_Dark_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_2v4q8")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_xjwrg"]
+se_id = "se_explosion001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_wkimy"]
+part_id = "anim_part_explosion001"
+display_name = "爆発魔法レベル1"
+effect_file = "Magic_Explosion_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_xjwrg")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_6iyh6"]
+se_id = "se_explosion002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_w6a3g"]
+part_id = "anim_part_explosion002"
+display_name = "爆発魔法レベル2"
+effect_file = "Magic_Explosion_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_6iyh6")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_55rw0"]
+se_id = "se_explosion003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_u6a2r"]
+part_id = "anim_part_explosion003"
+display_name = "爆発魔法レベル3"
+effect_file = "Magic_Explosion_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_55rw0")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_vqnr1"]
+se_id = "se_rainbow001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_pkwv7"]
+part_id = "anim_part_rainbow001"
+display_name = "虹魔法レベル1"
+effect_file = "Magic_Rainbow_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_vqnr1")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_2djlk"]
+se_id = "se_rainbow002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_j1x5v"]
+part_id = "anim_part_rainbow002"
+display_name = "虹魔法レベル2"
+effect_file = "Magic_Rainbow_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_2djlk")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_373wg"]
+se_id = "se_rainbow003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_j3usb"]
+part_id = "anim_part_rainbow003"
+display_name = "虹魔法レベル3"
+effect_file = "Magic_Rainbow_Lv3.efkefc"
+next_part_wait_frames = 48
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_373wg")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_jnqyw"]
+se_id = "se_heal001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_ue22r"]
+part_id = "anim_part_heal001"
+display_name = "回復魔法レベル1"
+effect_file = "Magic_Heal_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_jnqyw")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_bwsht"]
+se_id = "se_heal002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_c13kx"]
+part_id = "anim_part_heal002"
+display_name = "回復魔法レベル2"
+effect_file = "Magic_Heal_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_bwsht")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_opcng"]
+se_id = "se_heal003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_iqkms"]
+part_id = "anim_part_heal003"
+display_name = "回復魔法レベル3"
+effect_file = "Magic_Heal_Lv3.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_opcng")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_4q84t"]
+se_id = "se_cure001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_jkyb1"]
+part_id = "anim_part_cure001"
+display_name = "治療魔法レベル1"
+effect_file = "Magic_Cure_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_4q84t")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_njjfa"]
+se_id = "se_cure002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_r2kew"]
+part_id = "anim_part_cure002"
+display_name = "治療魔法レベル2"
+effect_file = "Magic_Cure_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_njjfa")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_g6esv"]
+se_id = "se_cure003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_qoegq"]
+part_id = "anim_part_cure003"
+display_name = "治療魔法レベル3"
+effect_file = "Magic_Cure_Lv3.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_g6esv")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_6qg1r"]
+se_id = "se_revive001"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_lvg8h"]
+part_id = "anim_part_revive001"
+display_name = "蘇生魔法レベル1"
+effect_file = "Magic_Revive_Lv1.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_6qg1r")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_84kep"]
+se_id = "se_revive002"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_5khnl"]
+part_id = "anim_part_revive002"
+display_name = "蘇生魔法レベル2"
+effect_file = "Magic_Revive_Lv2.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_84kep")])
+
+[sub_resource type="AnimationSeEntry" id="AnimationSeEntry_n2dls"]
+se_id = "se_revive003"
+
+[sub_resource type="AnimationPartData" id="AnimationPartData_2eq06"]
+part_id = "anim_part_revive003"
+display_name = "蘇生魔法レベル3"
+effect_file = "Magic_Revive_Lv3.efkefc"
+next_part_wait_frames = 32
+start_scale_x_min = 2.0
+start_scale_x_max = 2.0
+start_scale_y_min = 2.0
+start_scale_y_max = 2.0
+end_scale_x_min = 2.0
+end_scale_x_max = 2.0
+end_scale_y_min = 2.0
+end_scale_y_max = 2.0
+se_entries = Array[AnimationSeEntry]([SubResource("AnimationSeEntry_n2dls")])
+
 [resource]
-parts = Array[AnimationPartData]([SubResource("AnimationPartData_om0of"), SubResource("AnimationPartData_a5jmg")])
+parts = Array[AnimationPartData]([SubResource("AnimationPartData_om0of"), SubResource("AnimationPartData_a5jmg"), SubResource("AnimationPartData_2v4q8"), SubResource("AnimationPartData_yf2xi"), SubResource("AnimationPartData_v4kxp"), SubResource("AnimationPartData_4p7c8"), SubResource("AnimationPartData_kb8su"), SubResource("AnimationPartData_7pi5q"), SubResource("AnimationPartData_my4qm"), SubResource("AnimationPartData_0fluv"), SubResource("AnimationPartData_m4qtf"), SubResource("AnimationPartData_vqnr1"), SubResource("AnimationPartData_jnqyw"), SubResource("AnimationPartData_qtjcp"), SubResource("AnimationPartData_4q84t"), SubResource("AnimationPartData_6qg1r"), SubResource("AnimationPartData_mfcnq"), SubResource("AnimationPartData_bwsht"), SubResource("AnimationPartData_opcng"), SubResource("AnimationPartData_xjwrg"), SubResource("AnimationPartData_njjfa"), SubResource("AnimationPartData_g6esv"), SubResource("AnimationPartData_ohp84"), SubResource("AnimationPartData_84kep"), SubResource("AnimationPartData_n2dls"), SubResource("AnimationPartData_2brt2"), SubResource("AnimationPartData_x38go"), SubResource("AnimationPartData_ci3i1"), SubResource("AnimationPartData_wkimy"), SubResource("AnimationPartData_w6a3g"), SubResource("AnimationPartData_u6a2r"), SubResource("AnimationPartData_pkwv7"), SubResource("AnimationPartData_j1x5v"), SubResource("AnimationPartData_j3usb"), SubResource("AnimationPartData_ue22r"), SubResource("AnimationPartData_c13kx"), SubResource("AnimationPartData_iqkms"), SubResource("AnimationPartData_jkyb1"), SubResource("AnimationPartData_r2kew"), SubResource("AnimationPartData_qoegq"), SubResource("AnimationPartData_lvg8h"), SubResource("AnimationPartData_5khnl"), SubResource("AnimationPartData_2eq06")])

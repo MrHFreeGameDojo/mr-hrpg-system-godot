@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://bwpcb37uvwv64"
+path="res://.godot/imported/Magic_Explosion_Lv3.efkefc-340601413695a3bf5c66e9a2a30464c3.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Explosion_Lv3.efkefc"
+dest_files=["res://.godot/imported/Magic_Explosion_Lv3.efkefc-340601413695a3bf5c66e9a2a30464c3.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

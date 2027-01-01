@@ -571,6 +571,7 @@ func _on_battle_finished(result_state: int) -> void:
 		if command_panel != null:
 			command_panel.visible = true
 			_position_command_panel_centered()
+			call_deferred("_position_command_panel_centered")
 		cont_btn.grab_focus()
 		return
 
@@ -584,6 +585,7 @@ func _on_battle_finished(result_state: int) -> void:
 	if command_panel != null:
 		command_panel.visible = true
 		_position_command_panel_centered()
+		call_deferred("_position_command_panel_centered")
 
 
 func _finish_event_battle_overlay() -> void:
@@ -2577,8 +2579,15 @@ func _position_command_panel_centered() -> void:
 	var vp_w := vp.x if vp.x > 0.0 else 1280.0
 	var vp_h := vp.y if vp.y > 0.0 else 720.0
 	var target_w := minf(420.0, vp_w - 24.0)
-	command_panel.size = Vector2(target_w, 130.0)
-	command_panel.position = Vector2((vp_w - target_w) * 0.5, maxf(80.0, vp_h * 0.42))
+	# 一度も表示されていない状態で autowrap 付きラベルの幅が 0px のまま縦に伸びるのを防ぐ
+	if actor_prompt_label != null and actor_prompt_label.size.x < 10.0:
+		actor_prompt_label.size.x = maxf(120.0, target_w - 24.0)
+	command_panel.size.x = target_w
+	var min_h := command_panel.get_combined_minimum_size().y
+	var max_h := minf(260.0, maxf(130.0, vp_h - 120.0))
+	var target_h := clampf(maxf(130.0, min_h), 130.0, max_h)
+	command_panel.size = Vector2(target_w, target_h)
+	command_panel.position = Vector2((vp_w - target_w) * 0.5, maxf(80.0, (vp_h - target_h) * 0.46))
 
 
 func _rebuild_command_buttons() -> void:

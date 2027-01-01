@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://4fcg73t1t7pk"
+path="res://.godot/imported/Magic_Light_Lv2.efkefc-4b1baf8fc4ac2fb132682cb7a35a19a8.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Light_Lv2.efkefc"
+dest_files=["res://.godot/imported/Magic_Light_Lv2.efkefc-4b1baf8fc4ac2fb132682cb7a35a19a8.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

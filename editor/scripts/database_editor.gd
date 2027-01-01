@@ -461,6 +461,8 @@ var _info_dialog: AcceptDialog = null
 var _db_type_prev_btn: Button = null
 var _db_type_next_btn: Button = null
 var _db_type_opt: OptionButton = null
+var _material_manager_btn: Button = null
+var _material_manager_dialog: MaterialManagerDialog = null
 
 
 func _ready() -> void:
@@ -478,6 +480,7 @@ func _ready() -> void:
 	_refresh_all_lists()
 	_setup_unsaved_confirm_dialog()
 	_setup_user_storage_reset_ui()
+	_setup_material_manager_ui()
 	_setup_transfer_dialogs()
 	# TabContainer の初回タブ追加時に tab_changed が発火するため、構築完了後に接続する
 	main_tabs.tab_changed.connect(_on_main_tab_changed)
@@ -696,6 +699,29 @@ func _setup_user_storage_reset_ui() -> void:
 		_update_header_status("変更を破棄し、初期データを再読み込みしました。")
 	)
 	add_child(_reset_dialog)
+
+
+func _setup_material_manager_ui() -> void:
+	if header_bar == null:
+		return
+	_material_manager_btn = Button.new()
+	_material_manager_btn.name = "MaterialManagerButton"
+	_material_manager_btn.text = "素材管理"
+	_material_manager_btn.tooltip_text = "プロジェクト内の音声・エフェクト・画像素材を一覧表示・プレビュー・インポート・エクスポート・削除します。"
+	_material_manager_btn.pressed.connect(_on_material_manager_pressed)
+	header_bar.add_child(_material_manager_btn)
+	header_bar.move_child(_material_manager_btn, save_button.get_index())
+
+
+func _on_material_manager_pressed() -> void:
+	if _material_manager_dialog == null:
+		_material_manager_dialog = MaterialManagerDialog.new()
+		_material_manager_dialog.materials_changed.connect(func(_cat: String, _sub: String) -> void:
+			_refresh_all_lists()
+			_update_header_status("素材一覧およびキャッシュを更新しました。")
+		)
+		add_child(_material_manager_dialog)
+	_material_manager_dialog.open_manager()
 
 
 func _setup_game_profile_bar() -> void:

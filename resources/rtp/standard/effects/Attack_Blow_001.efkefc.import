@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://t2xkhbrjctxp"
+path="res://.godot/imported/Attack_Blow_001.efkefc-fb9c56f021956be956c52e07fabbac9a.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Attack_Blow_001.efkefc"
+dest_files=["res://.godot/imported/Attack_Blow_001.efkefc-fb9c56f021956be956c52e07fabbac9a.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

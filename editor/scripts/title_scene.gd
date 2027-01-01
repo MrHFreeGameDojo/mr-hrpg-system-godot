@@ -49,6 +49,7 @@ var _import_downloads_list: ItemList = null
 var _import_download_paths: PackedStringArray = PackedStringArray()
 var _import_file_dialog: FileDialog = null
 var _game_export_dialog: GameExportDialog = null
+var _material_manager_dialog: MaterialManagerDialog = null
 var _credits_dialog: AcceptDialog = null
 var _credits_text_view: RichTextLabel = null
 var _credits_mrh_credit_line: int = 0
@@ -181,6 +182,16 @@ func _setup_map_menu_buttons() -> void:
 	)
 	menu_vbox.add_child(map_editor_btn)
 	menu_vbox.move_child(map_editor_btn, quit_button.get_index())
+
+	var material_manager_btn := Button.new()
+	material_manager_btn.name = "MaterialManagerButton"
+	material_manager_btn.text = "素材管理"
+	material_manager_btn.tooltip_text = "プロジェクト内の音声・エフェクト・画像素材を一覧表示・プレビュー・インポート・エクスポート・削除します。"
+	material_manager_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	material_manager_btn.custom_minimum_size = Vector2(0, 38)
+	material_manager_btn.pressed.connect(_on_material_manager_pressed)
+	menu_vbox.add_child(material_manager_btn)
+	menu_vbox.move_child(material_manager_btn, quit_button.get_index())
 
 	var game_export_btn := Button.new()
 	game_export_btn.name = "GameExportButton"
@@ -910,6 +921,13 @@ func _on_credits_pressed() -> void:
 		_credits_text_view.scroll_to_line(0)
 	if _credits_dialog != null:
 		_DisplayWindowHelper.popup_dialog_responsive(_credits_dialog, 0.82, Vector2i(660, 420))
+
+
+func _on_material_manager_pressed() -> void:
+	if _material_manager_dialog == null:
+		_material_manager_dialog = MaterialManagerDialog.new()
+		add_child(_material_manager_dialog)
+	_material_manager_dialog.open_manager()
 
 
 func _on_game_export_pressed() -> void:

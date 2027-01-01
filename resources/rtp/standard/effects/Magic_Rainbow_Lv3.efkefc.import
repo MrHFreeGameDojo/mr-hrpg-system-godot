@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://cpbhp6ochgf2u"
+path="res://.godot/imported/Magic_Rainbow_Lv3.efkefc-94784dfb44c426c8857c836dd1f9f7f2.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Rainbow_Lv3.efkefc"
+dest_files=["res://.godot/imported/Magic_Rainbow_Lv3.efkefc-94784dfb44c426c8857c836dd1f9f7f2.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

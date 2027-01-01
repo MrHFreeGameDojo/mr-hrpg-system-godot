@@ -196,6 +196,31 @@ audio_id = "se_bossdead003"
 display_name = "ボス撃破音崩落中"
 file_path = "res://resources/rtp/maoudamasii/audios/se/Retro20.ogg"
 
+[sub_resource type="AudioEntryData" id="AudioEntryData_ipnmd"]
+audio_id = "se_blow001"
+display_name = "打撃1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle18.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_rdkwx"]
+audio_id = "se_slash001"
+display_name = "斬撃1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle01.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_q2ctx"]
+audio_id = "se_slash001_Skill001"
+display_name = "斬撃1強攻撃"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle01.ogg"
+volume = 80
+frequency = 85
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_pn8m7"]
+audio_id = "se_spear001"
+display_name = "刺突1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Battle03.ogg"
+volume = 80
+
 [sub_resource type="AudioEntryData" id="AudioEntryData_hp21u"]
 audio_id = "se_fire001"
 display_name = "炎1"
@@ -203,5 +228,250 @@ file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion06.ogg"
 volume = 80
 frequency = 150
 
+[sub_resource type="AudioEntryData" id="AudioEntryData_4ri2b"]
+audio_id = "se_fire002"
+display_name = "炎2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion06.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_r0n25"]
+audio_id = "se_fire003"
+display_name = "炎3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Dark03.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_w6ovs"]
+audio_id = "se_ice001"
+display_name = "氷1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Ice01.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_di2wi"]
+audio_id = "se_ice002"
+display_name = "氷2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Ice03.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_7gwyd"]
+audio_id = "se_ice003"
+display_name = "氷3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Ice03.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_ywjf6"]
+audio_id = "se_thunder001"
+display_name = "雷1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Thunder04.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_bc411"]
+audio_id = "se_thunder002"
+display_name = "雷2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Thunder01.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_3rg4i"]
+audio_id = "se_thunder003"
+display_name = "雷3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Thunder02.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_7penc"]
+audio_id = "se_wind001"
+display_name = "風1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Fire01.ogg"
+volume = 80
+frequency = 200
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_4qytd"]
+audio_id = "se_wind002"
+display_name = "風2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Fire01.ogg"
+volume = 80
+frequency = 120
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_x1og1"]
+audio_id = "se_wind003"
+display_name = "風3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Wind03.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_xtafg"]
+audio_id = "se_earth001"
+display_name = "土1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Retro22.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_n2a4i"]
+audio_id = "se_earth002"
+display_name = "土2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion05.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_knn3j"]
+audio_id = "se_earth003"
+display_name = "土3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Thunder01.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_p86q6"]
+audio_id = "se_water001"
+display_name = "水1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Water02.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_v8tac"]
+audio_id = "se_water002"
+display_name = "水2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Water06.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_lje5t"]
+audio_id = "se_water003"
+display_name = "水3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Water07.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_214ey"]
+audio_id = "se_light001"
+display_name = "光1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Ice04.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_x2nnx"]
+audio_id = "se_light002"
+display_name = "光2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Ice04.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_g6g0r"]
+audio_id = "se_light003"
+display_name = "光3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Magical11.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_f7kjm"]
+audio_id = "se_dark001"
+display_name = "闇1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Dark01.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_3tfjh"]
+audio_id = "se_dark002"
+display_name = "闇2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Dark02.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_xaom8"]
+audio_id = "se_dark003"
+display_name = "闇3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Dark03.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_5tseh"]
+audio_id = "se_explosion001"
+display_name = "爆発1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion03.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_ncbha"]
+audio_id = "se_explosion002"
+display_name = "爆発2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion05.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_cepvu"]
+audio_id = "se_explosion003"
+display_name = "爆発3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Explosion02.ogg"
+volume = 80
+frequency = 120
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_8vmuk"]
+audio_id = "se_rainbow001"
+display_name = "虹1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Ice04.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_1m5d8"]
+audio_id = "se_rainbow002"
+display_name = "虹2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Ice04.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_xdlb1"]
+audio_id = "se_rainbow003"
+display_name = "虹3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Magical11.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_m0n41"]
+audio_id = "se_heal001"
+display_name = "回復1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Magical21.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_qqiwg"]
+audio_id = "se_heal002"
+display_name = "回復2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Magical21.ogg"
+volume = 80
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_vauc6"]
+audio_id = "se_heal003"
+display_name = "回復3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Magical21.ogg"
+volume = 80
+frequency = 75
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_dpa6d"]
+audio_id = "se_cure001"
+display_name = "治療1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Fire06.ogg"
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_55nua"]
+audio_id = "se_cure002"
+display_name = "治療2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Fire06.ogg"
+frequency = 120
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_21d34"]
+audio_id = "se_cure003"
+display_name = "治療3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Fire06.ogg"
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_sct6f"]
+audio_id = "se_revive001"
+display_name = "蘇生1"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Effect11.ogg"
+volume = 80
+frequency = 150
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_c4ea8"]
+audio_id = "se_revive002"
+display_name = "蘇生2"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Effect11.ogg"
+volume = 80
+frequency = 120
+
+[sub_resource type="AudioEntryData" id="AudioEntryData_4fwbb"]
+audio_id = "se_revive003"
+display_name = "蘇生3"
+file_path = "res://resources/rtp/maoudamasii/audios/se/Effect11.ogg"
+volume = 80
+
 [resource]
-entries = Array[AudioEntryData]([SubResource("AudioEntryData_0reif"), SubResource("AudioEntryData_wbhwc"), SubResource("AudioEntryData_xt6xv"), SubResource("AudioEntryData_r6a2s"), SubResource("AudioEntryData_yy0b6"), SubResource("AudioEntryData_gnnbu"), SubResource("AudioEntryData_8av80"), SubResource("AudioEntryData_qd1u6"), SubResource("AudioEntryData_egjg6"), SubResource("AudioEntryData_a2u7e"), SubResource("AudioEntryData_fgkpi"), SubResource("AudioEntryData_6xdwa"), SubResource("AudioEntryData_t0i5o"), SubResource("AudioEntryData_08gok"), SubResource("AudioEntryData_m7lt6"), SubResource("AudioEntryData_c57pn"), SubResource("AudioEntryData_expdi"), SubResource("AudioEntryData_syju5"), SubResource("AudioEntryData_qskf5"), SubResource("AudioEntryData_hc7tm"), SubResource("AudioEntryData_hgcau"), SubResource("AudioEntryData_v0tlo"), SubResource("AudioEntryData_ihgrq"), SubResource("AudioEntryData_usgwe"), SubResource("AudioEntryData_8irxx"), SubResource("AudioEntryData_a2n0p"), SubResource("AudioEntryData_pp1rs"), SubResource("AudioEntryData_pjigf"), SubResource("AudioEntryData_4jiik"), SubResource("AudioEntryData_bd27c"), SubResource("AudioEntryData_c3poi"), SubResource("AudioEntryData_wr1f6"), SubResource("AudioEntryData_f0uoo"), SubResource("AudioEntryData_7fs7v"), SubResource("AudioEntryData_dtbp5"), SubResource("AudioEntryData_jta3v"), SubResource("AudioEntryData_hp21u")])
+entries = Array[AudioEntryData]([SubResource("AudioEntryData_0reif"), SubResource("AudioEntryData_wbhwc"), SubResource("AudioEntryData_xt6xv"), SubResource("AudioEntryData_r6a2s"), SubResource("AudioEntryData_yy0b6"), SubResource("AudioEntryData_gnnbu"), SubResource("AudioEntryData_8av80"), SubResource("AudioEntryData_qd1u6"), SubResource("AudioEntryData_egjg6"), SubResource("AudioEntryData_a2u7e"), SubResource("AudioEntryData_fgkpi"), SubResource("AudioEntryData_6xdwa"), SubResource("AudioEntryData_t0i5o"), SubResource("AudioEntryData_08gok"), SubResource("AudioEntryData_m7lt6"), SubResource("AudioEntryData_c57pn"), SubResource("AudioEntryData_expdi"), SubResource("AudioEntryData_syju5"), SubResource("AudioEntryData_qskf5"), SubResource("AudioEntryData_hc7tm"), SubResource("AudioEntryData_hgcau"), SubResource("AudioEntryData_v0tlo"), SubResource("AudioEntryData_ihgrq"), SubResource("AudioEntryData_usgwe"), SubResource("AudioEntryData_8irxx"), SubResource("AudioEntryData_a2n0p"), SubResource("AudioEntryData_pp1rs"), SubResource("AudioEntryData_pjigf"), SubResource("AudioEntryData_4jiik"), SubResource("AudioEntryData_bd27c"), SubResource("AudioEntryData_c3poi"), SubResource("AudioEntryData_wr1f6"), SubResource("AudioEntryData_f0uoo"), SubResource("AudioEntryData_7fs7v"), SubResource("AudioEntryData_dtbp5"), SubResource("AudioEntryData_jta3v"), SubResource("AudioEntryData_ipnmd"), SubResource("AudioEntryData_rdkwx"), SubResource("AudioEntryData_q2ctx"), SubResource("AudioEntryData_pn8m7"), SubResource("AudioEntryData_hp21u"), SubResource("AudioEntryData_4ri2b"), SubResource("AudioEntryData_r0n25"), SubResource("AudioEntryData_w6ovs"), SubResource("AudioEntryData_di2wi"), SubResource("AudioEntryData_7gwyd"), SubResource("AudioEntryData_ywjf6"), SubResource("AudioEntryData_bc411"), SubResource("AudioEntryData_3rg4i"), SubResource("AudioEntryData_7penc"), SubResource("AudioEntryData_4qytd"), SubResource("AudioEntryData_x1og1"), SubResource("AudioEntryData_xtafg"), SubResource("AudioEntryData_n2a4i"), SubResource("AudioEntryData_knn3j"), SubResource("AudioEntryData_p86q6"), SubResource("AudioEntryData_v8tac"), SubResource("AudioEntryData_lje5t"), SubResource("AudioEntryData_214ey"), SubResource("AudioEntryData_x2nnx"), SubResource("AudioEntryData_g6g0r"), SubResource("AudioEntryData_f7kjm"), SubResource("AudioEntryData_3tfjh"), SubResource("AudioEntryData_xaom8"), SubResource("AudioEntryData_5tseh"), SubResource("AudioEntryData_ncbha"), SubResource("AudioEntryData_cepvu"), SubResource("AudioEntryData_8vmuk"), SubResource("AudioEntryData_1m5d8"), SubResource("AudioEntryData_xdlb1"), SubResource("AudioEntryData_m0n41"), SubResource("AudioEntryData_qqiwg"), SubResource("AudioEntryData_vauc6"), SubResource("AudioEntryData_dpa6d"), SubResource("AudioEntryData_55nua"), SubResource("AudioEntryData_21d34"), SubResource("AudioEntryData_sct6f"), SubResource("AudioEntryData_c4ea8"), SubResource("AudioEntryData_4fwbb")])

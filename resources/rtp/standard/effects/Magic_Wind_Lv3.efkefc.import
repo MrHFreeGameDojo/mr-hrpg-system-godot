@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://dfcvkip8gnv3j"
+path="res://.godot/imported/Magic_Wind_Lv3.efkefc-58bb3f3e2e892fce09d30b9af96bcbfe.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Wind_Lv3.efkefc"
+dest_files=["res://.godot/imported/Magic_Wind_Lv3.efkefc-58bb3f3e2e892fce09d30b9af96bcbfe.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://bp3wrgpmy020f"
+path="res://.godot/imported/Magic_Water_Lv2.efkefc-9cd4d8be79b7f58b7aad8d77f404f193.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Water_Lv2.efkefc"
+dest_files=["res://.godot/imported/Magic_Water_Lv2.efkefc-9cd4d8be79b7f58b7aad8d77f404f193.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

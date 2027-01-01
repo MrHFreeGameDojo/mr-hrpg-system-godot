@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://4x4821t76tuc"
+path="res://.godot/imported/Magic_Thunder_Lv2.efkefc-7f6870ec623232f9145b74eb52a18d11.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Thunder_Lv2.efkefc"
+dest_files=["res://.godot/imported/Magic_Thunder_Lv2.efkefc-7f6870ec623232f9145b74eb52a18d11.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

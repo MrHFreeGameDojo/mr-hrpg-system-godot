@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://5brio23srjb4"
+path="res://.godot/imported/Magic_Cure_Lv2.efkefc-f3b50b5a38e91ecff7382fefd11bb9e2.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Cure_Lv2.efkefc"
+dest_files=["res://.godot/imported/Magic_Cure_Lv2.efkefc-f3b50b5a38e91ecff7382fefd11bb9e2.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

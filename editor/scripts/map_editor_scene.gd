@@ -134,6 +134,8 @@ var _chip_import_dialog: FileDialog = null
 var _scan_ref_dialog: AcceptDialog = null
 var _scan_ref_include_code_check: CheckBox = null
 var _scan_ref_text: TextEdit = null
+var _material_manager_btn: Button = null
+var _material_manager_dialog: MaterialManagerDialog = null
 var _tileset_db_dialog: AcceptDialog = null
 var _tileset_db_panel: TilesetDatabaseEditorPanel = null
 var _event_cmd_editor: MapEventCommandEditor = null
@@ -243,6 +245,7 @@ func _ready() -> void:
 	_EditorUiThemeHelper.apply_editor_theme(self)
 	_TouchUiHelper.apply_scrollbar_theme(self)
 	_EditorTouchAndKeyboardHelper.attach_to(self)
+	_setup_material_manager_ui()
 	scan_ref_btn.pressed.connect(_on_scan_ref_pressed)
 	save_btn.pressed.connect(_save_all)
 	test_btn.pressed.connect(func() -> void:
@@ -945,6 +948,31 @@ func _on_charachip_file_imported(selected_path: String) -> void:
 
 	_rebuild_charachip_options()
 	_update_status("ゲームフォルダへキャラチップを追加しました: %s" % dst_path)
+
+
+func _setup_material_manager_ui() -> void:
+	var header_bar := get_node_or_null("MarginContainer/RootVBox/HeaderBar") as HBoxContainer
+	if header_bar == null or scan_ref_btn == null:
+		return
+	_material_manager_btn = Button.new()
+	_material_manager_btn.name = "MaterialManagerButton"
+	_material_manager_btn.text = "素材管理"
+	_material_manager_btn.tooltip_text = "プロジェクト内の音声・エフェクト・画像素材を一覧表示・プレビュー・インポート・エクスポート・削除します。"
+	_material_manager_btn.pressed.connect(_on_material_manager_pressed)
+	header_bar.add_child(_material_manager_btn)
+	header_bar.move_child(_material_manager_btn, scan_ref_btn.get_index())
+
+
+func _on_material_manager_pressed() -> void:
+	if _material_manager_dialog == null:
+		_material_manager_dialog = MaterialManagerDialog.new()
+		_material_manager_dialog.materials_changed.connect(func(_cat: String, _sub: String) -> void:
+			_rebuild_charachip_options()
+			_rebuild_tileset_options()
+			_update_status("素材一覧およびキャッシュを更新しました。")
+		)
+		add_child(_material_manager_dialog)
+	_material_manager_dialog.open_manager()
 
 
 func _on_scan_ref_pressed() -> void:

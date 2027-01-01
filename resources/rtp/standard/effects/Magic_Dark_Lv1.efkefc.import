@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://bhn42jo3bxnkw"
+path="res://.godot/imported/Magic_Dark_Lv1.efkefc-0b12c07fd93f97f36c5eb7ce89211b0a.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Dark_Lv1.efkefc"
+dest_files=["res://.godot/imported/Magic_Dark_Lv1.efkefc-0b12c07fd93f97f36c5eb7ce89211b0a.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

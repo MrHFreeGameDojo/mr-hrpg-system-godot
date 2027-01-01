@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://brilm37xbn5ho"
+path="res://.godot/imported/Magic_Earth_Lv3.efkefc-3365803768009cba965fc0583762498f.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Magic_Earth_Lv3.efkefc"
+dest_files=["res://.godot/imported/Magic_Earth_Lv3.efkefc-3365803768009cba965fc0583762498f.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

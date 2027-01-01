@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://ehw1i7hpqsab"
+path="res://.godot/imported/Attack_Slash_002.efkefc-cbde3423122982ca30928e8bb8e2ef19.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Attack_Slash_002.efkefc"
+dest_files=["res://.godot/imported/Attack_Slash_002.efkefc-cbde3423122982ca30928e8bb8e2ef19.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true

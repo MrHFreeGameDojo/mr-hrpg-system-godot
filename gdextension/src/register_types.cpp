@@ -18,6 +18,7 @@
 #include "enemy_action_pattern.h"
 #include "enemy_troop_database.h"
 #include "editor_android_apk_tools.h"
+#include "editor_material_manager.h"
 #include "equipment_database.h"
 #include "forged_equipment_database.h"
 #include "game_package_archive.h"
@@ -140,6 +141,7 @@ void initialize_battle_core_module(godot::ModuleInitializationLevel p_level) {
 #ifdef EDITOR_BUILD
 	GDREGISTER_CLASS(hrpg::EditorPackageBuilder);
 	GDREGISTER_CLASS(hrpg::EditorAndroidApkTools);
+	GDREGISTER_CLASS(hrpg::EditorMaterialManager);
 #endif
 }
 

@@ -1,0 +1,17 @@
+[remap]
+
+importer="effekseer.effect"
+type="Resource"
+uid="uid://c5obup6y7c3d0"
+path="res://.godot/imported/Attack_Pierce_001.efkefc-25b096b2260d92aa4abd63fb87529bb2.res"
+
+[deps]
+
+source_file="res://resources/rtp/standard/effects/Attack_Pierce_001.efkefc"
+dest_files=["res://.godot/imported/Attack_Pierce_001.efkefc-25b096b2260d92aa4abd63fb87529bb2.res"]
+
+[params]
+
+scale=25.0
+data_type=0
+compress=true
