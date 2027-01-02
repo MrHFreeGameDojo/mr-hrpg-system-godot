@@ -75,6 +75,14 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "ターン: 0"
 
+[node name="TargetDetailLabel" type="Label" parent="MarginContainer/RootVBox/HeaderBar" unique_id=926602579]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "ターゲット: -"
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+
 [node name="RestartButton" type="Button" parent="MarginContainer/RootVBox/HeaderBar" unique_id=355106270]
 layout_mode = 2
 text = "再戦"
@@ -103,11 +111,41 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 6
 
-[node name="EnemyFieldArea" type="Control" parent="MarginContainer/RootVBox" unique_id=542753993]
+[node name="EnemyFieldContainer" type="Control" parent="MarginContainer/RootVBox" unique_id=1642753993]
 clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="EnemyFieldArea" type="Control" parent="MarginContainer/RootVBox/EnemyFieldContainer" unique_id=542753993]
+clip_contents = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="LogPanel" type="PanelContainer" parent="MarginContainer/RootVBox/EnemyFieldContainer" unique_id=977713139]
+visible = false
+z_index = 15
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="LogVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/EnemyFieldContainer/LogPanel" unique_id=183126919]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="BattleLog" type="RichTextLabel" parent="MarginContainer/RootVBox/EnemyFieldContainer/LogPanel/LogVBox" unique_id=1672681501]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+fit_content = true
+scroll_active = false
 
 [node name="BottomArea" type="HBoxContainer" parent="MarginContainer/RootVBox" unique_id=1170332675]
 layout_mode = 2
@@ -115,31 +153,11 @@ theme_override_constants/separation = 10
 
 [node name="PartyGrid" type="GridContainer" parent="MarginContainer/RootVBox/BottomArea" unique_id=878964726]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 8
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
 columns = 5
-
-[node name="LogPanel" type="PanelContainer" parent="MarginContainer/RootVBox/BottomArea" unique_id=977713139]
-custom_minimum_size = Vector2(190, 120)
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-
-[node name="LogVBox" type="VBoxContainer" parent="MarginContainer/RootVBox/BottomArea/LogPanel" unique_id=183126919]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="TargetDetailLabel" type="Label" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox" unique_id=926602579]
-layout_mode = 2
-text = "ターゲット: -"
-clip_text = true
-text_overrun_behavior = 3
-
-[node name="BattleLog" type="RichTextLabel" parent="MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox" unique_id=1672681501]
-layout_mode = 2
-size_flags_vertical = 3
-scroll_following = true
 
 [node name="CommandPanel" type="PanelContainer" parent="." unique_id=1171516877]
 visible = false

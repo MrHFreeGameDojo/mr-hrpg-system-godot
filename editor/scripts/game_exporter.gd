@@ -577,6 +577,10 @@ static func _collect_game_data_entries(game_id: String, game_name: String, encry
 	# 5. manifest.json
 	var sorted_paths: Array = entries_by_vpath.keys()
 	sorted_paths.sort()
+	var sys_load_path := DatabaseStorage.get_load_path_for(game_id, DatabaseStorage.SYSTEM_DB_FILE)
+	var sys_db_exp: GameSystemDatabase = null
+	if ResourceLoader.exists(sys_load_path) or FileAccess.file_exists(sys_load_path):
+		sys_db_exp = ResourceLoader.load(sys_load_path, "", ResourceLoader.CACHE_MODE_REPLACE) as GameSystemDatabase
 	var manifest := {
 		"format": "mr_hrpg_game_distribution",
 		"version": 1,
@@ -585,6 +589,8 @@ static func _collect_game_data_entries(game_id: String, game_name: String, encry
 		"app_identifier_version": AppVersion.IDENTIFIER_VERSION,
 		"game_id": game_id,
 		"game_name": game_name,
+		"game_version_display": sys_db_exp.format_game_version_string() if sys_db_exp != null and sys_db_exp.has_method("format_game_version_string") else "",
+		"game_version_id": int(sys_db_exp.game_version_id) if sys_db_exp != null else 0,
 		"encrypted": encrypt_data,
 		"exported_at": Time.get_datetime_string_from_system(false, true),
 		"files": sorted_paths,

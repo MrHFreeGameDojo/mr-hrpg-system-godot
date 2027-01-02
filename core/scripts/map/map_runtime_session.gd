@@ -3831,8 +3831,15 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 
 	var save_bgm_id := str(map_context.get("playing_bgm_id", "")) if map_context.has("playing_bgm_id") else AudioManager.get_current_bgm_id()
 	var save_bgs_id := str(map_context.get("playing_bgs_id", "")) if map_context.has("playing_bgs_id") else AudioManager.get_current_bgs_id()
+	var cur_sys_db := system_db if system_db != null else (DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase)
+	var cur_game_ver_id := int(cur_sys_db.game_version_id) if cur_sys_db != null else 0
+	var cur_game_ver_disp := cur_sys_db.format_game_version_string() if cur_sys_db != null and cur_sys_db.has_method("format_game_version_string") else ""
 	var payload := {
 		"version": 3,
+		"app_version": AppVersion.DISPLAY_VERSION,
+		"app_identifier_version": AppVersion.IDENTIFIER_VERSION,
+		"game_version_id": cur_game_ver_id,
+		"game_version_display": cur_game_ver_disp,
 		"saved_at": Time.get_datetime_string_from_system(false, true),
 		"game_id": DatabaseStorage.get_active_game_id(),
 		"game_name": DatabaseStorage.get_active_game_name(),
@@ -3939,11 +3946,55 @@ func save_to_slot(slot_idx: int, map_context: Dictionary) -> Dictionary:
 	}
 
 
+func check_save_version_compatibility(save_dict: Dictionary) -> Dictionary:
+	# 1. アプリの識別バージョン比較（未来のアプリで作成されたデータは読み込めないようにガード）
+	var saved_app_id := str(save_dict.get("app_identifier_version", "")).strip_edges()
+	var saved_app_disp := str(save_dict.get("app_version", "")).strip_edges()
+	var app_check := DatabaseStorage.check_app_version_compatible(saved_app_id, saved_app_disp)
+	if not bool(app_check.get("ok", false)):
+		return {
+			"ok": false,
+			"version_blocked": true,
+			"message": str(app_check.get("error", "未来バージョンのアプリで作成されたデータのため読み込めません。")),
+		}
+
+	# 2. ゲームバージョン識別数値比較（現在のゲームバージョンより未来のデータは読み込めないようにガード）
+	if save_dict.has("game_version_id"):
+		var saved_gver_id := int(save_dict.get("game_version_id", 0))
+		var cur_sys_db := system_db if system_db != null else (DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase)
+		if cur_sys_db != null:
+			var cur_gver_id := int(cur_sys_db.game_version_id)
+			if saved_gver_id > cur_gver_id:
+				var cur_disp := cur_sys_db.format_game_version_string() if cur_sys_db.has_method("format_game_version_string") else str(cur_gver_id)
+				var saved_disp := str(save_dict.get("game_version_display", "")).strip_edges()
+				if saved_disp.is_empty():
+					saved_disp = "識別数値 %d" % saved_gver_id
+				return {
+					"ok": false,
+					"version_blocked": true,
+					"message": "このデータは現在のバージョン（%s / 識別数値: %d）より新しいバージョン（%s / 識別数値: %d）で作成されているため読み込めません。" % [
+						cur_disp,
+						cur_gver_id,
+						saved_disp,
+						saved_gver_id,
+					],
+				}
+	return { "ok": true }
+
+
 func load_from_slot(slot_idx: int) -> Dictionary:
 	var summary := get_slot_summary(slot_idx)
 	if not summary.get("exists", false):
 		var empty_msg := "オートセーブデータがありません。" if is_auto_save_slot(slot_idx) else "スロット %d にはセーブデータがありません。" % slot_idx
 		return { "ok": false, "message": empty_msg }
+
+	var ver_check := check_save_version_compatibility(summary)
+	if not bool(ver_check.get("ok", false)):
+		return {
+			"ok": false,
+			"version_blocked": true,
+			"message": str(ver_check.get("message", "未来バージョンのデータのため読み込めません。")),
+		}
 
 	gold = int(summary.get("gold", 500))
 	bank_gold = clampi(int(summary.get("bank_gold", 0)), 0, get_bank_max_gold())
@@ -4289,6 +4340,14 @@ func operate_save_data_entry(target_kind: String, slot_idx: int, op_kind: String
 		if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
 			return { "ok": false, "skipped": true, "message": "セーブデータの読み込みに失敗したためスルーしました。" }
 		data = (json.data as Dictionary).duplicate(true)
+		var ver_check := check_save_version_compatibility(data)
+		if not bool(ver_check.get("ok", false)):
+			return {
+				"ok": false,
+				"skipped": true,
+				"version_blocked": true,
+				"message": str(ver_check.get("message", "未来バージョンのセーブデータのため書き換えをスキップしました。")),
+			}
 	else:
 		if not is_extra:
 			# 通常スロットが未セーブの場合はエラーを出さずスルー
@@ -4296,8 +4355,13 @@ func operate_save_data_entry(target_kind: String, slot_idx: int, op_kind: String
 		var mk_err := DirAccess.make_dir_recursive_absolute(get_save_dir())
 		if mk_err != OK and mk_err != ERR_ALREADY_EXISTS:
 			return { "ok": false, "skipped": true, "message": "セーブフォルダの作成に失敗しました。" }
+		var cur_sys_db_ex := system_db if system_db != null else (DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase)
 		data = {
 			"version": 3,
+			"app_version": AppVersion.DISPLAY_VERSION,
+			"app_identifier_version": AppVersion.IDENTIFIER_VERSION,
+			"game_version_id": int(cur_sys_db_ex.game_version_id) if cur_sys_db_ex != null else 0,
+			"game_version_display": cur_sys_db_ex.format_game_version_string() if cur_sys_db_ex != null and cur_sys_db_ex.has_method("format_game_version_string") else "",
 			"is_extra_save": true,
 			"game_id": DatabaseStorage.get_active_game_id(),
 			"game_name": DatabaseStorage.get_active_game_name(),
@@ -4370,6 +4434,9 @@ func validate_external_save_file(src_path: String) -> Dictionary:
 	var dict := parsed as Dictionary
 	if not dict.has("party") or (not dict.has("version") and not dict.has("map_id")):
 		return { "ok": false, "message": "セーブデータの必須項目が不足しています。" }
+	var ver_check := check_save_version_compatibility(dict)
+	if not bool(ver_check.get("ok", false)):
+		return ver_check
 	return {
 		"ok": true,
 		"summary": dict,

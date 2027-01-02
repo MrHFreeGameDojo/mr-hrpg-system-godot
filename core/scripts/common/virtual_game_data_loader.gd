@@ -20,6 +20,7 @@ static var _source_mode: int = SourceMode.NONE
 static var _external_root_dir: String = ""
 static var _archive: Variant = null # GamePackageArchive
 static var _materialized_cache: Dictionary = {} # virtual_path -> user:// path
+static var _version_block_error: String = ""
 
 
 static func initialize_if_needed(force_reinit: bool = false) -> void:
@@ -37,7 +38,7 @@ static func initialize_if_needed(force_reinit: bool = false) -> void:
 	if not exe_dir.is_empty():
 		var exe_pkg := exe_dir.path_join(PACKAGE_FILE_NAME)
 		if FileAccess.file_exists(exe_pkg):
-			if mount_encrypted_package(exe_pkg):
+			if mount_encrypted_package(exe_pkg) or not _version_block_error.is_empty():
 				return
 		if _has_unencrypted_game_data(exe_dir):
 			mount_external_dir(exe_dir)
@@ -46,7 +47,7 @@ static func initialize_if_needed(force_reinit: bool = false) -> void:
 	# 2. APK / PCK 内蔵パス (res://game_data/) を探索（Android 配布版等）
 	var res_pkg := BUNDLED_RES_GAME_DATA_DIR + PACKAGE_FILE_NAME
 	if FileAccess.file_exists(res_pkg):
-		if mount_encrypted_package(res_pkg):
+		if mount_encrypted_package(res_pkg) or not _version_block_error.is_empty():
 			return
 	if _has_unencrypted_game_data(BUNDLED_RES_GAME_DATA_DIR):
 		mount_external_dir(BUNDLED_RES_GAME_DATA_DIR)
@@ -61,12 +62,52 @@ static func reset() -> void:
 		_archive.call("close_package")
 	_archive = null
 	_materialized_cache.clear()
+	_version_block_error = ""
+
+
+static func has_version_block_error() -> bool:
+	initialize_if_needed()
+	return not _version_block_error.is_empty()
+
+
+static func get_version_block_error() -> String:
+	initialize_if_needed()
+	return _version_block_error
+
+
+static func _validate_manifest_app_version(manifest: Dictionary) -> Dictionary:
+	if manifest.is_empty():
+		return { "ok": true }
+	var data_id := str(manifest.get("app_identifier_version", "")).strip_edges()
+	var data_disp := str(manifest.get("app_version", "")).strip_edges()
+	return DatabaseStorage.check_app_version_compatible(data_id, data_disp)
 
 
 static func mount_external_dir(root_dir: String) -> bool:
 	var norm := root_dir.replace("\\", "/")
 	if not norm.ends_with("/"):
 		norm += "/"
+	_version_block_error = ""
+	if _archive != null and _archive.has_method("close_package"):
+		_archive.call("close_package")
+	_archive = null
+	var mpath := norm + "manifest.json"
+	if FileAccess.file_exists(mpath):
+		var f := FileAccess.open(mpath, FileAccess.READ)
+		if f != null:
+			var parsed = JSON.parse_string(f.get_as_text())
+			f.close()
+			if typeof(parsed) == TYPE_DICTIONARY:
+				var vc := _validate_manifest_app_version(parsed as Dictionary)
+				if not bool(vc.get("ok", false)):
+					_source_mode = SourceMode.NONE
+					_external_root_dir = ""
+					_archive = null
+					_materialized_cache.clear()
+					_initialized = true
+					_version_block_error = str(vc.get("error", "未来バージョンのゲームデータのため読み込めません。"))
+					push_warning(_version_block_error)
+					return false
 	_source_mode = SourceMode.EXTERNAL_DIR
 	_external_root_dir = norm
 	_archive = null
@@ -76,6 +117,10 @@ static func mount_external_dir(root_dir: String) -> bool:
 
 
 static func mount_encrypted_package(package_path: String, passphrase: String = "") -> bool:
+	_version_block_error = ""
+	if _archive != null and _archive.has_method("close_package"):
+		_archive.call("close_package")
+	_archive = null
 	if not ClassDB.class_exists(&"GamePackageArchive"):
 		return false
 	var arch = ClassDB.instantiate(&"GamePackageArchive")
@@ -83,6 +128,20 @@ static func mount_encrypted_package(package_path: String, passphrase: String = "
 		return false
 	if not bool(arch.call("open_package", package_path, passphrase)):
 		return false
+	var manifest_val: Variant = arch.call("get_manifest")
+	if typeof(manifest_val) == TYPE_DICTIONARY:
+		var vc := _validate_manifest_app_version(manifest_val as Dictionary)
+		if not bool(vc.get("ok", false)):
+			if arch.has_method("close_package"):
+				arch.call("close_package")
+			_source_mode = SourceMode.NONE
+			_external_root_dir = ""
+			_archive = null
+			_materialized_cache.clear()
+			_initialized = true
+			_version_block_error = str(vc.get("error", "未来バージョンのゲームデータのため読み込めません。"))
+			push_warning(_version_block_error)
+			return false
 	_archive = arch
 	_source_mode = SourceMode.ENCRYPTED_PACKAGE
 	_external_root_dir = ""

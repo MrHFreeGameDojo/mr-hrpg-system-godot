@@ -102,6 +102,7 @@ private:
 	godot::PackedStringArray skill_tags;
 	double exp_gain_bonus_rate = 0.0;
 	double gold_gain_bonus_rate = 0.0;
+	double drop_rate_bonus_rate = 0.0; // ドロップ率増加率（0.0基準 / -0.5=半減, 1.0=2倍）
 	int32_t steal_bonus_count = 0; // 盗むスキル追加個数（追加分だけ盗み・ドロップ獲得個数が増加）
 	double steal_bonus_rate = 0.0; // 盗むスキル追加率（盗む確率補正へ加算）
 
@@ -332,6 +333,8 @@ public:
 	double get_exp_gain_bonus_rate() const;
 	void set_gold_gain_bonus_rate(double p_v);
 	double get_gold_gain_bonus_rate() const;
+	void set_drop_rate_bonus_rate(double p_v);
+	double get_drop_rate_bonus_rate() const;
 	void set_steal_bonus_count(int32_t p_v);
 	int32_t get_steal_bonus_count() const;
 	void set_steal_bonus_rate(double p_v);

@@ -119,7 +119,7 @@ func _initialize() -> void:
 	_assert_true(ui.get("_active_player_id") > 0, "プレイヤーのコマンド入力が開始された")
 
 	var cmd_panel: PanelContainer = ui.get("command_panel")
-	var log_panel: PanelContainer = ui.get_node("MarginContainer/RootVBox/BottomArea/LogPanel")
+	var log_panel: PanelContainer = ui.get("log_panel")
 	var battle_log_node: RichTextLabel = ui.get("battle_log")
 	var prompt_lbl: Label = ui.get("actor_prompt_label")
 	var cmd_box: GridContainer = ui.get("command_buttons_box")

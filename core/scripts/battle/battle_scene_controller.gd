@@ -43,11 +43,16 @@ signal battler_knocked_out_notified(battler_id: int, state: BattlerState)
 signal chain_battle_requested(chain_info: Dictionary)
 signal chain_battle_ended_notified(chain_end_common_event_id: String)
 signal cutin_requested(actor_state: BattlerState, action_name: String, cutin_texture: Texture2D)
+signal cutin_finished()
 ## 戦闘終了後のレベルアップ通知シグナル（UI側の勝利ME/レベルアップME連携用）
 signal level_ups_awarded(level_ups: Array)
 
 const ANIM_WAIT_FPS := 60.0
-const CUTIN_MIN_WAIT_SEC := 0.45
+const CUTIN_FADE_IN_SEC := 0.12
+const CUTIN_HOLD_SEC := 0.32
+const CUTIN_FADE_OUT_SEC := 0.18
+const CUTIN_TOTAL_DURATION_SEC := CUTIN_FADE_IN_SEC + CUTIN_HOLD_SEC + CUTIN_FADE_OUT_SEC
+const CUTIN_MIN_WAIT_SEC := CUTIN_TOTAL_DURATION_SEC
 const DEFEAT_NORMAL_FLASH_SEC := 0.14
 const DEFEAT_NORMAL_FADE_SEC := 0.50
 const DEFEAT_BOSS_FLASH_SEC := 0.55
@@ -65,6 +70,10 @@ var _cached_face_graphic_db: FaceGraphicDatabase = null
 var defer_level_up_me_to_victory_sequence: bool = false
 ## BattleTestUI がボス撃破演出（フラッシュ・崩落開始・崩落中1秒間隔SE）を駆動する場合は true に設定する
 var boss_defeat_handled_by_ui: bool = false
+## BattleTestUI がカットイン演出の完了通知（notify_cutin_finished）を駆動する場合は true に設定する
+var cutin_handled_by_ui: bool = false
+var _waiting_for_cutin: bool = false
+var _cutin_seq_id: int = 0
 ## マップ側で暗転直前に戦闘開始音（battle_start_se_id）を再生済みの場合は true に設定し二重再生を防ぐ
 var skip_next_battle_start_se: bool = false
 var se_db_override: AudioDatabase = null
@@ -397,7 +406,22 @@ func finish_presentation() -> void:
 		battle_manager.notify_presentation_finished()
 
 
+## UI 側のカットイン演出が完全に消えたタイミングで呼び出し、後続の行動処理を再開する
+func notify_cutin_finished() -> void:
+	if _waiting_for_cutin:
+		_waiting_for_cutin = false
+		cutin_finished.emit()
+
+
+## 現在カットイン完了待ちで後続処理を停止中かどうかを返す
+func is_waiting_for_cutin() -> bool:
+	return _waiting_for_cutin
+
+
 func _on_battle_started(mode: int) -> void:
+	_cutin_seq_id += 1
+	if _waiting_for_cutin:
+		notify_cutin_finished()
 	_pending_action_followups.clear()
 	_pending_action_kos.clear()
 	_deferred_ko_ids.clear()
@@ -642,13 +666,20 @@ func _collect_normal_attack_set_ids(actor_state: BattlerState) -> PackedStringAr
 			if not wid.is_empty():
 				out.push_back(wid)
 		return out
+	# 味方側：武器装備時は装備DBの attack_animation_set_id を優先、素手（武器未装備）時は味方バトラーDBの weapon_animation_set_id を参照
+	var has_equipped_weapon := false
 	var eq_dict: Dictionary = actor_state.get_equipped_items()
 	for slot_key in eq_dict.keys():
 		var eq: EquipmentData = eq_dict[slot_key] as EquipmentData
 		if eq != null and eq.equipment_category == EquipmentData.EQUIPMENT_CATEGORY_WEAPON:
+			has_equipped_weapon = true
 			var aid := eq.attack_animation_set_id.strip_edges()
 			if not aid.is_empty():
 				out.push_back(aid)
+	if not has_equipped_weapon and src != null:
+		var wid := src.weapon_animation_set_id.strip_edges()
+		if not wid.is_empty():
+			out.push_back(wid)
 	return out
 
 
@@ -740,10 +771,24 @@ func _on_action_executed(result: Dictionary) -> void:
 		wait_frames = compute_action_animation_wait_frames(result)
 		use_cutin = bool(result.get("use_cutin", false))
 		if use_cutin and actor_state != null:
+			# カットインが完全に消えるまで HP/MP/TP 表示を維持し、後続処理（ログ・アニメ・ダメージ・次行動）をすべて停止する
+			if not _pre_action_ui_snapshots.is_empty():
+				_held_ui_snapshots = _pre_action_ui_snapshots.duplicate(true)
 			if _cached_face_graphic_db == null:
 				_cached_face_graphic_db = DatabaseStorage.load_face_graphic_database()
 			var cutin_tex := resolve_cutin_texture(actor_state.get_source_data(), _cached_face_graphic_db)
-			cutin_requested.emit(actor_state, action_name, cutin_tex)
+			var wait_seq := _cutin_seq_id
+			if cutin_handled_by_ui:
+				_waiting_for_cutin = true
+				cutin_requested.emit(actor_state, action_name, cutin_tex)
+				if _waiting_for_cutin:
+					await cutin_finished
+			else:
+				cutin_requested.emit(actor_state, action_name, cutin_tex)
+				if not battle_manager.auto_finish_presentation and is_inside_tree():
+					await get_tree().create_timer(CUTIN_TOTAL_DURATION_SEC).timeout
+			if wait_seq != _cutin_seq_id or not is_inside_tree():
+				return
 		action_animation_requested.emit(result)
 		var use_msg: String = result.get("use_message", "")
 		var jammer_msg: String = str(result.get("jammer_message", ""))
@@ -1122,8 +1167,6 @@ func _on_action_executed(result: Dictionary) -> void:
 		var anim_wait := float(wait_frames) / ANIM_WAIT_FPS
 		var ko_wait := compute_action_ko_effect_wait_sec(result, ko_batch)
 		var pres_wait := maxf(fallback_presentation_duration, anim_wait + ko_wait)
-		if use_cutin:
-			pres_wait = maxf(pres_wait, CUTIN_MIN_WAIT_SEC)
 		if pres_wait > 0.0:
 			await get_tree().create_timer(pres_wait).timeout
 		finish_presentation()
@@ -1345,6 +1388,9 @@ func _get_currency_unit() -> String:
 
 
 func _on_battle_ended(result_state: int) -> void:
+	_cutin_seq_id += 1
+	if _waiting_for_cutin:
+		notify_cutin_finished()
 	_is_inside_action_execution = false
 	if _pending_action_followups.is_empty():
 		_held_ui_snapshots.clear()

@@ -74,6 +74,8 @@ var _credits_copyright_line: int = 0
 var _logo_overlay: Control = null
 var _logo_tween: Tween = null
 var _is_showing_logo: bool = false
+var _version_label: Label = null
+var _version_block_error: String = ""
 
 
 func _ready() -> void:
@@ -81,11 +83,35 @@ func _ready() -> void:
 	VirtualGameDataLoader.initialize_if_needed()
 	GameOptionsManager.ensure_initialized(true)
 
-	# ゲーム側のタイトル画面へ移動するたびにゲームオブジェクトを完全再生成する
-	var session := GameSessionManager.recreate_game_session(not BuildMode.is_player_runtime_build())
+	_version_block_error = ""
+	if VirtualGameDataLoader.has_version_block_error():
+		_version_block_error = VirtualGameDataLoader.get_version_block_error()
+	elif not BuildMode.is_player_runtime_build():
+		var local_ver := DatabaseStorage.check_game_profile_version_compatible()
+		if not bool(local_ver.get("ok", true)):
+			_version_block_error = str(local_ver.get("error", "未来バージョンのゲームデータのため読み込めません。"))
+
+	var is_version_blocked := not _version_block_error.is_empty()
+	if not is_version_blocked:
+		# ゲーム側のタイトル画面へ移動するたびにゲームオブジェクトを完全再生成する
+		var _session := GameSessionManager.recreate_game_session(not BuildMode.is_player_runtime_build())
 	GameSessionManager.launched_from_game_title = true
 
-	_refresh_game_title_header()
+	_setup_version_label()
+	if is_version_blocked:
+		title_label.text = DatabaseStorage.get_active_game_name()
+		if subtitle_label != null:
+			subtitle_label.visible = not BuildMode.is_player_runtime_build()
+			subtitle_label.text = "データフォルダ: %s" % DatabaseStorage.get_active_game_id()
+		if _version_label != null:
+			_version_label.text = ""
+			_version_label.visible = false
+		if new_game_button != null:
+			new_game_button.disabled = true
+		if load_game_button != null:
+			load_game_button.disabled = true
+	else:
+		_refresh_game_title_header()
 	_setup_options_ui()
 	_setup_credits_ui()
 	_setup_dialogs()
@@ -96,9 +122,19 @@ func _ready() -> void:
 	quit_game_button.pressed.connect(_on_quit_game_pressed)
 
 	# セーブデータの有無を確認して案内を表示
-	_refresh_save_status_label()
+	if is_version_blocked:
+		if status_label != null:
+			status_label.text = _version_block_error
+			status_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.55))
+	else:
+		_refresh_save_status_label()
 	preload("res://core/scripts/common/touch_ui_helper.gd").apply_scrollbar_theme(self)
 	preload("res://core/scripts/common/system_se_ui_helper.gd").attach_to_scene(self)
+
+	if is_version_blocked:
+		if quit_game_button != null:
+			quit_game_button.grab_focus()
+		return
 
 	if _try_start_boot_logo():
 		return
@@ -206,6 +242,33 @@ func _refresh_game_title_header() -> void:
 	else:
 		subtitle_label.visible = true
 		subtitle_label.text = "データフォルダ: %s" % DatabaseStorage.get_active_game_id()
+
+	if _version_label != null:
+		var ver_text := ""
+		if sys_db != null and sys_db.has_method("format_game_version_string"):
+			ver_text = str(sys_db.call("format_game_version_string")).strip_edges()
+		_version_label.text = ver_text
+		_version_label.visible = not ver_text.is_empty()
+
+
+func _setup_version_label() -> void:
+	if _version_label != null:
+		return
+	_version_label = Label.new()
+	_version_label.name = "GameVersionLabel"
+	_version_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_version_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_version_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_version_label.offset_left = -320.0
+	_version_label.offset_top = -44.0
+	_version_label.offset_right = -16.0
+	_version_label.offset_bottom = -12.0
+	_version_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_version_label.add_theme_color_override("font_color", Color(0.75, 0.84, 0.94, 0.92))
+	_version_label.add_theme_font_size_override("font_size", 14)
+	_version_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_version_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	add_child(_version_label)
 
 
 func _play_title_bgm() -> void:
@@ -504,6 +567,8 @@ func _collect_license_folder_paths() -> PackedStringArray:
 
 
 func _format_staff_roll_credits_text() -> String:
+	if not _version_block_error.is_empty():
+		return ""
 	var sys_db := DatabaseStorage.load_database(DatabaseStorage.SYSTEM_DB_FILE) as GameSystemDatabase
 	var target_sr_id := sys_db.credits_staff_roll_id.strip_edges() if sys_db != null else ""
 	return _format_staff_roll_by_id(target_sr_id)
@@ -1410,6 +1475,8 @@ func _start_new_game_with_options(grant_all_items_and_equips: bool) -> void:
 
 
 func _on_new_game_pressed() -> void:
+	if not _version_block_error.is_empty():
+		return
 	# プレイヤー用ビルド時は「全アイテム入手」確認ダイアログを出さずそのまま通常開始する
 	if BuildMode.is_player_runtime_build():
 		_start_new_game_with_options(false)
@@ -1421,6 +1488,8 @@ func _on_new_game_pressed() -> void:
 
 
 func _on_load_game_pressed() -> void:
+	if not _version_block_error.is_empty():
+		return
 	if _load_overlay != null:
 		_set_title_menu_focus_enabled(false)
 		_load_overlay.visible = true

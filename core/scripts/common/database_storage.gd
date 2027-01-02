@@ -593,6 +593,11 @@ static func create_game_profile_with_result(
 	if clean_name.is_empty():
 		clean_name = "新規ゲームデータ"
 
+	if not create_empty and not copy_from_id.is_empty():
+		var src_ver_check := check_game_profile_version_compatible(copy_from_id)
+		if not bool(src_ver_check.get("ok", true)):
+			return src_ver_check
+
 	var new_id := ""
 	if not folder_name.is_empty():
 		var validation := validate_new_folder_name(folder_name)
@@ -669,6 +674,8 @@ static func create_game_profile_with_result(
 		"id": new_id,
 		"name": clean_name,
 		"updated_at": Time.get_datetime_string_from_system(false, true),
+		"app_version": AppVersion.DISPLAY_VERSION,
+		"app_identifier_version": AppVersion.IDENTIFIER_VERSION,
 	})
 	idx["games"] = games
 	idx["active_id"] = new_id
@@ -695,6 +702,11 @@ static func rename_game_profile_full(
 	var clean_name := new_name.strip_edges()
 	if clean_name.is_empty():
 		return { "ok": false, "error": "ゲーム名を入力してください。" }
+
+	if sync_system_db:
+		var ver_check := check_game_profile_version_compatible(game_id)
+		if not bool(ver_check.get("ok", true)):
+			return ver_check
 
 	var idx := _read_index()
 	var games: Array = idx.get("games", [])
@@ -896,9 +908,43 @@ static func _touch_updated_at(game_id: String) -> void:
 	for i in range(games.size()):
 		if str(games[i].get("id", "")) == game_id:
 			games[i]["updated_at"] = Time.get_datetime_string_from_system(false, true)
+			games[i]["app_version"] = AppVersion.DISPLAY_VERSION
+			games[i]["app_identifier_version"] = AppVersion.IDENTIFIER_VERSION
 			idx["games"] = games
 			_write_index(idx)
 			return
+
+
+## ローカルに保存されたゲームデータプロファイルが現在のアプリバージョンで読み込み可能かを判定する。
+## 未来バージョンで作成・保存されたデータのみブロックし、古いバージョンや未記録データ（旧形式）は許可する。
+static func check_game_profile_version_compatible(game_id: String = "") -> Dictionary:
+	var gid := _resolve_game_id(game_id)
+	var idx := _read_index()
+	var games: Array = idx.get("games", [])
+	for g in games:
+		if str(g.get("id", "")) == gid:
+			var entry_id_ver := str(g.get("app_identifier_version", "")).strip_edges()
+			var entry_disp_ver := str(g.get("app_version", "")).strip_edges()
+			var res := check_app_version_compatible(entry_id_ver, entry_disp_ver)
+			if not bool(res.get("ok", true)):
+				return res
+			break
+	# プロファイルフォルダ直下に manifest.json が配置されている場合も併せて確認する
+	if not is_using_res_master(gid):
+		var manifest_path := get_user_game_dir(gid) + "manifest.json"
+		if FileAccess.file_exists(manifest_path):
+			var mf := FileAccess.open(manifest_path, FileAccess.READ)
+			if mf != null:
+				var parsed: Variant = JSON.parse_string(mf.get_as_text())
+				mf.close()
+				if typeof(parsed) == TYPE_DICTIONARY:
+					var d: Dictionary = parsed
+					var m_id_ver := str(d.get("app_identifier_version", "")).strip_edges()
+					var m_disp_ver := str(d.get("app_version", "")).strip_edges()
+					var m_res := check_app_version_compatible(m_id_ver, m_disp_ver)
+					if not bool(m_res.get("ok", true)):
+						return m_res
+	return { "ok": true, "version_blocked": false, "error": "" }
 
 
 static func reset_user_databases() -> void:
@@ -939,6 +985,9 @@ static func build_suggested_export_filename() -> String:
 static func export_to_zip(zip_path: String, in_memory_dbs: Dictionary = {}) -> Dictionary:
 	if zip_path.is_empty():
 		return { "ok": false, "error": "書き出し先パスが空です。" }
+	var ver_check := check_game_profile_version_compatible()
+	if not bool(ver_check.get("ok", true)):
+		return ver_check
 
 	var parent_dir := zip_path.get_base_dir()
 	if not parent_dir.is_empty():
@@ -957,6 +1006,9 @@ static func export_to_zip(zip_path: String, in_memory_dbs: Dictionary = {}) -> D
 	for file_name: String in ALL_DB_FILES:
 		zip_db_files.append(DATA_DATABASE_REL_DIR + file_name)
 
+	var sys_db_for_manifest: GameSystemDatabase = in_memory_dbs.get(SYSTEM_DB_FILE, null) as GameSystemDatabase
+	if sys_db_for_manifest == null:
+		sys_db_for_manifest = load_database(SYSTEM_DB_FILE) as GameSystemDatabase
 	var manifest := {
 		"format": "mr_hrpg_database_pack",
 		"version": 2,
@@ -965,6 +1017,8 @@ static func export_to_zip(zip_path: String, in_memory_dbs: Dictionary = {}) -> D
 		"app_identifier_version": AppVersion.IDENTIFIER_VERSION,
 		"game_id": get_active_game_id(),
 		"game_name": get_active_game_name(),
+		"game_version_display": sys_db_for_manifest.format_game_version_string() if sys_db_for_manifest != null and sys_db_for_manifest.has_method("format_game_version_string") else "",
+		"game_version_id": int(sys_db_for_manifest.game_version_id) if sys_db_for_manifest != null else 0,
 		"exported_at": Time.get_datetime_string_from_system(false, true),
 		"database_dir": DATA_DATABASE_REL_DIR,
 		"files": zip_db_files,
@@ -1005,6 +1059,41 @@ static func export_to_zip(zip_path: String, in_memory_dbs: Dictionary = {}) -> D
 	return { "ok": true, "path": zip_path }
 
 
+## データのアプリ識別バージョンが現在のアプリバージョン以下（互換あり）か判定する。
+## 未来バージョンのゲームデータ読み込みによる設定消失・エラーを防止するため、未来バージョンのみ拒否する。
+static func check_app_version_compatible(data_app_identifier_version: String, data_app_display_version: String = "") -> Dictionary:
+	var target_id := data_app_identifier_version.strip_edges()
+	var target_label := data_app_display_version.strip_edges()
+	var is_future := false
+	if not target_id.is_empty():
+		var parsed_id := AppVersion.parse_identifier_parts(target_id)
+		if not parsed_id.is_empty() and AppVersion.compare_identifier_versions(target_id, AppVersion.IDENTIFIER_VERSION) > 0:
+			is_future = true
+	elif not target_label.is_empty():
+		# 識別バージョン未記載で表示バージョンのみある場合は、同じ桁体系の DISPLAY_VERSION 同士で比較する
+		var parsed_disp := AppVersion.parse_identifier_parts(target_label)
+		if not parsed_disp.is_empty() and AppVersion.compare_identifier_versions(target_label, AppVersion.DISPLAY_VERSION) > 0:
+			is_future = true
+	else:
+		return { "ok": true }
+
+	if is_future:
+		if target_label.is_empty():
+			target_label = target_id
+		var shown_id := target_id if not target_id.is_empty() else target_label
+		return {
+			"ok": false,
+			"version_blocked": true,
+			"error": "このゲームデータは現在のバージョン（%s / ID: %s）より新しいバージョン（%s / ID: %s）で作成されているため読み込めません。最新のアプリへ更新してください。" % [
+				AppVersion.DISPLAY_VERSION,
+				AppVersion.IDENTIFIER_VERSION,
+				target_label,
+				shown_id,
+			],
+		}
+	return { "ok": true }
+
+
 ## ストレージ内の ZIP ファイルからゲームデータを読み込む
 ## as_new_profile == true の場合は新しい共存スロットを作成して読み込み、false の場合は現在のスロットへ上書きする
 static func import_from_zip(zip_path: String, as_new_profile: bool = true) -> Dictionary:
@@ -1028,6 +1117,12 @@ static func import_from_zip(zip_path: String, as_new_profile: bool = true) -> Di
 			imported_app_version = str(m_parsed.get("app_version", ""))
 			imported_app_identifier_version = str(m_parsed.get("app_identifier_version", ""))
 
+	# 未来バージョンのゲームデータ読み込みをガード（古いバージョン・未記載データは通常通り読み込み許可）
+	var ver_check := check_app_version_compatible(imported_app_identifier_version, imported_app_version)
+	if not bool(ver_check.get("ok", false)):
+		reader.close()
+		return ver_check
+
 	# 新構造 (data/database/<file_name>) を優先し、旧構造 (ZIP直下 <file_name>) も互換読込する
 	var found_zip_paths: Dictionary = {}
 	for file_name: String in ALL_DB_FILES:
@@ -1044,6 +1139,15 @@ static func import_from_zip(zip_path: String, as_new_profile: bool = true) -> Di
 	var target_id := get_active_game_id()
 	if as_new_profile:
 		target_id = create_game_profile(imported_name, "")
+		if target_id.is_empty():
+			reader.close()
+			return { "ok": false, "error": "新しいゲームデータプロファイルの作成に失敗しました。" }
+	else:
+		# 上書きインポート時、対象フォルダ直下に古い manifest.json が残っているとバージョン不整合を起こすため削除する
+		if not is_using_res_master(target_id):
+			var stale_manifest := get_user_game_dir(target_id) + "manifest.json"
+			if FileAccess.file_exists(stale_manifest):
+				DirAccess.remove_absolute(stale_manifest)
 
 	for file_name: String in found_zip_paths.keys():
 		var bytes := reader.read_file(str(found_zip_paths[file_name]))

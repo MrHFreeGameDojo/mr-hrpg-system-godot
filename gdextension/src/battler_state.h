@@ -723,6 +723,7 @@ public:
 	int32_t get_effective_reward_gold() const;
 	double get_effective_exp_gain_bonus_rate() const;
 	double get_effective_gold_gain_bonus_rate() const;
+	double get_effective_drop_rate_bonus_rate() const;
 	int32_t get_effective_steal_bonus_count() const;
 	double get_effective_steal_bonus_rate() const;
 

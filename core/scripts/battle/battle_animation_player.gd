@@ -351,14 +351,20 @@ func _collect_normal_attack_animation_set_ids(actor_state: BattlerState) -> Pack
 				out.push_back(wid)
 		return out
 
-	# 味方側：装備中の武器の attack_animation_set_id を収集
+	# 味方側：武器装備時は装備DBの attack_animation_set_id を優先、素手（武器未装備）時は味方バトラーDBの weapon_animation_set_id を参照
+	var has_equipped_weapon := false
 	var eq_dict: Dictionary = actor_state.get_equipped_items()
 	for slot_key in eq_dict.keys():
 		var eq: EquipmentData = eq_dict[slot_key] as EquipmentData
 		if eq != null and eq.equipment_category == EquipmentData.EQUIPMENT_CATEGORY_WEAPON:
+			has_equipped_weapon = true
 			var aid := eq.attack_animation_set_id.strip_edges()
 			if not aid.is_empty():
 				out.push_back(aid)
+	if not has_equipped_weapon and src != null:
+		var wid := src.weapon_animation_set_id.strip_edges()
+		if not wid.is_empty():
+			out.push_back(wid)
 	return out
 
 

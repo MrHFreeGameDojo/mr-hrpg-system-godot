@@ -31,6 +31,7 @@ affected_by_hit_rate = false
 can_critical = false
 usable_on_map = true
 animations = Array[SkillAnimationEntry]([SubResource("SkillAnimationEntry_icj40")])
+use_cutin = true
 element_ids = PackedStringArray("holy")
 skill_tags = PackedStringArray("magic", "heal")
 status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_regen")])
@@ -64,6 +65,7 @@ usable_on_map = true
 animations = Array[SkillAnimationEntry]([SubResource("SkillAnimationEntry_m068v")])
 cooldown_turns = 3
 cooldown_tag = "revive_group"
+use_cutin = true
 element_ids = PackedStringArray("holy")
 skill_tags = PackedStringArray("magic", "heal")
 revive_target = true
@@ -93,6 +95,7 @@ affected_by_hit_rate = false
 can_critical = false
 animations = Array[SkillAnimationEntry]([SubResource("SkillAnimationEntry_wooq7")])
 extra_activation_skill_type = 2
+use_cutin = true
 element_ids = PackedStringArray("fire")
 skill_tags = PackedStringArray("magic", "spell")
 
@@ -115,6 +118,7 @@ hp_cost_current_rate = 0.5
 hp_cost_min = 20
 affected_by_hit_rate = false
 can_critical = false
+use_cutin = true
 
 [sub_resource type="SkillData" id="SkillData_wooq7"]
 skill_id = "skill_fullburst"
@@ -136,6 +140,7 @@ mp_cost_min = 20
 tp_gain = 0.0
 affected_by_hit_rate = false
 can_critical = false
+use_cutin = true
 
 [sub_resource type="SkillData" id="SkillData_6p51j"]
 skill_id = "skill_firebom"
@@ -149,6 +154,7 @@ affected_by_hit_rate = false
 can_critical = false
 reserved_skill_id = "skill_firebom_2"
 reserved_skill_turns = 2
+use_cutin = true
 
 [sub_resource type="SkillData" id="SkillData_nteje"]
 skill_id = "skill_firebom_2"
@@ -172,6 +178,7 @@ target_scope = 3
 affected_by_hit_rate = false
 can_critical = false
 is_escape_skill = true
+use_cutin = true
 
 [sub_resource type="SkillData" id="SkillData_we1y3"]
 skill_id = "skill_encountdown001"
@@ -201,6 +208,7 @@ affected_by_hit_rate = false
 can_critical = false
 exp_gain_rate_modifier = 2.0
 gold_gain_rate_modifier = 1.0
+use_cutin = true
 
 [sub_resource type="StatusInflictEntry" id="StatusInflictEntry_icj40"]
 status_id = "debuff_poison"
@@ -250,6 +258,7 @@ mp_cost = 12
 tp_gain = 8.0
 affected_by_hit_rate = false
 can_critical = false
+use_cutin = true
 status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_haste")])
 
 [sub_resource type="StatusInflictEntry" id="Inflict_reflect"]
@@ -269,6 +278,7 @@ mp_cost = 10
 tp_gain = 8.0
 affected_by_hit_rate = false
 can_critical = false
+use_cutin = true
 status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_reflect")])
 
 [sub_resource type="SkillAnimationEntry" id="SkillAnimationEntry_mfdwv"]
@@ -295,6 +305,7 @@ affected_by_weapon = true
 repeat_by_weapon_count = true
 cooldown_turns = 2
 cooldown_tag = "heavy_slash"
+use_cutin = true
 element_ids = PackedStringArray("slash")
 skill_tags = PackedStringArray("physical", "weapon")
 
@@ -324,6 +335,7 @@ max_activations = 2
 extra_activation_skill_type = 1
 affected_by_weapon = true
 repeat_by_weapon_count = true
+use_cutin = true
 element_ids = PackedStringArray("slash", "fire")
 skill_tags = PackedStringArray("physical", "magic")
 
@@ -344,6 +356,7 @@ mp_cost = 8
 animations = Array[SkillAnimationEntry]([SubResource("SkillAnimationEntry_nteje")])
 affected_by_weapon = true
 repeat_by_weapon_count = true
+use_cutin = true
 element_ids = PackedStringArray("slash")
 status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_def_down")])
 
@@ -379,6 +392,7 @@ base_power = 4
 mp_cost = 7
 affected_by_weapon = true
 repeat_by_weapon_count = true
+use_cutin = true
 element_ids = PackedStringArray("slash", "dark")
 status_inflicts = Array[StatusInflictEntry]([SubResource("Inflict_poison")])
 

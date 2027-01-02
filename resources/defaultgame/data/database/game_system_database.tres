@@ -6,6 +6,7 @@ physical_damage_reduction_rate = 0.5
 
 [resource]
 game_name = "標準データ (Default)"
+game_version_prefix = ""
 credits_staff_roll_id = "staff_roll_true"
 preemptive_strike_enabled = true
 disable_escape_on_surprise = true

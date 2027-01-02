@@ -21,6 +21,7 @@ battler_id = "hero_warrior"
 display_name = "ヤスロ"
 is_ally = true
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Yasuro.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 initial_level = 3
 exp_coeff_a = 8.0
@@ -92,6 +93,7 @@ battler_id = "hero_warrior3"
 display_name = "チビコアラ"
 is_ally = true
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_TibiKoala.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 level_reference_battler_id = "hero_warrior"
 exp_coeff_a = 8.0
@@ -137,6 +139,7 @@ initial_equipment = {
 "right_hand": "weapon_iron_sword"
 }
 max_item_slots = 8
+always_auto_battle = true
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_et25k"), SubResource("SkillLearnEntry_rn856"), SubResource("SkillLearnEntry_igdcx"), SubResource("SkillLearnEntry_2sp87"), SubResource("SkillLearnEntry_mgt07")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h71b3"]
@@ -159,6 +162,7 @@ battler_id = "hero_warrior2"
 display_name = "ティラノレクス"
 is_ally = true
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_TyrannoRex.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 level_reference_battler_id = "hero_warrior"
 exp_coeff_a = 8.0
@@ -203,6 +207,7 @@ initial_equipment = {
 "right_hand": "weapon_greatsword"
 }
 max_item_slots = 8
+always_auto_battle = true
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h71b3"), SubResource("SkillLearnEntry_53xg5"), SubResource("SkillLearnEntry_lj4ak"), SubResource("SkillLearnEntry_fi3p4"), SubResource("SkillLearnEntry_6g5fv")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h83ah"]
@@ -234,6 +239,7 @@ battler_id = "hero_mage"
 display_name = "シロふくろう"
 is_ally = true
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_WhiteOwl.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 initial_level = 3
 level_reference_battler_id = "hero_warrior"
@@ -265,6 +271,7 @@ item_effect_rate = 0.25
 mp_cost_reduction_rate = 0.2
 skill_tags = PackedStringArray("magic", "spell", "heal")
 equipment_tags = PackedStringArray("staff", "robe", "accessory")
+attack_element_ids = PackedStringArray("slash")
 element_resistances = {
 "fire": 0.3,
 "holy": -0.30000000000000004,
@@ -282,6 +289,7 @@ initial_equipment = {
 "right_hand": "weapon_magic_staff"
 }
 max_item_slots = 8
+always_auto_battle = true
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h83ah"), SubResource("SkillLearnEntry_2umsx"), SubResource("SkillLearnEntry_558j1"), SubResource("SkillLearnEntry_vx0nr"), SubResource("SkillLearnEntry_nbvmv"), SubResource("SkillLearnEntry_k4st4"), SubResource("SkillLearnEntry_g4j3y"), SubResource("SkillLearnEntry_l8tiu")])
 
 [sub_resource type="SkillLearnEntry" id="SkillLearnEntry_h5450"]
@@ -304,6 +312,7 @@ battler_id = "hero_crelic"
 display_name = "チビトレント"
 is_ally = true
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_TibiTrent.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 level_reference_battler_id = "hero_warrior"
 exp_coeff_a = 8.0
@@ -333,6 +342,7 @@ heal_bonus_rate = 0.20000000000000007
 mp_cost_reduction_rate = 0.2
 skill_tags = PackedStringArray("magic", "spell", "heal")
 equipment_tags = PackedStringArray("staff", "robe", "accessory")
+attack_element_ids = PackedStringArray("slash")
 base_cp = 2
 cp_growth = 0.2
 max_skill_slots = 12
@@ -341,6 +351,7 @@ initial_equipment = {
 "right_hand": "weapon_magic_staff"
 }
 max_item_slots = 8
+always_auto_battle = true
 learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_h5450"), SubResource("SkillLearnEntry_rteud"), SubResource("SkillLearnEntry_r07yi"), SubResource("SkillLearnEntry_ff4pb"), SubResource("SkillLearnEntry_kqljo")])
 
 [sub_resource type="BattlerMasteryLearnEntry" id="BattlerMasteryLearnEntry_vx0nr"]
@@ -349,6 +360,12 @@ mastery_id = "mastery_sword"
 [sub_resource type="BattlerMasteryLearnEntry" id="BattlerMasteryLearnEntry_nbvmv"]
 mastery_id = "mastery_magic"
 
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_e4pat"]
+skill_id = "flame_slash"
+
+[sub_resource type="SkillLearnEntry" id="SkillLearnEntry_pntcw"]
+skill_id = "fireball"
+
 [sub_resource type="BattlerData" id="BattlerData_2u0mn"]
 battler_id = "hero_warrior4"
 display_name = "ヤスロ二号機"
@@ -356,6 +373,7 @@ status_portrait_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf
 cutin_graphic_path = "res://resources/rtp/standard/graphics/charapic/Dojo_Leaf_HoriNasu_ST.png"
 is_ally = true
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_YasuroVer2.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 initial_level = 3
 level_reference_battler_id = "hero_warrior"
@@ -363,19 +381,19 @@ exp_coeff_a = 8.0
 exp_coeff_b = 12.0
 exp_coeff_c = 10.0
 max_hp = 160
-max_mp = 36
+max_mp = 100
 initial_tp = 10
 attack = 24
 defense = 16
-magic_attack = 10
+magic_attack = 30
 agility = 12
 custom_stat_1 = 10
 custom_stat_2 = 5
 max_hp_growth = 14.5
-max_mp_growth = 2.5
+max_mp_growth = 6.5
 attack_growth = 2.4
 defense_growth = 1.8
-magic_attack_growth = 0.8
+magic_attack_growth = 6.8
 magic_defense_growth = 1.0
 agility_growth = 1.2
 custom_stat_1_growth = 0.5
@@ -408,6 +426,8 @@ initial_equipment = {
 map_face_id = "face_magicgirl001"
 battle_face_id = "face_magicgirl001"
 max_item_slots = 8
+always_auto_battle = true
+learnable_skills = Array[SkillLearnEntry]([SubResource("SkillLearnEntry_e4pat"), SubResource("SkillLearnEntry_pntcw")])
 learnable_masteries = Array[BattlerMasteryLearnEntry]([SubResource("BattlerMasteryLearnEntry_vx0nr"), SubResource("BattlerMasteryLearnEntry_nbvmv")])
 
 [sub_resource type="EnemyActionPattern" id="Pat_sandbag_wait"]
@@ -417,6 +437,7 @@ action_kind = 2
 battler_id = "enemy_sandbag"
 display_name = "サンドバッグ君"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/Nakasuma_Blocka_ST.png"
+weapon_animation_set_id = "anim_set_blow001"
 hide_name_suffix = true
 reward_exp = 0
 reward_gold = 0
@@ -432,6 +453,7 @@ hit_rate = 0.0
 evasion_rate = 0.0
 critical_rate = 0.0
 guard_rate = 0.0
+attack_element_ids = PackedStringArray("slash")
 action_patterns = Array[EnemyActionPattern]([SubResource("Pat_sandbag_wait")])
 
 [sub_resource type="EnemyActionPattern" id="Pat_goblin_atk"]
@@ -475,6 +497,7 @@ chance_denominator = 5
 battler_id = "enemy_goblin"
 display_name = "スライムベス"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Zako029_Slime.png"
+weapon_animation_set_id = "anim_set_blow001"
 hide_name_level = false
 reward_exp = 20
 reward_exp_coeff_a = 1.25
@@ -535,6 +558,7 @@ battler_id = "enemy_metalslime"
 display_name = "メタルスライム"
 is_metal_body = true
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Zako029_a1.png"
+weapon_animation_set_id = "anim_set_blow001"
 hide_name_level = false
 defeat_effect = 3
 reward_exp = 20
@@ -555,6 +579,7 @@ attack_growth = 1.8
 defense_growth = 1.1
 agility_growth = 2.0
 evasion_rate = 0.1
+attack_element_ids = PackedStringArray("slash")
 action_patterns = Array[EnemyActionPattern]([SubResource("Pat_metalslime_atk"), SubResource("EnemyActionPattern_vx0nr")])
 drop_items = Array[DropItemEntry]([SubResource("DropItemEntry_nbvmv")])
 
@@ -584,6 +609,7 @@ chance_denominator = 2
 battler_id = "enemy_orc"
 display_name = "リスウォリアー"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Zako001_RisuWarrior.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 hide_name_level = false
 reward_exp = 20
@@ -658,6 +684,7 @@ priority = 4
 battler_id = "enemy_darkload"
 display_name = "キングドラゴン"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Boss001_KingDragon.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 5
 defeat_effect = 1
 reward_exp = 0
@@ -680,6 +707,7 @@ evasion_rate = 0.0
 critical_rate = 0.1
 mp_cost_reduction_rate = 1.0
 extra_action_guaranteed = 1
+attack_element_ids = PackedStringArray("slash")
 element_resistances = {
 "dark": 0.2999999999999998,
 "fire": 0.10000000000000007,
@@ -708,6 +736,7 @@ battler_id = "enemy_darkdevil"
 display_name = "魔王"
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Boss014_DemonKing2_Form3.png"
 enemy_hue = 180.0
+weapon_animation_set_id = "anim_set_blow001"
 level = 0
 hide_name_level = false
 defeat_effect = 1
@@ -733,6 +762,7 @@ evasion_rate = 0.0
 critical_rate = 0.1
 mp_cost_reduction_rate = 1.0
 extra_action_guaranteed = 1
+attack_element_ids = PackedStringArray("slash")
 element_resistances = {
 "dark": 0.2999999999999998,
 "fire": 0.10000000000000007,
@@ -773,6 +803,7 @@ display_name = "ジャマー見本ナイト"
 is_ally = true
 battle_start_status_ids = PackedStringArray("buff_jammer_counter")
 walk_graphic_path = "res://resources/rtp/notprodact/graphics/charachip/Nakasuma_Yasuro.png"
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 initial_level = 3
 max_hp = 220
@@ -811,6 +842,7 @@ display_name = "ジャマー見本ゴーレム"
 battle_start_status_ids = PackedStringArray("buff_jammer_magic_seal")
 enemy_graphic_path = "res://resources/rtp/notprodact/graphics/charapic/MrH_Boss002_DarkGolem.png"
 enemy_hue = 150.0
+weapon_animation_set_id = "anim_set_blow001"
 level = 3
 reward_exp = 80
 reward_gold = 120
@@ -820,6 +852,7 @@ attack = 24
 defense = 18
 magic_attack = 20
 magic_defense = 16
+attack_element_ids = PackedStringArray("slash")
 skill_ids = PackedStringArray("passive_jammer_anti_item")
 jammers = Array[JammerEntry]([SubResource("JammerEntry_evq33"), SubResource("JammerEntry_u4p33")])
 

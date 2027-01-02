@@ -84,6 +84,50 @@ void GameSystemDatabase::_bind_methods() {
 			"set_game_name",
 			"get_game_name");
 
+	ClassDB::bind_method(D_METHOD("set_game_version_major", "major"), &GameSystemDatabase::set_game_version_major);
+	ClassDB::bind_method(D_METHOD("get_game_version_major"), &GameSystemDatabase::get_game_version_major);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "game_version_major", PROPERTY_HINT_RANGE, "0,999999,1"),
+			"set_game_version_major",
+			"get_game_version_major");
+
+	ClassDB::bind_method(D_METHOD("set_game_version_minor", "minor"), &GameSystemDatabase::set_game_version_minor);
+	ClassDB::bind_method(D_METHOD("get_game_version_minor"), &GameSystemDatabase::get_game_version_minor);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "game_version_minor", PROPERTY_HINT_RANGE, "0,999999,1"),
+			"set_game_version_minor",
+			"get_game_version_minor");
+
+	ClassDB::bind_method(D_METHOD("set_game_version_sub", "sub"), &GameSystemDatabase::set_game_version_sub);
+	ClassDB::bind_method(D_METHOD("get_game_version_sub"), &GameSystemDatabase::get_game_version_sub);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "game_version_sub", PROPERTY_HINT_RANGE, "0,999999,1"),
+			"set_game_version_sub",
+			"get_game_version_sub");
+
+	ClassDB::bind_method(D_METHOD("set_game_version_prefix", "prefix"), &GameSystemDatabase::set_game_version_prefix);
+	ClassDB::bind_method(D_METHOD("get_game_version_prefix"), &GameSystemDatabase::get_game_version_prefix);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::STRING, "game_version_prefix"),
+			"set_game_version_prefix",
+			"get_game_version_prefix");
+
+	ClassDB::bind_method(D_METHOD("set_game_version_suffix", "suffix"), &GameSystemDatabase::set_game_version_suffix);
+	ClassDB::bind_method(D_METHOD("get_game_version_suffix"), &GameSystemDatabase::get_game_version_suffix);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::STRING, "game_version_suffix"),
+			"set_game_version_suffix",
+			"get_game_version_suffix");
+
+	ClassDB::bind_method(D_METHOD("set_game_version_id", "id"), &GameSystemDatabase::set_game_version_id);
+	ClassDB::bind_method(D_METHOD("get_game_version_id"), &GameSystemDatabase::get_game_version_id);
+	ADD_PROPERTY(
+			PropertyInfo(Variant::INT, "game_version_id", PROPERTY_HINT_RANGE, "0,2147483647,1"),
+			"set_game_version_id",
+			"get_game_version_id");
+
+	ClassDB::bind_method(D_METHOD("format_game_version_string"), &GameSystemDatabase::format_game_version_string);
+
 	ClassDB::bind_method(D_METHOD("set_credits_staff_roll_id", "id"), &GameSystemDatabase::set_credits_staff_roll_id);
 	ClassDB::bind_method(D_METHOD("get_credits_staff_roll_id"), &GameSystemDatabase::get_credits_staff_roll_id);
 	ADD_PROPERTY(
@@ -687,6 +731,71 @@ void GameSystemDatabase::set_game_name(const godot::String &p_name) {
 
 godot::String GameSystemDatabase::get_game_name() const {
 	return game_name;
+}
+
+void GameSystemDatabase::set_game_version_major(int32_t p_v) {
+	game_version_major = std::clamp(p_v, 0, 999999);
+}
+
+int32_t GameSystemDatabase::get_game_version_major() const {
+	return game_version_major;
+}
+
+void GameSystemDatabase::set_game_version_minor(int32_t p_v) {
+	game_version_minor = std::clamp(p_v, 0, 999999);
+}
+
+int32_t GameSystemDatabase::get_game_version_minor() const {
+	return game_version_minor;
+}
+
+void GameSystemDatabase::set_game_version_sub(int32_t p_v) {
+	game_version_sub = std::clamp(p_v, 0, 999999);
+}
+
+int32_t GameSystemDatabase::get_game_version_sub() const {
+	return game_version_sub;
+}
+
+void GameSystemDatabase::set_game_version_prefix(const godot::String &p_prefix) {
+	game_version_prefix = p_prefix;
+}
+
+godot::String GameSystemDatabase::get_game_version_prefix() const {
+	return game_version_prefix;
+}
+
+void GameSystemDatabase::set_game_version_suffix(const godot::String &p_suffix) {
+	game_version_suffix = p_suffix;
+}
+
+godot::String GameSystemDatabase::get_game_version_suffix() const {
+	return game_version_suffix;
+}
+
+void GameSystemDatabase::set_game_version_id(int32_t p_id) {
+	game_version_id = std::max(0, p_id);
+}
+
+int32_t GameSystemDatabase::get_game_version_id() const {
+	return game_version_id;
+}
+
+godot::String GameSystemDatabase::format_game_version_string() const {
+	const godot::String dot(".");
+	godot::String out;
+	const godot::String pre = game_version_prefix.strip_edges();
+	if (!pre.is_empty()) {
+		out += pre + dot;
+	}
+	out += godot::String::num_int64(game_version_major)
+			+ dot + godot::String::num_int64(game_version_minor)
+			+ dot + godot::String::num_int64(game_version_sub);
+	const godot::String suf = game_version_suffix.strip_edges();
+	if (!suf.is_empty()) {
+		out += dot + suf;
+	}
+	return out;
 }
 
 void GameSystemDatabase::set_battle_mode(int32_t p_mode) {

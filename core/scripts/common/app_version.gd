@@ -7,9 +7,9 @@ class_name AppVersion
 ## アプリ名
 const APP_NAME := "MrHRPGSystem"
 ## タイトル画面表示用のアプリバージョン
-const DISPLAY_VERSION := "Ver.0.0.14"
+const DISPLAY_VERSION := "Ver.0.0.15"
 ## 内部識別・ビルド管理用のバージョン (例: 0.0.0.1)
-const IDENTIFIER_VERSION := "0.0.0.14"
+const IDENTIFIER_VERSION := "0.0.0.15"
 
 
 ## タイトル画面表示用のアプリバージョン文字列を返す。
@@ -33,14 +33,37 @@ static func get_title_corner_text() -> String:
 	return "%s %s\nID: %s" % [APP_NAME, DISPLAY_VERSION, IDENTIFIER_VERSION]
 
 
-## 識別用バージョン文字列 ("0.0.0.1" 等) を数値配列 [major, minor, patch, build] へ分解する。
+## 識別用バージョン文字列 ("0.0.0.1" や "Ver.1.2.3" 等) を数値配列 [major, minor, patch, build] へ分解する。
 static func parse_identifier_parts(version_text: String = IDENTIFIER_VERSION) -> PackedInt32Array:
 	var parts := PackedInt32Array()
-	for token: String in version_text.strip_edges().split("."):
+	var started := false
+	for raw_token: String in version_text.strip_edges().split("."):
+		var token := raw_token.strip_edges()
+		if token.is_empty():
+			if started:
+				parts.push_back(0)
+			continue
 		if token.is_valid_int():
+			started = true
 			parts.push_back(token.to_int())
-		else:
-			parts.push_back(0)
+			continue
+		# 先頭トークンに "Ver" / "v1" 等が付与されている場合は、先頭非数値接頭辞をスキップして数値部を取り出す
+		if not started:
+			var digits := ""
+			var in_digits := false
+			for i in range(token.length()):
+				var ch := token[i]
+				if ch >= "0" and ch <= "9":
+					digits += ch
+					in_digits = true
+				elif in_digits:
+					break
+			if not digits.is_empty() and digits.is_valid_int():
+				started = true
+				parts.push_back(digits.to_int())
+			continue
+		# 数値部開始後に "beta" 等の非数値サフィックスが来た場合は打ち切る
+		break
 	return parts
 
 

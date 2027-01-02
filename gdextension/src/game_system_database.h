@@ -91,6 +91,12 @@ public:
 
 private:
 	godot::String game_name;
+	int32_t game_version_major = 1;
+	int32_t game_version_minor = 0;
+	int32_t game_version_sub = 0;
+	godot::String game_version_prefix = "Ver";
+	godot::String game_version_suffix;
+	int32_t game_version_id = 1;
 	int32_t battle_mode = BATTLE_MODE_TURN_BASED;
 	double atb_speed_scale = 1.2;
 	bool atb_wait_during_input = true;
@@ -280,6 +286,20 @@ public:
 
 	void set_game_name(const godot::String &p_name);
 	godot::String get_game_name() const;
+
+	void set_game_version_major(int32_t p_v);
+	int32_t get_game_version_major() const;
+	void set_game_version_minor(int32_t p_v);
+	int32_t get_game_version_minor() const;
+	void set_game_version_sub(int32_t p_v);
+	int32_t get_game_version_sub() const;
+	void set_game_version_prefix(const godot::String &p_prefix);
+	godot::String get_game_version_prefix() const;
+	void set_game_version_suffix(const godot::String &p_suffix);
+	godot::String get_game_version_suffix() const;
+	void set_game_version_id(int32_t p_id);
+	int32_t get_game_version_id() const;
+	godot::String format_game_version_string() const;
 
 	void set_battle_mode(int32_t p_mode);
 	int32_t get_battle_mode() const;

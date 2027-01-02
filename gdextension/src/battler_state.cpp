@@ -166,6 +166,7 @@ void BattlerState::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_effective_reward_gold"), &BattlerState::get_effective_reward_gold);
 	ClassDB::bind_method(D_METHOD("get_effective_exp_gain_bonus_rate"), &BattlerState::get_effective_exp_gain_bonus_rate);
 	ClassDB::bind_method(D_METHOD("get_effective_gold_gain_bonus_rate"), &BattlerState::get_effective_gold_gain_bonus_rate);
+	ClassDB::bind_method(D_METHOD("get_effective_drop_rate_bonus_rate"), &BattlerState::get_effective_drop_rate_bonus_rate);
 	ClassDB::bind_method(D_METHOD("get_effective_steal_bonus_count"), &BattlerState::get_effective_steal_bonus_count);
 	ClassDB::bind_method(D_METHOD("get_effective_steal_bonus_rate"), &BattlerState::get_effective_steal_bonus_rate);
 
@@ -4536,6 +4537,14 @@ double BattlerState::get_effective_gold_gain_bonus_rate() const {
 	return std::clamp(sum, -0.9, 10.0);
 }
 
+double BattlerState::get_effective_drop_rate_bonus_rate() const {
+	double sum = 0.0;
+	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
+		sum += p->get_drop_rate_bonus_rate();
+	});
+	return std::clamp(sum, -1.0, 10.0);
+}
+
 int32_t BattlerState::get_effective_steal_bonus_count() const {
 	int32_t sum = 0;
 	for_each_profile([&](const godot::Ref<StatModifierProfile> &p) {
@@ -5868,7 +5877,7 @@ int32_t BattlerState::get_auto_battle_tactic() const { return auto_battle_tactic
 void BattlerState::set_auto_battle_enabled(bool p_enabled) { auto_battle_enabled = p_enabled; }
 bool BattlerState::get_auto_battle_enabled() const { return auto_battle_enabled; }
 bool BattlerState::is_always_auto_battle() const {
-	return team == BATTLE_TEAM_PLAYER && source_data.is_valid() && source_data->get_is_ally() && source_data->get_always_auto_battle();
+	return team == BATTLE_TEAM_PLAYER && source_data.is_valid() && source_data->get_is_ally() && (source_data->get_always_auto_battle() || source_data->get_auto_battle_ai());
 }
 bool BattlerState::get_has_acted_this_turn() const { return has_acted_this_turn; }
 void BattlerState::set_has_acted_this_turn(bool p_acted) { has_acted_this_turn = p_acted; }

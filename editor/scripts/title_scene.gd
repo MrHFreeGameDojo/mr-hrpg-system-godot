@@ -155,6 +155,8 @@ func _setup_map_menu_buttons() -> void:
 	battle_test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	battle_test_btn.custom_minimum_size = Vector2(0, 38)
 	battle_test_btn.pressed.connect(func() -> void:
+		if not _check_active_game_data_version_guard():
+			return
 		get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 	)
 	test_row.add_child(battle_test_btn)
@@ -164,6 +166,8 @@ func _setup_map_menu_buttons() -> void:
 	map_test_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_test_btn.custom_minimum_size = Vector2(0, 38)
 	map_test_btn.pressed.connect(func() -> void:
+		if not _check_active_game_data_version_guard():
+			return
 		GameSessionManager.launched_from_game_title = false
 		GameSessionManager.recreate_game_session()
 		get_tree().change_scene_to_file(MAP_TEST_SCENE_PATH)
@@ -178,6 +182,8 @@ func _setup_map_menu_buttons() -> void:
 	map_editor_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_editor_btn.custom_minimum_size = Vector2(0, 38)
 	map_editor_btn.pressed.connect(func() -> void:
+		if not _check_active_game_data_version_guard():
+			return
 		get_tree().change_scene_to_file(MAP_EDITOR_SCENE_PATH)
 	)
 	menu_vbox.add_child(map_editor_btn)
@@ -222,7 +228,7 @@ func _setup_game_profile_section() -> void:
 		if idx >= 0 and idx < _game_ids.size():
 			DatabaseStorage.set_active_game_id(_game_ids[idx])
 			_update_delete_button_state()
-			_update_status("選択中: %s" % DatabaseStorage.get_storage_display_path())
+			_refresh_active_game_status()
 	)
 	select_row.add_child(_game_select_opt)
 	box.add_child(select_row)
@@ -486,7 +492,29 @@ func _refresh_game_profile_selector() -> void:
 	if not _game_ids.is_empty():
 		_game_select_opt.select(sel_idx)
 	_update_delete_button_state()
-	_update_status("選択中: %s" % DatabaseStorage.get_storage_display_path())
+	_refresh_active_game_status()
+
+
+func _refresh_active_game_status() -> void:
+	var ver_check := DatabaseStorage.check_game_profile_version_compatible()
+	if not bool(ver_check.get("ok", true)):
+		if _status_label != null:
+			_status_label.modulate = Color(1.0, 0.45, 0.45)
+		_update_status(str(ver_check.get("error", "未来バージョンのゲームデータのため読み込めません。")))
+	else:
+		if _status_label != null:
+			_status_label.modulate = Color(0.74, 0.84, 0.96)
+		_update_status("選択中: %s" % DatabaseStorage.get_storage_display_path())
+
+
+func _check_active_game_data_version_guard() -> bool:
+	var ver_check := DatabaseStorage.check_game_profile_version_compatible()
+	if not bool(ver_check.get("ok", true)):
+		var msg := str(ver_check.get("error", "未来バージョンのゲームデータのため読み込めません。"))
+		_refresh_active_game_status()
+		_show_info("読み込み不可（未来バージョン）", msg)
+		return false
+	return true
 
 
 func _update_delete_button_state() -> void:
@@ -628,6 +656,8 @@ func _validate_rename_game_inputs() -> bool:
 
 
 func _on_rename_game_pressed() -> void:
+	if not _check_active_game_data_version_guard():
+		return
 	var active_id := DatabaseStorage.get_active_game_id()
 	if _rename_game_edit != null:
 		_rename_game_edit.text = DatabaseStorage.get_active_game_name()
@@ -683,6 +713,8 @@ func _on_delete_game_confirmed() -> void:
 
 
 func _on_export_pressed() -> void:
+	if not _check_active_game_data_version_guard():
+		return
 	if OS.get_name() == "Android":
 		OS.request_permissions()
 	var dl_dir := DatabaseStorage.get_downloads_dir()
@@ -924,6 +956,8 @@ func _on_credits_pressed() -> void:
 
 
 func _on_material_manager_pressed() -> void:
+	if not _check_active_game_data_version_guard():
+		return
 	if _material_manager_dialog == null:
 		_material_manager_dialog = MaterialManagerDialog.new()
 		add_child(_material_manager_dialog)
@@ -931,15 +965,21 @@ func _on_material_manager_pressed() -> void:
 
 
 func _on_game_export_pressed() -> void:
+	if not _check_active_game_data_version_guard():
+		return
 	if _game_export_dialog != null:
 		_game_export_dialog.open_dialog()
 
 
 func _on_start_pressed() -> void:
+	if not _check_active_game_data_version_guard():
+		return
 	get_tree().change_scene_to_file(GAME_TITLE_SCENE_PATH)
 
 
 func _on_editor_pressed() -> void:
+	if not _check_active_game_data_version_guard():
+		return
 	get_tree().change_scene_to_file(EDITOR_SCENE_PATH)
 
 

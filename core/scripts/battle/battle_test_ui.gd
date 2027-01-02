@@ -36,20 +36,27 @@ const SKILL_ITEM_GRID_ROWS := 5
 const SKILL_ITEM_PER_PAGE := 10
 const SKILL_ITEM_ICON_SIZE := 36
 const SKILL_ITEM_SLOT_HEIGHT := 44
+## 画面上部に重ねて表示する蓄積型戦闘ログの最大行数（超えたら古い行から削除）
+const BATTLE_LOG_MAX_LINES := 5
+## 味方コマンド入力へ移ってから戦闘ログを自動消去するまでのデフォルト経過フレーム数
+const BATTLE_LOG_AUTO_CLEAR_FRAMES := 60
+
+## 味方コマンド入力へ移ってから戦闘ログを自動消去するまでのフレーム数（0以下で自動消去なし）
+@export var battle_log_auto_clear_frames: int = BATTLE_LOG_AUTO_CLEAR_FRAMES
 
 @onready var controller: BattleSceneController = $BattleSceneController
 @onready var mode_label: Label = $MarginContainer/RootVBox/HeaderBar/ModeLabel
+@onready var target_detail_label: Label = $MarginContainer/RootVBox/HeaderBar/TargetDetailLabel
 @onready var restart_button: Button = $MarginContainer/RootVBox/HeaderBar/RestartButton
 @onready var back_to_title_button: Button = $MarginContainer/RootVBox/HeaderBar/BackToTitleButton
 @onready var turn_order_bar: PanelContainer = $MarginContainer/RootVBox/TurnOrderBar
 @onready var turn_order_hbox: HBoxContainer = $MarginContainer/RootVBox/TurnOrderBar/TurnOrderClip/TurnOrderHBox
-@onready var enemy_field_area: Control = $MarginContainer/RootVBox/EnemyFieldArea
+@onready var enemy_field_area: Control = $MarginContainer/RootVBox/EnemyFieldContainer/EnemyFieldArea
 
 @onready var bottom_area: HBoxContainer = $MarginContainer/RootVBox/BottomArea
 @onready var party_grid: GridContainer = $MarginContainer/RootVBox/BottomArea/PartyGrid
-@onready var log_panel: PanelContainer = $MarginContainer/RootVBox/BottomArea/LogPanel
-@onready var target_detail_label: Label = $MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox/TargetDetailLabel
-@onready var battle_log: RichTextLabel = $MarginContainer/RootVBox/BottomArea/LogPanel/LogVBox/BattleLog
+@onready var log_panel: PanelContainer = $MarginContainer/RootVBox/EnemyFieldContainer/LogPanel
+@onready var battle_log: RichTextLabel = $MarginContainer/RootVBox/EnemyFieldContainer/LogPanel/LogVBox/BattleLog
 
 @onready var command_panel: PanelContainer = $CommandPanel
 @onready var command_vbox: VBoxContainer = $CommandPanel/CommandVBox
@@ -171,6 +178,8 @@ var _cutin_portrait: TextureRect = null
 var _cutin_actor_lbl: Label = null
 var _cutin_skill_lbl: Label = null
 var _cutin_tween: Tween = null
+var _battle_log_lines: Array[String] = []
+var _battle_log_clear_countdown_frames: int = -1
 const _BattleAnimationPlayer := preload("res://core/scripts/battle/battle_animation_player.gd")
 const _BattlePopupLayer := preload("res://core/scripts/battle/battle_popup_layer.gd")
 
@@ -211,6 +220,7 @@ func _ready() -> void:
 	controller.level_ups_awarded.connect(_on_level_ups_awarded)
 	controller.defer_level_up_me_to_victory_sequence = true
 	controller.boss_defeat_handled_by_ui = true
+	controller.cutin_handled_by_ui = true
 
 	_animation_player = _BattleAnimationPlayer.new()
 	_animation_player.name = "BattleAnimationPlayer"
@@ -250,6 +260,16 @@ func _process(delta: float) -> void:
 		if _auto_cancel_hold_elapsed >= AUTO_CANCEL_HOLD_SEC:
 			_cancel_auto_battle_to_manual()
 
+	# 味方コマンド入力中：一定フレーム経過で蓄積型戦闘ログを自動消去する
+	if _battle_log_clear_countdown_frames >= 0:
+		if _active_player_id < 0:
+			_battle_log_clear_countdown_frames = -1
+		else:
+			_battle_log_clear_countdown_frames -= 1
+			if _battle_log_clear_countdown_frames <= 0:
+				_battle_log_clear_countdown_frames = -1
+				_clear_battle_log()
+
 	# ターン進行中・ATB進行中にコマンドが閉じている場合はパネル非表示を維持
 	if command_panel != null and command_panel.visible and _active_player_id >= 0:
 		_reposition_command_panel_near_active_actor()
@@ -260,7 +280,30 @@ func _apply_panel_styles() -> void:
 		WindowSkinHelper.apply_window_style(turn_order_bar, 8.0, 4.0, 8.0, 4.0)
 
 	if log_panel != null:
-		WindowSkinHelper.apply_window_style(log_panel, 8.0, 6.0, 8.0, 6.0)
+		# 行動順UIの直下・敵画像の上に重なるツクールMV/MZ風の半透明オーバーレイログ
+		var log_style := StyleBoxFlat.new()
+		log_style.bg_color = Color(0.03, 0.05, 0.10, 0.62)
+		log_style.border_color = Color(0.55, 0.68, 0.90, 0.35)
+		log_style.border_width_bottom = 1
+		log_style.content_margin_left = 12.0
+		log_style.content_margin_right = 12.0
+		log_style.content_margin_top = 4.0
+		log_style.content_margin_bottom = 5.0
+		log_panel.add_theme_stylebox_override("panel", log_style)
+		log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		log_panel.z_index = 15
+	if battle_log != null:
+		battle_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		battle_log.fit_content = true
+		battle_log.scroll_active = false
+		battle_log.scroll_following = false
+		battle_log.bbcode_enabled = false
+		battle_log.add_theme_font_size_override("normal_font_size", 15)
+		battle_log.add_theme_color_override("default_color", Color(0.96, 0.98, 1.0, 1.0))
+		battle_log.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+		battle_log.add_theme_constant_override("shadow_offset_x", 1)
+		battle_log.add_theme_constant_override("shadow_offset_y", 1)
+		battle_log.add_theme_constant_override("line_separation", 2)
 
 	if command_panel != null:
 		WindowSkinHelper.apply_window_style(command_panel, 10.0, 8.0, 10.0, 8.0)
@@ -311,7 +354,8 @@ func start_event_battle(
 	if command_panel != null:
 		command_panel.visible = false
 	actor_prompt_label.text = "待機中..."
-	battle_log.clear()
+	_clear_battle_log()
+	_stop_cutin_overlay()
 
 	if restart_button != null:
 		restart_button.visible = false
@@ -468,6 +512,14 @@ func _on_back_to_title_pressed() -> void:
 	get_tree().change_scene_to_file(BuildMode.get_entry_scene_path())
 
 
+func _is_auto_battle_active_for_actor(actor_state: BattlerState) -> bool:
+	if _auto_battle_enabled:
+		return true
+	if actor_state != null and (bool(actor_state.auto_battle_enabled) or actor_state.is_always_auto_battle()):
+		return true
+	return false
+
+
 func _on_player_command_opened(actor_id: int, actor_state: BattlerState) -> void:
 	_active_player_id = actor_id
 	_active_player_state = actor_state
@@ -480,12 +532,16 @@ func _on_player_command_opened(actor_id: int, actor_state: BattlerState) -> void
 	_ensure_valid_targets()
 	_refresh_all_ui()
 	if controller != null and controller.battle_manager != null and actor_state != null:
-		if _auto_battle_enabled or bool(actor_state.auto_battle_enabled) or actor_state.is_always_auto_battle():
+		if _is_auto_battle_active_for_actor(actor_state):
+			if command_panel != null:
+				command_panel.visible = false
 			var auto_act := controller.battle_manager.choose_auto_battle_action(actor_state)
 			if auto_act != null:
+				_on_command_submitted()
 				controller.battle_manager.submit_action(auto_act)
 				return
 	_rebuild_command_buttons()
+	_schedule_battle_log_auto_clear()
 
 
 func _on_battle_finished(result_state: int) -> void:
@@ -2593,8 +2649,8 @@ func _position_command_panel_centered() -> void:
 func _rebuild_command_buttons() -> void:
 	_clear_command_buttons()
 
-	if _active_player_id < 0 or _active_player_state == null:
-		actor_prompt_label.text = "待機中..."
+	if _active_player_id < 0 or _active_player_state == null or _is_auto_battle_active_for_actor(_active_player_state):
+		actor_prompt_label.text = "オートバトル中..." if _auto_battle_enabled else "待機中..."
 		if command_panel != null:
 			command_panel.visible = false
 		return
@@ -2771,11 +2827,15 @@ func _rebuild_command_buttons() -> void:
 			AudioManager.play_system_ok()
 			_main_command_cursor_idx = 5
 			_auto_battle_enabled = not _auto_battle_enabled
-			if _auto_battle_enabled and _active_player_state != null and bm != null:
-				var auto_act := bm.choose_auto_battle_action(_active_player_state)
-				if auto_act != null:
-					bm.submit_action(auto_act)
-					return
+			if _auto_battle_enabled:
+				if command_panel != null:
+					command_panel.visible = false
+				if _active_player_state != null and bm != null:
+					var auto_act := bm.choose_auto_battle_action(_active_player_state)
+					if auto_act != null:
+						_on_command_submitted()
+						bm.submit_action(auto_act)
+						return
 			_rebuild_command_buttons()
 		)
 		WindowSkinHelper.apply_runtime_button_style(auto_btn, _auto_battle_enabled, false, 10.0, 6.0, 10.0, 6.0)
@@ -2975,8 +3035,44 @@ func _get_battler_name(battler_id: int) -> String:
 func _append_log(message: String) -> void:
 	if battle_log == null:
 		return
-	battle_log.append_text(message + "\n")
-	battle_log.scroll_to_line(battle_log.get_line_count())
+	var raw_lines := message.split("\n", false)
+	if raw_lines.is_empty():
+		return
+	for line: String in raw_lines:
+		_battle_log_lines.append(line)
+	while _battle_log_lines.size() > BATTLE_LOG_MAX_LINES:
+		_battle_log_lines.pop_front()
+	_refresh_battle_log_display()
+	# 味方コマンド入力中に新規ログが出た場合は、自動消去カウントをリセットする
+	if _active_player_id >= 0 and battle_log_auto_clear_frames > 0:
+		_battle_log_clear_countdown_frames = battle_log_auto_clear_frames
+
+
+func _schedule_battle_log_auto_clear() -> void:
+	if _battle_log_lines.is_empty() or battle_log_auto_clear_frames <= 0:
+		_battle_log_clear_countdown_frames = -1
+		return
+	_battle_log_clear_countdown_frames = battle_log_auto_clear_frames
+
+
+func _clear_battle_log() -> void:
+	_battle_log_clear_countdown_frames = -1
+	_battle_log_lines.clear()
+	_refresh_battle_log_display()
+
+
+func _refresh_battle_log_display() -> void:
+	if battle_log == null:
+		return
+	if _battle_log_lines.is_empty():
+		battle_log.text = ""
+		if log_panel != null:
+			log_panel.visible = false
+		return
+	battle_log.text = "\n".join(_battle_log_lines)
+	if log_panel != null:
+		log_panel.visible = true
+		log_panel.offset_bottom = 0.0
 
 
 # ============================================================================
@@ -3445,7 +3541,8 @@ func _launch_configured_test_battle() -> void:
 	if command_panel != null:
 		command_panel.visible = false
 	actor_prompt_label.text = "待機中..."
-	battle_log.clear()
+	_clear_battle_log()
+	_stop_cutin_overlay()
 
 	var party_states: Array[BattlerState] = []
 	var seq := 1
@@ -3638,6 +3735,14 @@ func _cancel_auto_battle_to_manual() -> void:
 	_auto_cancel_hold_elapsed = 0.0
 	AudioManager.play_system_cancel()
 	_append_log("[オート] オートバトルを解除し、手動入力に戻りました。")
+	if _active_player_id < 0 and controller != null and controller.battle_manager != null:
+		var bm: BattleManager = controller.battle_manager
+		if bm.get_current_state() == BattleManager.BATTLE_STATE_WAIT_FOR_COMMAND:
+			var aid := bm.get_active_actor_id()
+			var ast := bm.get_battler_state(aid)
+			if ast != null and ast.get_team() == BattleManager.BATTLE_TEAM_PLAYER and not _is_auto_battle_active_for_actor(ast):
+				_active_player_id = aid
+				_active_player_state = ast
 	if _active_player_id >= 0 and _active_player_state != null:
 		_rebuild_command_buttons()
 
@@ -4918,10 +5023,22 @@ func _on_cutin_requested(actor_state: BattlerState, action_name: String, cutin_t
 	_cutin_overlay.visible = true
 	_cutin_overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_cutin_tween = create_tween()
-	_cutin_tween.tween_property(_cutin_overlay, "modulate:a", 1.0, 0.12)
-	_cutin_tween.tween_interval(0.32)
-	_cutin_tween.tween_property(_cutin_overlay, "modulate:a", 0.0, 0.18)
+	_cutin_tween.tween_property(_cutin_overlay, "modulate:a", 1.0, BattleSceneController.CUTIN_FADE_IN_SEC)
+	_cutin_tween.tween_interval(BattleSceneController.CUTIN_HOLD_SEC)
+	_cutin_tween.tween_property(_cutin_overlay, "modulate:a", 0.0, BattleSceneController.CUTIN_FADE_OUT_SEC)
 	_cutin_tween.tween_callback(func() -> void:
 		if _cutin_overlay != null:
 			_cutin_overlay.visible = false
+		if controller != null:
+			controller.notify_cutin_finished()
 	)
+
+
+func _stop_cutin_overlay() -> void:
+	if _cutin_tween != null and _cutin_tween.is_valid():
+		_cutin_tween.kill()
+	_cutin_tween = null
+	if _cutin_overlay != null:
+		_cutin_overlay.visible = false
+	if controller != null:
+		controller.notify_cutin_finished()

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <random>
 #include <unordered_set>
 
@@ -1518,13 +1519,15 @@ void BattleManager::roll_victory_drops(
 	r_loot_items = pending_loot_items.duplicate(true);
 	r_loot_equipments = pending_loot_equipments.duplicate(true);
 
-	const double drop_mult = std::max(0.0, 1.0 + battle_drop_rate_modifier) * std::max(0.0, event_drop_rate_multiplier);
+	double party_drop_bonus_rate = 0.0;
 	int32_t party_bonus_count = 0;
 	for (const auto &b : battlers) {
 		if (b.is_valid() && b->get_team() == BATTLE_TEAM_PLAYER && b->is_alive()) {
+			party_drop_bonus_rate += b->get_effective_drop_rate_bonus_rate();
 			party_bonus_count += b->get_effective_steal_bonus_count();
 		}
 	}
+	const double drop_mult = std::max(0.0, 1.0 + party_drop_bonus_rate + battle_drop_rate_modifier) * std::max(0.0, event_drop_rate_multiplier);
 
 	auto add_final_loot = [&](int32_t p_kind, const godot::String &p_id, int32_t p_qty) {
 		if (p_id.is_empty() || p_qty <= 0) {
@@ -4411,10 +4414,12 @@ void BattleManager::finalize_victory() {
 
 	double exp_bonus_rate = 0.0;
 	double gold_bonus_rate = 0.0;
+	double drop_bonus_rate = 0.0;
 	for (const auto &battler : battlers) {
 		if (battler.is_valid() && battler->get_team() == BATTLE_TEAM_PLAYER && battler->is_alive()) {
 			exp_bonus_rate += battler->get_effective_exp_gain_bonus_rate();
 			gold_bonus_rate += battler->get_effective_gold_gain_bonus_rate();
+			drop_bonus_rate += battler->get_effective_drop_rate_bonus_rate();
 		}
 	}
 
@@ -4469,6 +4474,7 @@ void BattleManager::finalize_victory() {
 		summary["battle_gold_rate_modifier"] = battle_gold_rate_modifier;
 		summary["recovered_gold"] = recovered_gold;
 		summary["total_gold"] = total_gold;
+		summary["drop_bonus_rate"] = drop_bonus_rate;
 		summary["battle_drop_rate_modifier"] = battle_drop_rate_modifier;
 		summary["event_exp_rate_multiplier"] = event_exp_rate_multiplier;
 		summary["event_gold_rate_multiplier"] = event_gold_rate_multiplier;
@@ -7463,8 +7469,26 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 			raw = std::max(1.0, raw);
 			double elem_mult = 1.0;
 			const godot::PackedStringArray elems = sk->get_element_ids();
-			for (int64_t i = 0; i < elems.size(); ++i) {
-				elem_mult *= target->get_element_resistance(elems[i]);
+			if (!elems.is_empty()) {
+				bool has_elem = false;
+				double best_elem_mult = 0.0;
+				for (int64_t i = 0; i < elems.size(); ++i) {
+					const godot::String eid = elems[i];
+					if (eid.is_empty()) {
+						continue;
+					}
+					// get_element_resistance() は耐性値（0.0=等倍, -0.5=弱点1.5倍, +0.5=半減, +1.0=無効）を返すため (1.0 - resist) で倍率化する
+					const double resist_mult = 1.0 - target->get_element_resistance(eid);
+					const double power_mult = std::max(0.0, 1.0 + p_actor->get_element_power_bonus(eid));
+					const double m = resist_mult * power_mult;
+					if (!has_elem || m > best_elem_mult) {
+						has_elem = true;
+						best_elem_mult = m;
+					}
+				}
+				if (has_elem) {
+					elem_mult = best_elem_mult;
+				}
 			}
 			raw *= std::max(0.0, elem_mult);
 		}
@@ -7490,9 +7514,53 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 	auto is_all_enemy_scope = [](int32_t sc) -> bool {
 		return sc == TARGET_SCOPE_ALL_ENEMIES ||
 				sc == TARGET_SCOPE_SELF_AND_ALL_ENEMIES ||
-				sc == TARGET_SCOPE_ALL_BOTH ||
+				sc == TARGET_SCOPE_ALL_BOTH;
+	};
+	auto is_enemy_row_or_col_scope = [](int32_t sc) -> bool {
+		return sc == TARGET_SCOPE_ENEMY_ROW ||
+				sc == TARGET_SCOPE_ENEMY_COL ||
 				sc == TARGET_SCOPE_RANDOM_ENEMY_ROW ||
 				sc == TARGET_SCOPE_RANDOM_ENEMY_COL;
+	};
+	// 敵の横列（formation_row）または縦列（formation_col）ごとの合計スコアを評価し、
+	// 指定列の場合は最良列（合計スコア, 代表敵ID）、ランダム列の場合は全生存列の期待値（平均スコア, 先頭敵ID）を返す。
+	auto eval_enemy_line_scope = [&alive_enemies](int32_t sc, auto score_fn) -> std::pair<double, int32_t> {
+		const bool by_row = (sc == TARGET_SCOPE_ENEMY_ROW || sc == TARGET_SCOPE_RANDOM_ENEMY_ROW);
+		const bool is_random = (sc == TARGET_SCOPE_RANDOM_ENEMY_ROW || sc == TARGET_SCOPE_RANDOM_ENEMY_COL);
+		std::map<int32_t, std::pair<double, int32_t>> line_totals;
+		for (const auto &en : alive_enemies) {
+			const int32_t line_key = by_row ? en->get_formation_row() : en->get_formation_col();
+			const double s = score_fn(en);
+			auto it = line_totals.find(line_key);
+			if (it == line_totals.end()) {
+				line_totals[line_key] = { s, en->get_instance_id() };
+			} else {
+				it->second.first += s;
+			}
+		}
+		if (line_totals.empty()) {
+			return { 0.0, -1 };
+		}
+		if (is_random) {
+			double total_sum = 0.0;
+			int32_t first_tid = -1;
+			for (const auto &kv : line_totals) {
+				total_sum += kv.second.first;
+				if (first_tid < 0) {
+					first_tid = kv.second.second;
+				}
+			}
+			return { total_sum / static_cast<double>(line_totals.size()), first_tid };
+		}
+		double best_line_score = -1.0;
+		int32_t best_line_tid = -1;
+		for (const auto &kv : line_totals) {
+			if (kv.second.first > best_line_score) {
+				best_line_score = kv.second.first;
+				best_line_tid = kv.second.second;
+			}
+		}
+		return { std::max(0.0, best_line_score), best_line_tid };
 	};
 
 	// 使用可能なスキルを収集
@@ -7710,7 +7778,7 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 				continue;
 			}
 			const int32_t sc = sk->get_target_scope();
-			if (sc != TARGET_SCOPE_SINGLE_ENEMY && !is_all_enemy_scope(sc) && sc != TARGET_SCOPE_RANDOM_ENEMY) {
+			if (sc != TARGET_SCOPE_SINGLE_ENEMY && !is_all_enemy_scope(sc) && !is_enemy_row_or_col_scope(sc) && sc != TARGET_SCOPE_RANDOM_ENEMY) {
 				continue;
 			}
 			auto score_dispel_target = [&rems](const godot::Ref<BattlerState> &en) -> double {
@@ -7744,6 +7812,13 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 					best_dispel_score = sum;
 					best_dispel_sk = sk;
 					best_dispel_tid = first_id;
+				}
+			} else if (is_enemy_row_or_col_scope(sc)) {
+				const auto res = eval_enemy_line_scope(sc, score_dispel_target);
+				if (res.first > best_dispel_score && res.second >= 0) {
+					best_dispel_score = res.first;
+					best_dispel_sk = sk;
+					best_dispel_tid = res.second;
 				}
 			} else {
 				for (const auto &en : alive_enemies) {
@@ -7794,12 +7869,15 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 
 		// 攻撃技評価
 		if (!is_support_only && (at == ACTION_TYPE_ATTACK || at == ACTION_TYPE_SKILL_PHYSICAL || at == ACTION_TYPE_SKILL_MAGIC)) {
+			auto score_attack_enemy = [&estimate_attack_damage, &sk](const godot::Ref<BattlerState> &en) -> double {
+				const double dmg = estimate_attack_damage(sk, en);
+				const double ehp = static_cast<double>(std::max(1, en->get_current_hp()));
+				return std::min(ehp, dmg) + (dmg >= ehp ? ehp * 0.25 : 0.0);
+			};
 			if (is_all_enemy_scope(sc) || sc == TARGET_SCOPE_RANDOM_ENEMY) {
 				double sum = 0.0;
 				for (const auto &en : alive_enemies) {
-					const double dmg = estimate_attack_damage(sk, en);
-					const double ehp = static_cast<double>(std::max(1, en->get_current_hp()));
-					sum += std::min(ehp, dmg) + (dmg >= ehp ? ehp * 0.25 : 0.0);
+					sum += score_attack_enemy(en);
 				}
 				if (sc == TARGET_SCOPE_RANDOM_ENEMY && alive_enemies.size() > 1) {
 					sum /= static_cast<double>(alive_enemies.size());
@@ -7811,12 +7889,18 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 					has_best = true;
 					best_tid = alive_enemies[0]->get_instance_id();
 				}
+			} else if (is_enemy_row_or_col_scope(sc)) {
+				const auto res = eval_enemy_line_scope(sc, score_attack_enemy);
+				const double sc_val = res.first * atk_weight;
+				if (sc_val > best_score && res.second >= 0) {
+					best_score = sc_val;
+					best_sk = sk;
+					has_best = true;
+					best_tid = res.second;
+				}
 			} else {
 				for (const auto &en : alive_enemies) {
-					const double dmg = estimate_attack_damage(sk, en);
-					const double ehp = static_cast<double>(std::max(1, en->get_current_hp()));
-					const double eff = std::min(ehp, dmg) + (dmg >= ehp ? ehp * 0.25 : 0.0);
-					const double sc_val = eff * atk_weight;
+					const double sc_val = score_attack_enemy(en) * atk_weight;
 					if (sc_val > best_score) {
 						best_score = sc_val;
 						best_sk = sk;
@@ -7856,7 +7940,7 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 				return total;
 			};
 
-			if (is_all_enemy_scope(sc) || sc == TARGET_SCOPE_SINGLE_ENEMY || sc == TARGET_SCOPE_RANDOM_ENEMY) {
+			if (is_all_enemy_scope(sc) || is_enemy_row_or_col_scope(sc) || sc == TARGET_SCOPE_SINGLE_ENEMY || sc == TARGET_SCOPE_RANDOM_ENEMY) {
 				if (is_all_enemy_scope(sc)) {
 					double sum = 0.0;
 					for (const auto &en : alive_enemies) sum += score_inflict_target(en, true);
@@ -7866,6 +7950,17 @@ godot::Ref<BattleAction> BattleManager::choose_auto_battle_action(
 						best_sk = sk;
 						has_best = true;
 						best_tid = alive_enemies[0]->get_instance_id();
+					}
+				} else if (is_enemy_row_or_col_scope(sc)) {
+					const auto res = eval_enemy_line_scope(sc, [&score_inflict_target](const godot::Ref<BattlerState> &en) -> double {
+						return score_inflict_target(en, true);
+					});
+					const double sc_val = res.first * sup_weight;
+					if (sc_val > best_score && res.second >= 0) {
+						best_score = sc_val;
+						best_sk = sk;
+						has_best = true;
+						best_tid = res.second;
 					}
 				} else {
 					for (const auto &en : alive_enemies) {

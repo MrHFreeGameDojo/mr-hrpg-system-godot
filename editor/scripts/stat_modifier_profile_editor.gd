@@ -97,28 +97,56 @@ func _rebuild_ui() -> void:
 	_add_float_field(flat_grid, "会心率固定値", "critical_rate_flat", -1.0, 1.0, 0.01)
 	_add_float_field(flat_grid, "ガード率固定値", "guard_rate_flat", -1.0, 1.0, 0.01)
 
-	# 3. 攻撃・回復・コスト・チャージ・狙われ度
-	var bonus_grid := _create_section_grid("攻撃・回復・コスト・チャージ・狙われ度", 2)
-	_add_float_field(bonus_grid, "与物理ダメージ増加率", "physical_damage_bonus_rate", -0.9, 10.0, 0.01)
-	_add_float_field(bonus_grid, "与魔法ダメージ増加率", "magic_damage_bonus_rate", -0.9, 10.0, 0.01)
-	_add_float_field(bonus_grid, "与回復量増加率", "heal_bonus_rate", -0.9, 10.0, 0.01)
-	_add_float_field(bonus_grid, "与アイテム効果増加率", "item_effect_bonus_rate", -0.9, 10.0, 0.01)
-	_add_float_field(bonus_grid, "消費HP減少率", "hp_cost_reduction_rate", -1.0, 1.0, 0.01)
-	_add_float_field(bonus_grid, "消費MP減少率", "mp_cost_reduction_rate", -1.0, 1.0, 0.01)
-	_add_float_field(bonus_grid, "消費TP減少率", "tp_cost_reduction_rate", -1.0, 1.0, 0.01)
-	_add_tags_field(bonus_grid, "消費ポイント減少タグ（HP/MP/TP共用・空欄=全スキル）", "cost_reduction_tags")
-	_add_float_field(bonus_grid, "TPチャージ増加率", "tp_charge_bonus_rate", -1.0, 10.0, 0.01)
-	_add_float_field(bonus_grid, "狙われ度上昇率", "target_rate_bonus", -0.95, 10.0, 0.05)
+	# 3. 能力値依存能力値増減（複数設定可）
+	_build_stat_dependent_modifiers_section()
 
-	# 4. 行動優先度・連続行動・スキル種別発動回数増加
-	var action_grid := _create_section_grid("行動優先度・行動回数追加率・スキル種別発動回数増加", 2)
-	_add_int_field(action_grid, "行動優先度（素早さより優先）", "action_priority", -999, 999)
-	_add_float_field(action_grid, "追加行動確率 (0.0～1.0)", "extra_action_chance", 0.0, 1.0, 0.05, true)
-	_add_int_field(action_grid, "確率判定回数", "extra_action_roll_count", 0, 10, true)
-	_add_int_field(action_grid, "確定増加回数", "extra_action_guaranteed", 0, 10, true)
-	_add_int_field(action_grid, "スキル種別1 発動回数増加数", "skill_type_1_extra_activations", -10, 20)
-	_add_int_field(action_grid, "スキル種別2 発動回数増加数", "skill_type_2_extra_activations", -10, 20)
-	_add_int_field(action_grid, "スキル種別3 発動回数増加数", "skill_type_3_extra_activations", -10, 20)
+	# 4. 攻撃・回復
+	var atk_heal_grid := _create_section_grid("攻撃・回復", 2)
+	_add_float_field(atk_heal_grid, "与物理ダメージ増加率", "physical_damage_bonus_rate", -0.9, 10.0, 0.01)
+	_add_float_field(atk_heal_grid, "与魔法ダメージ増加率", "magic_damage_bonus_rate", -0.9, 10.0, 0.01)
+	_add_float_field(atk_heal_grid, "与回復量増加率", "heal_bonus_rate", -0.9, 10.0, 0.01)
+	_add_float_field(atk_heal_grid, "与アイテム効果増加率", "item_effect_bonus_rate", -0.9, 10.0, 0.01)
+
+	# 5. コスト
+	var cost_grid := _create_section_grid("コスト", 2)
+	_add_tags_field(cost_grid, "消費ポイント減少タグ（HP/MP/TP共用・空欄=全スキル）", "cost_reduction_tags")
+	_add_float_field(cost_grid, "消費HP減少率", "hp_cost_reduction_rate", -1.0, 1.0, 0.01)
+	_add_float_field(cost_grid, "消費MP減少率", "mp_cost_reduction_rate", -1.0, 1.0, 0.01)
+	_add_float_field(cost_grid, "消費TP減少率", "tp_cost_reduction_rate", -1.0, 1.0, 0.01)
+
+	# 6. TPチャージ
+	var tp_charge_grid := _create_section_grid("TPチャージ", 2)
+	_add_float_field(tp_charge_grid, "TPチャージ増加率", "tp_charge_bonus_rate", -1.0, 10.0, 0.01)
+
+	# 7. メタル追加ダメージ
+	var metal_grid := _create_section_grid("メタル追加ダメージ", 2)
+	_add_int_field(metal_grid, "メタル系追加ダメージ量（攻撃者補正）", "metal_bonus_damage", -9999, 9999)
+
+	# 8. 武器依存無視・HP/MP吸収・異常無解除
+	var weapon_dep_grid := _create_section_grid("武器依存無視・HP/MP吸収・異常無解除", 2)
+	_add_bool_field(weapon_dep_grid, "武器依存回避率無視", "ignore_weapon_evasion")
+	_add_bool_field(weapon_dep_grid, "武器依存ガード率無視", "ignore_weapon_guard")
+	_add_float_field(weapon_dep_grid, "武器依存時HP吸収率（与ダメ割合）", "weapon_hp_drain_rate", 0.0, 5.0, 0.05)
+	_add_float_field(weapon_dep_grid, "武器依存時MP吸収率（与ダメ割合）", "weapon_mp_drain_rate", 0.0, 5.0, 0.05)
+	_add_float_field(weapon_dep_grid, "攻撃時異常無解除率（不利状態を解除せず攻撃）", "no_status_remove_on_attack_rate", 0.0, 1.0, 0.05)
+	_add_skill_select_field(weapon_dep_grid, "武器依存追撃スキル（1装備につき1回のみ適用）", "weapon_followup_skill_id")
+	_add_float_field(weapon_dep_grid, "武器依存追撃率 (0.0～1.0)", "weapon_followup_skill_chance", 0.0, 1.0, 0.01)
+
+	# 9. スキル種別発動回数増加
+	var skill_act_grid := _create_section_grid("スキル種別発動回数増加", 2)
+	_add_int_field(skill_act_grid, "スキル種別1 発動回数増加数", "skill_type_1_extra_activations", -10, 20)
+	_add_int_field(skill_act_grid, "スキル種別2 発動回数増加数", "skill_type_2_extra_activations", -10, 20)
+	_add_int_field(skill_act_grid, "スキル種別3 発動回数増加数", "skill_type_3_extra_activations", -10, 20)
+
+	# 10. 行動優先度
+	var prio_grid := _create_section_grid("行動優先度", 2)
+	_add_int_field(prio_grid, "行動優先度（素早さより優先）", "action_priority", -999, 999)
+
+	# 11. 行動回数追加率
+	var extra_act_grid := _create_section_grid("行動回数追加率", 2)
+	_add_float_field(extra_act_grid, "追加行動確率 (0.0～1.0)", "extra_action_chance", 0.0, 1.0, 0.05, true)
+	_add_int_field(extra_act_grid, "確率判定回数", "extra_action_roll_count", 0, 10, true)
+	_add_int_field(extra_act_grid, "確定増加回数", "extra_action_guaranteed", 0, 10, true)
 
 	_action_preview_label = Label.new()
 	_action_preview_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -127,7 +155,11 @@ func _rebuild_ui() -> void:
 	_root_vbox.add_child(_action_preview_label)
 	_update_action_count_preview()
 
-	# 5. 防御・クリティカル無効・状態異常ターン
+	# 12. 狙われ度
+	var target_rate_grid := _create_section_grid("狙われ度", 2)
+	_add_float_field(target_rate_grid, "狙われ度上昇率", "target_rate_bonus", -0.95, 10.0, 0.05)
+
+	# 13. 被ダメージ軽減・クリティカル無効・状態異常ターン
 	var def_grid := _create_section_grid("被ダメージ軽減・クリティカル無効・状態異常ターン", 2)
 	_add_float_field(def_grid, "被物理ダメージ減少率", "physical_damage_reduction_rate", -2.0, 1.0, 0.01)
 	_add_float_field(def_grid, "被魔法ダメージ減少率", "magic_damage_reduction_rate", -2.0, 1.0, 0.01)
@@ -135,36 +167,14 @@ func _rebuild_ui() -> void:
 	_add_int_field(def_grid, "与状態異常ターン増加数", "inflict_status_turn_bonus", -10, 20)
 	_add_int_field(def_grid, "被状態異常ターン減少数", "receive_status_turn_reduction", -10, 20)
 
-	# 6. 反射・武器依存無視
-	var refl_grid := _create_section_grid("反射・武器依存無視", 2)
-	_add_float_field(refl_grid, "物理ダメージ反射率", "physical_damage_reflect_rate", 0.0, 5.0, 0.05)
-	_add_float_field(refl_grid, "魔法ダメージ反射率", "magic_damage_reflect_rate", 0.0, 5.0, 0.05)
+	# 14. 反射
+	var refl_grid := _create_section_grid("反射", 2)
 	_add_float_field(refl_grid, "物理スキル反射率", "physical_skill_reflect_rate", 0.0, 1.0, 0.05)
 	_add_float_field(refl_grid, "魔法スキル反射率", "magic_skill_reflect_rate", 0.0, 1.0, 0.05)
-	_add_bool_field(refl_grid, "武器依存回避率無視", "ignore_weapon_evasion")
-	_add_bool_field(refl_grid, "武器依存ガード率無視", "ignore_weapon_guard")
-	_add_bool_field(refl_grid, "リバースダメージ（受けたダメージ⇔回復を反転）", "reverse_damage")
+	_add_float_field(refl_grid, "物理ダメージ反射率", "physical_damage_reflect_rate", 0.0, 5.0, 0.05)
+	_add_float_field(refl_grid, "魔法ダメージ反射率", "magic_damage_reflect_rate", 0.0, 5.0, 0.05)
 
-	# 7. 属性耐性・属性威力上昇率・状態異常耐性
-	var elem_res_grid := _create_section_grid("属性耐性（0.5=半減, 1.0=無効, -0.5=弱点, 1.5=吸収）", 2)
-	_build_dictionary_rate_fields(elem_res_grid, "element_resistances", _get_element_entries(), -2.0, 3.0)
-
-	var elem_pow_grid := _create_section_grid("属性威力上昇率（0.2=+20%）", 2)
-	_build_dictionary_rate_fields(elem_pow_grid, "element_power_bonuses", _get_element_entries(), -0.9, 5.0)
-
-	var status_res_grid := _create_section_grid("状態異常耐性（不利な状態異常のみ影響: 0.5=半減, 1.0=無効, -0.5=弱点）", 2)
-	_build_dictionary_rate_fields(status_res_grid, "status_resistances", _get_debuff_status_entries(), -2.0, 1.0)
-
-	# 8. 属性弱点影響減少・スキルタグ・取得報酬増加率・盗む補正
-	var extra_grid := _create_section_grid("属性弱点影響減少・スキルタグ・取得経験値/金額増加率・盗む補正", 2)
-	_add_float_field(extra_grid, "属性弱点影響減少率（弱点時のみ有効・負で増加）", "element_weakness_reduction_rate", -5.0, 1.0, 0.05)
-	_add_tags_field(extra_grid, "スキルタグ（カンマ区切り）", "skill_tags")
-	_add_float_field(extra_grid, "取得経験値増加率", "exp_gain_bonus_rate", -0.9, 10.0, 0.05)
-	_add_float_field(extra_grid, "取得金額増加率", "gold_gain_bonus_rate", -0.9, 10.0, 0.05)
-	_add_int_field(extra_grid, "盗むスキル追加個数（ドロップ・盗む獲得個数増加）", "steal_bonus_count", 0, 99)
-	_add_float_field(extra_grid, "盗むスキル追加率（盗み成功率補正へ加算）", "steal_bonus_rate", -1.0, 10.0, 0.05)
-
-	# 9. HP / MP / TP 自動回復率（属性耐性連動）
+	# 15. HP / MP / TP 自動回復率（属性耐性連動）
 	var regen_grid := _create_section_grid("HP / MP / TP 自動回復率（プラス=回復、マイナス=ダメージ、属性耐性で軽減）", 2)
 	_add_int_field(regen_grid, "HP自動回復（固定値）", "hp_regen_flat", -99999, 99999)
 	_add_float_field(regen_grid, "HP自動回復（最大HP割合）", "hp_regen_max_hp_rate", -1.0, 1.0, 0.01)
@@ -185,7 +195,7 @@ func _rebuild_ui() -> void:
 	_add_absorb_mode_field(regen_grid, "TP自動回復：属性耐性100%超時の挙動", "tp_regen_absorb_mode")
 	regen_grid.add_child(Control.new())
 
-	# 10. 被弾時 HP / MP / TP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
+	# 16. 被弾時 HP / MP / TP 回復（プラス=回復、マイナス=ダメージ、属性耐性連動）
 	var on_hit_grid := _create_section_grid("被弾時 HP / MP / TP 回復（プラス=回復、マイナス=ダメージ、属性耐性高いほど減少・低いほど増加）", 2)
 	_add_int_field(on_hit_grid, "被弾時HP回復（固定値）", "on_hit_hp_flat", -99999, 99999)
 	_add_float_field(on_hit_grid, "被弾時HP回復（最大HP割合）", "on_hit_hp_max_hp_rate", -1.0, 1.0, 0.01)
@@ -206,49 +216,89 @@ func _rebuild_ui() -> void:
 	_add_absorb_mode_field(on_hit_grid, "被弾時TP回復：属性耐性100%超時の挙動", "on_hit_tp_absorb_mode")
 	on_hit_grid.add_child(Control.new())
 
-	# 11. 防御フラグ・回避係数・無敵フラグ
-	var spec_grid := _create_section_grid("防御フラグ・回避係数（回避率より優先）・無敵フラグ", 2)
-	_add_bool_field(spec_grid, "防御フラグ（防御状態として扱う）", "is_guard_state")
-	_add_float_field(spec_grid, "防御時ダメージ減少率 (0.0～1.0)", "guard_damage_reduction_rate", 0.0, 1.0, 0.05)
-	_add_se_select_field(spec_grid, "ガード時SE上書き（SEDB参照・重複時は後から適用したもので上書き）", "guard_se_override_id")
-	_add_int_field(spec_grid, "回避係数（1以上=確定回避, -1以下=確定命中）", "evasion_coefficient", -10, 10)
-	_add_bool_field(spec_grid, "無敵フラグ（ダメージ・不利状態・即死を完全無効）", "is_invincible")
-	_add_bool_field(spec_grid, "回避係数オプション: 物理に適用", "evasion_coeff_physical")
-	_add_bool_field(spec_grid, "回避係数オプション: 魔法に適用", "evasion_coeff_magic")
-	_add_bool_field(spec_grid, "回避係数オプション: その他に適用", "evasion_coeff_other")
+	# 17. 自動行動キャンセル
+	var auto_cancel_grid := _create_section_grid("自動行動キャンセル", 2)
+	_add_float_field(auto_cancel_grid, "自動行動キャンセル率 (0.0～1.0 / 混乱・行動不能を無効化)", "auto_action_cancel_rate", 0.0, 1.0, 0.05)
 
-	# 12. 攻撃時属性付与（通常攻撃・物理スキルのみ）
+	# 18. リバースダメージ
+	var reverse_grid := _create_section_grid("リバースダメージ", 2)
+	_add_bool_field(reverse_grid, "リバースダメージ（受けたダメージ⇔回復を反転）", "reverse_damage")
+
+	# 19. 防御フラグ
+	var guard_grid := _create_section_grid("防御フラグ", 2)
+	_add_bool_field(guard_grid, "防御フラグ（防御状態として扱う）", "is_guard_state")
+	_add_float_field(guard_grid, "防御時ダメージ減少率 (0.0～1.0)", "guard_damage_reduction_rate", 0.0, 1.0, 0.05)
+
+	# 20. 回避係数（回避率より優先）
+	var eva_coeff_grid := _create_section_grid("回避係数（回避率より優先）", 2)
+	_add_int_field(eva_coeff_grid, "回避係数（1以上=確定回避, -1以下=確定命中）", "evasion_coefficient", -10, 10)
+	_add_bool_field(eva_coeff_grid, "回避係数オプション: 物理に適用", "evasion_coeff_physical")
+	_add_bool_field(eva_coeff_grid, "回避係数オプション: 魔法に適用", "evasion_coeff_magic")
+	_add_bool_field(eva_coeff_grid, "回避係数オプション: その他に適用", "evasion_coeff_other")
+
+	# 21. ガード時SE上書き
+	var guard_se_grid := _create_section_grid("ガード時SE上書き", 2)
+	_add_se_select_field(guard_se_grid, "ガード時SE上書き（SEDB参照・重複時は後から適用したもので上書き）", "guard_se_override_id")
+
+	# 22. 無敵フラグ
+	var inv_grid := _create_section_grid("無敵フラグ", 2)
+	_add_bool_field(inv_grid, "無敵フラグ（ダメージ・不利状態・即死を完全無効）", "is_invincible")
+
+	# 23. 攻撃時属性付与（通常攻撃・物理スキルのみ）
 	var atk_elem_grid := _create_section_grid("攻撃時属性付与（通常攻撃・物理スキルのみ・複数選択可）", 3)
 	_build_string_array_checkboxes(atk_elem_grid, "attack_element_ids", _get_element_entries())
 
-	# 13. 攻撃時状態付与（通常攻撃・物理スキルのみ）
+	# 24. 攻撃時状態付与（通常攻撃・物理スキルのみ）
 	_build_attack_status_inflicts_section()
 
-	# 14. 武器依存HP/MP吸収・攻撃時異常無解除率・自動行動キャンセル率・メタル系追加ダメージ量・エンカウント減少率
-	var drain_grid := _create_section_grid("武器依存HP/MP吸収・異常無解除・自動行動キャンセル・メタル追加ダメージ・フィールド効果", 2)
-	_add_float_field(drain_grid, "武器依存時HP吸収率（与ダメ割合）", "weapon_hp_drain_rate", 0.0, 5.0, 0.05)
-	_add_float_field(drain_grid, "武器依存時MP吸収率（与ダメ割合）", "weapon_mp_drain_rate", 0.0, 5.0, 0.05)
-	_add_float_field(drain_grid, "攻撃時異常無解除率（不利状態を解除せず攻撃）", "no_status_remove_on_attack_rate", 0.0, 1.0, 0.05)
-	_add_float_field(drain_grid, "自動行動キャンセル率 (0.0～1.0 / 混乱・行動不能を無効化)", "auto_action_cancel_rate", 0.0, 1.0, 0.05)
-	_add_int_field(drain_grid, "メタル系追加ダメージ量（攻撃者補正）", "metal_bonus_damage", -9999, 9999)
-	_add_float_field(drain_grid, "エンカウント減少率（0.5=50%減, 1.0以上=無効, 負で増加）", "encounter_reduction_rate", -5.0, 5.0, 0.05)
-	_add_skill_select_field(drain_grid, "武器依存追撃スキル（1装備につき1回のみ適用）", "weapon_followup_skill_id")
-	_add_float_field(drain_grid, "武器依存追撃率 (0.0～1.0)", "weapon_followup_skill_chance", 0.0, 1.0, 0.01)
-	_add_float_field(drain_grid, "HP全回復阻止耐性（0.0基準 / -0.5=1.5倍, 1.0=無効）", "full_heal_block_resistance", -10.0, 10.0, 0.05)
-	_add_float_field(drain_grid, "シールド値減少耐性（0.0基準 / -0.5=1.5倍, 1.0=無効）", "shield_damage_resistance", -10.0, 10.0, 0.05)
-	_add_float_field(drain_grid, "不意打ち減少率（0.0基準 / -0.5=1.5倍, 1.0=無効）", "surprise_reduction_rate", -10.0, 10.0, 0.05)
-	_add_float_field(drain_grid, "先制攻撃増加率（0.0基準 / -0.5=半減, 1.0=2倍）", "preemptive_bonus_rate", -10.0, 10.0, 0.05)
+	# 25. 属性威力上昇率
+	var elem_pow_grid := _create_section_grid("属性威力上昇率（0.2=+20%）", 2)
+	_build_dictionary_rate_fields(elem_pow_grid, "element_power_bonuses", _get_element_entries(), -0.9, 5.0)
 
-	# 14b. 能力値依存能力値増減（複数設定可）
-	_build_stat_dependent_modifiers_section()
+	# 26. 属性耐性
+	var elem_res_grid := _create_section_grid("属性耐性（0.5=半減, 1.0=無効, -0.5=弱点, 1.5=吸収）", 2)
+	_build_dictionary_rate_fields(elem_res_grid, "element_resistances", _get_element_entries(), -2.0, 3.0)
 
-	# 15. 自動付与状態 ＆ 武器欄装備可能スロット解放（スキル(パッシブ)と装備のみ）
+	# 27. 属性弱点影響減少
+	var weak_red_grid := _create_section_grid("属性弱点影響減少", 2)
+	_add_float_field(weak_red_grid, "属性弱点影響減少率（弱点時のみ有効・負で増加）", "element_weakness_reduction_rate", -5.0, 1.0, 0.05)
+
+	# 28. 状態異常耐性
+	var status_res_grid := _create_section_grid("状態異常耐性（不利な状態異常のみ影響: 0.5=半減, 1.0=無効, -0.5=弱点）", 2)
+	_build_dictionary_rate_fields(status_res_grid, "status_resistances", _get_debuff_status_entries(), -2.0, 1.0)
+
+	# 29. 自動付与状態（スキル(パッシブ)と装備のみ）
 	if _allow_auto_status:
 		var auto_st_grid := _create_section_grid("自動付与状態（パッシブ・装備のみ・条件合致中は永続／解除不可／条件喪失で即時解除）", 3)
 		_build_string_array_checkboxes(auto_st_grid, "auto_status_ids", _get_status_entries())
 
+	# 30. スキルタグ
+	var skill_tag_grid := _create_section_grid("スキルタグ", 2)
+	_add_tags_field(skill_tag_grid, "スキルタグ（カンマ区切り）", "skill_tags")
+
+	# 31. 盗む補正
+	var steal_grid := _create_section_grid("盗む補正", 2)
+	_add_float_field(steal_grid, "盗むスキル追加率（盗み成功率補正へ加算）", "steal_bonus_rate", -1.0, 10.0, 0.05)
+	_add_int_field(steal_grid, "盗むスキル追加個数（ドロップ・盗む獲得個数増加）", "steal_bonus_count", 0, 99)
+
+	# 32. フィールド効果
+	var field_grid := _create_section_grid("フィールド効果", 2)
+	_add_float_field(field_grid, "取得経験値増加率", "exp_gain_bonus_rate", -0.9, 10.0, 0.05)
+	_add_float_field(field_grid, "取得金額増加率", "gold_gain_bonus_rate", -0.9, 10.0, 0.05)
+	_add_float_field(field_grid, "ドロップ率増加率（0.0基準 / -0.5=半減, 1.0=2倍）", "drop_rate_bonus_rate", -1.0, 10.0, 0.05)
+	_add_float_field(field_grid, "不意打ち減少率（0.0基準 / -0.5=1.5倍, 1.0=無効）", "surprise_reduction_rate", -10.0, 10.0, 0.05)
+	_add_float_field(field_grid, "先制攻撃増加率（0.0基準 / -0.5=半減, 1.0=2倍）", "preemptive_bonus_rate", -10.0, 10.0, 0.05)
+	_add_float_field(field_grid, "エンカウント減少率（0.5=50%減, 1.0以上=無効, 負で増加）", "encounter_reduction_rate", -5.0, 5.0, 0.05)
+
+	# 33. 武器欄装備可能スロット解放（スキル(パッシブ)と装備のみ）
+	if _allow_auto_status:
 		var wslot_grid := _create_section_grid("武器欄装備可能スロット解放（パッシブ・装備のみ・二刀流用など複数選択可）", 3)
 		_build_string_array_checkboxes(wslot_grid, "weapon_equipable_slot_ids", _get_slot_entries())
+
+	# 34. 敵専用ステータス補正
+	var enemy_stat_grid := _create_section_grid("敵専用ステータス補正", 2)
+	_add_float_field(enemy_stat_grid, "HP全回復阻止耐性（0.0基準 / -0.5=1.5倍, 1.0=無効）", "full_heal_block_resistance", -10.0, 10.0, 0.05)
+	_add_float_field(enemy_stat_grid, "シールド値減少耐性（0.0基準 / -0.5=1.5倍, 1.0=無効）", "shield_damage_resistance", -10.0, 10.0, 0.05)
 
 	_is_rebuilding = false
 
